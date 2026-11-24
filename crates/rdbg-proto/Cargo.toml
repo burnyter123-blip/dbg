@@ -1,0 +1,15 @@
+[package]
+name = "rdbg-proto"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+postcard = { version = "1.2.0", features = ["use-std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_bytes = "0.11.19"
+snow = "0.10.0"
+tokio = { version = "1.54.1", features = ["io-util"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["macros", "rt", "io-util"] }

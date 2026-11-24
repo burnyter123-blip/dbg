@@ -1,0 +1,16 @@
+[package]
+name = "rdbg-hub"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+rdbg-proto = { version = "0.1.0", path = "../rdbg-proto" }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+socket2 = "0.6.5"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "io-std", "sync", "time", "macros"] }
+
+[dev-dependencies]
+rdbg-agent = { path = "../rdbg-agent" }
+tempfile = "3.27.0"
