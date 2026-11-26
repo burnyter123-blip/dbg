@@ -324,7 +324,15 @@ async fn list_clients(hub: &Arc<Hub>, args: &Value) -> Result<String, String> {
     }
     let clients = hub.clients();
     let net_status = hub.net_status.lock().unwrap().clone();
-    let net_note = if net_status.is_empty() { String::new() } else { format!("\n{net_status}") };
+    let mut net_note = if net_status.is_empty() { String::new() } else { format!("\n{net_status}") };
+    let urls = crate::web::urls(hub.port);
+    if clients.is_empty() && crate::web::has_agents() && !urls.is_empty() {
+        net_note.push_str(&format!(
+            "\nIf rdbg is not on the client yet, it can be downloaded there in a browser from \
+             this laptop: {} (use the address on the network both machines share).",
+            urls.join(" or ")
+        ));
+    }
     if clients.is_empty() {
         return Ok(format!(
             "No client connected. The hub is listening on port {} (TCP and UDP). Start rdbg on \

@@ -171,3 +171,47 @@ async fn sessions() {
     let e = err(&hub, "session_read", json!({"session": 2})).await;
     assert!(e.contains("has ended"), "{e}");
 }
+
+async fn http(port: u16, request: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).await.unwrap();
+    String::from_utf8_lossy(&response).into_owned()
+}
+
+/// Browsers get the download page on the port the agent is connected to.
+#[tokio::test(flavor = "multi_thread")]
+async fn download_page() {
+    let hub = start(47714).await;
+
+    let page = http(47714, "GET / HTTP/1.1\r\nHost: 169.254.47.1:47714\r\n\r\n").await;
+    assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{page}");
+    assert!(page.contains("<title>rdbg</title>"), "{page}");
+
+    let head = http(47714, "HEAD /?x=1 HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n") && head.ends_with("\r\n\r\n"), "{head}");
+
+    let missing = http(47714, "GET /etc/passwd HTTP/1.1\r\n\r\n").await;
+    assert!(missing.starts_with("HTTP/1.1 404 "), "{missing}");
+
+    // A host header that is not an address stays out of the page.
+    let page = http(47714, "GET / HTTP/1.1\r\nHost: <script>\r\n\r\n").await;
+    assert!(!page.contains("<script>"), "{page}");
+
+    let agent = http(47714, "GET /rdbg.exe HTTP/1.1\r\n\r\n").await;
+    if rdbg_hub::web::has_agents() {
+        assert!(page.contains("href=\"/rdbg.exe\""), "{page}");
+        assert!(agent.contains("Content-Disposition: attachment; filename=\"rdbg.exe\""));
+        // Windows programs start with "MZ".
+        assert!(agent.contains("\r\n\r\nMZ"));
+    } else {
+        assert!(page.contains("built without the agent programs"), "{page}");
+        assert!(agent.starts_with("HTTP/1.1 404 "), "{agent}");
+    }
+
+    // The agent on the same port was not disturbed.
+    let out = ok(&hub, "run_command", json!({"command": "echo still here"})).await;
+    assert!(out.contains("still here"), "{out}");
+}

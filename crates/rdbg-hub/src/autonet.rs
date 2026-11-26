@@ -4,7 +4,8 @@
 //! NetworkManager's normal wired profile never finishes connecting and the
 //! port ends up down. While the hub runs, this module watches the wired
 //! ports; when one has a cable but gets no address for a while, it activates
-//! a profile that only uses self-assigned (link-local) addresses. Unplugging
+//! a profile with a fixed address in the self-assigned (link-local) range,
+//! which a client without DHCP also ends up in. Unplugging
 //! the cable ends that profile, and the next cable gets the normal one again.
 
 use crate::Hub;
@@ -15,6 +16,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub const PROFILE: &str = "rdbg-direct";
+/// The laptop's address in direct-cable mode. It lies in the range machines
+/// assign themselves without DHCP, so the client reaches it unconfigured, and
+/// it is fixed so the download page always has the same address.
+pub const ADDRESS: &str = "169.254.47.1";
 /// How long a port may wait for DHCP before it is switched. DHCP on a normal
 /// network answers within a few seconds.
 const WAIT: Duration = Duration::from_secs(12);
@@ -81,14 +86,50 @@ fn activate(device: &str) -> Result<(), String> {
         let user = std::env::var("USER").unwrap_or_default();
         nmcli(&[
             "connection", "add", "type", "ethernet", "con-name", PROFILE,
-            "ipv4.method", "link-local", "ipv6.method", "link-local",
             "connection.autoconnect", "no",
             "connection.permissions", &format!("user:{user}"),
         ])?;
     }
+    // Also brings a profile made by an older hub up to date.
+    nmcli(&[
+        "connection", "modify", PROFILE,
+        "ipv4.method", "manual", "ipv4.addresses", &format!("{ADDRESS}/16"),
+        "ipv4.never-default", "yes", "ipv6.method", "link-local",
+    ])?;
     nmcli(&["--wait", "20", "connection", "up", PROFILE, "ifname", device])?;
     ACTIVATED.store(true, Ordering::Relaxed);
     Ok(())
+}
+
+/// Parse `ip -4 neigh show dev <port>`: addresses of machines on the cable
+/// that are outside the self-assigned range, i.e. clients with a fixed address.
+pub fn parse_fixed_neighbors(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter(|line| line.contains(" lladdr "))
+        .filter_map(|line| line.split(' ').next())
+        .filter(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| !ip.is_link_local()))
+        .map(str::to_string)
+        .collect()
+}
+
+/// A client with a fixed address reaches the laptop, but the answers would
+/// leave through the laptop's default route (Wi-Fi). Send them down the cable.
+fn route_fixed_clients(device: &str, routed: &mut Vec<String>) {
+    let Ok(out) = Command::new("ip").args(["-4", "neigh", "show", "dev", device]).output() else {
+        return;
+    };
+    for ip in parse_fixed_neighbors(&String::from_utf8_lossy(&out.stdout)) {
+        if routed.contains(&ip) {
+            continue;
+        }
+        match nmcli(&["device", "modify", device, "+ipv4.routes", &format!("{ip}/32")]) {
+            Ok(_) => eprintln!("rdbg-hub: client {ip} on {device} has a fixed address; routing it over the cable"),
+            Err(e) => eprintln!("rdbg-hub: could not add a route to {ip} on {device}: {e}"),
+        }
+        // Remembered on failure too, so the error is not repeated every poll.
+        routed.push(ip);
+    }
 }
 
 /// Start watching the wired ports. Does nothing without NetworkManager.
@@ -99,6 +140,8 @@ pub fn spawn(hub: Arc<Hub>) {
     std::thread::spawn(move || {
         let mut waiting: HashMap<String, Instant> = HashMap::new();
         let mut retry_after: HashMap<String, Instant> = HashMap::new();
+        // Fixed-address clients that got a route, per port in direct mode.
+        let mut routed: HashMap<String, Vec<String>> = HashMap::new();
         loop {
             let mut status = String::new();
             let devices = nmcli(&["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
@@ -106,10 +149,13 @@ pub fn spawn(hub: Arc<Hub>) {
                 .unwrap_or_default();
             for device in devices {
                 let name = &device.name;
-                if device.connection == PROFILE {
+                if device.connection != PROFILE {
+                    routed.remove(name);
+                } else if device.state == "connected" {
+                    route_fixed_clients(name, routed.entry(name.clone()).or_default());
                     status = format!(
-                        "Direct-cable mode is active on LAN port {name} (no DHCP, \
-                         self-assigned addresses)."
+                        "Direct-cable mode is active on LAN port {name} (no DHCP; this \
+                         laptop is {ADDRESS})."
                     );
                 }
                 let blocked = retry_after.get(name).is_some_and(|t| Instant::now() < *t);
@@ -165,5 +211,10 @@ mod tests {
             .map(|d| d.name.as_str())
             .collect();
         assert_eq!(needing, ["enp0s31f6", "eth1"]);
+
+        let neighbors = "192.168.100.35 lladdr d8:5e:d3:09:b0:b6 STALE \n\
+                         169.254.12.7 lladdr d8:5e:d3:09:b0:b7 REACHABLE \n\
+                         192.168.100.1 FAILED \n";
+        assert_eq!(parse_fixed_neighbors(neighbors), ["192.168.100.35"]);
     }
 }

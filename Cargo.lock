@@ -655,6 +655,7 @@ name = "rdbg-hub"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "if-addrs",
  "rdbg-agent",
  "rdbg-proto",
  "serde_json",

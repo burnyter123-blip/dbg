@@ -6,6 +6,7 @@ pub mod client;
 pub mod mcp;
 pub mod text;
 pub mod tools;
+pub mod web;
 
 use anyhow::{Context, Result, bail};
 use client::Client;
@@ -113,6 +114,10 @@ impl Hub {
 
     async fn serve(self: Arc<Self>, mut stream: TcpStream, addr: SocketAddr) -> Result<()> {
         let _ = stream.set_nodelay(true);
+        // A browser asking for the agent download page, not an agent.
+        if web::is_http(&stream).await {
+            return web::serve(stream, addr).await;
+        }
         let hs =
             tokio::time::timeout(Duration::from_secs(10), secure::handshake(&mut stream, false))
                 .await
