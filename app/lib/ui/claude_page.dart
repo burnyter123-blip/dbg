@@ -110,7 +110,7 @@ class _ClaudePageState extends State<ClaudePage> {
         ),
         IconButton(
           tooltip: 'Close Claude',
-          icon: const Icon(Lucide.x),
+          icon: const Icon(Lucide.panelRight),
           onPressed: context.pages.closeClaude,
         ),
       ],

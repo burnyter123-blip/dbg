@@ -15,6 +15,7 @@ import 'ui/contrast.dart';
 import 'ui/scope.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
+import 'ui/window_frame.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,7 +81,7 @@ class RdbgApp extends StatelessWidget {
                   touch: state.platform.isPhone || !context.isWide,
                   contrast: MediaQuery.highContrastOf(context),
                 ),
-                child: child!,
+                child: WindowFrame(child: child!),
               ),
             );
           },

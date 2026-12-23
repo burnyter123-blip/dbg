@@ -18,6 +18,8 @@ import 'package:rdbg_app/ui/screen_surface.dart';
 import 'package:rdbg_app/ui/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:rdbg_app/platform/app_window.dart';
+
 import 'support/fake_backend.dart';
 
 class _Link implements DeviceLink {
@@ -111,6 +113,7 @@ void main() {
     WidgetTester tester,
     Size size, {
     bool isPhone = false,
+    AppWindow? window,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -145,7 +148,8 @@ void main() {
       ...screenAnswers(),
     });
     bluetooth = _Bluetooth();
-    platform = FakePlatform(isPhone: isPhone, bluetooth: bluetooth);
+    platform = FakePlatform(isPhone: isPhone, bluetooth: bluetooth)
+      ..window = window;
     state = AppState(
       backend: backend,
       settings: await Settings.load(MemorySecretStore()),
@@ -933,6 +937,58 @@ void main() {
     await tester.tap(find.text('End rescue mode'));
     await tester.pumpAndSettle();
     expect(lastCall()['arguments'], {'image': 'agent'});
+  });
+
+  for (final (name, size) in [('narrow', _phone), ('wide', _desktop)]) {
+    testWidgets('the app is its own title bar when $name', (tester) async {
+      final window = FakeWindow();
+      await start(tester, size, window: window);
+      await tester.pumpAndSettle();
+      Finder button(String label) => find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.label == label,
+      );
+      await tester.tap(button('Minimize'));
+      await tester.tap(button('Maximize'));
+      expect(window.calls, ['minimize', 'toggleMaximized']);
+      window.calls.clear();
+      window.shape.value = WindowShape.maximized;
+      await tester.pump();
+      expect(button('Maximize'), findsNothing);
+      await tester.tap(button('Restore'));
+      await tester.tap(button('Close'));
+      expect(window.calls, ['toggleMaximized', 'close']);
+      window.calls.clear();
+
+      final empty = Offset(size.width / 2, 20);
+      await tester.dragFrom(empty, const Offset(80, 40));
+      expect(window.calls, ['move']);
+      window.calls.clear();
+      await tester.tapAt(empty);
+      await tester.tapAt(empty);
+      await tester.tapAt(empty);
+      expect(window.calls, ['toggleMaximized']);
+      window.calls.clear();
+      await tester.dragFrom(
+        Offset(size.width / 2, size.height / 2),
+        const Offset(80, 40),
+      );
+      expect(window.calls, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('buttons in the bar work next to those of the window', (
+    tester,
+  ) async {
+    final window = FakeWindow();
+    await start(tester, _desktop, window: window);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open Claude'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close Claude'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Open Claude').hitTestable(), findsOne);
+    expect(window.calls, isEmpty);
   });
 
   testWidgets('another agent leads to its session code', (tester) async {

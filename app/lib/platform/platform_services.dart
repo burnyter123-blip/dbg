@@ -5,11 +5,15 @@ import 'package:file_selector/file_selector.dart' as selector;
 import '../link/bluez_link.dart';
 import '../link/device_link.dart';
 import 'android_services.dart';
+import 'app_window.dart';
 
 /// Everything that differs between Linux and Android, in one place. File
 /// operations fail with `BackendException`.
 abstract interface class PlatformServices {
   DeviceTransport createBluetooth();
+
+  /// Null where the app has no window of its own.
+  AppWindow? get window;
 
   /// A touch screen, an on-screen keyboard, and no paths that mean anything to
   /// the operator.
@@ -67,6 +71,9 @@ PlatformServices platformServices() => switch (Platform.operatingSystem) {
 };
 
 class LinuxServices implements PlatformServices {
+  @override
+  final AppWindow window = LinuxWindow();
+
   @override
   DeviceTransport createBluetooth() => BluezTransport();
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../core/backend.dart';
 import '../link/android_link.dart';
 import '../link/device_link.dart';
+import 'app_window.dart';
 import 'platform_services.dart';
 
 /// Android, through `Host.kt`, `Documents.kt` and `ConnectionService.kt`.
@@ -20,6 +21,9 @@ class AndroidServices implements PlatformServices {
 
   @override
   DeviceTransport createBluetooth() => AndroidTransport();
+
+  @override
+  AppWindow? get window => null;
 
   @override
   bool get isPhone => true;

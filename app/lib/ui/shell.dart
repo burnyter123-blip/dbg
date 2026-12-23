@@ -17,6 +17,7 @@ import 'side_list.dart';
 import 'start_page.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
+import 'window_frame.dart';
 
 /// The window: one page after the other on phones; on computers a list at the
 /// side, a page, and Claude next to it.
@@ -320,7 +321,8 @@ class _ShellState extends State<Shell>
         bottom: false,
         child: Column(
           children: [
-            const SimulatedBar(),
+            // At the top it would be in the way of the window's buttons.
+            if (!context.hasOwnFrame) const SimulatedBar(),
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -363,6 +365,7 @@ class _ShellState extends State<Shell>
                 ],
               ),
             ),
+            if (context.hasOwnFrame) const SimulatedBar(),
           ],
         ),
       ),

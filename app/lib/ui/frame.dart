@@ -10,6 +10,7 @@ import 'navigation.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'window_frame.dart';
 
 /// A page with its bar. On phones that is a back button, the title above the
 /// state of the connection and one action; on computers a line of tools.
@@ -293,6 +294,11 @@ class _WideBar extends StatelessWidget {
               icon: const Icon(Lucide.panelRight),
               onPressed: context.pages.openClaude,
             ),
+          // Next to the page is Claude, which then has the buttons.
+          if (page == AppPage.claude ||
+              !pages.isClaudeOpen ||
+              pages.isFullScreen)
+            SizedBox(width: context.windowControlsRoom),
         ],
       ),
     );

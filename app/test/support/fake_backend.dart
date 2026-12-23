@@ -1,9 +1,10 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:rdbg_app/core/backend.dart';
 import 'package:rdbg_app/link/device_link.dart';
+import 'package:rdbg_app/platform/app_window.dart';
 import 'package:rdbg_app/platform/platform_services.dart';
 import 'package:rdbg_app/settings.dart';
 
@@ -108,6 +109,21 @@ class NoBluetooth implements DeviceTransport {
   Future<void> forget(FoundDevice device) async {}
 }
 
+class FakeWindow implements AppWindow {
+  final calls = <String>[];
+
+  @override
+  final ValueNotifier<WindowShape> shape = ValueNotifier(WindowShape.floating);
+  @override
+  void move() => calls.add('move');
+  @override
+  void minimize() => calls.add('minimize');
+  @override
+  void toggleMaximized() => calls.add('toggleMaximized');
+  @override
+  void close() => calls.add('close');
+}
+
 class FakePlatform implements PlatformServices {
   FakePlatform({this.isPhone = false, DeviceTransport? bluetooth})
     : _bluetooth = bluetooth ?? NoBluetooth();
@@ -118,6 +134,9 @@ class FakePlatform implements PlatformServices {
   final bool isPhone;
   @override
   bool get offersMcpServer => !isPhone;
+
+  @override
+  AppWindow? window;
 
   final disconnects = StreamController<void>.broadcast();
   final connections = <String?>[];
