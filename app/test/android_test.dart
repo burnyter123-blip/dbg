@@ -49,8 +49,6 @@ void main() {
   late _Android android;
   late AndroidTransport transport;
 
-  Future<int?> noPasskey() => fail('Android asks for the passkey itself.');
-
   setUp(() {
     android = _Android();
     transport = AndroidTransport();
@@ -89,14 +87,14 @@ void main() {
       message: 'Pairing was cancelled.',
     );
     await expectLater(
-      transport.connect(_device, noPasskey),
+      transport.connect(_device),
       throwsA(allOf(isA<LinkException>(), isNot(isA<PermissionException>()))),
     );
   });
 
   test('a link delivers its own notifications until it is closed', () async {
-    final old = await transport.connect(_device, noPasskey);
-    final link = await transport.connect(_device, noPasskey);
+    final old = await transport.connect(_device);
+    final link = await transport.connect(_device);
     expect(link.payload, 512);
     final received = <int>[];
     final done = link.data.listen(received.addAll).asFuture<void>();

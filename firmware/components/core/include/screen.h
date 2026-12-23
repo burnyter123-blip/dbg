@@ -23,7 +23,6 @@ typedef enum {
 typedef enum {
     BLE_ADVERTISING,
     BLE_SECURING,
-    BLE_PAIRING,
     BLE_CONNECTED,
 } ble_state_t;
 
@@ -33,7 +32,8 @@ typedef struct {
     const char *firmware;
     const char *device_name;
     ble_state_t ble;
-    uint32_t passkey;
+    /* A new device can pair now. */
+    bool pairing_open;
     bool agent_connected;
     /* Data flows between app and agent. */
     bool app_attached;
@@ -51,8 +51,6 @@ typedef struct {
 
 typedef struct {
     screen_row_t rows[SCREEN_ROWS];
-    /* The passkey in large digits over rows 1 to 3, or empty. */
-    char passkey[7];
 } screen_t;
 
 typedef struct {

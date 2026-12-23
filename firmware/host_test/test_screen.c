@@ -45,16 +45,21 @@ static void test_idle(void)
     CHECK_TEXT(screen.rows[2].text, "BLE: rdbg-A1B2");
     CHECK_TEXT(screen.rows[3].text, "Drive: agent");
     CHECK_TEXT(screen.rows[4].text, "No input");
-    CHECK_TEXT(screen.passkey, "");
 }
 
-static void test_passkey(void)
+static void test_pairing(void)
 {
-    status.ble = BLE_PAIRING;
-    status.passkey = 4711;
+    status.pairing_open = true;
     compose("pairing");
-    CHECK_TEXT(screen.passkey, "004711");
-    CHECK_TEXT(screen.rows[0].text, "PAIRING rdbg-A1B2");
+    CHECK_TEXT(screen.rows[2].text, "Pair: rdbg-A1B2");
+    led_color_t open = screen_led(&status);
+    CHECK(open.red == 160 && open.green == 100);
+    status.ble = BLE_CONNECTED;
+    compose("connected");
+    CHECK_TEXT(screen.rows[2].text, "App: connected");
+    status.ble = BLE_ADVERTISING;
+    status.pairing_open = false;
+    CHECK(screen_led(&status).red != 160);
 }
 
 static void test_input_is_always_visible(void)
@@ -89,7 +94,7 @@ int main(int argc, char **argv)
 {
     image_directory = argc > 1 ? argv[1] : NULL;
     RUN(test_idle);
-    RUN(test_passkey);
+    RUN(test_pairing);
     RUN(test_input_is_always_visible);
     RUN(test_card_problems);
 }

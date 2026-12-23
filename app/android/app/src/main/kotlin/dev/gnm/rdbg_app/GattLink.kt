@@ -84,11 +84,11 @@ class GattLink(
     /**
      * Pairs before connecting. The device asks for pairing on every new
      * connection, and Android treats that as a stranger's request: it first asks
-     * whether to pair at all, in a notification, and then for the passkey.
+     * whether to pair at all, in a notification.
      */
     private fun pair() {
         state = State.PAIRING
-        within(PAIR_MS, "No passkey was entered in time.")
+        within(PAIR_MS, "The dongle was not paired in time.")
         if (!device.createBond() && device.bondState != BluetoothDevice.BOND_BONDING) {
             end("Android could not start pairing.")
         }
@@ -326,11 +326,11 @@ class GattLink(
         const val EXTRA_REASON = "android.bluetooth.device.extra.REASON"
 
         fun bondProblem(reason: Int) = when (reason) {
-            // Android says the same for both.
-            1 -> "Pairing failed: the passkey was wrong, or the window was cancelled."
-            2, 3, 8 -> "Pairing was cancelled."
+            // Refused by the device, or cancelled: Android does not tell them apart.
+            1, 2, 3, 8 -> "The dongle did not pair. If it was paired before, press the button on it " +
+                "and try again within a minute."
             4 -> "Pairing failed: the device is out of range."
-            6 -> "Pairing failed: no passkey was entered in time."
+            6 -> "Pairing failed: the dongle did not answer in time."
             else -> "Pairing failed (reason $reason)."
         }
 

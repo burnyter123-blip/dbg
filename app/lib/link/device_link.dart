@@ -22,6 +22,11 @@ class LinkException implements Exception {
   String toString() => message;
 }
 
+/// Why a device refuses to pair. It knows other devices by then.
+const pairingRefused =
+    'The dongle did not pair. If it was paired before, press the button on it '
+    'and try again within a minute.';
+
 /// The operator has not given the app a permission that it needs.
 class PermissionException extends LinkException {
   const PermissionException(super.message);
@@ -44,16 +49,13 @@ class FoundDevice {
   final bool paired;
 }
 
-/// Asks the operator for the passkey on the device's screen. Null cancels.
-typedef PasskeyPrompt = Future<int?> Function();
-
 /// A way to reach devices: Bluetooth, or the simulator.
 abstract interface class DeviceTransport {
   /// Emits the full list whenever it changes. Scans while it is listened to.
   Stream<List<FoundDevice>> scan();
 
   /// Connect, pair if necessary, and subscribe to *control*.
-  Future<DeviceLink> connect(FoundDevice device, PasskeyPrompt askPasskey);
+  Future<DeviceLink> connect(FoundDevice device);
 
   /// Remove the pairing.
   Future<void> forget(FoundDevice device);

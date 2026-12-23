@@ -27,10 +27,8 @@ class SimulatedTransport implements DeviceTransport {
   ]);
 
   @override
-  Future<DeviceLink> connect(
-    FoundDevice device,
-    PasskeyPrompt askPasskey,
-  ) async => _SimulatedLink(_native, payload, speed, _log.add);
+  Future<DeviceLink> connect(FoundDevice device) async =>
+      _SimulatedLink(_native, payload, speed, _log.add);
 
   @override
   Future<void> forget(FoundDevice device) async {}

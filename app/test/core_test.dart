@@ -58,7 +58,7 @@ void main() {
 
   Future<void> connect() async {
     final device = (await state.simulator!.scan().first).single;
-    await state.connect(state.simulator!, device, () async => null);
+    await state.connect(state.simulator!, device);
     await until(() => state.payloads.isNotEmpty);
   }
 

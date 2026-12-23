@@ -109,16 +109,42 @@ fn detail_text(elevated: bool, fingerprint: Option<&str>) -> String {
     )
 }
 
+fn relaunch_args(args: &Args, address: &str) -> String {
+    let mut text = format!("--port {}", args.port);
+    match &args.serial {
+        Some(SerialTarget::Path(path)) => text.push_str(&format!(" --serial \"{path}\"")),
+        Some(SerialTarget::Detect) => text.push_str(" --serial"),
+        None => {}
+    }
+    match address.trim() {
+        "" => text,
+        address => format!("\"{address}\" {text}"),
+    }
+}
+
 pub fn run(args: Args) {
+    let elevated = platform::is_elevated();
+    // The person at the PC answers the prompt. Without the rights the agent
+    // still starts, and its window says so.
+    let refused = args.admin && !elevated;
+    if refused {
+        let address = args.address.as_deref().unwrap_or_default();
+        if platform::relaunch_elevated(&relaunch_args(&args, address)) {
+            return;
+        }
+    }
     if nwg::init().is_err() {
         return crate::run_console(args);
     }
     let _ = nwg::Font::set_global_family("Segoe UI");
-    let elevated = platform::is_elevated();
     let ui = match build(&args, elevated) {
         Ok(ui) => ui,
         Err(_) => return crate::run_console(args),
     };
+
+    if refused {
+        ui.log.append("Administrator rights were not given; continuing without them\r\n");
+    }
 
     // Events travel from the network thread to the window through a queue;
     // the notice wakes the window's message loop.
@@ -161,19 +187,7 @@ pub fn run(args: Args) {
             Event::OnButtonClick if handle == ui.connect => connect(),
             Event::OnKeyEnter if handle == ui.addr => connect(),
             Event::OnButtonClick if handle == ui.admin => {
-                let mut relaunch_args = format!("--port {port}");
-                match &args.serial {
-                    Some(SerialTarget::Path(path)) => {
-                        relaunch_args.push_str(&format!(" --serial \"{path}\""));
-                    }
-                    Some(SerialTarget::Detect) => relaunch_args.push_str(" --serial"),
-                    None => {}
-                }
-                let addr = ui.addr.text();
-                if !addr.trim().is_empty() {
-                    relaunch_args = format!("\"{}\" {relaunch_args}", addr.trim());
-                }
-                if platform::relaunch_elevated(&relaunch_args) {
+                if platform::relaunch_elevated(&relaunch_args(&args, &ui.addr.text())) {
                     nwg::stop_thread_dispatch();
                 }
             }

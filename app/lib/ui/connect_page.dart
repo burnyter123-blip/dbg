@@ -96,22 +96,10 @@ class _ConnectPageState extends State<ConnectPage> {
     });
     final state = AppScope.read(context);
     final host = context;
-    await state.connect(transport, device, _askPasskey);
+    await state.connect(transport, device);
     if (!host.mounted) return;
     if (state.phase == LinkPhase.connected) host.thud();
     if (state.phase == LinkPhase.disconnected && mounted) setState(_start);
-  }
-
-  Future<int?> _askPasskey() async {
-    final text = await askText(
-      context,
-      title: 'Pair with the dongle',
-      note: 'Enter the six digits on the display of the dongle.',
-      action: 'Pair',
-      keyboard: TextInputType.number,
-      isCode: true,
-    );
-    return text == null ? null : int.tryParse(text.replaceAll(' ', ''));
   }
 
   Future<void> _forget(FoundDevice device) async {
@@ -160,9 +148,8 @@ class _ConnectPageState extends State<ConnectPage> {
     PageIntro(
       title: 'Connecting to ${state.device!.name}',
       text: context.isPhone && !state.device!.paired
-          ? 'Android asks for a pairing code: enter the six digits on the '
-                'display of the dongle. If no window opens, look in the '
-                'notifications.'
+          ? 'If Android asks whether to pair, confirm it. If no window opens, '
+                'look in the notifications.'
           : null,
     ),
     const _Progress('This can take a few seconds'),

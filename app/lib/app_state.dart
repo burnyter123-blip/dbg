@@ -288,17 +288,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> connect(
-    DeviceTransport transport,
-    FoundDevice found,
-    PasskeyPrompt askPasskey,
-  ) async {
+  Future<void> connect(DeviceTransport transport, FoundDevice found) async {
     phase = LinkPhase.connecting;
     device = found;
     problem = null;
     notifyListeners();
     try {
-      final link = _link = await transport.connect(found, askPasskey);
+      final link = _link = await transport.connect(found);
       isSimulated = identical(transport, simulator);
       phase = LinkPhase.connected;
       backend.attach(link);
@@ -371,7 +367,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> say(String text) => conversation.say(
     text,
-    ClaudeApi(auth: _claudeAuth(), client: _httpClient, endpoint: claudeEndpoint),
+    ClaudeApi(
+      auth: _claudeAuth(),
+      client: _httpClient,
+      endpoint: claudeEndpoint,
+    ),
     settings.model,
   );
 

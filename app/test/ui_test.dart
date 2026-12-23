@@ -41,9 +41,9 @@ class _Link implements DeviceLink {
   Future<void> writeData(Uint8List bytes) async {}
 }
 
-/// A device that asks for a passkey.
+/// A device that pairs without a code, or refuses.
 class _Bluetooth extends NoBluetooth {
-  int? passkey;
+  LinkException? refusal;
   LinkException? problem;
 
   /// Whether a search continues after the first result.
@@ -61,9 +61,8 @@ class _Bluetooth extends NoBluetooth {
   }
 
   @override
-  Future<DeviceLink> connect(FoundDevice device, PasskeyPrompt ask) async {
-    passkey = await ask();
-    if (passkey == null) throw const LinkException('Pairing was cancelled.');
+  Future<DeviceLink> connect(FoundDevice device) async {
+    if (refusal case final refusal?) throw refusal;
     return _Link();
   }
 }
@@ -126,6 +125,11 @@ void main() {
             'os': 'windows',
           },
           {
+            'id': 'windows-run-admin',
+            'name': 'Start the agent as administrator (Win+R)',
+            'os': 'windows',
+          },
+          {
             'id': 'linux-run',
             'name': 'Start the agent (Alt+F2)',
             'os': 'linux',
@@ -166,8 +170,6 @@ void main() {
 
   Future<void> connect(WidgetTester tester, {bool withAgent = true}) async {
     await pair(tester);
-    await tester.enterText(find.byType(TextField).last, '012 345');
-    await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
     // The page waits for the first status with an indicator that moves.
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -255,7 +257,6 @@ void main() {
     testWidgets('every page fits at $name width', (tester) async {
       await start(tester, size);
       await connect(tester);
-      expect(bluetooth.passkey, 12345);
       expect(state.phase, LinkPhase.connected);
       expect(find.text('ABCD-EFGH'), findsWidgets);
       expect(
@@ -295,6 +296,21 @@ void main() {
     expect(find.text('Start'), findsOne);
     expect(find.textContaining('types garbage'), findsOne);
     expect(find.textContaining('the person at the PC confirms'), findsOne);
+    final asAdministrator = find.widgetWithText(
+      FilledButton,
+      'Start as administrator',
+    );
+    expect(find.widgetWithText(OutlinedButton, 'Start'), findsOne);
+    expect(
+      tester.getTopLeft(asAdministrator).dy,
+      lessThan(tester.getTopLeft(find.text('Start')).dy),
+    );
+    await reveal(tester, asAdministrator);
+    await tester.tap(asAdministrator);
+    await tester.pumpAndSettle();
+    expect(backend.sent('call_tool').last['arguments'], {
+      'id': 'windows-run-admin',
+    });
     await reveal(tester, find.text('Start'));
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
@@ -348,12 +364,12 @@ void main() {
     expect(find.textContaining('imulated'), findsNothing);
   });
 
-  testWidgets('a cancelled pairing is explained', (tester) async {
+  testWidgets('a refused pairing says how to allow it', (tester) async {
     await start(tester, _phone);
+    bluetooth.refusal = const LinkException(pairingRefused);
     await pair(tester);
-    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Pairing was cancelled.'), findsOneWidget);
+    expect(find.text(pairingRefused), findsOneWidget);
   });
 
   testWidgets('deleting asks first', (tester) async {
@@ -886,7 +902,7 @@ void main() {
     await reveal(tester, find.text('Start the agent again'));
     await tester.tap(find.text('Start the agent again'));
     await tester.pumpAndSettle();
-    expect(find.text('Start').hitTestable(), findsOne);
+    expect(find.text('Start as administrator').hitTestable(), findsOne);
     backend.emit({
       'event': 'agent',
       'agent': {..._agent, 'session_code': 'WXYZ-2345'},
@@ -1340,36 +1356,37 @@ void main() {
       }
     });
 
-    testWidgets('a Claude subscription is chosen and connected in the browser', (
-      tester,
-    ) async {
-      await start(tester, _desktop);
-      await connect(tester);
-      await open(tester, AppPage.settings);
-      await reveal(tester, find.text('Subscription'));
-      await tester.tap(find.text('Subscription'));
-      await tester.pumpAndSettle();
-      // Nothing is connected yet, so the button to connect shows.
-      expect(find.text('Connect Claude'), findsOne);
+    testWidgets(
+      'a Claude subscription is chosen and connected in the browser',
+      (tester) async {
+        await start(tester, _desktop);
+        await connect(tester);
+        await open(tester, AppPage.settings);
+        await reveal(tester, find.text('Subscription'));
+        await tester.tap(find.text('Subscription'));
+        await tester.pumpAndSettle();
+        // Nothing is connected yet, so the button to connect shows.
+        expect(find.text('Connect Claude'), findsOne);
 
-      await tester.tap(find.text('Connect Claude'));
-      await tester.pumpAndSettle();
-      // The sign-in page was opened in the browser and the code is asked for.
-      expect(platform.openedUrls.single.host, 'claude.ai');
-      expect(find.text('Paste the code'), findsOne);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Connect Claude'));
+        await tester.pumpAndSettle();
+        // The sign-in page was opened in the browser and the code is asked for.
+        expect(platform.openedUrls.single.host, 'claude.ai');
+        expect(find.text('Paste the code'), findsOne);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
 
-      // Once the subscription is connected, it can be disconnected again.
-      await state.settings.setSubscription(
-        ClaudeTokens(
-          access: 'a',
-          refresh: 'r',
-          expiresAt: DateTime.now().add(const Duration(hours: 1)),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Disconnect the Claude subscription'), findsOne);
-    });
+        // Once the subscription is connected, it can be disconnected again.
+        await state.settings.setSubscription(
+          ClaudeTokens(
+            access: 'a',
+            refresh: 'r',
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Disconnect the Claude subscription'), findsOne);
+      },
+    );
   });
 }

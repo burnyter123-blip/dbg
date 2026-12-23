@@ -177,7 +177,7 @@ static screen_status_t read_status(void)
         .firmware = device_firmware_version(),
         .device_name = ble_device_name(),
         .ble = ble_state(),
-        .passkey = ble_passkey(),
+        .pairing_open = ble_pairing_open(),
         .agent_connected = bridge_agent_connected(),
         .app_attached = bridge_app_attached(),
         .sd_present = storage_present(),
@@ -194,9 +194,8 @@ static void display_task(void *argument)
     while (true) {
         screen_status_t status = read_status();
         screen_compose(&status, &next);
-        bool all = first || strcmp(shown.passkey, next.passkey) != 0;
         for (int row = 0; row < SCREEN_ROWS; row++) {
-            if (all || memcmp(&shown.rows[row], &next.rows[row], sizeof(next.rows[row])) != 0) {
+            if (first || memcmp(&shown.rows[row], &next.rows[row], sizeof(next.rows[row])) != 0) {
                 draw_row(&next, row);
             }
         }

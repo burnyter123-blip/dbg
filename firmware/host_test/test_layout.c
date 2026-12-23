@@ -170,7 +170,7 @@ static void test_payloads(void)
     static const bootstrap_keyboard_t keyboard = {.press = replay_press, .wait = replay_wait};
     static payload_info_t payloads[CONTROL_MAX_PAYLOADS];
     size_t count = bootstrap_list(payloads, CONTROL_MAX_PAYLOADS);
-    CHECK(count == 3);
+    CHECK(count == 4);
     for (size_t i = 0; i < count; i++) {
         char german[256];
         new_pc(&replay_pc, "de");

@@ -10,14 +10,14 @@ import 'device_link.dart';
 
 /// Bluetooth LE through BlueZ on Linux.
 ///
-/// It talks to BlueZ directly because pairing needs an agent for the passkey,
+/// It talks to BlueZ directly because pairing needs an agent,
 /// and because notifications must arrive complete and in order: BlueZ gives
 /// them one by one through a socket (AcquireNotify), while the D-Bus property
 /// only holds the latest value.
 class BluezTransport implements DeviceTransport {
   BlueZClient? _client;
   final _bus = DBusClient.system();
-  final _agent = _PasskeyAgent();
+  final _agent = _PairingAgent();
 
   Future<BlueZClient> _connected() async {
     if (_client case final client?) return client;
@@ -27,7 +27,7 @@ class BluezTransport implements DeviceTransport {
       await client.registerAgent(
         _agent,
         path: DBusObjectPath('/dev/gnm/rdbg/agent'),
-        capability: BlueZAgentCapability.keyboardOnly,
+        capability: BlueZAgentCapability.noInputNoOutput,
       );
     } on Object {
       // The package throws strings when BlueZ is missing.
@@ -95,17 +95,11 @@ class BluezTransport implements DeviceTransport {
   );
 
   @override
-  Future<DeviceLink> connect(
-    FoundDevice found,
-    PasskeyPrompt askPasskey,
-  ) async {
+  Future<DeviceLink> connect(FoundDevice found) async {
     await _adapter();
     final device = _find(found);
     try {
-      if (!await _property(device, 'Paired')) {
-        _agent.prompt = askPasskey;
-        await device.pair();
-      }
+      if (!await _property(device, 'Paired')) await _agent.pair(device);
       if (!await _property(device, 'Connected')) await device.connect();
       await _servicesResolved(device);
       return await _BluezLink.open(device);
@@ -163,10 +157,13 @@ Future<void> _hangUp(BlueZDevice device) async {
 
 LinkException _problem(String what, DBusMethodResponseException error) {
   final name = error.response.errorName;
+  if (name.endsWith('.AuthenticationFailed') ||
+      name.endsWith('.AuthenticationRejected')) {
+    return const LinkException(pairingRefused);
+  }
   final reason = switch (name.split('.').last) {
     'AuthenticationCanceled' => 'pairing was cancelled',
-    'AuthenticationFailed' => 'the passkey was not accepted',
-    'AuthenticationTimeout' => 'no passkey was entered in time',
+    'AuthenticationTimeout' => 'the dongle did not answer in time',
     'NotAuthorized' ||
     'NotPermitted' => 'the device refused; remove the pairing and pair again',
     _ => error.response.values.map((value) => value.toNative()).join(' '),
@@ -174,16 +171,24 @@ LinkException _problem(String what, DBusMethodResponseException error) {
   return LinkException('$what: ${reason.isEmpty ? name : reason}.');
 }
 
-class _PasskeyAgent extends BlueZAgent {
-  PasskeyPrompt? prompt;
+/// Pairing needs no code, but BlueZ may still ask whether it is wanted.
+class _PairingAgent extends BlueZAgent {
+  String? _address;
+
+  Future<void> pair(BlueZDevice device) async {
+    _address = device.address;
+    try {
+      await device.pair();
+    } finally {
+      _address = null;
+    }
+  }
 
   @override
-  Future<BlueZAgentPasskeyResponse> requestPasskey(BlueZDevice device) async {
-    final passkey = await prompt?.call();
-    return passkey == null
-        ? BlueZAgentPasskeyResponse.canceled()
-        : BlueZAgentPasskeyResponse.success(passkey);
-  }
+  Future<BlueZAgentResponse> requestAuthorization(BlueZDevice device) async =>
+      device.address == _address
+      ? BlueZAgentResponse.success()
+      : BlueZAgentResponse.rejected();
 }
 
 class _BluezLink implements DeviceLink {

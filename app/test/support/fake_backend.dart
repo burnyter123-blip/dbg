@@ -101,7 +101,7 @@ class NoBluetooth implements DeviceTransport {
       Stream.error(const LinkException('No Bluetooth adapter.'));
 
   @override
-  Future<DeviceLink> connect(FoundDevice device, PasskeyPrompt askPasskey) =>
+  Future<DeviceLink> connect(FoundDevice device) =>
       throw const LinkException('No Bluetooth adapter.');
 
   @override

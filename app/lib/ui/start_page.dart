@@ -178,9 +178,17 @@ class _StartPageState extends State<StartPage> {
     AppState state,
     DeviceStatus status,
   ) {
-    final payloads = [
+    var payloads = [
       for (final payload in state.payloads)
         if (payload.os == status.os) payload,
+    ];
+    // Most work needs these rights, so that button comes first.
+    bool isAdmin(Payload payload) => payload.id.endsWith('-admin');
+    payloads = [
+      for (final payload in payloads)
+        if (isAdmin(payload)) payload,
+      for (final payload in payloads)
+        if (!isAdmin(payload)) payload,
     ];
     final small = context.text.bodySmall!;
     void set(String tool, String key, String value) =>
@@ -238,7 +246,8 @@ class _StartPageState extends State<StartPage> {
               ? 'If Windows asks for administrator rights, the person at the '
                     'PC confirms the prompt.'
               : 'If the PC asks for administrator rights, the person there '
-                    'confirms the prompt.',
+                    'confirms the prompt. On a Wayland desktop, the live '
+                    'screen only works without these rights.',
           textAlign: TextAlign.center,
           style: small,
         ),

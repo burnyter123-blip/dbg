@@ -1279,10 +1279,9 @@ Future<String?> askText(
   String initial = '',
   String? note,
   TextInputType? keyboard,
-  bool isCode = false,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => _TextDialog(title, action, initial, note, keyboard, isCode),
+  builder: (_) => _TextDialog(title, action, initial, note, keyboard),
 );
 
 class _TextDialog extends StatefulWidget {
@@ -1292,7 +1291,6 @@ class _TextDialog extends StatefulWidget {
     this.initial,
     this.note,
     this.keyboard,
-    this.isCode,
   );
 
   final String title;
@@ -1300,9 +1298,6 @@ class _TextDialog extends StatefulWidget {
   final String initial;
   final String? note;
   final TextInputType? keyboard;
-
-  /// Digits that are copied from a display.
-  final bool isCode;
 
   @override
   State<_TextDialog> createState() => _TextDialogState();
@@ -1339,16 +1334,7 @@ class _TextDialogState extends State<_TextDialog> {
           controller: _text,
           autofocus: true,
           keyboardType: widget.keyboard,
-          textAlign: widget.isCode ? TextAlign.center : TextAlign.start,
-          style: widget.isCode
-              ? monospace.copyWith(
-                  fontSize: 28,
-                  height: 1.3,
-                  letterSpacing: 6,
-                  fontWeight: FontWeight.w500,
-                  color: context.palette.ink,
-                )
-              : context.text.bodyLarge,
+          style: context.text.bodyLarge,
           onSubmitted: (_) => _submit(),
         ),
       ],

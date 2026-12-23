@@ -78,7 +78,7 @@ feature.
 | Display | 0.96" ST7735 SPI color LCD, 160×80 |
 | LED | APA102 RGB ×1 |
 | Storage | microSD (TF) slot on SDMMC pins |
-| Button | BOOT (GPIO0) — used only for firmware flashing for now |
+| Button | BOOT (GPIO0) — firmware flashing (held while plugging in); while running: allow pairing for 60 s |
 
 Key pins: SDMMC D0 GPIO14, D1 GPIO17, D2 GPIO21, D3 GPIO18, CLK GPIO12, CMD
 GPIO16; RGB DIN GPIO40 / CLK GPIO39; Button GPIO0. Native USB on GPIO19/20.
@@ -194,7 +194,7 @@ The agent can take screenshots, send a live view and place the pointer.
 
 ## 6. The simple API (app ↔ device control channel)
 
-The app drives everything through this. (No physical-button flow for now.)
+The app drives everything through this. (The button only allows pairing.)
 
 | Call | Purpose |
 |---|---|
@@ -213,10 +213,13 @@ stream. The device does not look inside it.
 ### 6.1 BLE wire format (firmware and app must match this)
 
 GATT service `7d1a0001-5c3e-4b8a-9f21-64b7e0d5a310`, advertised as `rdbg-XXXX`
-(last two bytes of the MAC). Every characteristic requires an encrypted,
-**authenticated** (MITM) link: LE Secure Connections with bonding, the device
-shows a random six-digit passkey on its LCD and the operator enters it in the
-app or OS dialog.
+(last two bytes of the MAC). Every characteristic requires an encrypted
+link to a **paired** (bonded) device: LE Secure Connections, without a code. The
+dongle accepts a new device only while it knows none, and for 60 seconds after
+its button (GPIO0) was pressed; the LCD then shows "Pair:" before its name. At any
+other time it refuses to pair. Without a code, an attacker within range who is
+active at the very moment of pairing could get in between; later connections
+are protected by the keys of that pairing.
 
 | Characteristic | UUID (same tail) | Properties | Content |
 |---|---|---|---|
@@ -332,8 +335,9 @@ The operator picks OS + payload in the app and calls `fire_payload`. The device
 types, via HID (scancodes mapped through the selected layout — **DE default**):
 
 - **Windows**: `Win+R` → a one-liner (in a visible window) that locates the
-  removable drive by volume label and runs `rdbg.exe` from it. UAC accepted by
-  the operator/owner.
+  removable drive by volume label and runs `rdbg.exe` from it. With `--admin`
+  the agent asks for administrator rights first; UAC is accepted by the
+  operator/owner. If they decline, it runs without these rights.
 - **Linux (GNOME / KDE / Cinnamon)**: `Alt+F2` run dialog → a command that finds
   the auto-mounted drive and execs `rdbg`. Other desktops use selectable payload
   profiles. (No headless/TTY targets in scope — desktop auto-mount is assumed.)
@@ -351,8 +355,8 @@ short and the layout tables (DE default, US alternate) live on the SD card.
 
 - **Data pipe (app ↔ agent):** the existing `rdbg` Noise encryption runs
   **end-to-end** through the device. The device sees only ciphertext.
-- **Control channel (app ↔ device):** secured by **BLE bonding + a pairing
-  secret**. This channel can trigger HID, so the device must only accept control
+- **Control channel (app ↔ device):** secured by **BLE bonding**; a new
+  device needs the button on the dongle, except for the first one. This channel can trigger HID, so the device must only accept control
   commands from a bonded, authenticated app.
 - The operator accepts all elevation prompts; the tool never suppresses them.
 

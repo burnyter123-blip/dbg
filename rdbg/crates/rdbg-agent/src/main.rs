@@ -14,6 +14,8 @@ pub struct Args {
     /// Use the USB device's serial port instead of the network.
     pub serial: Option<SerialTarget>,
     pub headless: bool,
+    /// Ask for administrator rights first (Windows).
+    pub admin: bool,
 }
 
 fn parse_args() -> Args {
@@ -22,11 +24,14 @@ fn parse_args() -> Args {
         port: rdbg_proto::PORT,
         serial: None,
         headless: !cfg!(windows),
+        admin: false,
     };
     let mut it = std::env::args().skip(1).peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--headless" => args.headless = true,
+            #[cfg(windows)]
+            "--admin" => args.admin = true,
             "--port" => {
                 if let Some(p) = it.next().and_then(|p| p.parse().ok()) {
                     args.port = p;
@@ -57,7 +62,8 @@ fn parse_args() -> Args {
                      this machine is connected to.\n\n\
                      --serial connects through the plugged-in USB device instead of the\n\
                      network. Without PATH (such as /dev/ttyACM0 or COM3) the device is\n\
-                     found by its USB id. rdbg quits when the device is unplugged.",
+                     found by its USB id. rdbg quits when the device is unplugged.\n\n\
+                     --admin (Windows) asks for administrator rights first.",
                     env!("CARGO_PKG_VERSION")
                 );
                 std::process::exit(0);

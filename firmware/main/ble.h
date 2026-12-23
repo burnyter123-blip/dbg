@@ -8,7 +8,8 @@ void ble_start(void);
 /* "rdbg-XXXX", and what the screen shows about the link. */
 const char *ble_device_name(void);
 ble_state_t ble_state(void);
-uint32_t ble_passkey(void);
+/* Whether a new device can pair now. */
+bool ble_pairing_open(void);
 
 /* The most bytes one notification can carry now. */
 size_t ble_max_payload(void);

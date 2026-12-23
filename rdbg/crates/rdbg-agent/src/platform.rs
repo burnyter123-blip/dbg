@@ -55,6 +55,30 @@ pub fn is_elevated() -> bool {
     }
 }
 
+/// The job of [`kill_children_on_exit`]. Its handle is never closed: that
+/// happens when the process ends.
+#[cfg(windows)]
+static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+#[cfg(windows)]
+fn limit_job(flags: u32) {
+    use windows_sys::Win32::System::JobObjects::{
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+    let Some(job) = JOB.get() else { return };
+    unsafe {
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = flags;
+        SetInformationJobObject(
+            *job as _,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const _,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+    }
+}
+
 /// Put this process into a job object that kills every member when the last
 /// handle closes. Children inherit the job, so everything the agent started
 /// dies with it, however it exits.
@@ -62,8 +86,6 @@ pub fn is_elevated() -> bool {
 pub fn kill_children_on_exit() {
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        SetInformationJobObject,
     };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     unsafe {
@@ -71,15 +93,8 @@ pub fn kill_children_on_exit() {
         if job.is_null() {
             return;
         }
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            &info as *const _ as *const _,
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        );
-        // The handle is leaked on purpose: it closes when the process ends.
+        let _ = JOB.set(job as usize);
+        limit_job(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
         AssignProcessToJobObject(job, GetCurrentProcess());
     }
 }
@@ -92,6 +107,9 @@ pub fn kill_children_on_exit() {}
 #[cfg(windows)]
 pub fn relaunch_elevated(args: &str) -> bool {
     use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::JobObjects::{
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+    };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let Ok(exe) = std::env::current_exe() else {
@@ -101,6 +119,8 @@ pub fn relaunch_elevated(args: &str) -> bool {
     let exe = wide(exe.as_os_str());
     let verb = wide(std::ffi::OsStr::new("runas"));
     let args = wide(std::ffi::OsStr::new(args));
+    // The new copy counts as a child of this one, but has to outlive it.
+    limit_job(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK);
     let result = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
@@ -111,5 +131,9 @@ pub fn relaunch_elevated(args: &str) -> bool {
             SW_SHOWNORMAL,
         )
     };
-    result as usize > 32
+    let started = result as usize > 32;
+    if !started {
+        limit_job(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
+    }
+    started
 }

@@ -53,10 +53,11 @@ fn is_key(name: &str) -> bool {
 }
 
 /// Those of the card in `sdcard/`.
-const PAYLOADS: [(&str, &str, &str); 3] = [
+const PAYLOADS: [(&str, &str, &str); 4] = [
     ("linux-run", "Start the agent (Alt+F2)", "linux"),
     ("linux-run-admin", "Start the agent as administrator (Alt+F2)", "linux"),
     ("windows-run", "Start the agent (Win+R)", "windows"),
+    ("windows-run-admin", "Start the agent as administrator (Win+R)", "windows"),
 ];
 
 enum ToAgent {

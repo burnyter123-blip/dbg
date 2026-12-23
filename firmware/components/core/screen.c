@@ -12,12 +12,8 @@
 #define YELLOW 0xffe0
 #define CYAN 0x07ff
 #define RED 0xf800
-#define BLUE 0x001f
 
 #define GLYPH_WIDTH 8
-#define PASSKEY_SCALE_X 3
-#define PASSKEY_SCALE_Y 5
-#define PASSKEY_TOP (SCREEN_ROW_HEIGHT + 4)
 
 __attribute__((format(printf, 4, 5)))
 static void set_row(screen_row_t *row, uint16_t color, uint16_t background, const char *format, ...)
@@ -30,19 +26,14 @@ static void set_row(screen_row_t *row, uint16_t color, uint16_t background, cons
     row->background = background;
 }
 
-static void compose_pairing(const screen_status_t *status, screen_t *screen)
-{
-    set_row(&screen->rows[0], WHITE, BLUE, "PAIRING %s", status->device_name);
-    snprintf(screen->passkey, sizeof(screen->passkey), "%06u", (unsigned)(status->passkey % 1000000));
-    set_row(&screen->rows[4], GREY, BLACK, "Enter it in the app");
-}
-
 static void compose_ble(const screen_status_t *status, screen_row_t *row)
 {
     if (status->ble == BLE_CONNECTED) {
         set_row(row, GREEN, BLACK, "App: %s", status->app_attached ? "in session" : "connected");
     } else if (status->ble == BLE_SECURING) {
         set_row(row, YELLOW, BLACK, "App: securing");
+    } else if (status->pairing_open) {
+        set_row(row, YELLOW, BLACK, "Pair: %s", status->device_name);
     } else {
         set_row(row, CYAN, BLACK, "BLE: %s", status->device_name);
     }
@@ -72,10 +63,6 @@ static void compose_input(const screen_status_t *status, screen_row_t *row)
 void screen_compose(const screen_status_t *status, screen_t *screen)
 {
     memset(screen, 0, sizeof(*screen));
-    if (status->ble == BLE_PAIRING) {
-        compose_pairing(status, screen);
-        return;
-    }
     set_row(&screen->rows[0], BLACK, WHITE, "%s %s  %s", status->os == OS_WINDOWS ? "WINDOWS" : "LINUX",
             status->layout == LAYOUT_DE ? "DE" : "US", status->firmware);
     set_row(&screen->rows[1], status->agent_connected ? GREEN : GREY, BLACK, "Agent: %s",
@@ -90,7 +77,7 @@ led_color_t screen_led(const screen_status_t *status)
     if (status->input != INPUT_NONE) {
         return (led_color_t){255, 0, 0};
     }
-    if (status->ble == BLE_PAIRING || status->ble == BLE_SECURING) {
+    if (status->ble == BLE_SECURING || (status->ble == BLE_ADVERTISING && status->pairing_open)) {
         return (led_color_t){160, 100, 0};
     }
     if (status->ble == BLE_CONNECTED) {
@@ -110,28 +97,13 @@ static bool row_pixel(const screen_row_t *row, size_t length, int x, int y)
     return column < length && glyph_pixel(row->text[column], x % GLYPH_WIDTH, y / (SCREEN_ROW_HEIGHT / 8));
 }
 
-static bool passkey_pixel(const char *passkey, int x, int y)
-{
-    int digit_width = GLYPH_WIDTH * PASSKEY_SCALE_X;
-    x -= (SCREEN_WIDTH - 6 * digit_width) / 2;
-    y -= PASSKEY_TOP;
-    if (x < 0 || x >= 6 * digit_width || y < 0 || y >= 8 * PASSKEY_SCALE_Y) {
-        return false;
-    }
-    return glyph_pixel(passkey[x / digit_width], x % digit_width / PASSKEY_SCALE_X, y / PASSKEY_SCALE_Y);
-}
-
 void screen_draw_row(const screen_t *screen, int row, uint8_t pixels[SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2])
 {
     const screen_row_t *content = &screen->rows[row];
     size_t length = strlen(content->text);
-    bool passkey = screen->passkey[0] != '\0';
     for (int y = 0; y < SCREEN_ROW_HEIGHT; y++) {
         for (int x = 0; x < SCREEN_WIDTH; x++) {
             uint16_t color = row_pixel(content, length, x, y) ? content->color : content->background;
-            if (passkey && passkey_pixel(screen->passkey, x, row * SCREEN_ROW_HEIGHT + y)) {
-                color = WHITE;
-            }
             *pixels++ = (uint8_t)(color >> 8);
             *pixels++ = (uint8_t)color;
         }

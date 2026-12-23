@@ -1,10 +1,10 @@
 #include "ble.h"
 
+#include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_mac.h"
-#include "esp_random.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "link.h"
@@ -37,7 +37,10 @@ void ble_store_config_init(void);
 
 #define PREFERRED_MTU 517
 #define NOTIFICATION_OVERHEAD 3
-#define SECURING_TIMEOUT_MS 60000
+#define SECURING_TIMEOUT_MS 30000
+#define PIN_BUTTON 0
+#define BUTTON_POLL_MS 50
+#define PAIRING_WINDOW_MS 60000
 /* Buffers left for the stack itself while notifications queue up. */
 #define RESERVED_BUFFERS 12
 
@@ -58,11 +61,14 @@ static uint16_t data_out_handle_value;
 static char device_name[10];
 static uint8_t own_address_type;
 static struct ble_npl_callout securing_timeout;
+static struct ble_npl_callout button_poll;
+static ble_npl_time_t button_pressed_at;
+static ble_npl_time_t button_window;
 static ble_store_write_fn *write_store;
 
 static _Atomic uint16_t current_connection = BLE_HS_CONN_HANDLE_NONE;
 static _Atomic ble_state_t state = BLE_ADVERTISING;
-static _Atomic uint32_t passkey;
+static _Atomic bool pairing_open;
 
 static void advertise(void);
 
@@ -76,16 +82,44 @@ ble_state_t ble_state(void)
     return state;
 }
 
-uint32_t ble_passkey(void)
+bool ble_pairing_open(void)
 {
-    return passkey;
+    return pairing_open;
 }
 
-static bool is_authenticated(uint16_t connection)
+/* A device that the operator has paired, over an encrypted link. */
+static bool is_paired(uint16_t connection)
 {
     struct ble_gap_conn_desc description;
     return ble_gap_conn_find(connection, &description) == 0 && description.sec_state.encrypted &&
-           description.sec_state.authenticated && description.sec_state.key_size == 16;
+           description.sec_state.bonded && description.sec_state.key_size == 16;
+}
+
+/*
+ * Pairing needs no code, so the dongle decides when it is possible: as long as
+ * it knows no device, and for a while after its button was pressed. At any other
+ * time security level 1 makes the stack refuse to pair; devices that are paired
+ * already are not affected. Runs in the host task, as the stack does.
+ */
+static void update_pairing(void)
+{
+    int paired = 0;
+    bool known = ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &paired) != 0 || paired > 0;
+    pairing_open = !known || (button_window && ble_npl_time_get() - button_pressed_at < button_window);
+    ble_hs_cfg.sm_sec_lvl = pairing_open ? 0 : 1;
+}
+
+static void on_button_poll(struct ble_npl_event *event)
+{
+    static bool was_pressed;
+    bool pressed = gpio_get_level(PIN_BUTTON) == 0;
+    if (pressed && !was_pressed) {
+        button_pressed_at = ble_npl_time_get();
+        button_window = ble_npl_time_ms_to_ticks32(PAIRING_WINDOW_MS);
+    }
+    was_pressed = pressed;
+    update_pairing();
+    ble_npl_callout_reset(&button_poll, ble_npl_time_ms_to_ticks32(BUTTON_POLL_MS));
 }
 
 static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_access_ctxt *context, void *argument)
@@ -95,7 +129,7 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     }
     /* The characteristic flags already demand this. It is what decides who may
      * type on the PC, so it does not rest on the flags alone. */
-    if (!is_authenticated(connection)) {
+    if (!is_paired(connection)) {
         return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
     }
     static uint8_t value[LINK_MAX_WRITE];
@@ -112,8 +146,8 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     return BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-#define WRITE_FLAGS (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
-#define NOTIFY_FLAGS (BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC | BLE_GATT_CHR_F_NOTIFY_INDICATE_AUTHEN)
+#define WRITE_FLAGS (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC)
+#define NOTIFY_FLAGS (BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC)
 
 static const struct ble_gatt_svc_def SERVICES[] = {
     {
@@ -190,22 +224,8 @@ void ble_disconnect(const char *reason)
 
 static void on_securing_timeout(struct ble_npl_event *event)
 {
-    if (state == BLE_SECURING || state == BLE_PAIRING) {
+    if (state == BLE_SECURING) {
         ble_disconnect("not paired in time");
-    }
-}
-
-static void show_passkey(uint16_t connection)
-{
-    uint32_t number;
-    do {
-        number = esp_random() >> 12; /* 20 bits, so that every passkey is equally likely */
-    } while (number > 999999);
-    passkey = number;
-    state = BLE_PAIRING;
-    struct ble_sm_io answer = {.action = BLE_SM_IOACT_DISP, .passkey = number};
-    if (ble_sm_inject_io(connection, &answer) != 0) {
-        ble_disconnect("passkey rejected by the stack");
     }
 }
 
@@ -219,12 +239,14 @@ static void on_connected(uint16_t connection)
 
 static void on_encryption_changed(uint16_t connection, int status)
 {
-    if (status != 0 || !is_authenticated(connection)) {
-        ble_disconnect("the link is not authenticated");
+    if (status != 0 || !is_paired(connection)) {
+        ble_disconnect("not paired");
         return;
     }
     ble_npl_callout_stop(&securing_timeout);
     state = BLE_CONNECTED;
+    button_window = 0;
+    update_pairing();
     ble_gap_set_prefered_le_phy(connection, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
     ble_gap_set_data_len(connection, 251, 2120);
     const struct ble_gap_upd_params fast = {
@@ -240,7 +262,6 @@ static void on_disconnected(void)
     ble_npl_callout_stop(&securing_timeout);
     current_connection = BLE_HS_CONN_HANDLE_NONE;
     state = BLE_ADVERTISING;
-    passkey = 0;
     bridge_app_disconnected();
     advertise();
 }
@@ -250,8 +271,8 @@ static void on_subscribed(uint16_t connection, uint16_t attribute, bool subscrib
     if (attribute != data_out_handle_value && attribute != control_handle_value) {
         return;
     }
-    if (subscribed && !is_authenticated(connection)) {
-        ble_disconnect("subscribed without authentication");
+    if (subscribed && !is_paired(connection)) {
+        ble_disconnect("subscribed without being paired");
         return;
     }
     bridge_app_subscribed(attribute == data_out_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL, subscribed);
@@ -277,17 +298,10 @@ static int on_gap_event(struct ble_gap_event *event, void *argument)
     case BLE_GAP_EVENT_SUBSCRIBE:
         on_subscribed(event->subscribe.conn_handle, event->subscribe.attr_handle, event->subscribe.cur_notify);
         return 0;
-    case BLE_GAP_EVENT_PASSKEY_ACTION:
-        if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
-            show_passkey(event->passkey.conn_handle);
-        } else {
-            ble_disconnect("pairing without a passkey on this screen");
-        }
-        return 0;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
-        /* The app lost its keys. It has to show the new passkey again. */
+        /* The app lost its keys and pairs again. */
         struct ble_gap_conn_desc description;
-        if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &description) != 0) {
+        if (!pairing_open || ble_gap_conn_find(event->repeat_pairing.conn_handle, &description) != 0) {
             return BLE_GAP_REPEAT_PAIRING_IGNORE;
         }
         ble_store_util_delete_peer(&description.peer_id_addr);
@@ -328,6 +342,7 @@ static void on_sync(void)
 {
     ESP_ERROR_CHECK(ble_hs_util_ensure_addr(0));
     ESP_ERROR_CHECK(ble_hs_id_infer_auto(0, &own_address_type));
+    on_button_poll(NULL);
     advertise();
 }
 
@@ -350,15 +365,24 @@ void ble_start(void)
     ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_BT));
     snprintf(device_name, sizeof(device_name), "rdbg-%02X%02X", mac[4], mac[5]);
 
+    const gpio_config_t button = {
+        .pin_bit_mask = 1ULL << PIN_BUTTON,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&button));
+
     ESP_ERROR_CHECK(nimble_port_init());
+    ble_npl_callout_init(&button_poll, nimble_port_get_dflt_eventq(), on_button_poll, NULL);
     ble_npl_callout_init(&securing_timeout, nimble_port_get_dflt_eventq(), on_securing_timeout, NULL);
 
     ble_hs_cfg.sync_cb = on_sync;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     ble_hs_cfg.sm_bonding = 1;
-    ble_hs_cfg.sm_mitm = 1;
+    ble_hs_cfg.sm_mitm = 0;
     ble_hs_cfg.sm_sc = 1;
-    ble_hs_cfg.sm_sc_only = 1;
+    /* That mode also demands a code. Legacy pairing is not compiled in. */
+    ble_hs_cfg.sm_sc_only = 0;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_store_config_init();

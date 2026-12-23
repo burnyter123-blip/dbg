@@ -71,12 +71,8 @@ class AndroidTransport implements DeviceTransport {
     return controller.stream;
   }
 
-  /// Android asks for the passkey itself.
   @override
-  Future<DeviceLink> connect(
-    FoundDevice device,
-    PasskeyPrompt askPasskey,
-  ) async {
+  Future<DeviceLink> connect(FoundDevice device) async {
     // Created first: notifications can come right behind the answer.
     final link = _link = _AndroidLink(_nextLink++);
     link.payload = await _call<int>('connect', {
