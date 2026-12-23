@@ -34,6 +34,10 @@ typedef struct {
     ble_state_t ble;
     /* A new device can pair now. */
     bool pairing_open;
+    /* Seconds until all paired devices are forgotten if the button stays down. */
+    uint8_t forget_countdown;
+    /* That has just happened. */
+    bool forgotten;
     bool agent_connected;
     /* Data flows between app and agent. */
     bool app_attached;

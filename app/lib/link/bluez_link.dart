@@ -127,7 +127,10 @@ class BluezTransport implements DeviceTransport {
     final deadline = DateTime.now().add(const Duration(seconds: 20));
     while (!await _property(device, 'ServicesResolved')) {
       if (!await _property(device, 'Connected')) {
-        throw const LinkException('The device closed the connection.');
+        throw const LinkException(
+          'The device ended the connection. If it was set up again since it '
+          'was paired, unpair it and pair again.',
+        );
       }
       if (DateTime.now().isAfter(deadline)) {
         throw const LinkException('The device did not list its services.');

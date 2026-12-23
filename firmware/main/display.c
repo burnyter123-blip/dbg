@@ -178,6 +178,8 @@ static screen_status_t read_status(void)
         .device_name = ble_device_name(),
         .ble = ble_state(),
         .pairing_open = ble_pairing_open(),
+        .forget_countdown = ble_forget_countdown(),
+        .forgotten = ble_forgotten(),
         .agent_connected = bridge_agent_connected(),
         .app_attached = bridge_app_attached(),
         .sd_present = storage_present(),

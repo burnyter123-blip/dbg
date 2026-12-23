@@ -72,6 +72,20 @@ static void test_pairing(void)
     CHECK(screen_led(&status).red != 160);
 }
 
+static void test_forgetting(void)
+{
+    status.ble = BLE_CONNECTED;
+    status.forget_countdown = 8;
+    compose("forget");
+    CHECK_TEXT(screen.rows[2].text, "Forget phones: 8 s");
+    status.forget_countdown = 0;
+    status.forgotten = true;
+    compose("forgotten");
+    CHECK_TEXT(screen.rows[2].text, "All phones forgotten");
+    status.forgotten = false;
+    status.ble = BLE_ADVERTISING;
+}
+
 static void test_input_is_always_visible(void)
 {
     status.ble = BLE_CONNECTED;
@@ -106,6 +120,7 @@ int main(int argc, char **argv)
     RUN(test_idle);
     RUN(test_boot_mode);
     RUN(test_pairing);
+    RUN(test_forgetting);
     RUN(test_input_is_always_visible);
     RUN(test_card_problems);
 }

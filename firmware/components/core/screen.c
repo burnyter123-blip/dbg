@@ -28,7 +28,11 @@ static void set_row(screen_row_t *row, uint16_t color, uint16_t background, cons
 
 static void compose_ble(const screen_status_t *status, screen_row_t *row)
 {
-    if (status->ble == BLE_CONNECTED) {
+    if (status->forget_countdown > 0) {
+        set_row(row, WHITE, RED, "Forget phones: %u s", status->forget_countdown);
+    } else if (status->forgotten) {
+        set_row(row, BLACK, GREEN, "All phones forgotten");
+    } else if (status->ble == BLE_CONNECTED) {
         set_row(row, GREEN, BLACK, "App: %s", status->app_attached ? "in session" : "connected");
     } else if (status->ble == BLE_SECURING) {
         set_row(row, YELLOW, BLACK, "App: securing");

@@ -10,6 +10,10 @@ const char *ble_device_name(void);
 ble_state_t ble_state(void);
 /* Whether a new device can pair now. */
 bool ble_pairing_open(void);
+/* Seconds until the button makes the dongle forget all paired devices, or zero,
+ * and whether it has just done so. */
+uint8_t ble_forget_countdown(void);
+bool ble_forgotten(void);
 
 /* The most bytes one notification can carry now. */
 size_t ble_max_payload(void);

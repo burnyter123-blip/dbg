@@ -78,7 +78,7 @@ feature.
 | Display | 0.96" ST7735 SPI color LCD, 160×80 |
 | LED | APA102 RGB ×1 |
 | Storage | microSD (TF) slot on SDMMC pins |
-| Button | BOOT (GPIO0) — firmware flashing (held while plugging in); while running: allow pairing for 60 s |
+| Button | BOOT (GPIO0) — firmware flashing (held while plugging in); while running: allow pairing for 60 s; held for 10 s: forget all paired devices |
 
 Key pins: SDMMC D0 GPIO14, D1 GPIO17, D2 GPIO21, D3 GPIO18, CLK GPIO12, CMD
 GPIO16; RGB DIN GPIO40 / CLK GPIO39; Button GPIO0. Native USB on GPIO19/20.
@@ -195,7 +195,7 @@ The agent can take screenshots, send a live view and place the pointer.
 
 ## 6. The simple API (app ↔ device control channel)
 
-The app drives everything through this. (The button only allows pairing.)
+The app drives everything through this. (The button only allows pairing and forgets paired devices.)
 
 | Call | Purpose |
 |---|---|
@@ -218,7 +218,9 @@ GATT service `7d1a0001-5c3e-4b8a-9f21-64b7e0d5a310`, advertised as `rdbg-XXXX`
 link to a **paired** (bonded) device: LE Secure Connections, without a code. The
 dongle accepts a new device only while it knows none, and for 60 seconds after
 its button (GPIO0) was pressed; the LCD then shows "Pair:" before its name. At any
-other time it refuses to pair. Without a code, an attacker within range who is
+other time it refuses to pair. Holding the button for 10 seconds, with a countdown
+on the LCD, disconnects the app and forgets all paired devices, for example
+after a phone was lost. The next device to connect can then pair. Without a code, an attacker within range who is
 active at the very moment of pairing could get in between; later connections
 are protected by the keys of that pairing.
 

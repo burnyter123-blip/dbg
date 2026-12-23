@@ -113,6 +113,15 @@ class DevicePage extends StatelessWidget {
               child: const FitText('Disconnect'),
             ),
           ),
+          Inset(
+            top: 18,
+            child: Text(
+              'If a paired phone gets lost, hold the button on the dongle for '
+              '10 seconds. It then forgets all paired devices.',
+              textAlign: TextAlign.center,
+              style: context.text.bodySmall,
+            ),
+          ),
         ],
       ),
     );

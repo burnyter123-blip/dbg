@@ -1,10 +1,12 @@
 #include "ble.h"
 
+#include "button.h"
 #include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_timer.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "link.h"
@@ -41,6 +43,7 @@ void ble_store_config_init(void);
 #define PIN_BUTTON 0
 #define BUTTON_POLL_MS 50
 #define PAIRING_WINDOW_MS 60000
+#define FORGOTTEN_VISIBLE_MS 5000
 /* Buffers left for the stack itself while notifications queue up. */
 #define RESERVED_BUFFERS 12
 
@@ -69,6 +72,8 @@ static ble_store_write_fn *write_store;
 static _Atomic uint16_t current_connection = BLE_HS_CONN_HANDLE_NONE;
 static _Atomic ble_state_t state = BLE_ADVERTISING;
 static _Atomic bool pairing_open;
+static _Atomic uint8_t forget_countdown;
+static _Atomic bool forgotten;
 
 static void advertise(void);
 
@@ -87,12 +92,28 @@ bool ble_pairing_open(void)
     return pairing_open;
 }
 
+uint8_t ble_forget_countdown(void)
+{
+    return forget_countdown;
+}
+
+bool ble_forgotten(void)
+{
+    return forgotten;
+}
+
 /* A device that the operator has paired, over an encrypted link. */
 static bool is_paired(uint16_t connection)
 {
     struct ble_gap_conn_desc description;
     return ble_gap_conn_find(connection, &description) == 0 && description.sec_state.encrypted &&
            description.sec_state.bonded && description.sec_state.key_size == 16;
+}
+
+static bool knows_devices(void)
+{
+    int paired = 0;
+    return ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &paired) != 0 || paired > 0;
 }
 
 /*
@@ -103,21 +124,55 @@ static bool is_paired(uint16_t connection)
  */
 static void update_pairing(void)
 {
-    int paired = 0;
-    bool known = ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &paired) != 0 || paired > 0;
-    pairing_open = !known || (button_window && ble_npl_time_get() - button_pressed_at < button_window);
+    pairing_open = !knows_devices() || (button_window && ble_npl_time_get() - button_pressed_at < button_window);
     ble_hs_cfg.sm_sec_lvl = pairing_open ? 0 : 1;
+}
+
+/* For a lost phone: ends its connection and deletes the keys of all devices.
+ * Runs in the host task. */
+static bool forget_devices(void)
+{
+    /* The stack does not remove a device while it advertises. */
+    ble_gap_adv_stop();
+    ble_addr_t devices[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
+    int count = 0;
+    int error = ble_store_util_bonded_peers(devices, &count, MYNEWT_VAL(BLE_STORE_MAX_BONDS));
+    for (int i = 0; i < count && error == 0; i++) {
+        error = ble_gap_unpair(&devices[i]);
+    }
+    if (error != 0) {
+        ESP_LOGE(TAG, "forgetting the paired devices failed: %d", error);
+    }
+    if (current_connection == BLE_HS_CONN_HANDLE_NONE) {
+        advertise();
+    } else {
+        /* Advertising starts again when the connection has ended. */
+        ble_disconnect("all devices are forgotten");
+    }
+    return !knows_devices();
 }
 
 static void on_button_poll(struct ble_npl_event *event)
 {
-    static bool was_pressed;
-    bool pressed = gpio_get_level(PIN_BUTTON) == 0;
-    if (pressed && !was_pressed) {
+    static button_t button;
+    static uint32_t forgotten_at;
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    switch (button_update(&button, gpio_get_level(PIN_BUTTON) == 0, now)) {
+    case BUTTON_PRESSED:
         button_pressed_at = ble_npl_time_get();
         button_window = ble_npl_time_ms_to_ticks32(PAIRING_WINDOW_MS);
+        break;
+    case BUTTON_HELD:
+        forgotten = forget_devices();
+        forgotten_at = now;
+        break;
+    case BUTTON_NOTHING:
+        break;
     }
-    was_pressed = pressed;
+    if (now - forgotten_at >= FORGOTTEN_VISIBLE_MS) {
+        forgotten = false;
+    }
+    forget_countdown = button_countdown(&button, now);
     update_pairing();
     ble_npl_callout_reset(&button_poll, ble_npl_time_ms_to_ticks32(BUTTON_POLL_MS));
 }
