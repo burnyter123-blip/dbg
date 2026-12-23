@@ -895,6 +895,46 @@ void main() {
     expect(state.phase, LinkPhase.disconnected);
   });
 
+  testWidgets('rescue mode shows the way into the boot menu', (tester) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    void setImage(String image) => backend
+      ..emit({'event': 'agent', 'agent': null})
+      ..emit({
+        'event': 'device',
+        'status': {..._status, 'agent_connected': false, 'msc_image': image},
+      });
+    Map<String, Object?> lastCall() => backend.sent('call_tool').last;
+    setImage('agent');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await reveal(tester, find.text('Rescue mode'));
+    await tester.tap(find.text('Rescue mode'));
+    await tester.pumpAndSettle();
+    expect(backend.sent('call_tool'), isEmpty);
+    await tester.tap(find.text('Turn on'));
+    await tester.pumpAndSettle();
+    expect(lastCall(), containsPair('name', 'set_msc_image'));
+    expect(lastCall()['arguments'], {'image': 'rescue'});
+    setImage('rescue');
+    await tester.pumpAndSettle();
+    expect(find.text('Start as administrator'), findsNothing);
+    expect(
+      find.text('Restart the PC, or switch it on.').hitTestable(),
+      findsOne,
+    );
+    await reveal(tester, find.text('F12'));
+    await tester.tap(find.text('F12'));
+    await tester.pumpAndSettle();
+    expect(lastCall()['arguments'], {
+      'keys': ['f12'],
+    });
+    await reveal(tester, find.text('End rescue mode'));
+    await tester.tap(find.text('End rescue mode'));
+    await tester.pumpAndSettle();
+    expect(lastCall()['arguments'], {'image': 'agent'});
+  });
+
   testWidgets('another agent leads to its session code', (tester) async {
     await start(tester, _phone, isPhone: true);
     await connect(tester);

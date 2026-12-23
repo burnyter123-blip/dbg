@@ -5,6 +5,7 @@ import '../core/backend.dart';
 import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
+import 'rescue_view.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -71,26 +72,39 @@ class _StartPageState extends State<StartPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final status = state.status;
+    final isBootDrive = status?.isBootDrive ?? false;
     return PageFrame(
       page: AppPage.start,
       bar: const [Spacer()],
       header: widget.isFirst ? _buildHeader(context, state) : null,
       child: PageScroll(
+        // Each of the two begins at the top.
+        key: ValueKey(isBootDrive),
         maxWidth: 460,
         children: [
-          const PageIntro(
-            title: 'Start the agent',
-            text:
-                'The dongle types a command on the PC. Someone has to be '
-                'signed in there, with the desktop unlocked and in front.',
-          ),
+          isBootDrive
+              ? const PageIntro(
+                  title: 'Rescue mode',
+                  text:
+                      'The PC starts a small Linux from the dongle. Its own '
+                      'disks stay untouched until you work on them.',
+                )
+              : const PageIntro(
+                  title: 'Start the agent',
+                  text:
+                      'The dongle types a command on the PC. Someone has to be '
+                      'signed in there, with the desktop unlocked and in '
+                      'front.',
+                ),
           for (final (text, isProblem) in [
             (state.problem, true),
             (state.connectionNote, false),
           ])
             if (text != null)
               Inset(top: 20, child: Note(text, isProblem: isProblem)),
-          if (state.agentIsConnecting)
+          if (isBootDrive)
+            const RescueView()
+          else if (state.agentIsConnecting)
             Inset(
               top: 34,
               child: Row(
@@ -252,6 +266,15 @@ class _StartPageState extends State<StartPage> {
           style: small,
         ),
       ),
+      if (status.cardPresent) ...[
+        const Heading('If the system does not start', top: 34),
+        LineButton(
+          icon: Lucide.lifeBuoy,
+          title: 'Rescue mode',
+          subtitle: 'Start the PC from the dongle',
+          onTap: () => startRescueMode(context),
+        ),
+      ],
     ];
   }
 

@@ -32,6 +32,7 @@ abstract final class Lucide {
   static const house = IconData(0xe0f5, fontFamily: 'Lucide');
   static const info = IconData(0xe0f9, fontFamily: 'Lucide');
   static const keyboard = IconData(0xe284, fontFamily: 'Lucide');
+  static const lifeBuoy = IconData(0xe101, fontFamily: 'Lucide');
   static const loaderCircle = IconData(0xe10a, fontFamily: 'Lucide');
   static const maximize = IconData(0xe112, fontFamily: 'Lucide');
   static const messageCircle = IconData(0xe116, fontFamily: 'Lucide');

@@ -1,0 +1,9 @@
+[Unit]
+Description=Tell the dongle that the system has been loaded
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/release-dongle
+
+[Install]
+WantedBy=multi-user.target

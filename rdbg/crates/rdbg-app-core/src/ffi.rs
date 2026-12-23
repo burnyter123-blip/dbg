@@ -153,7 +153,9 @@ pub unsafe extern "C" fn rdbg_received(
 ) {
     let bytes = unsafe { copy(bytes, length) };
     let channel = if data { Channel::Data } else { Channel::Control };
-    unsafe { &*handle }.core.received(channel, &bytes);
+    let handle = unsafe { &*handle };
+    let _entered = handle.runtime.enter();
+    handle.core.received(channel, &bytes);
 }
 
 /// Call [`Core::request`] with `{"method": …, "params": …}`. The reply comes as

@@ -12,7 +12,7 @@ file(GLOB bootstrap_sources ${components}/bootstrap/*.c)
 add_library(core STATIC ${core_sources} ${bootstrap_sources})
 target_include_directories(core PUBLIC ${components}/core/include ${components}/bootstrap/include)
 
-foreach(name link uplink control pointing frame screen bootstrap layout)
+foreach(name link uplink control pointing frame screen bootstrap layout medium)
     add_executable(test_${name} test_${name}.c)
     target_link_libraries(test_${name} core)
     add_test(NAME ${name} COMMAND test_${name})

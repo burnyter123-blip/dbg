@@ -1,10 +1,14 @@
 #pragma once
 
 #include "control.h"
+#include <stdbool.h>
 
 void usb_start(void);
 /* The bridge has bytes for the agent, or room for more from it. */
 void usb_wake(void);
+/* Reconnects to the PC if the drive has entered or left the boot mode, in which
+ * the device has no serial port. */
+void usb_apply_mode(void);
 
 /* Keyboard, mouse and absolute pointer. All wait until the PC has taken the
  * previous report and return NULL, or why the PC does not take input. */

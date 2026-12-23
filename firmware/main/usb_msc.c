@@ -1,5 +1,6 @@
 #include "storage.h"
 #include "tusb.h"
+#include "usb.h"
 #include <string.h>
 
 #define SENSE_MEDIUM_NOT_PRESENT 0x3a
@@ -39,6 +40,7 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, boo
 {
     if (load_eject && !start) {
         storage_eject();
+        usb_apply_mode();
     }
     return true;
 }

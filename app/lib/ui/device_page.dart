@@ -5,6 +5,7 @@ import 'format.dart';
 import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
+import 'rescue_view.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -19,8 +20,8 @@ class DevicePage extends StatelessWidget {
       context,
       title: 'Drive of the dongle',
       note:
-          'agent, none, or the name of an image on the SD card. The drive '
-          'disappears from the PC and comes back.',
+          'agent, none, or the name of an image on the SD card that the PC '
+          'can start from. The drive disappears from the PC and comes back.',
       action: 'Change',
       initial: current,
     );
@@ -74,6 +75,19 @@ class DevicePage extends StatelessWidget {
             Fact('Shells', agent.shells.map(shellName).join(', ')),
           ],
           const SizedBox(height: 28),
+          if (agent != null && status != null && status.cardPresent)
+            Inset(
+              bottom: 10,
+              child: OutlinedButton(
+                onPressed: () async {
+                  final started = await startRescueMode(context);
+                  if (started && context.mounted) {
+                    context.pages.open(AppPage.first);
+                  }
+                },
+                child: const FitText('Rescue mode'),
+              ),
+            ),
           if (agent != null)
             Inset(
               bottom: 10,

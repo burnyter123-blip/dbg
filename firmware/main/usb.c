@@ -5,6 +5,7 @@
 #include "esp_private/usb_phy.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "storage.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
 #include <stdatomic.h>
@@ -13,6 +14,10 @@
 /* Also the clock of the link reset, whose pauses are 20 ms. */
 #define TASK_PERIOD_MS 5
 #define REPORT_TIMEOUT_MS 1000
+/* Time for the PC to get the answer to the command that changed the mode, and
+ * to notice that the device is gone. */
+#define BEFORE_RECONNECT_MS 200
+#define DISCONNECTED_MS 500
 
 typedef struct __attribute__((packed)) {
     uint8_t buttons;
@@ -31,6 +36,7 @@ typedef struct __attribute__((packed)) {
 static atomic_bool wake_pending;
 static _Atomic uint8_t keyboard_leds;
 static uint32_t sent_generation;
+static atomic_bool mode_changed;
 
 static bool endpoint_busy(void)
 {
@@ -84,6 +90,33 @@ void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
     bridge_set_dtr(dtr, endpoint_busy());
 }
 
+void usb_apply_mode(void)
+{
+    if (storage_boot_mode() != usb_descriptors_boot_mode()) {
+        mode_changed = true;
+    }
+}
+
+static void reconnect(void)
+{
+    static TickType_t noticed_at;
+    static bool noticed;
+    if (!noticed) {
+        noticed = true;
+        noticed_at = xTaskGetTickCount();
+    }
+    if (xTaskGetTickCount() - noticed_at < pdMS_TO_TICKS(BEFORE_RECONNECT_MS)) {
+        return;
+    }
+    noticed = false;
+    mode_changed = false;
+    tud_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(DISCONNECTED_MS));
+    storage_reconnected();
+    usb_descriptors_set_boot_mode(storage_boot_mode());
+    tud_connect();
+}
+
 static void usb_task(void *argument)
 {
     const usb_phy_config_t phy = {
@@ -102,6 +135,9 @@ static void usb_task(void *argument)
         bridge_set_dtr(port_open(), endpoint_busy());
         move_agent_to_app();
         move_app_to_agent();
+        if (mode_changed) {
+            reconnect();
+        }
     }
 }
 
@@ -192,6 +228,7 @@ void tud_umount_cb(void)
 void usb_start(void)
 {
     usb_descriptors_init();
+    usb_descriptors_set_boot_mode(storage_boot_mode());
     static StaticTask_t tcb;
     static StackType_t stack[6144];
     xTaskCreateStaticPinnedToCore(usb_task, "usb", sizeof(stack), NULL, 7, stack, &tcb, 1);

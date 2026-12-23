@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "medium.h"
+#include "nvs.h"
 #include "sdmmc_cmd.h"
 #include <ctype.h>
 #include <fcntl.h>
@@ -26,6 +27,8 @@
 
 #define IMAGE_NAME_SIZE 33
 #define NO_FILE (-1)
+#define NVS_NAMESPACE "storage"
+#define NVS_BOOT_IMAGE "boot_image"
 
 static const char *TAG = "storage";
 
@@ -44,6 +47,34 @@ static bool read_label(char *label)
     char drive[3] = {(char)('0' + ff_diskio_get_pdrv_card(card)), ':', '\0'};
     return f_getlabel(drive, label, NULL) == FR_OK;
 }
+
+static void remember_boot_image(const char *name)
+{
+    nvs_handle_t nvs;
+    ESP_ERROR_CHECK(nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs));
+    esp_err_t error = name != NULL ? nvs_set_str(nvs, NVS_BOOT_IMAGE, name) : nvs_erase_key(nvs, NVS_BOOT_IMAGE);
+    if (error == ESP_OK) {
+        error = nvs_commit(nvs);
+    }
+    if (error != ESP_OK && error != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGE(TAG, "the boot mode was not saved: %s", esp_err_to_name(error));
+    }
+    nvs_close(nvs);
+}
+
+static bool recall_boot_image(char name[IMAGE_NAME_SIZE])
+{
+    nvs_handle_t nvs;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) {
+        return false;
+    }
+    size_t size = IMAGE_NAME_SIZE;
+    bool found = nvs_get_str(nvs, NVS_BOOT_IMAGE, name, &size) == ESP_OK;
+    nvs_close(nvs);
+    return found;
+}
+
+static const char *show_file(const char *name);
 
 void storage_init(void)
 {
@@ -70,6 +101,14 @@ void storage_init(void)
     strcpy(image_name, "agent");
     block_count = card->csd.capacity;
     medium.present = true;
+    char boot_image[IMAGE_NAME_SIZE];
+    if (recall_boot_image(boot_image)) {
+        const char *problem = show_file(boot_image);
+        if (problem != NULL) {
+            ESP_LOGW(TAG, "%s: %s", boot_image, problem);
+        }
+        storage_reconnected();
+    }
 }
 
 bool storage_present(void)
@@ -86,6 +125,11 @@ const char *storage_image(void)
 {
     /* Readers may see a name that is being replaced, never one without end. */
     return image_name;
+}
+
+bool storage_boot_mode(void)
+{
+    return image_file != NO_FILE;
 }
 
 static bool valid_name(const char *name)
@@ -133,6 +177,7 @@ static const char *show_file(const char *name)
         return "the image is empty or not a multiple of 512 bytes";
     }
     show(name, file, (uint32_t)status.st_size / STORAGE_BLOCK_SIZE);
+    remember_boot_image(name);
     return NULL;
 }
 
@@ -143,6 +188,7 @@ const char *storage_set_image(const char *name)
     }
     if (strcmp(name, "none") == 0) {
         show(name, NO_FILE, 0);
+        remember_boot_image(NULL);
         return NULL;
     }
     if (card == NULL) {
@@ -150,6 +196,7 @@ const char *storage_set_image(const char *name)
     }
     if (strcmp(name, "agent") == 0) {
         show(name, NO_FILE, card->csd.capacity);
+        remember_boot_image(NULL);
         return NULL;
     }
     return show_file(name);
@@ -157,7 +204,14 @@ const char *storage_set_image(const char *name)
 
 void storage_eject(void)
 {
-    show("none", NO_FILE, 0);
+    storage_set_image(storage_boot_mode() ? "agent" : "none");
+}
+
+void storage_reconnected(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    medium_reconnected(&medium);
+    xSemaphoreGive(lock);
 }
 
 storage_answer_t storage_test_ready(void)

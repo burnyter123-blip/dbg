@@ -47,6 +47,16 @@ static void test_idle(void)
     CHECK_TEXT(screen.rows[4].text, "No input");
 }
 
+static void test_boot_mode(void)
+{
+    status.boot_mode = true;
+    status.msc_image = "rescue";
+    compose("boot");
+    CHECK_TEXT(screen.rows[3].text, "Boot: rescue");
+    status.boot_mode = false;
+    status.msc_image = "agent";
+}
+
 static void test_pairing(void)
 {
     status.pairing_open = true;
@@ -94,6 +104,7 @@ int main(int argc, char **argv)
 {
     image_directory = argc > 1 ? argv[1] : NULL;
     RUN(test_idle);
+    RUN(test_boot_mode);
     RUN(test_pairing);
     RUN(test_input_is_always_visible);
     RUN(test_card_problems);

@@ -141,7 +141,8 @@ channel tag):
   desktops (§5.1).
 - Bootstrap payloads + layout tables (so launch commands and keyboard layouts
   are edited as files, not baked into firmware).
-- (Future) a small bootable rescue image.
+- `images/rescue.img`, a small Linux to start the PC from (see *Boot mode*), and
+  `tools/`, the operator's own programs for it.
 
 ---
 
@@ -266,7 +267,7 @@ Details both sides rely on:
   a pointer needs `x` and `y`.
 - Pointer `x` and `y` go from 0 to 32767 over the whole desktop.
 - Text and payloads are refused while Caps Lock is on at the PC.
-- A named drive image is `images/NAME.img` on the card.
+- A named drive image is `images/NAME.img` on the card and turns the boot mode on.
 
 **Link reset.** A serial line does not tell the agent that the app came or went.
 Whenever the app subscribes to *data out* or goes away, the device empties its
@@ -276,6 +277,16 @@ ends its session, reopens the port after a second and starts a new handshake.
 While no app is subscribed, bytes from the agent are discarded. Buffers are also
 emptied whenever DTR changes. A leftover packet can cause one extra
 `agent_disconnected` / `agent_connected` pair.
+
+**Boot mode.** With a named image the device reconnects as `303a:4008`, only a
+drive and a keyboard, which is what a BIOS can handle. The image is remembered in
+NVS, because many PCs cut the power when they restart. The mode ends when the PC
+ejects the drive or the app sets `agent`: the device reconnects as usual.
+`rescue.img` (built by `rescue/build.sh`) is a Debian that loads into memory,
+ejects the drive, and starts the agent as root. UEFI with Secure Boot and BIOS;
+none of the PC's disks is mounted or assembled. At 1 MB/s it takes about three
+minutes. Images are read-only and smaller than 4 GiB (FAT32), so systems that
+write to their drive, such as Tails, do not run.
 
 **USB identity**: `303a:4007`, composite CDC + MSC + HID. The microSD is presented
 **read-only**, so the serviced PC cannot change it and the firmware can read it at
@@ -381,10 +392,6 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   as a station (not an AP) and serves the data pipe over the LAN for higher
   throughput. (A Wi-Fi **AP** is rejected: joining it steals the operator's
   Wi-Fi, and the laptop running Claude Code needs its internet.)
-- **Boot / rescue mode**: present a small bootable rescue image over MSC; HID
-  works in BIOS/GRUB so the operator can remote-drive the boot menu; a booted
-  rescue Linux auto-starts the Linux agent and reconnects. Slow over FS USB —
-  small images only. Design the SD layout to allow it.
 - **Physical button** use-cases (deferred).
 - **PSRAM board** (T-Dongle-S3 Plus) for headroom.
 
@@ -400,7 +407,7 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   agent; `fire_payload` from the app; DE layout; LCD status.
 - **Phase 3 — the app.** Flutter UI + internal API + MCP server (Linux HTTP +
   in-process; Android in-process) + embedded AI; live HID.
-- **Later** — Wi-Fi STA fast lane, boot/rescue mode, button, PSRAM board.
+- **Later** — Wi-Fi STA fast lane, button, PSRAM board.
 
 ## 13. What we reuse from rdbg
 

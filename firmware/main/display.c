@@ -183,6 +183,7 @@ static screen_status_t read_status(void)
         .sd_present = storage_present(),
         .volume_label_wrong = storage_label_wrong(),
         .msc_image = storage_image(),
+        .boot_mode = storage_boot_mode(),
         .input = device_input_activity(),
     };
 }

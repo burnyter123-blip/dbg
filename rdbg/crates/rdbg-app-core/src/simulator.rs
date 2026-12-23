@@ -38,6 +38,9 @@ pub struct Options {
 const RESET_BYTES: usize = 65537;
 /// The real one buffers a few kilobytes.
 const USB_BUFFER: usize = 4096;
+/// The image that a PC can start from, and how long that takes here.
+const RESCUE_IMAGE: &str = "rescue";
+const RESCUE_TIME: Duration = Duration::from_secs(5);
 
 /// The names the firmware knows.
 fn is_key(name: &str) -> bool {
@@ -230,7 +233,14 @@ impl Simulator {
             }
             "set_msc_image" => {
                 let image = choice("image", &[])?;
+                if !["agent", "none", RESCUE_IMAGE].contains(&image.as_str()) {
+                    return Err("there is no such image on the SD card".to_string());
+                }
                 self.status.lock().unwrap()["msc_image"] = json!(image);
+                if image == RESCUE_IMAGE {
+                    self.stop_agent().await;
+                    tokio::spawn(self.clone().load_rescue_system());
+                }
             }
             "fire_payload" => {
                 self.check_caps_lock()?;
@@ -284,6 +294,19 @@ impl Simulator {
             return Err("Caps Lock is on at the PC; send the key capslock first".to_string());
         }
         Ok(())
+    }
+
+    /// The PC starts from the drive, ejects it, and runs the agent.
+    async fn load_rescue_system(self: Arc<Self>) {
+        tokio::time::sleep(RESCUE_TIME).await;
+        {
+            let mut status = self.status.lock().unwrap();
+            if status["msc_image"] != RESCUE_IMAGE {
+                return;
+            }
+            status["msc_image"] = json!("agent");
+        }
+        self.start_agent();
     }
 
     async fn run_to_agent(self: Arc<Self>, mut writes: mpsc::UnboundedReceiver<ToAgent>) {

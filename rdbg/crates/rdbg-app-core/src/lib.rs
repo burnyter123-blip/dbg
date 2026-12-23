@@ -125,6 +125,7 @@ impl Core {
         self.data.written(id, success);
     }
 
+    /// Must be called inside the tokio runtime.
     pub fn received(self: &Arc<Self>, channel: Channel, bytes: &[u8]) {
         match channel {
             Channel::Data => self.pipe.send(PipeEvent::Bytes(bytes.to_vec())),
@@ -148,7 +149,7 @@ impl Core {
         self.event(json!({"event": "device", "status": status}));
     }
 
-    fn device_event(&self, event: Value) {
+    fn device_event(self: &Arc<Self>, event: Value) {
         let mut status = self.status.lock().unwrap().clone();
         match event.get("event").and_then(Value::as_str) {
             Some(name @ ("agent_connected" | "agent_disconnected")) => {
@@ -160,6 +161,11 @@ impl Core {
                 if status.is_object() {
                     status["agent_connected"] = json!(connected);
                     self.set_status(status);
+                }
+                if connected {
+                    // The PC may have ended the boot mode, which has no event.
+                    let core = self.clone();
+                    tokio::spawn(async move { core.refresh_status().await });
                 }
             }
             Some("mode_changed") if status.is_object() => {

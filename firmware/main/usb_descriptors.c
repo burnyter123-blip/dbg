@@ -3,17 +3,24 @@
 #include "esp_mac.h"
 #include "pointing.h"
 #include "tusb.h"
+#include <stdatomic.h>
 #include <stdio.h>
 
 #define VENDOR_ID 0x303a
 #define PRODUCT_ID 0x4007
+/* Windows remembers the interfaces of a product. */
+#define PRODUCT_ID_BOOT 0x4008
 
 enum { INTERFACE_CDC, INTERFACE_CDC_DATA, INTERFACE_MSC, INTERFACE_HID, INTERFACE_COUNT };
+enum { BOOT_INTERFACE_MSC, BOOT_INTERFACE_HID, BOOT_INTERFACE_COUNT };
 enum { STRING_LANGUAGE, STRING_MANUFACTURER, STRING_PRODUCT, STRING_SERIAL, STRING_CDC, STRING_MSC, STRING_HID, STRING_COUNT };
 
 #define CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
 
+#define BOOT_CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
+
 static char serial_number[13];
+static atomic_bool boot_mode;
 
 static const char *const STRINGS[STRING_COUNT] = {
     [STRING_MANUFACTURER] = "rdbg",
@@ -34,6 +41,20 @@ static const tusb_desc_device_t DEVICE = {
     .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
     .idVendor = VENDOR_ID,
     .idProduct = PRODUCT_ID,
+    .bcdDevice = 0x0100,
+    .iManufacturer = STRING_MANUFACTURER,
+    .iProduct = STRING_PRODUCT,
+    .iSerialNumber = STRING_SERIAL,
+    .bNumConfigurations = 1,
+};
+
+static const tusb_desc_device_t BOOT_DEVICE = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = VENDOR_ID,
+    .idProduct = PRODUCT_ID_BOOT,
     .bcdDevice = 0x0100,
     .iManufacturer = STRING_MANUFACTURER,
     .iProduct = STRING_PRODUCT,
@@ -123,6 +144,23 @@ static const uint8_t CONFIGURATION[] = {
                        CFG_TUD_HID_EP_BUFSIZE, 4),
 };
 
+static const uint8_t BOOT_CONFIGURATION[] = {
+    TUD_CONFIG_DESCRIPTOR(1, BOOT_INTERFACE_COUNT, 0, BOOT_CONFIGURATION_LENGTH, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500),
+    TUD_MSC_DESCRIPTOR(BOOT_INTERFACE_MSC, STRING_MSC, ENDPOINT_MSC_OUT, ENDPOINT_MSC_IN, 64),
+    TUD_HID_DESCRIPTOR(BOOT_INTERFACE_HID, STRING_HID, HID_ITF_PROTOCOL_KEYBOARD, sizeof(HID_REPORT), ENDPOINT_HID_IN,
+                       CFG_TUD_HID_EP_BUFSIZE, 4),
+};
+
+void usb_descriptors_set_boot_mode(bool enabled)
+{
+    boot_mode = enabled;
+}
+
+bool usb_descriptors_boot_mode(void)
+{
+    return boot_mode;
+}
+
 void usb_descriptors_init(void)
 {
     uint8_t mac[6];
@@ -133,12 +171,12 @@ void usb_descriptors_init(void)
 
 const uint8_t *tud_descriptor_device_cb(void)
 {
-    return (const uint8_t *)&DEVICE;
+    return (const uint8_t *)(boot_mode ? &BOOT_DEVICE : &DEVICE);
 }
 
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index)
 {
-    return CONFIGURATION;
+    return boot_mode ? BOOT_CONFIGURATION : CONFIGURATION;
 }
 
 const uint8_t *tud_hid_descriptor_report_cb(uint8_t instance)

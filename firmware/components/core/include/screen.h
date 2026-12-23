@@ -40,6 +40,8 @@ typedef struct {
     bool sd_present;
     bool volume_label_wrong;
     const char *msc_image;
+    /* The PC can start from the drive. */
+    bool boot_mode;
     input_activity_t input;
 } screen_status_t;
 

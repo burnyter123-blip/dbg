@@ -31,6 +31,8 @@ async fn device_tools() {
     .await;
     assert_eq!(rig.call("set_mode", json!({"os": "beos"})).await.unwrap_err(), "bad os");
 
+    assert!(rig.call("set_msc_image", json!({"image": "other"})).await.is_err());
+
     rig.ok("inject_hid", json!({"keys": ["ctrl", "alt", "delete"]})).await;
     rig.ok("inject_hid", json!({"mouse": {"dx": 5, "dy": -3}})).await;
     // Too long for one control message.
@@ -49,6 +51,17 @@ async fn device_tools() {
     // Without an agent, agent tools say what to do.
     let error = rig.call("run_command", json!({"command": "true"})).await.unwrap_err();
     assert!(error.contains("fire_payload"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rescue_mode_ends_when_the_agent_connects() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let from = rig.position();
+    rig.ok("set_msc_image", json!({"image": "rescue"})).await;
+    rig.event(from, |e| e["status"]["msc_image"] == "rescue" && e["status"]["agent_connected"] == false).await;
+    let from = rig.position();
+    rig.event(from, |e| e["status"]["msc_image"] == "agent" && e["status"]["agent_connected"] == true).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,0 +1,21 @@
+[Unit]
+Description=rdbg agent on the first screen
+After=release-dongle.service
+
+[Service]
+# After all messages of the start.
+Type=idle
+Environment=HOME=/root TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/media/dongle/tools
+WorkingDirectory=/root
+ExecStartPre=-/usr/bin/cat /etc/motd
+ExecStart=/usr/local/bin/rdbg --serial
+# The agent ends when the dongle is unplugged, and is wanted again afterwards.
+Restart=always
+RestartSec=2
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+
+[Install]
+WantedBy=multi-user.target

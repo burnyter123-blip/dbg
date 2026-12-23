@@ -1,0 +1,9 @@
+
+  RDBG RESCUE SYSTEM - runs from memory; no disk of this PC is mounted.
+
+  This screen shows what is done on this PC through the dongle.
+  Alt+F2 opens a shell.  The files of the SD card are in /media/dongle.
+  lsblk -f          disks          mount -o ro /dev/... /mnt   look at one
+  testdisk          partitions     ddrescue                    failing disks
+  smartctl -a       disk health    poweroff / reboot
+

@@ -40,6 +40,9 @@ class DeviceStatus {
   final String image;
   final String firmware;
   final bool cardPresent;
+
+  /// The drive is an image that the PC can start from.
+  bool get isBootDrive => image != 'agent' && image != 'none';
 }
 
 class AgentInfo {

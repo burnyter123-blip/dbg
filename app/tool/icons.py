@@ -23,7 +23,7 @@ arrow-down arrow-left arrow-right arrow-up camera check chevron-down
 chevron-right circle-alert circle-check circle-stop circle-x copy
 corner-down-left delete download ellipsis file file-archive file-code file-cog
 file-image file-terminal file-text folder folder-plus history house info
-keyboard loader-circle maximize message-circle minimize monitor
+keyboard life-buoy loader-circle maximize message-circle minimize monitor
 mouse-pointer-2 panel-right pencil plug plus refresh-cw settings square
 square-pen square-terminal trash-2 upload x zoom-out
 """.split()

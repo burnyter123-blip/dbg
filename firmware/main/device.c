@@ -241,7 +241,9 @@ static const char *move_pointer(void *context, const pointer_input_t *input)
 
 static const char *set_msc_image(void *context, const char *name)
 {
-    return storage_set_image(name);
+    const char *error = storage_set_image(name);
+    usb_apply_mode();
+    return error;
 }
 
 void device_release_inputs(void)
