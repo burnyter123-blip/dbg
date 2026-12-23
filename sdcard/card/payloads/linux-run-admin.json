@@ -1,0 +1,11 @@
+{
+  "name": "Start the agent as administrator (Alt+F2)",
+  "os": "linux",
+  "steps": [
+    {"keys": ["alt", "f2"]},
+    {"delay": 1500},
+    {"text": "sh -c 'D=/dev/disk/by-label/RDBG; udisksctl mount -b $D; sh \"$(findmnt -nfo TARGET $D)/rdbg.sh\" --admin'"},
+    {"delay": 1500},
+    {"keys": ["enter"]}
+  ]
+}

@@ -1,7 +1,7 @@
 //! Persistent interactive shells running in a pseudo terminal.
 
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
-use rdbg_proto::AgentMsg;
+use rdbg_proto::{AgentMsg, OUTPUT_CHUNK};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -19,6 +19,20 @@ struct Session {
 pub struct Sessions {
     map: Arc<Mutex<HashMap<u32, Session>>>,
     next: AtomicU32,
+}
+
+/// The Windows console asks its terminal for the cursor position and shows
+/// nothing until it knows. A session starts on an empty screen.
+const CURSOR_QUERY: &[u8] = b"\x1b[6n";
+const CURSOR_AT_START: &[u8] = b"\x1b[1;1R";
+
+/// Remove the console's question from `output`. Returns whether it was there.
+fn take_cursor_query(output: &mut Vec<u8>) -> bool {
+    let found = output.windows(CURSOR_QUERY.len()).position(|bytes| bytes == CURSOR_QUERY);
+    if let Some(at) = found {
+        output.drain(at..at + CURSOR_QUERY.len());
+    }
+    found.is_some()
 }
 
 fn command_for(shell: &str) -> CommandBuilder {
@@ -93,6 +107,8 @@ impl Sessions {
         let killer = child.clone_killer();
         let (input, input_rx) = std_mpsc::channel::<Vec<u8>>();
 
+        let mut cursor_answer = cfg!(windows).then(|| input.clone());
+
         let session = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         self.map.lock().unwrap().insert(
             session,
@@ -105,15 +121,17 @@ impl Sessions {
 
         let out_tx = tx.clone();
         std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
+            let mut buf = [0u8; OUTPUT_CHUNK];
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        let msg = AgentMsg::SessionOutput {
-                            session,
-                            data: buf[..n].to_vec(),
-                        };
+                        let mut data = buf[..n].to_vec();
+                        if cursor_answer.is_some() && take_cursor_query(&mut data) {
+                            let answer = cursor_answer.take().expect("checked above");
+                            let _ = answer.send(CURSOR_AT_START.to_vec());
+                        }
+                        let msg = AgentMsg::SessionOutput { session, data };
                         if out_tx.blocking_send(msg).is_err() {
                             break;
                         }
@@ -179,4 +197,17 @@ impl Sessions {
 
 fn no_session(session: u32) -> String {
     format!("session {session} does not exist or has ended")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_query_is_removed_from_the_output() {
+        let mut output = b"\x1b[1t\x1b[6n\x1b[?25h".to_vec();
+        assert!(take_cursor_query(&mut output));
+        assert_eq!(output, b"\x1b[1t\x1b[?25h");
+        assert!(!take_cursor_query(&mut output));
+    }
 }

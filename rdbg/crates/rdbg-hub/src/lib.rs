@@ -9,12 +9,16 @@ pub mod tools;
 pub mod web;
 
 use anyhow::{Context, Result, bail};
-use client::Client;
-use rdbg_proto::{AgentMsg, DISCOVER_MAGIC, HubMsg, PROTOCOL_VERSION, encode_announce, secure};
+use client::{Client, Peer};
+use rdbg_proto::stall::StallReader;
+use rdbg_proto::{
+    AgentMsg, DEAD_AFTER_SECS, DISCOVER_MAGIC, HubMsg, PROTOCOL_VERSION, encode_announce, secure,
+};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
 pub struct Hub {
@@ -25,6 +29,11 @@ pub struct Hub {
     /// State of the direct-cable mode, shown by list_clients when not empty.
     pub net_status: Mutex<String>,
 }
+
+/// Told to the caller of a tool when an offline hub has no client.
+const NO_AGENT: &str = "The rdbg agent is not running on the client, or not connected through \
+    the USB device yet. Fire the start payload for the client's OS (list_payloads, \
+    fire_payload) or start rdbg from the device's drive by hand with `rdbg --serial`.";
 
 fn socket(addr: SocketAddr, ty: Type, proto: Protocol) -> std::io::Result<Socket> {
     let s = Socket::new(Domain::for_address(addr), ty, Some(proto))?;
@@ -50,6 +59,20 @@ fn udp_socket(addr: SocketAddr) -> std::io::Result<UdpSocket> {
 }
 
 impl Hub {
+    /// A hub without network ports. Agents reach it through [`Hub::serve`].
+    pub fn offline() -> Arc<Hub> {
+        Arc::new(Hub {
+            port: 0,
+            clients: Mutex::default(),
+            listen_error: None,
+            net_status: Mutex::default(),
+        })
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.port == 0
+    }
+
     /// Open the TCP and UDP ports and start serving. Never fails: a port
     /// problem is stored in `listen_error` so the MCP tools can report it.
     pub fn start(port: u16) -> Arc<Hub> {
@@ -83,7 +106,7 @@ impl Hub {
                             tokio::spawn(async move {
                                 // Errors here are ordinary disconnects or port
                                 // scanners; one line in the log is enough.
-                                if let Err(e) = hub.serve(stream, addr).await {
+                                if let Err(e) = hub.serve_tcp(stream, addr).await {
                                     eprintln!("rdbg-hub: {addr}: connection ended ({e:#})");
                                 }
                             });
@@ -112,18 +135,26 @@ impl Hub {
         hub
     }
 
-    async fn serve(self: Arc<Self>, mut stream: TcpStream, addr: SocketAddr) -> Result<()> {
+    async fn serve_tcp(self: Arc<Self>, stream: TcpStream, addr: SocketAddr) -> Result<()> {
         let _ = stream.set_nodelay(true);
         // A browser asking for the agent download page, not an agent.
         if web::is_http(&stream).await {
             return web::serve(stream, addr).await;
         }
+        self.serve(stream, Peer::Network(addr)).await
+    }
+
+    /// Serve one agent over any byte stream until the link drops.
+    pub async fn serve<S>(self: Arc<Self>, mut stream: S, peer: Peer) -> Result<()>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         let hs =
             tokio::time::timeout(Duration::from_secs(10), secure::handshake(&mut stream, false))
                 .await
                 .context("handshake timed out")??;
-        let (r, w) = stream.into_split();
-        let mut reader = hs.reader(r);
+        let (r, w) = tokio::io::split(stream);
+        let mut reader = hs.reader(StallReader::new(r, Duration::from_secs(DEAD_AFTER_SECS)));
         let mut writer = hs.writer(w);
         writer
             .send(&HubMsg::Hello {
@@ -143,7 +174,7 @@ impl Hub {
             // The same machine connecting again (for example after restarting
             // as administrator) replaces its old entry.
             clients.retain(|c| {
-                let same = c.info.hostname == info.hostname && c.addr.ip() == addr.ip();
+                let same = c.info.hostname == info.hostname && c.peer.same_place(&peer);
                 if same {
                     c.close();
                 }
@@ -155,13 +186,13 @@ impl Hub {
                 name = format!("{}-{n}", info.hostname);
                 n += 1;
             }
-            let client = Client::new(name, info, addr, hs.fingerprint.clone(), writer);
+            let client = Client::new(name, info, peer, hs.fingerprint.clone(), writer);
             clients.push(client.clone());
             client
         };
         eprintln!(
-            "rdbg-hub: {} connected from {addr}, session code {}",
-            client.name, client.fingerprint
+            "rdbg-hub: {} connected from {}, session code {}",
+            client.name, client.peer, client.fingerprint
         );
         let result = client.read_loop(&mut reader).await;
         client.close();
@@ -211,6 +242,7 @@ impl Hub {
                     }
                 }),
             None => match clients.len() {
+                0 if self.is_offline() => Err(NO_AGENT.to_string()),
                 0 => Err(format!(
                     "No client connected. Start rdbg on the client machine; it finds this \
                      laptop automatically when both are on the same network (hub port {}). \

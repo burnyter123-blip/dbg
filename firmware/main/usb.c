@@ -1,0 +1,198 @@
+#include "usb.h"
+
+#include "bridge.h"
+#include "device/usbd_pvt.h"
+#include "esp_private/usb_phy.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "tusb.h"
+#include "usb_descriptors.h"
+#include <stdatomic.h>
+#include <string.h>
+
+/* Also the clock of the link reset, whose pauses are 20 ms. */
+#define TASK_PERIOD_MS 5
+#define REPORT_TIMEOUT_MS 1000
+
+typedef struct __attribute__((packed)) {
+    uint8_t buttons;
+    int16_t dx;
+    int16_t dy;
+    int8_t wheel;
+} mouse_report_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t buttons;
+    uint16_t x;
+    uint16_t y;
+    int8_t wheel;
+} pointer_report_t;
+
+static atomic_bool wake_pending;
+static _Atomic uint8_t keyboard_leds;
+static uint32_t sent_generation;
+
+static bool endpoint_busy(void)
+{
+    return tud_mounted() && usbd_edpt_busy(0, ENDPOINT_CDC_IN);
+}
+
+static bool port_open(void)
+{
+    return tud_mounted() && (tud_cdc_get_line_state() & 1);
+}
+
+static void move_agent_to_app(void)
+{
+    static uint8_t buffer[512];
+    size_t available, room;
+    while ((available = tud_cdc_available()) > 0 && (room = bridge_agent_room()) > 0) {
+        size_t length = TU_MIN(TU_MIN(available, room), sizeof(buffer));
+        length = tud_cdc_read(buffer, length);
+        bridge_agent_write(buffer, length);
+    }
+}
+
+static void move_app_to_agent(void)
+{
+    static uint8_t buffer[CFG_TUD_CDC_TX_BUFSIZE];
+    while (port_open()) {
+        size_t space = tud_cdc_write_available();
+        bool idle = space == CFG_TUD_CDC_TX_BUFSIZE && !endpoint_busy();
+        uint32_t generation;
+        size_t length = bridge_agent_read(buffer, space, idle, &generation);
+        if (generation != sent_generation) {
+            sent_generation = generation;
+            tud_cdc_write_clear();
+        }
+        if (length == 0) {
+            break;
+        }
+        tud_cdc_write(buffer, length);
+    }
+    tud_cdc_write_flush();
+}
+
+/* Runs in the USB task right when the PC changes DTR, before any byte of the
+ * new session is handled. */
+void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
+{
+    if (!dtr) {
+        tud_cdc_write_clear();
+        tud_cdc_read_flush();
+    }
+    bridge_set_dtr(dtr, endpoint_busy());
+}
+
+static void usb_task(void *argument)
+{
+    const usb_phy_config_t phy = {
+        .controller = USB_PHY_CTRL_OTG,
+        .target = USB_PHY_TARGET_INT,
+        .otg_mode = USB_OTG_MODE_DEVICE,
+        .otg_speed = USB_PHY_SPEED_FULL,
+    };
+    usb_phy_handle_t phy_handle;
+    ESP_ERROR_CHECK(usb_new_phy(&phy, &phy_handle));
+    const tusb_rhport_init_t init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_FULL};
+    ESP_ERROR_CHECK(tusb_init(0, &init) ? ESP_OK : ESP_FAIL);
+    while (true) {
+        tud_task_ext(TASK_PERIOD_MS, false);
+        /* A bus reset clears DTR without a callback. */
+        bridge_set_dtr(port_open(), endpoint_busy());
+        move_agent_to_app();
+        move_app_to_agent();
+    }
+}
+
+static void woken(void *argument)
+{
+    wake_pending = false;
+}
+
+void usb_wake(void)
+{
+    if (tud_inited() && !atomic_exchange(&wake_pending, true)) {
+        usbd_defer_func(woken, NULL, false);
+    }
+}
+
+static const char *wait_for_keyboard(void)
+{
+    for (int waited = 0; waited < REPORT_TIMEOUT_MS; waited++) {
+        if (tud_suspended()) {
+            tud_remote_wakeup();
+        } else if (tud_hid_ready()) {
+            return NULL;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    return "the PC does not take keyboard and mouse input";
+}
+
+const char *usb_keyboard_report(uint8_t modifiers, const uint8_t usages[KEYS_PER_REPORT])
+{
+    const char *error = wait_for_keyboard();
+    if (error != NULL) {
+        return error;
+    }
+    hid_keyboard_report_t report = {.modifier = modifiers};
+    memcpy(report.keycode, usages, KEYS_PER_REPORT);
+    /* A BIOS asks for the boot protocol, whose reports have no id. */
+    uint8_t id = tud_hid_get_protocol() == HID_PROTOCOL_BOOT ? 0 : REPORT_ID_KEYBOARD;
+    return tud_hid_report(id, &report, sizeof(report)) ? NULL : "the key press could not be sent";
+}
+
+static const char *send_mouse_report(uint8_t id, const void *report, uint16_t length)
+{
+    const char *error = wait_for_keyboard();
+    if (error != NULL) {
+        return error;
+    }
+    if (tud_hid_get_protocol() == HID_PROTOCOL_BOOT) {
+        return "the PC is in its boot menu, which only takes the keyboard";
+    }
+    return tud_hid_report(id, report, length) ? NULL : "the mouse input could not be sent";
+}
+
+const char *usb_mouse_report(const mouse_input_t *input)
+{
+    mouse_report_t report = {.buttons = input->buttons, .dx = input->dx, .dy = input->dy, .wheel = input->wheel};
+    return send_mouse_report(REPORT_ID_MOUSE, &report, sizeof(report));
+}
+
+const char *usb_pointer_report(const pointer_input_t *input)
+{
+    pointer_report_t report = {.buttons = input->buttons, .x = input->x, .y = input->y, .wheel = input->wheel};
+    return send_mouse_report(REPORT_ID_POINTER, &report, sizeof(report));
+}
+
+uint8_t usb_keyboard_leds(void)
+{
+    return keyboard_leds;
+}
+
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t id, hid_report_type_t type, uint8_t *buffer, uint16_t length)
+{
+    return 0;
+}
+
+void tud_hid_set_report_cb(uint8_t instance, uint8_t id, hid_report_type_t type, const uint8_t *buffer, uint16_t length)
+{
+    if (type == HID_REPORT_TYPE_OUTPUT && length > 0) {
+        keyboard_leds = buffer[0];
+    }
+}
+
+void tud_umount_cb(void)
+{
+    keyboard_leds = 0;
+}
+
+void usb_start(void)
+{
+    usb_descriptors_init();
+    static StaticTask_t tcb;
+    static StackType_t stack[6144];
+    xTaskCreateStaticPinnedToCore(usb_task, "usb", sizeof(stack), NULL, 7, stack, &tcb, 1);
+}

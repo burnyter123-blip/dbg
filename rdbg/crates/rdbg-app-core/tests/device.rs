@@ -1,0 +1,290 @@
+//! The core against the simulated device, with a real agent behind it.
+#![cfg(unix)]
+
+mod common;
+
+use common::{SLOW, rig, rig_with};
+use rdbg_app_core::simulator::Options;
+use serde_json::json;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+fn pattern(size: usize) -> Vec<u8> {
+    (0..size as u32).map(|i| (i.wrapping_mul(31) >> 3) as u8).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn device_tools() {
+    // The smallest payload Bluetooth LE allows: every message is split.
+    let rig = rig(20, None);
+    let status = rig.ok("get_status", json!({})).await;
+    assert!(status.contains("\"os\": \"linux\""), "{status}");
+    assert!(rig.ok("list_payloads", json!({})).await.contains("windows-run"));
+
+    let from = rig.position();
+    rig.ok("set_mode", json!({"os": "windows"})).await;
+    rig.ok("set_layout", json!({"layout": "us"})).await;
+    rig.ok("set_msc_image", json!({"image": "none"})).await;
+    rig.event(from, |e| {
+        e["status"]["os"] == "windows" && e["status"]["layout"] == "us" && e["status"]["msc_image"] == "none"
+    })
+    .await;
+    assert_eq!(rig.call("set_mode", json!({"os": "beos"})).await.unwrap_err(), "bad os");
+
+    rig.ok("inject_hid", json!({"keys": ["ctrl", "alt", "delete"]})).await;
+    rig.ok("inject_hid", json!({"mouse": {"dx": 5, "dy": -3}})).await;
+    // Too long for one control message.
+    let long = "Grüße \"\n".repeat(1000);
+    rig.ok("inject_hid", json!({"text": long})).await;
+    assert!(rig.call("inject_hid", json!({"text": "a", "keys": ["b"]})).await.is_err());
+    let log = rig.log.lock().unwrap().clone();
+    assert_eq!(log[0], r#"keys ["ctrl","alt","delete"]"#);
+    assert_eq!(log[1], r#"mouse {"dx":5,"dy":-3}"#);
+    let typed: String = log[2..]
+        .iter()
+        .map(|line| serde_json::from_str::<String>(line.strip_prefix("text ").unwrap()).unwrap())
+        .collect();
+    assert_eq!(typed, long);
+
+    // Without an agent, agent tools say what to do.
+    let error = rig.call("run_command", json!({"command": "true"})).await.unwrap_err();
+    assert!(error.contains("fire_payload"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agent_survives_the_app_coming_and_going() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    assert!(rig.ok("list_clients", json!({})).await.contains("USB device"));
+    assert!(rig.ok("run_command", json!({"command": "echo one"})).await.contains("one"));
+
+    // The app goes out of range in the middle of a command.
+    let core = rig.core.clone();
+    let interrupted = tokio::spawn(async move {
+        core.call_tool("assistant", "run_command", &json!({"command": "sleep 30"})).await
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let from = rig.position();
+    rig.core.link_down();
+    rig.device.subscribe_data(false);
+    let error = interrupted.await.unwrap().unwrap_err();
+    assert!(error.contains("disconnected"), "{error}");
+    assert!(rig.call("get_status", json!({})).await.unwrap_err().contains("not connected"));
+
+    rig.core.link_up(244);
+    rig.agent(from).await;
+    assert!(rig.ok("run_command", json!({"command": "echo two"})).await.contains("two"));
+
+    // The agent restarts, for example as administrator.
+    let from = rig.position();
+    rig.device.stop_agent().await;
+    rig.event(from, |e| e["event"] == "agent" && e["agent"].is_null()).await;
+    rig.device.start_agent();
+    rig.agent(from).await;
+    assert!(rig.ok("run_command", json!({"command": "echo three"})).await.contains("three"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn damaged_data_leads_to_a_new_session() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let from = rig.position();
+    let restarts = rig.restarts.load(Ordering::SeqCst);
+    // The agent does not know about this; only a new subscription tells it.
+    rig.core.received(rdbg_app_core::Channel::Data, &[0, 3, 1, 2, 3]);
+    rig.agent(from).await;
+    assert_eq!(rig.restarts.load(Ordering::SeqCst), restarts + 1);
+    assert!(rig.ok("run_command", json!({"command": "echo again"})).await.contains("again"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_a_call_stops_the_command() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let directory = tempfile::tempdir().unwrap();
+    let marker = directory.path().join("marker");
+    let command = format!("sleep 2; touch {}", marker.display());
+    let core = rig.core.clone();
+    let from = rig.position();
+    let call = tokio::spawn(async move {
+        core.call_tool("mcp", "run_command", &json!({"command": command})).await
+    });
+    let running = rig.event(from, |e| e["event"] == "activity" && e["state"] == "running").await;
+    assert_eq!(running["source"], "mcp");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    rig.core.request("stop_all", json!({})).await.unwrap();
+    assert_eq!(call.await.unwrap().unwrap_err(), "Stopped by the operator.");
+    rig.event(from, |e| e["id"] == running["id"] && e["state"] == "stopped").await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!marker.exists(), "the command went on");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn structured_requests_for_the_ui() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("a.txt"), "12345").unwrap();
+    std::fs::create_dir(directory.path().join("sub")).unwrap();
+    let entries = rig
+        .core
+        .request("list_directory", json!({"path": directory.path()}))
+        .await
+        .unwrap();
+    assert_eq!(entries[0]["name"], "a.txt");
+    assert_eq!(entries[0]["size"], 5);
+    assert_eq!(entries[1]["directory"], true);
+
+    let session = rig.core.request("session_open", json!({"shell": "bash"})).await.unwrap();
+    let write = |input: &str| {
+        rig.core.request("session_write", json!({"session": session, "input": input}))
+    };
+    write("echo a$((40+2))b\r").await.unwrap();
+    let mut text = String::new();
+    while !text.contains("a42b") {
+        let read = rig
+            .core
+            .request("session_read", json!({"session": session, "wait_ms": 5000}))
+            .await
+            .unwrap();
+        text.push_str(read["text"].as_str().unwrap());
+    }
+    write("exit 3\r").await.unwrap();
+    let ended = loop {
+        let read = rig
+            .core
+            .request("session_read", json!({"session": session, "wait_ms": 5000}))
+            .await
+            .unwrap();
+        if read["ended"] == true {
+            break read;
+        }
+    };
+    assert_eq!(ended["code"], 3);
+}
+
+/// More than 20 s for each direction, which is what used to end the link.
+#[tokio::test(flavor = "multi_thread")]
+async fn files_at_100_kbit() {
+    let rig = rig(512, Some(SLOW));
+    rig.start_agent().await;
+    let directory = tempfile::tempdir().unwrap();
+    let path = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+    let data = pattern(300_000);
+    std::fs::write(path("local"), &data).unwrap();
+    let started = Instant::now();
+    rig.ok("upload", json!({"local_path": path("local"), "remote_path": path("remote")})).await;
+    assert!(started.elapsed() > Duration::from_secs(22), "the pipe was not slow");
+    // A command still gets through while a file is on its way.
+    let download = async {
+        rig.ok("download", json!({"remote_path": path("remote"), "local_path": path("back")})).await;
+    };
+    let command = async {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let started = Instant::now();
+        rig.ok("run_command", json!({"command": "echo hi"})).await;
+        started.elapsed()
+    };
+    let ((), waited) = tokio::join!(download, command);
+    assert_eq!(std::fs::read(path("back")).unwrap(), data);
+    assert!(waited < Duration::from_secs(5), "a command waited {waited:?} behind a file");
+    assert_eq!(rig.restarts.load(Ordering::SeqCst), 1, "the link was dropped");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn output_at_100_kbit() {
+    let rig = rig(512, Some(SLOW));
+    rig.start_agent().await;
+    // 400 KB: sending takes half a minute after the command itself has ended.
+    let out = rig
+        .ok("run_command", json!({"command": "seq -w 1 50000; echo the end"}))
+        .await;
+    assert!(out.starts_with("Exit code: 0\n00001\n"), "{}", &out[..60]);
+    assert!(out.ends_with("50000\nthe end\n"), "the end is missing: {}", &out[out.len() - 60..]);
+    assert_eq!(rig.restarts.load(Ordering::SeqCst), 1, "the link was dropped");
+}
+
+/// A directory listing is one message, so it cannot be cut into chunks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_of_more_than_20_seconds() {
+    let rig = rig(512, Some(SLOW));
+    rig.start_agent().await;
+    let directory = tempfile::tempdir().unwrap();
+    for i in 0..4000 {
+        std::fs::write(directory.path().join(format!("{i:04}-{}", "x".repeat(60))), "").unwrap();
+    }
+    let started = Instant::now();
+    let entries = rig
+        .core
+        .request("list_directory", json!({"path": directory.path()}))
+        .await
+        .unwrap();
+    assert_eq!(entries.as_array().unwrap().len(), 4000);
+    assert!(started.elapsed() > Duration::from_secs(21), "took only {:?}", started.elapsed());
+    assert_eq!(rig.restarts.load(Ordering::SeqCst), 1, "the link was dropped");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn background_process_does_not_hold_the_command() {
+    let rig = rig(512, None);
+    rig.start_agent().await;
+    let started = Instant::now();
+    let out = rig.ok("run_command", json!({"command": "sleep 20 & echo started"})).await;
+    assert!(out.contains("started"), "{out}");
+    let out = rig.ok("run_command", json!({"command": "timeout 20 yes & echo started"})).await;
+    assert!(out.contains("Exit code: 0"), "{out}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn control_gets_through_while_data_flows() {
+    let rig = rig(244, Some(SLOW));
+    rig.start_agent().await;
+    let content = "x".repeat(60_000);
+    let core = rig.core.clone();
+    let upload = tokio::spawn(async move {
+        core.call_tool("assistant", "file_write", &json!({"path": "/dev/null", "content": content}))
+            .await
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for _ in 0..10 {
+        let started = std::time::Instant::now();
+        rig.core.request("live_input", json!({"mouse": {"dx": 1}})).await.unwrap();
+        assert!(started.elapsed() < Duration::from_millis(500));
+    }
+    assert!(!upload.is_finished(), "the upload was meant to be running");
+    upload.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn caps_lock_is_reported_and_buttons_are_released() {
+    let rig = rig(244, None);
+    rig.ok("inject_hid", json!({"keys": ["capslock"]})).await;
+    let refused = rig.call("inject_hid", json!({"text": "a"})).await.unwrap_err();
+    assert!(refused.contains("Caps Lock"), "{refused}");
+    let refused = rig.call("fire_payload", json!({"id": "linux-run"})).await.unwrap_err();
+    assert!(refused.contains("Caps Lock"), "{refused}");
+    rig.ok("inject_hid", json!({"keys": ["capslock"]})).await;
+    rig.ok("inject_hid", json!({"text": "a"})).await;
+
+    rig.ok("inject_hid", json!({"mouse": {"buttons": 1}})).await;
+    rig.core.request("stop_all", json!({})).await.unwrap();
+    rig.core.request("stop_all", json!({})).await.unwrap();
+    let mouse: Vec<String> =
+        rig.log.lock().unwrap().iter().filter(|line| line.starts_with("mouse")).cloned().collect();
+    assert_eq!(mouse, [r#"mouse {"buttons":1}"#, r#"mouse {"buttons":0}"#]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refusals_of_the_device_reach_the_caller() {
+    let rig = rig(244, None);
+    let refused = rig.call("fire_payload", json!({"id": "windows-run"})).await.unwrap_err();
+    assert_eq!(refused, "this payload is for Windows, but the device is set to Linux");
+
+    let rig = rig_with(Options { payload: 244, bytes_per_second: None, sd_card: false });
+    let refused = rig.call("fire_payload", json!({"id": "linux-run"})).await.unwrap_err();
+    assert_eq!(refused, "there is no SD card with payloads");
+    let refused = rig.call("inject_hid", json!({"text": "a"})).await.unwrap_err();
+    assert_eq!(refused, "there is no SD card with keyboard layouts");
+    rig.ok("inject_hid", json!({"keys": ["win", "r"]})).await;
+}

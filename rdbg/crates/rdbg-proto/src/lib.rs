@@ -9,17 +9,23 @@
 //! [`AgentMsg`] values in encrypted frames (see [`secure`]).
 
 pub mod secure;
+pub mod stall;
 
 use serde::{Deserialize, Serialize};
 
 /// Default TCP and UDP port of the hub.
 pub const PORT: u16 = 47600;
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 pub const DISCOVER_MAGIC: &[u8] = b"RDBG1?";
 pub const ANNOUNCE_MAGIC: &[u8] = b"RDBG1!";
 
-/// Chunk size used for file transfers.
+/// Chunk size used for file transfers over the network.
 pub const FILE_CHUNK: usize = 256 * 1024;
+/// Chunk size used for file transfers through the USB device. Its Bluetooth
+/// link carries about 12 KB/s and every other message waits for the chunk.
+pub const DEVICE_FILE_CHUNK: usize = 16 * 1024;
+/// Largest piece of command or shell output in one message, for the same reason.
+pub const OUTPUT_CHUNK: usize = 4 * 1024;
 
 /// Seconds between keepalive pings from the hub.
 pub const PING_INTERVAL_SECS: u64 = 5;
@@ -68,6 +74,8 @@ pub enum HubMsg {
     Hello { hostname: String, version: u32 },
     Req { id: u64, body: Request },
     Ping(u64),
+    /// The hub has shown update `seq` of live view `view`.
+    ScreenAck { view: u32, seq: u32 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -114,6 +122,79 @@ pub enum Request {
     FsRename { from: String, to: String },
     /// SHA-256 of a file.
     FsHash { path: String },
+    ScreenList,
+    /// Take a picture and keep it for `ScreenshotRead`.
+    Screenshot { screen: u32, area: Option<Area>, limit: Size },
+    ScreenshotRead { offset: u32, len: u32 },
+    /// Start sending `AgentMsg::Screen`, instead of any earlier live view.
+    ScreenStart {
+        /// Number of this live view, chosen by the hub.
+        view: u32,
+        screen: u32,
+        area: Option<Area>,
+        limit: Size,
+        frames_per_second: u32,
+    },
+    ScreenStop,
+    /// Put the pointer on a pixel of a screen.
+    PointerMove { screen: u32, x: u32, y: u32 },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Part of a screen, in its pixels.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Area {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ScreenInfo {
+    pub index: u32,
+    pub name: String,
+    /// Position on the desktop.
+    pub x: i32,
+    pub y: i32,
+    pub size: Size,
+    pub primary: bool,
+}
+
+/// What a picture shows, and its own size.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    pub screen: ScreenInfo,
+    pub area: Area,
+    pub size: Size,
+}
+
+/// Changes of a live view.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ScreenUpdate {
+    pub view: u32,
+    pub seq: u32,
+    /// Position on the screen. `None` if it is elsewhere, unknown, or already
+    /// part of the picture.
+    pub pointer: Option<(u32, u32)>,
+    /// The screen shows something no program may see, such as a UAC prompt.
+    pub hidden: bool,
+    pub parts: Vec<ScreenPart>,
+}
+
+/// Tiles of the same sharpness, see the crate `rdbg-screen`.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ScreenPart {
+    pub level: u8,
+    /// Runs of tiles in reading order: how many to skip, how many follow.
+    pub tiles: Vec<(u16, u16)>,
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
 }
 
 /// Agent → hub.
@@ -134,6 +215,9 @@ pub enum AgentMsg {
     },
     SessionExit { session: u32, code: Option<i32> },
     Pong(u64),
+    Screen(ScreenUpdate),
+    /// Live view `view` ended by itself.
+    ScreenEnded { view: u32, reason: String },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -149,6 +233,14 @@ pub enum Response {
     List(Vec<DirEntry>),
     Stat(FileStat),
     Hash(#[serde(with = "serde_bytes")] Vec<u8>),
+    Screens(Vec<ScreenInfo>),
+    /// A JPEG of `length` bytes is ready.
+    Screenshot { picture: Picture, length: u32 },
+    ScreenStarted(Picture),
+    PointerMoved,
+    /// Programs may not move the pointer on this desktop. The USB device can:
+    /// this is the position on the whole desktop, from 0 to 32767.
+    PointerByDevice { x: u16, y: u16 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

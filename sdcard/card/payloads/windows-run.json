@@ -1,0 +1,11 @@
+{
+  "name": "Start the agent (Win+R)",
+  "os": "windows",
+  "steps": [
+    {"keys": ["win", "r"]},
+    {"delay": 1000},
+    {"text": "cmd /q /c (for %d in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do vol %d: 2>nul|find \"RDBG\">nul&&if exist %d:\\rdbg.exe (start \"\" %d:\\rdbg.exe --serial&exit))&echo No drive RDBG with rdbg.exe&pause"},
+    {"delay": 300},
+    {"keys": ["enter"]}
+  ]
+}

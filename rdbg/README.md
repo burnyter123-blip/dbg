@@ -21,12 +21,14 @@ Client PC                          Your laptop
 Needs the Rust targets `x86_64-pc-windows-gnu` and `x86_64-unknown-linux-musl`
 (`rustup target add ...`) plus a C compiler for each: `mingw-w64` and
 `musl-tools` on Debian/Ubuntu, `mingw64-gcc`, `mingw64-winpthreads-static` and
-`musl-gcc` on Fedora. Output in `dist/`:
+`musl-gcc` on Fedora. `rdbg-wayland` is built with `cargo-zigbuild` and
+[zig](https://ziglang.org). Output in `dist/`:
 
 | File | Where it runs |
 |---|---|
 | `rdbg.exe` | Windows client (10 or newer, 64-bit). Single file, no installation. |
 | `rdbg` | Linux client (x86-64). Fully static, runs on any distribution. |
+| `rdbg-wayland` | Linux client with a Wayland desktop, next to `rdbg`. Lets it see the screen, after the desktop has asked the user. |
 | `rdbg-hub` | Your laptop. Started by Claude Code as an MCP server. Contains the two agents for its download page. |
 
 ## Setup on the laptop (once)
@@ -77,6 +79,14 @@ Administrator rights: on Windows click **Restart as administrator** in the
 window; on Linux start it with `sudo ./rdbg`. Claude sees whether the agent is
 elevated.
 
+**USB device instead of a network.** `rdbg --serial` talks to the hub side
+through the serial port of the plugged-in USB device, found by its USB id
+(Espressif, `303a:xxxx`). `rdbg --serial /dev/ttyACM0` (or `COM3`) names the
+port. The same encrypted protocol runs over it. The agent quits when the device
+is unplugged. On Linux, opening the port needs root or the `dialout` group.
+`rdbg-hub` itself only listens on the network; a program that has the other end
+of the byte stream passes it to `Hub::serve`.
+
 Closing the window (Ctrl+C on Linux) ends the session and kills everything the
 agent started. The agent writes nothing to disk on its own.
 
@@ -105,8 +115,12 @@ programs and nothing else.
 
 - `crates/rdbg-proto` — messages, encrypted framing, discovery format
 - `crates/rdbg-agent` — the client program (`rdbg`)
+- `crates/rdbg-screen` — live picture of the screen for slow links
+- `crates/rdbg-wayland` — helper of the agent for screens of Wayland desktops
+- `crates/rdbg-app-core` — the controlling side in the app for the USB device
 - `crates/rdbg-hub` — listener, download page and MCP server (`rdbg-hub`)
 
 `cargo test` runs the protocol tests and an end-to-end test that connects an
-agent and a hub on localhost. A hub built with plain `cargo build` has no
+agent and a hub on localhost. `tests/over_stream.rs` does the same over an
+in-process pipe and a pseudo terminal. A hub built with plain `cargo build` has no
 agents in it; `build.sh` adds them with `--features embed-agents`.

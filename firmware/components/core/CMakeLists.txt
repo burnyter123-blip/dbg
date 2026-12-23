@@ -1,0 +1,2 @@
+idf_component_register(SRCS "ring.c" "link.c" "frame.c" "uplink.c" "json.c" "keys.c" "control.c" "medium.c" "pointing.c" "screen.c" "utf8.c"
+                       INCLUDE_DIRS "include")

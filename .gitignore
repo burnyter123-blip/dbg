@@ -1,0 +1,3 @@
+# Made by sdcard/make_card.sh --image
+/sdcard/*.img
+/app-before-redesign.tgz

@@ -1,0 +1,344 @@
+//! A device without hardware, for development and tests. It behaves like the
+//! firmware at the level of characteristics. The agent behind it is a real one:
+//! **commands run on this computer.**
+
+use crate::Channel;
+use crate::control::{decode, encode};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf};
+use tokio::sync::mpsc;
+
+/// What the device does towards the app.
+#[derive(Debug, Clone)]
+pub enum FromDevice {
+    Notify { channel: Channel, bytes: Vec<u8> },
+    /// Response to the write with this id.
+    Written(u64),
+    /// The device ended the connection.
+    Closed,
+    /// What a serviced PC would have seen, such as typed keys.
+    Log(String),
+}
+
+pub type DeviceSink = Arc<dyn Fn(FromDevice) + Send + Sync>;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Options {
+    /// Largest notification.
+    pub payload: usize,
+    /// Speed of the data channel in each direction.
+    pub bytes_per_second: Option<u32>,
+    pub sd_card: bool,
+}
+
+/// The most zero bytes needed to break any frame.
+const RESET_BYTES: usize = 65537;
+/// The real one buffers a few kilobytes.
+const USB_BUFFER: usize = 4096;
+
+/// The names the firmware knows.
+fn is_key(name: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "ctrl", "shift", "alt", "gui", "win", "super", "rctrl", "rshift", "altgr", "ralt", "rgui",
+        "enter", "esc", "escape", "backspace", "tab", "space", "capslock", "printscreen",
+        "scrolllock", "pause", "insert", "home", "pageup", "delete", "end", "pagedown", "right",
+        "left", "down", "up", "numlock", "menu",
+    ];
+    NAMES.contains(&name)
+        || matches!(name.as_bytes(), [b'a'..=b'z' | b'0'..=b'9'])
+        || name.strip_prefix('f').and_then(|n| n.parse().ok()).is_some_and(|n| (1..=12).contains(&n))
+}
+
+/// Those of the card in `sdcard/`.
+const PAYLOADS: [(&str, &str, &str); 3] = [
+    ("linux-run", "Start the agent (Alt+F2)", "linux"),
+    ("linux-run-admin", "Start the agent as administrator (Alt+F2)", "linux"),
+    ("windows-run", "Start the agent (Win+R)", "windows"),
+];
+
+enum ToAgent {
+    Write(u64, Vec<u8>),
+    Reset,
+}
+
+pub struct Simulator {
+    sink: DeviceSink,
+    options: Options,
+    status: Mutex<Value>,
+    subscribed: AtomicBool,
+    resetting: AtomicBool,
+    unanswered: AtomicBool,
+    caps_lock: AtomicBool,
+    control: mpsc::UnboundedSender<(u64, Vec<u8>)>,
+    to_agent: mpsc::UnboundedSender<ToAgent>,
+    /// Present while the agent has the port open (DTR).
+    port: tokio::sync::Mutex<Option<WriteHalf<DuplexStream>>>,
+    agent: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Simulator {
+    /// Plug in the device. Must be called inside a tokio runtime.
+    pub fn new(sink: DeviceSink, options: Options) -> Arc<Simulator> {
+        let (control, control_rx) = mpsc::unbounded_channel();
+        let (to_agent, to_agent_rx) = mpsc::unbounded_channel();
+        let device = Arc::new(Simulator {
+            sink,
+            options,
+            status: Mutex::new(json!({
+                "os": "linux",
+                "layout": "de",
+                "agent_connected": false,
+                "msc_image": "agent",
+                "firmware": "simulator",
+                "sd_present": options.sd_card,
+            })),
+            subscribed: AtomicBool::new(false),
+            resetting: AtomicBool::new(false),
+            unanswered: AtomicBool::new(false),
+            caps_lock: AtomicBool::new(false),
+            control,
+            to_agent,
+            port: tokio::sync::Mutex::new(None),
+            agent: Mutex::new(None),
+        });
+        tokio::spawn(device.clone().run_control(control_rx));
+        tokio::spawn(device.clone().run_to_agent(to_agent_rx));
+        device
+    }
+
+    pub fn write(&self, channel: Channel, id: u64, bytes: Vec<u8>) {
+        if bytes.len() > self.options.payload {
+            return self.close("a write is longer than the MTU allows");
+        }
+        if self.unanswered.swap(true, Ordering::SeqCst) {
+            return self.close("a write came before the last one was answered");
+        }
+        let _ = match channel {
+            Channel::Control => self.control.send((id, bytes)).is_ok(),
+            Channel::Data => self.to_agent.send(ToAgent::Write(id, bytes)).is_ok(),
+        };
+    }
+
+    fn close(&self, reason: &str) {
+        (self.sink)(FromDevice::Log(format!("connection ended: {reason}")));
+        (self.sink)(FromDevice::Closed);
+    }
+
+    fn answer(&self, id: u64) {
+        self.unanswered.store(false, Ordering::SeqCst);
+        (self.sink)(FromDevice::Written(id));
+    }
+
+    /// Subscribe to or unsubscribe from *data out*. Both reset the agent's link.
+    pub fn subscribe_data(&self, subscribe: bool) {
+        self.resetting.store(true, Ordering::SeqCst);
+        self.subscribed.store(subscribe, Ordering::SeqCst);
+        let _ = self.to_agent.send(ToAgent::Reset);
+    }
+
+    /// Close the agent's window.
+    pub async fn stop_agent(&self) {
+        let agent = self.agent.lock().unwrap().take();
+        if let Some(agent) = agent {
+            agent.abort();
+            let _ = agent.await;
+            *self.port.lock().await = None;
+            self.set_agent_connected(false);
+        }
+    }
+
+    /// Run the agent on this computer, as the start payload would.
+    pub fn start_agent(self: &Arc<Self>) {
+        let mut agent = self.agent.lock().unwrap();
+        if agent.is_none() {
+            *agent = Some(tokio::spawn(self.clone().run_agent()));
+        }
+    }
+
+    fn notify(&self, message: &Value) {
+        let frame = encode(message).expect("simulator replies are short");
+        for piece in frame.chunks(self.options.payload) {
+            (self.sink)(FromDevice::Notify { channel: Channel::Control, bytes: piece.to_vec() });
+        }
+    }
+
+    async fn throttle(&self, bytes: usize) {
+        if let Some(rate) = self.options.bytes_per_second {
+            tokio::time::sleep(Duration::from_secs_f64(bytes as f64 / rate as f64)).await;
+        }
+    }
+
+    async fn run_control(self: Arc<Self>, mut writes: mpsc::UnboundedReceiver<(u64, Vec<u8>)>) {
+        let mut buffer = Vec::new();
+        while let Some((id, bytes)) = writes.recv().await {
+            buffer.extend_from_slice(&bytes);
+            self.answer(id);
+            loop {
+                let request = match decode(&mut buffer) {
+                    Ok(Some(request)) => request,
+                    Ok(None) => break,
+                    Err(problem) => return self.close(&problem),
+                };
+                if !request["id"].as_i64().is_some_and(|id| (0..=i32::MAX.into()).contains(&id)) {
+                    self.notify(&json!({"id": null, "error": "id must be a non-negative integer"}));
+                    continue;
+                }
+                let result = self
+                    .handle(request["method"].as_str().unwrap_or(""), &request["params"])
+                    .await;
+                self.notify(&match result {
+                    Ok(result) => json!({"id": request["id"], "result": result}),
+                    Err(error) => json!({"id": request["id"], "error": error}),
+                });
+            }
+        }
+    }
+
+    async fn handle(self: &Arc<Self>, method: &str, params: &Value) -> Result<Value, String> {
+        let log = |line: String| (self.sink)(FromDevice::Log(line));
+        let choice = |key: &str, allowed: &[&str]| match params[key].as_str() {
+            Some(value) if allowed.is_empty() || allowed.contains(&value) => Ok(value.to_string()),
+            _ => Err(format!("bad {key}")),
+        };
+        let mode_changed = || {
+            let status = self.status.lock().unwrap().clone();
+            self.notify(&json!({"event": "mode_changed", "os": status["os"], "layout": status["layout"]}));
+        };
+        match method {
+            "get_status" => return Ok(self.status.lock().unwrap().clone()),
+            "list_payloads" => {
+                let count = if self.options.sd_card { PAYLOADS.len() } else { 0 };
+                let payloads: Vec<Value> = PAYLOADS[..count]
+                    .iter()
+                    .map(|(id, name, os)| json!({"id": id, "name": name, "os": os}))
+                    .collect();
+                return Ok(json!({"payloads": payloads}));
+            }
+            "set_mode" => {
+                let os = choice("os", &["windows", "linux"])?;
+                self.status.lock().unwrap()["os"] = json!(os);
+                mode_changed();
+            }
+            "set_layout" => {
+                let layout = choice("layout", &["de", "us"])?;
+                self.status.lock().unwrap()["layout"] = json!(layout);
+                mode_changed();
+            }
+            "set_msc_image" => {
+                let image = choice("image", &[])?;
+                self.status.lock().unwrap()["msc_image"] = json!(image);
+            }
+            "fire_payload" => {
+                self.check_caps_lock()?;
+                if !self.options.sd_card {
+                    return Err("there is no SD card with payloads".to_string());
+                }
+                let id = choice("id", &PAYLOADS.map(|(id, ..)| id))?;
+                let os = self.status.lock().unwrap()["os"].clone();
+                match PAYLOADS.iter().find(|payload| payload.0 == id).unwrap().2 {
+                    "windows" if os != "windows" => {
+                        return Err("this payload is for Windows, but the device is set to Linux".into());
+                    }
+                    "linux" if os != "linux" => {
+                        return Err("this payload is for Linux, but the device is set to Windows".into());
+                    }
+                    _ => {}
+                }
+                tokio::time::sleep(Duration::from_millis(400)).await;
+                log(format!("typed payload {id}"));
+                self.notify(&json!({"event": "payload_fired", "id": id}));
+                self.start_agent();
+            }
+            "inject_hid" => match params.as_object().and_then(|input| input.iter().next()) {
+                Some((kind, Value::Array(keys))) if kind == "keys" => {
+                    if !keys.iter().all(|key| key.as_str().is_some_and(is_key)) {
+                        return Err("unknown key name".to_string());
+                    }
+                    if keys.iter().any(|key| key == "capslock") {
+                        self.caps_lock.fetch_xor(true, Ordering::SeqCst);
+                    }
+                    log(format!("keys {}", params["keys"]));
+                }
+                Some((kind, value)) if ["text", "mouse", "pointer"].contains(&kind.as_str()) => {
+                    if kind == "text" {
+                        self.check_caps_lock()?;
+                        if !self.options.sd_card {
+                            return Err("there is no SD card with keyboard layouts".to_string());
+                        }
+                    }
+                    log(format!("{kind} {value}"));
+                }
+                _ => return Err("nothing to inject".to_string()),
+            },
+            _ => return Err(format!("unknown method {method}")),
+        }
+        Ok(json!({}))
+    }
+
+    fn check_caps_lock(&self) -> Result<(), String> {
+        if self.caps_lock.load(Ordering::SeqCst) {
+            return Err("Caps Lock is on at the PC; send the key capslock first".to_string());
+        }
+        Ok(())
+    }
+
+    async fn run_to_agent(self: Arc<Self>, mut writes: mpsc::UnboundedReceiver<ToAgent>) {
+        while let Some(write) = writes.recv().await {
+            match write {
+                ToAgent::Write(id, bytes) => {
+                    self.throttle(bytes.len()).await;
+                    // Without an agent the bytes have nowhere to go.
+                    if let Some(port) = &mut *self.port.lock().await {
+                        let _ = port.write_all(&bytes).await;
+                    }
+                    self.answer(id);
+                }
+                ToAgent::Reset => {
+                    if let Some(port) = &mut *self.port.lock().await {
+                        let _ = port.write_all(&vec![0; RESET_BYTES]).await;
+                    }
+                    self.resetting.store(false, Ordering::SeqCst);
+                }
+            }
+        }
+    }
+
+    async fn run_agent(self: Arc<Self>) {
+        loop {
+            let (agent_end, port) = tokio::io::duplex(USB_BUFFER);
+            let (from_agent, to_agent) = tokio::io::split(port);
+            *self.port.lock().await = Some(to_agent);
+            self.set_agent_connected(true);
+            let ui: rdbg_agent::UiSink = Arc::new(|_| {});
+            tokio::join!(self.forward(from_agent), async {
+                let _ = rdbg_agent::conn::serve(agent_end, "simulator".into(), &ui).await;
+            });
+            *self.port.lock().await = None;
+            self.set_agent_connected(false);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }
+
+    async fn forward(&self, mut from_agent: ReadHalf<DuplexStream>) {
+        let mut buffer = vec![0u8; self.options.payload];
+        while let Ok(count) = from_agent.read(&mut buffer).await {
+            if count == 0 {
+                return;
+            }
+            if self.subscribed.load(Ordering::SeqCst) && !self.resetting.load(Ordering::SeqCst) {
+                self.throttle(count).await;
+                let bytes = buffer[..count].to_vec();
+                (self.sink)(FromDevice::Notify { channel: Channel::Data, bytes });
+            }
+        }
+    }
+
+    fn set_agent_connected(&self, connected: bool) {
+        self.status.lock().unwrap()["agent_connected"] = json!(connected);
+        let event = if connected { "agent_connected" } else { "agent_disconnected" };
+        self.notify(&json!({"event": event}));
+    }
+}

@@ -2,7 +2,9 @@
 
 use crate::Args;
 use native_windows_gui as nwg;
+use rdbg_agent::serial::SerialTarget;
 use rdbg_agent::{UiEvent, UiSink, platform};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
@@ -62,8 +64,10 @@ fn build(args: &Args, elevated: bool) -> Result<Ui, nwg::NwgError> {
         .size((384, 24))
         .parent(&ui.window)
         .build(&mut ui.addr)?;
+    ui.addr.set_enabled(args.serial.is_none());
     nwg::Button::builder()
         .text("Connect")
+        .enabled(args.serial.is_none())
         .position((404, 85))
         .size((104, 26))
         .parent(&ui.window)
@@ -96,11 +100,12 @@ fn build(args: &Args, elevated: bool) -> Result<Ui, nwg::NwgError> {
 }
 
 fn detail_text(elevated: bool, fingerprint: Option<&str>) -> String {
+    // The PC's name can be too long for the line, so it comes last.
     format!(
-        "This PC: {}    Administrator: {}    Session code: {}",
-        rdbg_proto::hostname(),
+        "Session code: {}    Administrator: {}    This PC: {}",
+        fingerprint.unwrap_or("-"),
         if elevated { "yes" } else { "no" },
-        fingerprint.unwrap_or("-")
+        rdbg_proto::hostname()
     )
 }
 
@@ -128,11 +133,21 @@ pub fn run(args: Args) {
     };
     let (manual_tx, manual_rx) = watch::channel(args.address.clone());
     let port = args.port;
+    let serial = args.serial.clone();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
-        runtime.block_on(rdbg_agent::run(port, manual_rx, sink));
+        match serial {
+            Some(target) => {
+                runtime.block_on(rdbg_agent::serial::run(target, sink));
+                // The device was unplugged; the job object ends everything
+                // the agent started.
+                std::process::exit(0);
+            }
+            None => runtime.block_on(rdbg_agent::run(port, manual_rx, sink)),
+        }
     });
 
+    let hub_name = RefCell::new(String::new());
     let window = ui.window.handle;
     let handler = nwg::full_bind_event_handler(&window, move |event, _data, handle| {
         use nwg::Event;
@@ -147,6 +162,13 @@ pub fn run(args: Args) {
             Event::OnKeyEnter if handle == ui.addr => connect(),
             Event::OnButtonClick if handle == ui.admin => {
                 let mut relaunch_args = format!("--port {port}");
+                match &args.serial {
+                    Some(SerialTarget::Path(path)) => {
+                        relaunch_args.push_str(&format!(" --serial \"{path}\""));
+                    }
+                    Some(SerialTarget::Detect) => relaunch_args.push_str(" --serial"),
+                    None => {}
+                }
                 let addr = ui.addr.text();
                 if !addr.trim().is_empty() {
                     relaunch_args = format!("\"{}\" {relaunch_args}", addr.trim());
@@ -160,7 +182,11 @@ pub fn run(args: Args) {
                 for event in events {
                     let line = match event {
                         UiEvent::Searching => {
-                            ui.status.set_text("Searching for the laptop ...");
+                            ui.status.set_text(if args.serial.is_some() {
+                                "Waiting for the USB device ..."
+                            } else {
+                                "Searching for the laptop ..."
+                            });
                             ui.detail.set_text(&detail_text(elevated, None));
                             continue;
                         }
@@ -171,10 +197,28 @@ pub fn run(args: Args) {
                             fingerprint,
                         } => {
                             ui.status.set_text(&format!("Connected to {hub}"));
+                            hub_name.replace(hub.clone());
                             ui.detail.set_text(&detail_text(elevated, Some(&fingerprint)));
                             format!("Connected to {hub} ({addr})")
                         }
-                        UiEvent::Disconnected(why) => format!("Disconnected: {why}"),
+                        UiEvent::Watched(watched) => {
+                            let hub = hub_name.borrow();
+                            if watched {
+                                ui.status.set_text(&format!("{hub} is watching this screen"));
+                                "the screen is being watched".to_string()
+                            } else {
+                                // Also comes after the end of the connection.
+                                if !hub.is_empty() {
+                                    ui.status.set_text(&format!("Connected to {hub}"));
+                                }
+                                "the screen is no longer watched".to_string()
+                            }
+                        }
+                        UiEvent::Disconnected(why) => {
+                            hub_name.borrow_mut().clear();
+                            ui.status.set_text("Not connected");
+                            format!("Disconnected: {why}")
+                        }
                         UiEvent::Log(line) => line,
                     };
                     // Keep the log from growing without bound.

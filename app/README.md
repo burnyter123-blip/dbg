@@ -1,0 +1,83 @@
+# rdbg app
+
+Controls the rdbg USB device over Bluetooth LE: starts the agent on the client,
+runs commands, moves files, shows the client's screen, types and points, and lets
+Claude do the same.
+
+## Build and run
+
+Needs Flutter, cargo and the GTK headers. The build compiles the Rust library
+`rdbg-app-core` from `../rdbg`.
+
+    flutter run                        # debug, with the simulated device
+    flutter build linux                # release, without it
+    RDBG_SIMULATOR=1 flutter build linux
+
+**The simulated device only simulates the USB dongle. Its agent is real and runs
+commands on this computer.** With the simulator compiled in,
+`RDBG_CLAUDE_ENDPOINT` points the assistant at a mock of the Messages API.
+
+## Test
+
+    flutter analyze && flutter test    # also builds and uses the Rust library
+    (cd ../rdbg && cargo test)
+
+## Structure
+
+- `lib/core`: `Backend`, implemented by `RustCore` through FFI. Tools, MCP
+  server, and agent protocol are in the Rust library.
+- `lib/link`: `DeviceTransport` and `DeviceLink`, implemented for BlueZ,
+  Android and the simulator.
+- `lib/platform`: `PlatformServices`, what differs per operating system.
+- `lib/screen`: the live view of the client's screen: what part of it is asked
+  for, where a position in the picture lies on the screen, and the pointer.
+- `lib/assistant`: the Messages API and the tool loop.
+- `lib/ui`: the pages. Below 860 px they use the phone layout.
+
+## The screen of the client
+
+The Screen page needs the agent. The view uses most of the Bluetooth link, so it
+starts with a button, stops when the page or the app is left and goes on when the
+operator comes back. "Smooth", "Balanced" and "Sharp" trade pictures per second
+for detail.
+
+A mouse acts on the picture directly, and a click sends the keys of this keyboard
+to the client until the right Ctrl key is pressed. With fingers, a tap clicks, a
+long press is a right click and one finger drags, or only moves the pointer when
+that is chosen. Two fingers scroll, or enlarge and move the picture; an enlarged
+part is then fetched with more detail.
+
+"Let Claude see the screen and use the pointer" in the settings is off at first.
+It applies to the assistant and to MCP clients. Turning it off works at once;
+turning it on reaches the assistant with the next new chat, because the tools of a
+chat cannot change. A chat holds at most 100 pictures and 20 MB of them. Later ones
+are not sent, and the chat says so.
+
+The simulated device shows the screen of this computer. To keep the desktop out of
+it, start the app in an X server of its own:
+
+    Xvfb :97 -screen 0 1920x1080x24 -noreset &
+    env -u WAYLAND_DISPLAY -u XAUTHORITY DISPLAY=:97 flutter run
+
+## Android
+
+Needs the Android SDK, the NDK and the Rust targets `aarch64-linux-android` and
+`x86_64-linux-android`. Gradle builds the Rust library, without the MCP server.
+
+    flutter run                        # debug, with the simulated device
+    flutter build apk                  # release, without it
+    RDBG_SIMULATOR=1 flutter build apk
+
+For a mock of the Messages API, add
+`--dart-define=RDBG_CLAUDE_ENDPOINT=http://127.0.0.1:8099/` to a build with the
+simulator.
+
+Releases are signed with the debug key until `android/key.properties` exists. It
+is ignored by git and names the real one: `storeFile`, `storePassword`,
+`keyAlias`, `keyPassword`.
+
+The Kotlin code in `android/app/src/main/kotlin` belongs to `AndroidTransport` and
+`AndroidServices`: `GattLink.kt` is one Bluetooth connection, `Bluetooth.kt` scans
+and pairs, `ConnectionService.kt` shows the notification while connected,
+`Documents.kt` copies files between the system's picker and the app's cache, and
+`Host.kt` keeps the app running without its window.

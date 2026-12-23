@@ -1,0 +1,95 @@
+#include "check.h"
+#include "screen.h"
+
+static screen_status_t status = {.os = OS_WINDOWS,
+                                 .layout = LAYOUT_DE,
+                                 .firmware = "0.1.0",
+                                 .device_name = "rdbg-A1B2",
+                                 .sd_present = true,
+                                 .msc_image = "agent"};
+static screen_t screen;
+
+/* With a directory as argument, every screen is also written as an image. */
+static const char *image_directory;
+
+static void compose(const char *name)
+{
+    static uint8_t pixels[SCREEN_ROWS][SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2];
+    screen_compose(&status, &screen);
+    for (int row = 0; row < SCREEN_ROWS; row++) {
+        screen_draw_row(&screen, row, pixels[row]);
+    }
+    if (image_directory == NULL) {
+        return;
+    }
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s.ppm", image_directory, name);
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL);
+    fprintf(file, "P6 %d %d 255\n", SCREEN_WIDTH, SCREEN_HEIGHT);
+    const uint8_t *bytes = &pixels[0][0];
+    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; i++) {
+        uint16_t color = (uint16_t)(bytes[i * 2] << 8 | bytes[i * 2 + 1]);
+        fputc((color >> 11) * 255 / 31, file);
+        fputc((color >> 5 & 63) * 255 / 63, file);
+        fputc((color & 31) * 255 / 31, file);
+    }
+    fclose(file);
+}
+
+static void test_idle(void)
+{
+    compose("idle");
+    CHECK_TEXT(screen.rows[0].text, "WINDOWS DE  0.1.0");
+    CHECK_TEXT(screen.rows[1].text, "Agent: none");
+    CHECK_TEXT(screen.rows[2].text, "BLE: rdbg-A1B2");
+    CHECK_TEXT(screen.rows[3].text, "Drive: agent");
+    CHECK_TEXT(screen.rows[4].text, "No input");
+    CHECK_TEXT(screen.passkey, "");
+}
+
+static void test_passkey(void)
+{
+    status.ble = BLE_PAIRING;
+    status.passkey = 4711;
+    compose("pairing");
+    CHECK_TEXT(screen.passkey, "004711");
+    CHECK_TEXT(screen.rows[0].text, "PAIRING rdbg-A1B2");
+}
+
+static void test_input_is_always_visible(void)
+{
+    status.ble = BLE_CONNECTED;
+    status.agent_connected = true;
+    status.app_attached = true;
+    compose("session");
+    CHECK_TEXT(screen.rows[2].text, "App: in session");
+    for (input_activity_t input = INPUT_TYPING; input <= INPUT_MOUSE; input++) {
+        status.input = input;
+        compose(input == INPUT_TYPING ? "typing" : input == INPUT_KEYS ? "keys" : "mouse");
+        CHECK(screen.rows[4].background == 0xf800);
+        led_color_t led = screen_led(&status);
+        CHECK(led.red == 255 && led.green == 0 && led.blue == 0);
+    }
+    status.input = INPUT_NONE;
+    CHECK(screen_led(&status).red == 0);
+}
+
+static void test_card_problems(void)
+{
+    status.volume_label_wrong = true;
+    compose("label");
+    CHECK_TEXT(screen.rows[3].text, "SD label not RDBG");
+    status.sd_present = false;
+    compose("nocard");
+    CHECK_TEXT(screen.rows[3].text, "Drive: no SD card");
+}
+
+int main(int argc, char **argv)
+{
+    image_directory = argc > 1 ? argv[1] : NULL;
+    RUN(test_idle);
+    RUN(test_passkey);
+    RUN(test_input_is_always_visible);
+    RUN(test_card_problems);
+}

@@ -1,11 +1,19 @@
 //! One-shot command execution.
 
-use rdbg_proto::{AgentMsg, Response, Stream};
+use rdbg_proto::{AgentMsg, OUTPUT_CHUNK, Response, Stream};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::Instant;
+
+/// After the command has ended, its output is read until the pipe is empty.
+/// A background process it started can keep the pipe open and even keep
+/// writing, so both the waiting time and the amount are limited. Time spent
+/// sending over a slow link does not count.
+const DRAIN_WAIT: Duration = Duration::from_secs(2);
+const DRAIN_BYTES: usize = 128 * 1024;
 
 /// Find a program in PATH.
 pub fn find_in_path(name: &str) -> Option<std::path::PathBuf> {
@@ -127,10 +135,30 @@ async fn pump<R: AsyncRead + Unpin>(
     stream: Stream,
     id: u64,
     tx: mpsc::Sender<AgentMsg>,
+    mut ended: watch::Receiver<bool>,
 ) {
-    let mut buf = vec![0u8; 16 * 1024];
+    let mut buf = vec![0u8; OUTPUT_CHUNK];
+    let mut wait_left = DRAIN_WAIT;
+    let mut bytes_left = DRAIN_BYTES;
     loop {
-        match reader.read(&mut buf).await {
+        let has_ended = *ended.borrow();
+        let read = if has_ended {
+            let start = Instant::now();
+            let Ok(read) = tokio::time::timeout(wait_left, reader.read(&mut buf)).await else {
+                break;
+            };
+            wait_left = wait_left.saturating_sub(start.elapsed());
+            read
+        } else {
+            tokio::select! {
+                read = reader.read(&mut buf) => read,
+                changed = ended.changed() => match changed {
+                    Ok(()) => continue,
+                    Err(_) => break,
+                },
+            }
+        };
+        match read {
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 let msg = AgentMsg::ExecOutput {
@@ -140,6 +168,12 @@ async fn pump<R: AsyncRead + Unpin>(
                 };
                 if tx.send(msg).await.is_err() {
                     break;
+                }
+                if has_ended {
+                    bytes_left = bytes_left.saturating_sub(n);
+                    if bytes_left == 0 {
+                        break;
+                    }
                 }
             }
         }
@@ -175,8 +209,10 @@ pub async fn run(
     let mut child = cmd.spawn().map_err(|e| format!("cannot start {shell}: {e}"))?;
     let pid = child.id();
     let mut guard = TreeGuard(pid);
-    let out = tokio::spawn(pump(child.stdout.take().unwrap(), Stream::Stdout, id, tx.clone()));
-    let err = tokio::spawn(pump(child.stderr.take().unwrap(), Stream::Stderr, id, tx));
+    let (ended_tx, ended) = watch::channel(false);
+    let (stdout, stderr) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let out = tokio::spawn(pump(stdout, Stream::Stdout, id, tx.clone(), ended.clone()));
+    let err = tokio::spawn(pump(stderr, Stream::Stderr, id, tx, ended));
 
     enum End {
         Exited(std::io::Result<std::process::ExitStatus>),
@@ -189,6 +225,7 @@ pub async fn run(
         _ = &mut kill => End::Killed,
     };
     let timed_out = matches!(end, End::TimedOut);
+    let killed = matches!(end, End::Killed);
     let status = match end {
         End::Exited(status) => status,
         End::TimedOut | End::Killed => {
@@ -199,19 +236,15 @@ pub async fn run(
             child.wait().await
         }
     };
-    // A background process started by the command can keep the pipes open
-    // forever, so don't wait for end-of-file longer than a moment.
-    let abort = (out.abort_handle(), err.abort_handle());
-    if tokio::time::timeout(Duration::from_secs(2), async {
-        let _ = out.await;
-        let _ = err.await;
-    })
-    .await
-    .is_err()
-    {
-        abort.0.abort();
-        abort.1.abort();
+    if killed {
+        // Nobody reads the rest.
+        out.abort();
+        err.abort();
+    } else {
+        let _ = ended_tx.send(true);
     }
+    let _ = out.await;
+    let _ = err.await;
     guard.0 = None;
     let status = status.map_err(|e| format!("wait failed: {e}"))?;
     Ok(Response::ExecExit {

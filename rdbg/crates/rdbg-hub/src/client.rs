@@ -1,18 +1,19 @@
 //! One connected agent, seen from the hub.
 
 use crate::text::Capture;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use rdbg_proto::secure::{FrameReader, FrameWriter};
 use rdbg_proto::{
-    AgentInfo, AgentMsg, DEAD_AFTER_SECS, HubMsg, PING_INTERVAL_SECS, Request, Response, Stream,
+    AgentInfo, AgentMsg, DEVICE_FILE_CHUNK, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Request,
+    Area, Picture, Response, ScreenUpdate, Size, Stream,
 };
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::sync::{mpsc, oneshot};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 /// Session output kept on the hub until a tool call fetches it.
 const SESSION_BUFFER: usize = 2 * 1024 * 1024;
@@ -44,6 +45,19 @@ struct SessionBuf {
     exited: Option<Option<i32>>,
 }
 
+/// What happens in a live view of the screen.
+pub enum ViewEvent {
+    Update(ScreenUpdate),
+    Ended(String),
+}
+
+/// Numbers and settings of a live view, see [`Client::watch`].
+pub struct View {
+    pub number: u32,
+    pub picture: Picture,
+    pub events: mpsc::UnboundedReceiver<ViewEvent>,
+}
+
 pub struct SessionOutput {
     pub data: Vec<u8>,
     pub dropped: usize,
@@ -51,10 +65,46 @@ pub struct SessionOutput {
     pub exited: Option<Option<i32>>,
 }
 
+/// Where an agent is connected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Peer {
+    Network(SocketAddr),
+    /// Any other byte stream, named after its origin (such as a serial port).
+    Stream(String),
+}
+
+impl Peer {
+    /// Whether both lead to the same place. A new TCP connection from the same
+    /// machine uses another port number.
+    pub fn same_place(&self, other: &Peer) -> bool {
+        match (self, other) {
+            (Peer::Network(a), Peer::Network(b)) => a.ip() == b.ip(),
+            _ => self == other,
+        }
+    }
+
+    /// How much of a file to put into one message.
+    pub fn file_chunk(&self) -> usize {
+        match self {
+            Peer::Network(_) => FILE_CHUNK,
+            Peer::Stream(_) => DEVICE_FILE_CHUNK,
+        }
+    }
+}
+
+impl std::fmt::Display for Peer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Peer::Network(addr) => addr.fmt(f),
+            Peer::Stream(name) => name.fmt(f),
+        }
+    }
+}
+
 pub struct Client {
     pub name: String,
     pub info: AgentInfo,
-    pub addr: SocketAddr,
+    pub peer: Peer,
     pub fingerprint: String,
     pub connected: Instant,
     tx: mpsc::Sender<HubMsg>,
@@ -64,16 +114,24 @@ pub struct Client {
     /// Ended sessions; late messages for them are ignored.
     ended: Mutex<std::collections::HashSet<u32>>,
     tasks: Mutex<Vec<tokio::task::AbortHandle>>,
+    /// Live view: its number, and who gets the updates.
+    view: Mutex<Option<(u32, mpsc::UnboundedSender<ViewEvent>)>>,
+    next_view: AtomicU32,
+    /// Ends `read_loop`, so that both halves of the stream are dropped.
+    closed: Notify,
 }
 
 impl Client {
-    pub fn new(
+    pub fn new<W>(
         name: String,
         info: AgentInfo,
-        addr: SocketAddr,
+        peer: Peer,
         fingerprint: String,
-        mut writer: FrameWriter<OwnedWriteHalf>,
-    ) -> Arc<Client> {
+        mut writer: FrameWriter<W>,
+    ) -> Arc<Client>
+    where
+        W: AsyncWrite + Unpin + Send + 'static,
+    {
         let (tx, mut rx) = mpsc::channel::<HubMsg>(64);
         let write_task = tokio::spawn(async move {
             while let Some(msg) = rx.recv().await {
@@ -96,7 +154,7 @@ impl Client {
         Arc::new(Client {
             name,
             info,
-            addr,
+            peer,
             fingerprint,
             connected: Instant::now(),
             tx,
@@ -105,6 +163,9 @@ impl Client {
             sessions: Mutex::new(HashMap::new()),
             ended: Mutex::default(),
             tasks: Mutex::new(vec![write_task.abort_handle(), ping_task.abort_handle()]),
+            view: Mutex::new(None),
+            next_view: AtomicU32::new(1),
+            closed: Notify::new(),
         })
     }
 
@@ -114,16 +175,20 @@ impl Client {
             task.abort();
         }
         self.pending.lock().unwrap().clear();
+        *self.view.lock().unwrap() = None;
+        self.closed.notify_one();
     }
 
-    pub async fn read_loop(&self, reader: &mut FrameReader<OwnedReadHalf>) -> Result<()> {
+    pub async fn read_loop<R>(&self, reader: &mut FrameReader<R>) -> Result<()>
+    where
+        R: AsyncRead + Unpin,
+    {
         loop {
-            let msg = tokio::time::timeout(
-                Duration::from_secs(DEAD_AFTER_SECS),
-                reader.recv::<AgentMsg>(),
-            )
-            .await
-            .context("client stopped responding")??;
+            let received = tokio::select! {
+                received = reader.recv::<AgentMsg>() => received,
+                _ = self.closed.notified() => bail!("closed by the hub"),
+            };
+            let msg = received.context("lost the client")?;
             match msg {
                 AgentMsg::Resp { id, body } => {
                     if let Some(p) = self.pending.lock().unwrap().remove(&id) {
@@ -155,6 +220,19 @@ impl Client {
                 AgentMsg::SessionExit { session, code } => {
                     self.sessions.lock().unwrap().entry(session).or_default().exited =
                         Some(code);
+                }
+                AgentMsg::Screen(update) => {
+                    if let Some((number, events)) = &*self.view.lock().unwrap()
+                        && *number == update.view
+                    {
+                        let _ = events.send(ViewEvent::Update(update));
+                    }
+                }
+                AgentMsg::ScreenEnded { view, reason } => {
+                    let ended = self.view.lock().unwrap().take_if(|(number, _)| *number == view);
+                    if let Some((_, events)) = ended {
+                        let _ = events.send(ViewEvent::Ended(reason));
+                    }
                 }
                 AgentMsg::Hello(_) | AgentMsg::Pong(_) => {}
             }
@@ -228,8 +306,9 @@ impl Client {
         };
         let (id, rx) = self.send_request(body, Some(capture)).await?;
         let mut guard = KillOnDrop(self, Some(id));
-        // The agent enforces the timeout; the extra time only covers a lost reply.
-        let reply = tokio::time::timeout(timeout + Duration::from_secs(20), rx).await;
+        // The agent enforces the timeout. The extra time covers output that is
+        // still queued on a slow link.
+        let reply = tokio::time::timeout(timeout + Duration::from_secs(60), rx).await;
         match reply {
             Ok(Ok((result, capture))) => {
                 guard.1 = None;
@@ -248,6 +327,72 @@ impl Client {
             }
             Err(_) => Err(format!("client '{}' did not answer in time", self.name)),
         }
+    }
+
+    /// Watch a screen live. Replaces an earlier view. Every update must be
+    /// confirmed with [`Self::confirm`], or the agent stops sending.
+    pub async fn watch(
+        &self,
+        screen: u32,
+        area: Option<Area>,
+        limit: Size,
+        frames_per_second: u32,
+    ) -> Result<View, String> {
+        let number = self.next_view.fetch_add(1, Ordering::Relaxed);
+        let (sender, events) = mpsc::unbounded_channel();
+        *self.view.lock().unwrap() = Some((number, sender));
+        let request = Request::ScreenStart { view: number, screen, area, limit, frames_per_second };
+        match self.request(request).await {
+            Ok(Response::ScreenStarted(picture)) => Ok(View { number, picture, events }),
+            Ok(other) => Err(format!("unexpected response from client: {other:?}")),
+            Err(problem) => {
+                self.view.lock().unwrap().take_if(|(current, _)| *current == number);
+                Err(problem)
+            }
+        }
+    }
+
+    pub async fn confirm(&self, view: u32, seq: u32) {
+        let _ = self.tx.send(HubMsg::ScreenAck { view, seq }).await;
+    }
+
+    pub async fn stop_watching(&self) -> Result<(), String> {
+        *self.view.lock().unwrap() = None;
+        self.request(Request::ScreenStop).await.map(|_| ())
+    }
+
+    /// Take a picture. Gives what it shows, and a JPEG file.
+    pub async fn screenshot(
+        &self,
+        screen: u32,
+        area: Option<Area>,
+        limit: Size,
+    ) -> Result<(Picture, Vec<u8>), String> {
+        let (picture, length) =
+            match self.request(Request::Screenshot { screen, area, limit }).await? {
+                Response::Screenshot { picture, length } => (picture, length as usize),
+                other => return Err(format!("unexpected response from client: {other:?}")),
+            };
+        let mut jpeg = Vec::new();
+        loop {
+            let request = Request::ScreenshotRead {
+                offset: jpeg.len() as u32,
+                len: self.peer.file_chunk() as u32,
+            };
+            match self.request(request).await? {
+                Response::Data { data, eof } => {
+                    jpeg.extend_from_slice(&data);
+                    if eof {
+                        break;
+                    }
+                    if data.is_empty() || jpeg.len() > length {
+                        return Err("the picture arrived damaged".to_string());
+                    }
+                }
+                other => return Err(format!("unexpected response from client: {other:?}")),
+            }
+        }
+        Ok((picture, jpeg))
     }
 
     pub fn register_session(&self, session: u32) {

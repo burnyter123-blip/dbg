@@ -1,34 +1,43 @@
 //! One connection to the hub: handshake, then serve requests until it drops.
 
+use crate::screen::Screen;
 use crate::session::Sessions;
 use crate::{UiEvent, UiSink};
 use anyhow::{Context, Result, bail};
+use rdbg_proto::stall::StallReader;
 use rdbg_proto::{AgentMsg, DEAD_AFTER_SECS, HubMsg, Request, Response, secure};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
+
+/// Messages waiting for the link. Short, so that replies are not stuck behind
+/// minutes of command output when the link is slow.
+const SEND_QUEUE: usize = 16;
 
 struct Conn {
     tx: mpsc::Sender<AgentMsg>,
     /// Running commands by request id; sending or dropping the sender kills.
     execs: Mutex<HashMap<u64, oneshot::Sender<()>>>,
     sessions: Sessions,
+    screen: Screen,
     ui: UiSink,
 }
 
-pub async fn serve(mut stream: TcpStream, ui: &UiSink) -> Result<()> {
-    let _ = stream.set_nodelay(true);
-    let addr = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
+/// `addr` names the other end for the user: a network address or a port path.
+pub async fn serve<S>(mut stream: S, addr: String, ui: &UiSink) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let hs = tokio::time::timeout(Duration::from_secs(10), secure::handshake(&mut stream, true))
         .await
         .context("handshake timed out")??;
-    let (r, w) = stream.into_split();
-    let mut reader = hs.reader(r);
+    let (r, w) = tokio::io::split(stream);
+    let mut reader = hs.reader(StallReader::new(r, Duration::from_secs(DEAD_AFTER_SECS)));
     let mut writer = hs.writer(w);
 
-    let (tx, mut rx) = mpsc::channel::<AgentMsg>(64);
+    let (tx, mut rx) = mpsc::channel::<AgentMsg>(SEND_QUEUE);
     let write_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
             if writer.send(&msg).await.is_err() {
@@ -40,6 +49,7 @@ pub async fn serve(mut stream: TcpStream, ui: &UiSink) -> Result<()> {
     tx.send(AgentMsg::Hello(info)).await?;
 
     let conn = Arc::new(Conn {
+        screen: Screen::new(tx.clone(), ui.clone()),
         tx,
         execs: Mutex::new(HashMap::new()),
         sessions: Sessions::default(),
@@ -47,12 +57,7 @@ pub async fn serve(mut stream: TcpStream, ui: &UiSink) -> Result<()> {
     });
     let result = async {
         loop {
-            let msg = tokio::time::timeout(
-                Duration::from_secs(DEAD_AFTER_SECS),
-                reader.recv::<HubMsg>(),
-            )
-            .await
-            .context("laptop stopped responding")??;
+            let msg = reader.recv::<HubMsg>().await.context("lost the laptop")?;
             match msg {
                 HubMsg::Hello { hostname, version } => {
                     if version != rdbg_proto::PROTOCOL_VERSION {
@@ -65,6 +70,7 @@ pub async fn serve(mut stream: TcpStream, ui: &UiSink) -> Result<()> {
                     });
                 }
                 HubMsg::Ping(n) => conn.tx.send(AgentMsg::Pong(n)).await?,
+                HubMsg::ScreenAck { view, seq } => conn.screen.confirmed(view, seq),
                 HubMsg::Req { id, body } => handle(&conn, id, body).await,
             }
         }
@@ -74,6 +80,9 @@ pub async fn serve(mut stream: TcpStream, ui: &UiSink) -> Result<()> {
     conn.execs.lock().unwrap().clear();
     conn.sessions.close_all();
     write_task.abort();
+    // The task owns half of the stream. A serial port can only be opened again
+    // once both halves are gone.
+    let _ = write_task.await;
     result
 }
 
@@ -161,6 +170,12 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             let result = conn.sessions.close(session);
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
+        request @ (Request::ScreenList
+        | Request::Screenshot { .. }
+        | Request::ScreenshotRead { .. }
+        | Request::ScreenStart { .. }
+        | Request::ScreenStop
+        | Request::PointerMove { .. }) => conn.screen.request(id, request),
         fs_request => {
             match &fs_request {
                 Request::FsRead { path, offset: 0, .. } => log(format!("read {path}")),

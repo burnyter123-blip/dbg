@@ -1,0 +1,376 @@
+#include "ble.h"
+
+#include "esp_check.h"
+#include "esp_idf_version.h"
+#include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_random.h"
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+#include "link.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+#include <stdatomic.h>
+#include <stdio.h>
+
+/*
+ * NimBLE has no call for answering a write later, but its source allows it:
+ * ble_att_svr_write() keeps the low byte of the access callback's result as the
+ * ATT error, and ble_att_svr_tx_rsp() sends nothing at all if the write failed
+ * with ATT error 0. So a result of 0x100 suppresses the answer, and
+ * ble_answer_write() sends it once there is room. Without this the host task
+ * would have to block, which also stops notifications, and with the agent
+ * waiting for those the two directions would lock each other.
+ */
+#if ESP_IDF_VERSION_MAJOR != 5 || ESP_IDF_VERSION_MINOR != 5
+#error "Check ble_att_svr_write() and ble_att_svr_tx_rsp() before using another ESP-IDF"
+#endif
+#define ANSWER_LATER 0x100
+#define ATT_WRITE_RESPONSE 0x13
+#define ATT_CHANNEL 4
+int ble_att_tx(uint16_t connection, uint16_t channel, struct os_mbuf *packet);
+struct os_mbuf *ble_hs_mbuf_l2cap_pkt(void);
+
+void ble_store_config_init(void);
+
+#define PREFERRED_MTU 517
+#define NOTIFICATION_OVERHEAD 3
+#define SECURING_TIMEOUT_MS 60000
+/* Buffers left for the stack itself while notifications queue up. */
+#define RESERVED_BUFFERS 12
+
+#define UUID(number)                                                                                              \
+    BLE_UUID128_INIT(0x10, 0xa3, 0xd5, 0xe0, 0xb7, 0x64, 0x21, 0x9f, 0x8a, 0x4b, 0x3e, 0x5c, number, 0x00, 0x1a, 0x7d)
+
+static const char *TAG = "ble";
+
+static const ble_uuid128_t service_uuid = UUID(0x01);
+static const ble_uuid128_t control_uuid = UUID(0x02);
+static const ble_uuid128_t data_in_uuid = UUID(0x03);
+static const ble_uuid128_t data_out_uuid = UUID(0x04);
+
+static uint16_t control_handle_value;
+static uint16_t data_in_handle_value;
+static uint16_t data_out_handle_value;
+
+static char device_name[10];
+static uint8_t own_address_type;
+static struct ble_npl_callout securing_timeout;
+static ble_store_write_fn *write_store;
+
+static _Atomic uint16_t current_connection = BLE_HS_CONN_HANDLE_NONE;
+static _Atomic ble_state_t state = BLE_ADVERTISING;
+static _Atomic uint32_t passkey;
+
+static void advertise(void);
+
+const char *ble_device_name(void)
+{
+    return device_name;
+}
+
+ble_state_t ble_state(void)
+{
+    return state;
+}
+
+uint32_t ble_passkey(void)
+{
+    return passkey;
+}
+
+static bool is_authenticated(uint16_t connection)
+{
+    struct ble_gap_conn_desc description;
+    return ble_gap_conn_find(connection, &description) == 0 && description.sec_state.encrypted &&
+           description.sec_state.authenticated && description.sec_state.key_size == 16;
+}
+
+static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_access_ctxt *context, void *argument)
+{
+    if (context->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    /* The characteristic flags already demand this. It is what decides who may
+     * type on the PC, so it does not rest on the flags alone. */
+    if (!is_authenticated(connection)) {
+        return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    }
+    static uint8_t value[LINK_MAX_WRITE];
+    uint16_t length;
+    if (ble_hs_mbuf_to_flat(context->om, value, sizeof(value), &length) != 0) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    }
+    bridge_channel_t channel = attribute == data_in_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL;
+    switch (bridge_app_write(channel, value, length)) {
+    case BRIDGE_ACCEPTED: return 0;
+    case BRIDGE_ACCEPTED_ANSWER_LATER: return ANSWER_LATER;
+    case BRIDGE_NO_ROOM: break;
+    }
+    return BLE_ATT_ERR_INSUFFICIENT_RES;
+}
+
+#define WRITE_FLAGS (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
+#define NOTIFY_FLAGS (BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC | BLE_GATT_CHR_F_NOTIFY_INDICATE_AUTHEN)
+
+static const struct ble_gatt_svc_def SERVICES[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &service_uuid.u,
+        .characteristics =
+            (struct ble_gatt_chr_def[]){
+                {
+                    .uuid = &control_uuid.u,
+                    .access_cb = on_write,
+                    .val_handle = &control_handle_value,
+                    .flags = WRITE_FLAGS | NOTIFY_FLAGS,
+                },
+                {
+                    .uuid = &data_in_uuid.u,
+                    .access_cb = on_write,
+                    .val_handle = &data_in_handle_value,
+                    .flags = WRITE_FLAGS,
+                },
+                {
+                    .uuid = &data_out_uuid.u,
+                    .access_cb = on_write,
+                    .val_handle = &data_out_handle_value,
+                    .flags = NOTIFY_FLAGS,
+                },
+                {0},
+            },
+    },
+    {0},
+};
+
+size_t ble_max_payload(void)
+{
+    uint16_t mtu = ble_att_mtu(current_connection);
+    if (mtu < BLE_ATT_MTU_DFLT) {
+        mtu = BLE_ATT_MTU_DFLT;
+    }
+    size_t payload = mtu - NOTIFICATION_OVERHEAD;
+    return payload < LINK_MAX_WRITE ? payload : LINK_MAX_WRITE;
+}
+
+bool ble_notify(bridge_channel_t channel, const uint8_t *data, size_t length)
+{
+    if (os_msys_num_free() < RESERVED_BUFFERS) {
+        return false;
+    }
+    struct os_mbuf *packet = ble_hs_mbuf_from_flat(data, length);
+    if (packet == NULL) {
+        return false;
+    }
+    uint16_t attribute = channel == BRIDGE_DATA ? data_out_handle_value : control_handle_value;
+    return ble_gatts_notify_custom(current_connection, attribute, packet) == 0;
+}
+
+bool ble_answer_write(void)
+{
+    struct os_mbuf *packet = ble_hs_mbuf_l2cap_pkt();
+    if (packet == NULL) {
+        return false;
+    }
+    const uint8_t opcode = ATT_WRITE_RESPONSE;
+    if (os_mbuf_append(packet, &opcode, sizeof(opcode)) != 0) {
+        os_mbuf_free_chain(packet);
+        return false;
+    }
+    return ble_att_tx(current_connection, ATT_CHANNEL, packet) == 0;
+}
+
+void ble_disconnect(const char *reason)
+{
+    ESP_LOGW(TAG, "disconnecting: %s", reason);
+    ble_gap_terminate(current_connection, BLE_ERR_REM_USER_CONN_TERM);
+}
+
+static void on_securing_timeout(struct ble_npl_event *event)
+{
+    if (state == BLE_SECURING || state == BLE_PAIRING) {
+        ble_disconnect("not paired in time");
+    }
+}
+
+static void show_passkey(uint16_t connection)
+{
+    uint32_t number;
+    do {
+        number = esp_random() >> 12; /* 20 bits, so that every passkey is equally likely */
+    } while (number > 999999);
+    passkey = number;
+    state = BLE_PAIRING;
+    struct ble_sm_io answer = {.action = BLE_SM_IOACT_DISP, .passkey = number};
+    if (ble_sm_inject_io(connection, &answer) != 0) {
+        ble_disconnect("passkey rejected by the stack");
+    }
+}
+
+static void on_connected(uint16_t connection)
+{
+    current_connection = connection;
+    state = BLE_SECURING;
+    ble_npl_callout_reset(&securing_timeout, ble_npl_time_ms_to_ticks32(SECURING_TIMEOUT_MS));
+    ble_gap_security_initiate(connection);
+}
+
+static void on_encryption_changed(uint16_t connection, int status)
+{
+    if (status != 0 || !is_authenticated(connection)) {
+        ble_disconnect("the link is not authenticated");
+        return;
+    }
+    ble_npl_callout_stop(&securing_timeout);
+    state = BLE_CONNECTED;
+    ble_gap_set_prefered_le_phy(connection, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
+    ble_gap_set_data_len(connection, 251, 2120);
+    const struct ble_gap_upd_params fast = {
+        .itvl_min = BLE_GAP_CONN_ITVL_MS(15),
+        .itvl_max = BLE_GAP_CONN_ITVL_MS(15),
+        .supervision_timeout = BLE_GAP_SUPERVISION_TIMEOUT_MS(4000),
+    };
+    ble_gap_update_params(connection, &fast);
+}
+
+static void on_disconnected(void)
+{
+    ble_npl_callout_stop(&securing_timeout);
+    current_connection = BLE_HS_CONN_HANDLE_NONE;
+    state = BLE_ADVERTISING;
+    passkey = 0;
+    bridge_app_disconnected();
+    advertise();
+}
+
+static void on_subscribed(uint16_t connection, uint16_t attribute, bool subscribed)
+{
+    if (attribute != data_out_handle_value && attribute != control_handle_value) {
+        return;
+    }
+    if (subscribed && !is_authenticated(connection)) {
+        ble_disconnect("subscribed without authentication");
+        return;
+    }
+    bridge_app_subscribed(attribute == data_out_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL, subscribed);
+}
+
+static int on_gap_event(struct ble_gap_event *event, void *argument)
+{
+    switch (event->type) {
+    case BLE_GAP_EVENT_CONNECT:
+        if (event->connect.status == 0) {
+            on_connected(event->connect.conn_handle);
+        } else {
+            advertise();
+        }
+        return 0;
+    case BLE_GAP_EVENT_DISCONNECT:
+        ESP_LOGI(TAG, "disconnected, reason 0x%x", event->disconnect.reason);
+        on_disconnected();
+        return 0;
+    case BLE_GAP_EVENT_ENC_CHANGE:
+        on_encryption_changed(event->enc_change.conn_handle, event->enc_change.status);
+        return 0;
+    case BLE_GAP_EVENT_SUBSCRIBE:
+        on_subscribed(event->subscribe.conn_handle, event->subscribe.attr_handle, event->subscribe.cur_notify);
+        return 0;
+    case BLE_GAP_EVENT_PASSKEY_ACTION:
+        if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
+            show_passkey(event->passkey.conn_handle);
+        } else {
+            ble_disconnect("pairing without a passkey on this screen");
+        }
+        return 0;
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+        /* The app lost its keys. It has to show the new passkey again. */
+        struct ble_gap_conn_desc description;
+        if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &description) != 0) {
+            return BLE_GAP_REPEAT_PAIRING_IGNORE;
+        }
+        ble_store_util_delete_peer(&description.peer_id_addr);
+        return BLE_GAP_REPEAT_PAIRING_RETRY;
+    }
+    default:
+        return 0;
+    }
+}
+
+static void advertise(void)
+{
+    const struct ble_hs_adv_fields advertisement = {
+        .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
+        .uuids128 = &service_uuid,
+        .num_uuids128 = 1,
+        .uuids128_is_complete = 1,
+    };
+    /* The name does not fit next to the UUID. */
+    const struct ble_hs_adv_fields scan_response = {
+        .name = (const uint8_t *)device_name,
+        .name_len = strlen(device_name),
+        .name_is_complete = 1,
+    };
+    const struct ble_gap_adv_params parameters = {
+        .conn_mode = BLE_GAP_CONN_MODE_UND,
+        .disc_mode = BLE_GAP_DISC_MODE_GEN,
+    };
+    ESP_ERROR_CHECK(ble_gap_adv_set_fields(&advertisement));
+    ESP_ERROR_CHECK(ble_gap_adv_rsp_set_fields(&scan_response));
+    int error = ble_gap_adv_start(own_address_type, NULL, BLE_HS_FOREVER, &parameters, on_gap_event, NULL);
+    if (error != 0) {
+        ESP_LOGE(TAG, "advertising failed: %d", error);
+    }
+}
+
+static void on_sync(void)
+{
+    ESP_ERROR_CHECK(ble_hs_util_ensure_addr(0));
+    ESP_ERROR_CHECK(ble_hs_id_infer_auto(0, &own_address_type));
+    advertise();
+}
+
+/* Subscriptions are not remembered for the next connection: subscribing starts
+ * a session, so it has to happen when the app is ready for one. */
+static int store_without_subscriptions(int type, const union ble_store_value *value)
+{
+    return type == BLE_STORE_OBJ_TYPE_CCCD ? 0 : write_store(type, value);
+}
+
+static void host_task(void *argument)
+{
+    nimble_port_run();
+    nimble_port_freertos_deinit();
+}
+
+void ble_start(void)
+{
+    uint8_t mac[6];
+    ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_BT));
+    snprintf(device_name, sizeof(device_name), "rdbg-%02X%02X", mac[4], mac[5]);
+
+    ESP_ERROR_CHECK(nimble_port_init());
+    ble_npl_callout_init(&securing_timeout, nimble_port_get_dflt_eventq(), on_securing_timeout, NULL);
+
+    ble_hs_cfg.sync_cb = on_sync;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_mitm = 1;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_sc_only = 1;
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_store_config_init();
+    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+    write_store = ble_hs_cfg.store_write_cb;
+    ble_hs_cfg.store_write_cb = store_without_subscriptions;
+
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+    ESP_ERROR_CHECK(ble_gatts_count_cfg(SERVICES));
+    ESP_ERROR_CHECK(ble_gatts_add_svcs(SERVICES));
+    ESP_ERROR_CHECK(ble_svc_gap_device_name_set(device_name));
+    ESP_ERROR_CHECK(ble_att_set_preferred_mtu(PREFERRED_MTU));
+    nimble_port_freertos_init(host_task);
+}

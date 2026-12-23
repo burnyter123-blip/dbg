@@ -6,6 +6,8 @@ pub mod discovery;
 pub mod exec;
 pub mod fs;
 pub mod platform;
+pub mod screen;
+pub mod serial;
 pub mod session;
 pub mod sysinfo;
 
@@ -25,13 +27,16 @@ pub enum UiEvent {
         fingerprint: String,
     },
     Disconnected(String),
+    /// Whether the screen is being watched live.
+    Watched(bool),
     /// One line for the activity log.
     Log(String),
 }
 
 pub type UiSink = Arc<dyn Fn(UiEvent) + Send + Sync>;
 
-/// Run the agent forever: find the hub, serve it, reconnect when the link drops.
+/// Run the agent over TCP forever: find the hub, serve it, reconnect when the
+/// link drops. [`serial::run`] is the counterpart for the USB device.
 ///
 /// `manual` holds an optional address typed by the user ("host" or
 /// "host:port"); it is tried before discovery.
@@ -60,7 +65,10 @@ pub async fn run(port: u16, mut manual: watch::Receiver<Option<String>>, ui: UiS
         )
         .await
         {
-            Ok(Ok(stream)) => conn::serve(stream, &ui).await,
+            Ok(Ok(stream)) => {
+                let _ = stream.set_nodelay(true);
+                conn::serve(stream, addr.to_string(), &ui).await
+            }
             Ok(Err(e)) => Err(anyhow::anyhow!("connect to {addr} failed: {e}")),
             Err(_) => Err(anyhow::anyhow!("connect to {addr} timed out")),
         };

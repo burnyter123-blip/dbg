@@ -3,7 +3,7 @@
 use crate::Hub;
 use crate::client::{Client, SessionOutput};
 use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex};
-use rdbg_proto::{FILE_CHUNK, Request, Response};
+use rdbg_proto::{Request, Response};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -325,6 +325,9 @@ async fn list_clients(hub: &Arc<Hub>, args: &Value) -> Result<String, String> {
     let clients = hub.clients();
     let net_status = hub.net_status.lock().unwrap().clone();
     let mut net_note = if net_status.is_empty() { String::new() } else { format!("\n{net_status}") };
+    if clients.is_empty() && hub.is_offline() {
+        return hub.pick(None).map(|_| String::new());
+    }
     let urls = crate::web::urls(hub.port);
     if clients.is_empty() && crate::web::has_agents() && !urls.is_empty() {
         net_note.push_str(&format!(
@@ -357,7 +360,7 @@ async fn list_clients(hub: &Arc<Hub>, args: &Value) -> Result<String, String> {
             admin,
             if i.elevated { "yes" } else { "NO" },
             i.shells.join(", "),
-            c.addr,
+            c.peer,
             c.connected.elapsed().as_secs(),
             c.fingerprint,
         ));
@@ -465,19 +468,35 @@ async fn session_send(client: &Arc<Client>, args: &Value) -> Result<String, Stri
     ))
 }
 
-async fn file_read(client: &Arc<Client>, args: &Value) -> Result<String, String> {
-    let path = str_arg(args, "path")?;
-    let offset = opt_u64(args, "offset").unwrap_or(0);
-    let len = opt_u64(args, "max_bytes").unwrap_or(200_000).clamp(1, 1_000_000) as u32;
+async fn read_chunk(
+    client: &Arc<Client>,
+    path: &str,
+    offset: u64,
+    len: usize,
+) -> Result<(Vec<u8>, bool), String> {
     let request = Request::FsRead {
         path: path.into(),
         offset,
-        len,
+        len: len as u32,
     };
-    let (data, eof) = match client.request(request).await? {
-        Response::Data { data, eof } => (data, eof),
-        other => return Err(unexpected(other)),
-    };
+    match client.request(request).await? {
+        Response::Data { data, eof } => Ok((data, eof)),
+        other => Err(unexpected(other)),
+    }
+}
+
+async fn file_read(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+    let path = str_arg(args, "path")?;
+    let offset = opt_u64(args, "offset").unwrap_or(0);
+    let len = opt_u64(args, "max_bytes").unwrap_or(200_000).clamp(1, 1_000_000) as usize;
+    let mut data = Vec::new();
+    let mut eof = false;
+    while !eof && data.len() < len {
+        let wanted = client.peer.file_chunk().min(len - data.len());
+        let (chunk, end) = read_chunk(client, path, offset + data.len() as u64, wanted).await?;
+        eof = end || chunk.is_empty();
+        data.extend_from_slice(&chunk);
+    }
     if data.is_empty() {
         return Ok(if offset == 0 { "(empty file)" } else { "(end of file)" }.to_string());
     }
@@ -501,7 +520,7 @@ async fn write_all(
     append: bool,
 ) -> Result<(), String> {
     let mut offset = 0u64;
-    let mut chunks = data.chunks(FILE_CHUNK);
+    let mut chunks = data.chunks(client.peer.file_chunk());
     // An empty file still needs one request to create or truncate it.
     let mut chunk = chunks.next().unwrap_or(&[]);
     loop {
@@ -537,22 +556,14 @@ async fn file_write(client: &Arc<Client>, args: &Value) -> Result<String, String
 async fn read_all(client: &Arc<Client>, path: &str, max: usize) -> Result<Vec<u8>, String> {
     let mut data = Vec::new();
     loop {
-        let request = Request::FsRead {
-            path: path.into(),
-            offset: data.len() as u64,
-            len: FILE_CHUNK as u32,
-        };
-        match client.request(request).await? {
-            Response::Data { data: chunk, eof } => {
-                data.extend_from_slice(&chunk);
-                if eof || chunk.is_empty() {
-                    return Ok(data);
-                }
-                if data.len() > max {
-                    return Err(format!("{path} is too large for this operation"));
-                }
-            }
-            other => return Err(unexpected(other)),
+        let offset = data.len() as u64;
+        let (chunk, eof) = read_chunk(client, path, offset, client.peer.file_chunk()).await?;
+        data.extend_from_slice(&chunk);
+        if eof || chunk.is_empty() {
+            return Ok(data);
+        }
+        if data.len() > max {
+            return Err(format!("{path} is too large for this operation"));
         }
     }
 }
@@ -630,7 +641,7 @@ async fn upload(client: &Arc<Client>, args: &Value) -> Result<String, String> {
     let mut file = std::fs::File::open(local).map_err(|e| format!("{local}: {e}"))?;
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
-    let mut buf = vec![0u8; FILE_CHUNK];
+    let mut buf = vec![0u8; client.peer.file_chunk()];
     loop {
         let mut n = 0;
         while n < buf.len() {
@@ -684,15 +695,7 @@ async fn download(client: &Arc<Client>, args: &Value) -> Result<String, String> 
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
     loop {
-        let request = Request::FsRead {
-            path: remote.into(),
-            offset,
-            len: FILE_CHUNK as u32,
-        };
-        let (data, eof) = match client.request(request).await? {
-            Response::Data { data, eof } => (data, eof),
-            other => return Err(unexpected(other)),
-        };
+        let (data, eof) = read_chunk(client, remote, offset, client.peer.file_chunk()).await?;
         file.write_all(&data).map_err(|e| format!("{local}: {e}"))?;
         hasher.update(&data);
         offset += data.len() as u64;
