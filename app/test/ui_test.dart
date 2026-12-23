@@ -5,13 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdbg_app/app_state.dart';
+import 'package:rdbg_app/assistant/claude_oauth.dart';
 import 'package:rdbg_app/assistant/conversation.dart';
 import 'package:rdbg_app/core/backend.dart';
 import 'package:rdbg_app/link/device_link.dart';
 import 'package:rdbg_app/main.dart';
 import 'package:rdbg_app/settings.dart';
 import 'package:rdbg_app/screen/remote_screen.dart';
-import 'package:rdbg_app/ui/assistant_page.dart';
+import 'package:rdbg_app/ui/claude_page.dart';
+import 'package:rdbg_app/ui/navigation.dart';
 import 'package:rdbg_app/ui/screen_surface.dart';
 import 'package:rdbg_app/ui/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,13 +46,19 @@ class _Bluetooth extends NoBluetooth {
   int? passkey;
   LinkException? problem;
 
+  /// Whether a search continues after the first result.
+  bool goesOn = false;
+
   @override
   Stream<List<FoundDevice>> scan() => switch (problem) {
     final problem? => Stream.error(problem),
-    null => Stream.value(const [
-      FoundDevice(id: '1', name: 'rdbg-1234', signal: -60),
-    ]),
+    null => _find(),
   };
+
+  Stream<List<FoundDevice>> _find() async* {
+    yield const [FoundDevice(id: '1', name: 'rdbg-1234', signal: -60)];
+    if (goesOn) await Completer<void>().future;
+  }
 
   @override
   Future<DeviceLink> connect(FoundDevice device, PasskeyPrompt ask) async {
@@ -112,8 +120,16 @@ void main() {
     backend = FakeBackend({
       'payloads': (_) => {
         'payloads': [
-          {'id': 'windows-run', 'name': 'Start rdbg (Win+R)', 'os': 'windows'},
-          {'id': 'linux-run', 'name': 'Start rdbg (Alt+F2)', 'os': 'linux'},
+          {
+            'id': 'windows-run',
+            'name': 'Start the agent (Win+R)',
+            'os': 'windows',
+          },
+          {
+            'id': 'linux-run',
+            'name': 'Start the agent (Alt+F2)',
+            'os': 'linux',
+          },
         ],
       },
       'list_directory': (_) => [
@@ -141,35 +157,99 @@ void main() {
     await tester.pump();
   }
 
-  /// The picture of the connection moves for as long as the scan runs.
-  Future<void> scan(WidgetTester tester) async {
-    await tester.tap(find.text('Scan'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-  }
-
-  Future<void> connect(WidgetTester tester) async {
-    await scan(tester);
-    await reveal(tester, find.widgetWithText(FilledButton, 'Pair'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
+  Future<void> pair(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rdbg-1234'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> connect(WidgetTester tester, {bool withAgent = true}) async {
+    await pair(tester);
     await tester.enterText(find.byType(TextField).last, '012 345');
-    await tester.tap(find.widgetWithText(FilledButton, 'Pair').last);
-    await tester.pumpAndSettle();
-    backend
-      ..emit({'event': 'device', 'status': _status})
-      ..emit({'event': 'agent', 'agent': _agent});
+    await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
+    // The page waits for the first status with an indicator that moves.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    backend.emit({
+      'event': 'device',
+      'status': {..._status, 'agent_connected': withAgent},
+    });
+    if (withAgent) backend.emit({'event': 'agent', 'agent': _agent});
     await tester.pumpAndSettle();
   }
 
-  Future<void> open(WidgetTester tester, String page) async {
-    final byTooltip = find.byTooltip(page);
-    await tester.tap(
-      byTooltip.evaluate().isNotEmpty ? byTooltip.first : find.text(page).first,
-    );
+  /// Opens a page the way an operator does: from the list at the side, from the
+  /// title of the current page, or from the first page.
+  Future<void> open(
+    WidgetTester tester,
+    AppPage page, {
+    bool settles = true,
+  }) async {
+    Future<void> settle() => settles
+        ? tester.pumpAndSettle()
+        : tester.pump().then((_) => tester.pump(const Duration(seconds: 1)));
+    final titles = find.byTooltip('Go to another page').hitTestable();
+    final panel = find.byTooltip('Open Claude').hitTestable();
+    final Finder target;
+    final isMissing =
+        titles.evaluate().isEmpty &&
+        panel.evaluate().isEmpty &&
+        find.text(page.titleIn(state)).evaluate().isEmpty &&
+        find.byTooltip(page.title).evaluate().isEmpty &&
+        !(page == AppPage.claude &&
+            find.byTooltip('Ask Claude').evaluate().isNotEmpty);
+    if (isMissing) {
+      // Every other page leads there.
+      await open(tester, AppPage.settings, settles: settles);
+      return open(tester, page, settles: settles);
+    }
+    if (page == AppPage.claude && panel.evaluate().isNotEmpty) {
+      target = panel;
+    } else if (titles.evaluate().isNotEmpty) {
+      await tester.tap(titles);
+      await settle();
+      target = find.text(page.titleIn(state)).last;
+    } else if (find.byTooltip(page.title).hitTestable().evaluate().isNotEmpty) {
+      target = find.byTooltip(page.title).hitTestable();
+    } else if (page == AppPage.claude &&
+        find.byTooltip('Ask Claude').evaluate().isNotEmpty) {
+      target = find.byTooltip('Ask Claude');
+    } else {
+      target = find.text(page.titleIn(state)).first;
+    }
+    await Scrollable.maybeOf(
+      tester.element(target),
+    )?.position.ensureVisible(tester.renderObject(target), alignment: 0.5);
+    await tester.pump();
+    await tester.tap(target);
+    await settle();
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
   }
+
+  void run({String source = 'mcp', int id = 1}) => backend.emit({
+    'event': 'activity',
+    'id': id,
+    'state': 'running',
+    'source': source,
+    'tool': 'run_command',
+    'arguments': {'command': 'dir'},
+  });
+
+  const pages = [
+    AppPage.terminal,
+    AppPage.files,
+    AppPage.screen,
+    AppPage.input,
+    AppPage.claude,
+    AppPage.activity,
+    AppPage.device,
+    AppPage.settings,
+  ];
 
   for (final (name, size) in [('phone', _phone), ('desktop', _desktop)]) {
     testWidgets('every page fits at $name width', (tester) async {
@@ -177,18 +257,12 @@ void main() {
       await connect(tester);
       expect(bluetooth.passkey, 12345);
       expect(state.phase, LinkPhase.connected);
-      expect(find.text('ABCD-EFGH'), findsOneWidget);
-      expect(find.text('Start rdbg (Win+R)'), findsOneWidget);
-      expect(find.text('Start rdbg (Alt+F2)'), findsNothing);
-      for (final page in [
-        'Shell',
-        'Files',
-        'Screen',
-        'Input',
-        'Assistant',
-        'Activity',
-        'Settings',
-      ]) {
+      expect(find.text('ABCD-EFGH'), findsWidgets);
+      expect(
+        find.textContaining('must match the window on the PC'),
+        findsOneWidget,
+      );
+      for (final page in pages) {
         await open(tester, page);
       }
     });
@@ -211,18 +285,36 @@ void main() {
     expect(find.text('No agent'), findsOneWidget);
   });
 
-  testWidgets('the payload button names system and keyboard', (tester) async {
+  testWidgets('the agent is started for the chosen system and keyboard', (
+    tester,
+  ) async {
     await start(tester, _phone);
-    await connect(tester);
+    await connect(tester, withAgent: false);
     backend.answers['call_tool'] = (_) =>
         throw const BackendException('Caps Lock is on at the PC');
-    await reveal(tester, find.text('Type on Windows, German keyboard'));
-    await tester.tap(find.text('Type on Windows, German keyboard'));
+    expect(find.text('Start'), findsOne);
+    expect(find.textContaining('types garbage'), findsOne);
+    expect(find.textContaining('the person at the PC confirms'), findsOne);
+    await reveal(tester, find.text('Start'));
+    await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
+    expect(backend.sent('call_tool').last['arguments'], {'id': 'windows-run'});
     expect(
-      find.text('The device refused: Caps Lock is on at the PC'),
+      find.text('The dongle refused: Caps Lock is on at the PC'),
       findsOneWidget,
     );
+    Semantics choice(String name) => tester.widget<Semantics>(
+      find
+          .ancestor(
+            of: find.text(name),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.selected != null,
+            ),
+          )
+          .first,
+    );
+    expect(choice('German').properties.selected, true);
     await reveal(tester, find.text('US'));
     await tester.tap(find.text('US'));
     expect(backend.requests.last.$2, {
@@ -233,10 +325,20 @@ void main() {
     await tester.pump();
     backend.emit({
       'event': 'device',
-      'status': {..._status, 'layout': 'us'},
+      'status': {
+        ..._status,
+        'agent_connected': false,
+        'layout': 'us',
+        'os': 'linux',
+      },
     });
     await tester.pumpAndSettle();
-    expect(find.text('Type on Windows, US keyboard'), findsOneWidget);
+    expect(choice('US').properties.selected, true);
+    expect(choice('German').properties.selected, false);
+    await reveal(tester, find.text('Start'));
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(backend.sent('call_tool').last['arguments'], {'id': 'linux-run'});
   });
 
   testWidgets('without the simulator the app does not mention it', (
@@ -248,10 +350,7 @@ void main() {
 
   testWidgets('a cancelled pairing is explained', (tester) async {
     await start(tester, _phone);
-    await scan(tester);
-    await reveal(tester, find.widgetWithText(FilledButton, 'Pair'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await pair(tester);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Pairing was cancelled.'), findsOneWidget);
@@ -260,12 +359,12 @@ void main() {
   testWidgets('deleting asks first', (tester) async {
     await start(tester, _phone);
     await connect(tester);
-    await open(tester, 'Files');
+    await open(tester, AppPage.files);
     await tester.tap(find.byTooltip('Actions for notes.txt'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    expect(find.text(r'Delete ~\notes.txt from the client?'), findsOneWidget);
+    expect(find.text(r'Deletes ~\notes.txt from the PC.'), findsOneWidget);
     expect(backend.requests.where((r) => r.$1 == 'call_tool'), isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
@@ -281,7 +380,7 @@ void main() {
   ) async {
     await start(tester, _desktop);
     await connect(tester);
-    await open(tester, 'Input');
+    await open(tester, AppPage.input);
     await tester.ensureVisible(find.text('Send my keys'));
     await tester.tap(find.text('Send my keys'));
     await tester.pump();
@@ -311,8 +410,8 @@ void main() {
   testWidgets('the pad moves, clicks and drags', (tester) async {
     await start(tester, _phone);
     await connect(tester);
-    await open(tester, 'Input');
-    final pad = find.textContaining('Drag to move the pointer');
+    await open(tester, AppPage.input);
+    final pad = find.text('Touchpad');
     await tester.tap(pad);
     await tester.drag(pad, const Offset(0, 40));
     await tester.pumpAndSettle();
@@ -328,25 +427,24 @@ void main() {
   testWidgets('running calls can be stopped from every page', (tester) async {
     await start(tester, _phone);
     await connect(tester);
-    backend.emit({
-      'event': 'activity',
-      'id': 1,
-      'state': 'running',
-      'source': 'mcp',
-      'tool': 'run_command',
-      'arguments': {'command': 'dir'},
-    });
+    run();
     await tester.pump();
-    await tester.tap(find.widgetWithText(TextButton, 'Stop'));
-    expect(backend.requests.last.$1, 'stop_all');
+    await tester.pump(const Duration(seconds: 1));
+    for (final page in [AppPage.first, ...pages]) {
+      if (page != AppPage.first) await open(tester, page, settles: false);
+      expect(find.text('Running dir').hitTestable(), findsOne, reason: '$page');
+      backend.requests.clear();
+      await tester.tap(find.text('Stop').hitTestable());
+      expect(backend.sent('stop_all'), hasLength(1), reason: '$page');
+    }
   });
 
   testWidgets('Enter sends the whole message', (tester) async {
     await start(tester, _desktop);
     await state.settings.setApiKey('test-key');
-    await open(tester, 'Assistant');
+    await open(tester, AppPage.claude);
     final field = find.descendant(
-      of: find.byType(AssistantPage),
+      of: find.byType(ClaudePage),
       matching: find.byType(TextField),
     );
     await tester.enterText(field, 'Check the disk');
@@ -360,7 +458,7 @@ void main() {
 
   testWidgets('the MCP command hides the token until asked', (tester) async {
     await start(tester, _desktop);
-    await open(tester, 'Settings');
+    await open(tester, AppPage.settings);
     await tester.tap(find.byType(Switch).last);
     await tester.pumpAndSettle();
     expect(find.textContaining('claude mcp add --transport http'), findsOne);
@@ -381,10 +479,11 @@ void main() {
     }) async {
       await start(tester, size, isPhone: isPhone);
       await connect(tester);
-      await open(tester, 'Screen');
+      await open(tester, AppPage.screen);
       state.screen.decode = fakeDecode;
       await tester.tap(find.text('Show the screen'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(state.screen.phase, ScreenPhase.running);
       backend.show(emptyPicture(4));
       await tester.pumpAndSettle();
@@ -405,8 +504,11 @@ void main() {
           'status': {..._status, 'agent_connected': false},
         });
       await tester.pump(const Duration(seconds: 5));
-      await open(tester, 'Screen');
-      expect(find.textContaining('The Input page works without it'), findsOne);
+      await open(tester, AppPage.screen);
+      expect(
+        find.textContaining('Keyboard and mouse work without it'),
+        findsOne,
+      );
     });
 
     testWidgets('passes the mouse and the keys on', (tester) async {
@@ -503,7 +605,7 @@ void main() {
       await tester.pump(RemoteScreen.settleTime);
       expect(backend.sent('screen_start').single['area'], isNotNull);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Show the whole screen'));
+      await tester.tap(find.text('Whole screen'));
       await tester.pump(RemoteScreen.settleTime);
       expect(backend.sent('screen_start').last['area'], isNull);
     });
@@ -535,12 +637,13 @@ void main() {
       final finger = await tester.startGesture(tester.getCenter(surface));
       await finger.moveBy(const Offset(40, 0));
       await tester.pump();
-      await open(tester, 'Files');
+      await open(tester, AppPage.files);
       expect(pointer().last, (0, 0));
       expect(backend.sent('screen_stop'), hasLength(1));
       await finger.up();
-      await open(tester, 'Screen');
+      await open(tester, AppPage.screen, settles: false);
       expect(state.screen.phase, ScreenPhase.running);
+      backend.show(emptyPicture(4));
 
       void lifecycle(List<AppLifecycleState> states) =>
           states.forEach(tester.binding.handleAppLifecycleStateChanged);
@@ -557,19 +660,21 @@ void main() {
       lifecycle(away);
       expect(state.screen.phase, ScreenPhase.off);
       lifecycle(back);
+      await tester.pump();
+      backend.show(emptyPicture(4));
       await tester.pumpAndSettle();
       expect(state.screen.phase, ScreenPhase.running);
 
-      await open(tester, 'Files');
+      await open(tester, AppPage.files);
       lifecycle([...away, ...back]);
       await tester.pumpAndSettle();
       expect(state.screen.phase, ScreenPhase.off);
 
-      await open(tester, 'Screen');
-      await tester.tap(find.byTooltip('Stop the view'));
+      await open(tester, AppPage.screen, settles: false);
+      await tester.tap(find.byTooltip('Stop watching'));
       await tester.pumpAndSettle();
-      await open(tester, 'Files');
-      await open(tester, 'Screen');
+      await open(tester, AppPage.files);
+      await open(tester, AppPage.screen);
       expect(find.text('Show the screen'), findsOne);
     });
 
@@ -580,14 +685,16 @@ void main() {
       await tester.tap(find.byTooltip('Full screen'));
       tester.view.physicalSize = const Size(700, 360);
       await tester.pumpAndSettle();
-      expect(find.text('rdbg-1234'), findsNothing);
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.text('RECEPTION-PC').hitTestable(), findsNothing);
+      expect(find.text('Not administrator'), findsOne);
       await tester.tap(find.byTooltip('Keyboard'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 200);
       await tester.pumpAndSettle();
       tester.view.viewInsets = FakeViewPadding.zero;
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('rdbg-1234'), findsOne);
+      expect(find.byTooltip('Back').hitTestable(), findsOne);
       expect(state.screen.phase, ScreenPhase.running);
 
       await tester.tap(find.byTooltip('Full screen'));
@@ -609,7 +716,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.textContaining('has to answer it'), findsOne);
-      expect(find.textContaining('1.5 fps,  2.0 KB/s'), findsOne);
+      expect(find.text('1.5 fps'), findsOne);
       await tester.tapAt(tester.getTopLeft(surface) + const Offset(180, 200));
       await tester.pumpAndSettle();
       expect(pointer(), isEmpty);
@@ -646,7 +753,7 @@ void main() {
           child: RdbgApp(state: state),
         ),
       );
-      await open(tester, 'Screen');
+      await open(tester, AppPage.screen);
       await tester.tap(find.byTooltip('Keyboard'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 250);
       await tester.pumpAndSettle();
@@ -671,7 +778,7 @@ void main() {
       {'allowed': false},
     ]);
     expect(state.conversation.hasTool('screenshot'), false);
-    await open(tester, 'Settings');
+    await open(tester, AppPage.settings);
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
     expect(state.settings.screenAccess, true);
@@ -692,7 +799,7 @@ void main() {
         ..state = ToolState.done
         ..pictures = [ToolPicture('image/png', onePixel)],
     );
-    await open(tester, 'Assistant');
+    await open(tester, AppPage.claude);
     await tester.tap(find.byTooltip('Enlarge the picture'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
@@ -718,24 +825,223 @@ void main() {
       'arguments': {'command': 'dir'},
     });
     await tester.pump();
-    for (final page in ['Shell', 'Files', 'Screen', 'Input', 'Assistant']) {
-      await tester.tap(find.byTooltip(page).first);
-      await tester.pump(const Duration(seconds: 1));
-      final rights = find.text('administrator').hitTestable();
-      expect(rights, findsOne);
+    await tester.pump(const Duration(seconds: 1));
+    for (final page in [AppPage.first, ...pages]) {
+      if (page != AppPage.first) await open(tester, page, settles: false);
+      final rights = find.text('Administrator').hitTestable();
+      expect(rights, findsOne, reason: '$page');
       expect(tester.widget<Text>(rights).overflow, isNull);
-      expect(find.widgetWithText(TextButton, 'Stop').hitTestable(), findsOne);
+      expect(find.text('Stop').hitTestable(), findsOne, reason: '$page');
     }
   });
 
-  testWidgets('the connection leads to the Device page', (tester) async {
+  testWidgets('the first page follows the connection', (tester) async {
     await start(tester, _phone, isPhone: true);
-    await connect(tester);
-    await open(tester, 'Files');
-    expect(find.text('ABCD-EFGH'), findsNothing);
-    await tester.tap(find.text('rdbg-1234'));
+    expect(find.text('Connect a device'), findsOne);
+    await connect(tester, withAgent: false);
+    expect(find.text('Start the agent'), findsOne);
+    for (final page in [
+      AppPage.input,
+      AppPage.claude,
+      AppPage.device,
+      AppPage.activity,
+      AppPage.settings,
+    ]) {
+      await open(tester, page);
+      expect(find.byTooltip('Back').hitTestable(), findsOne, reason: '$page');
+      await tester.tap(find.byTooltip('Back').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Disconnect').hitTestable(), findsOne);
+    }
+    backend
+      ..emit({'event': 'device', 'status': _status})
+      ..emit({'event': 'agent', 'agent': _agent});
     await tester.pumpAndSettle();
     expect(find.text('ABCD-EFGH'), findsOne);
+    await state.disconnect();
+    await tester.pumpAndSettle();
+    expect(find.text('Connect a device'), findsOne);
+  });
+
+  testWidgets('leaving "Start the agent" asks before it disconnects', (
+    tester,
+  ) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester, withAgent: false);
+    await back(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(state.phase, LinkPhase.connected);
+    await tester.tap(find.byTooltip('Disconnect'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+    expect(state.phase, LinkPhase.disconnected);
+  });
+
+  testWidgets('another agent leads to its session code', (tester) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    await open(tester, AppPage.device);
+    await reveal(tester, find.text('Start the agent again'));
+    await tester.tap(find.text('Start the agent again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start').hitTestable(), findsOne);
+    backend.emit({
+      'event': 'agent',
+      'agent': {..._agent, 'session_code': 'WXYZ-2345'},
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('WXYZ-2345').hitTestable(), findsOne);
+  });
+
+  testWidgets('the title leads to every page and back home', (tester) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    await open(tester, AppPage.files);
+    await tester.tap(find.byTooltip('Go to another page').hitTestable());
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    for (final page in [AppPage.first, ...pages]) {
+      expect(
+        find.descendant(of: sheet, matching: find.text(page.titleIn(state))),
+        findsOne,
+        reason: '$page',
+      );
+    }
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Terminal')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open PowerShell').hitTestable(), findsOne);
+    await back(tester);
+    expect(find.text('ABCD-EFGH').hitTestable(), findsOne);
+  });
+
+  testWidgets('pages keep their state', (tester) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    await state.settings.setApiKey('test-key');
+    backend.answers['session_open'] = (_) => 7;
+    var reads = 0;
+    backend.answers['session_read'] = (_) => reads++ == 0
+        ? {'text': 'PS C:\\> ', 'ended': false}
+        : Completer<Object?>().future;
+    await open(tester, AppPage.terminal);
+    await tester.tap(find.text('Open PowerShell'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).hitTestable(), 'ipconfig');
+    await open(tester, AppPage.files);
+    await tester.tap(find.text('Documents'));
+    await tester.pumpAndSettle();
+    await open(tester, AppPage.claude);
+    await tester.enterText(find.byType(TextField).hitTestable(), 'Look at');
+
+    await open(tester, AppPage.terminal);
+    expect(find.textContaining('PS C:', findRichText: true), findsOne);
+    expect(find.text('ipconfig').hitTestable(), findsOne);
+    expect(backend.sent('session_open'), hasLength(1));
+    expect(backend.sent('session_close'), isEmpty);
+    await open(tester, AppPage.files);
+    expect(find.text('Home').hitTestable(), findsOne);
+    expect(backend.sent('list_directory'), hasLength(2));
+    await open(tester, AppPage.claude);
+    expect(find.text('Look at').hitTestable(), findsOne);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a question on the first page opens the chat with it', (
+    tester,
+  ) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    await tester.enterText(find.byType(TextField), 'Check the disk');
+    await tester.tap(find.byTooltip('Ask Claude'));
+    await tester.pumpAndSettle();
+    // Without a key it waits until it can be sent.
+    expect(find.textContaining('is sent to the Claude API'), findsOne);
+    expect(state.conversation.items, isEmpty);
+    await state.settings.setApiKey('test-key');
+    await tester.pumpAndSettle();
+    expect(find.text('Check the disk').hitTestable(), findsOne);
+
+    await back(tester);
+    await tester.enterText(find.byType(TextField).hitTestable(), 'And memory');
+    await tester.tap(find.byTooltip('Ask Claude').hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      (state.conversation.items.first as OperatorMessage).text,
+      'And memory',
+    );
+    expect(find.text('And memory').hitTestable(), findsOne);
+    state.conversation.stop();
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('Claude can stay open next to every page', (tester) async {
+    await start(tester, _desktop);
+    await connect(tester);
+    await state.settings.setApiKey('test-key');
+    await tester.pumpAndSettle();
+    expect(find.byType(ClaudePage), findsNothing);
+    await tester.tap(find.byTooltip('Open Claude'));
+    await tester.pumpAndSettle();
+    final panel = find.byType(ClaudePage);
+    final field = find.descendant(of: panel, matching: find.byType(TextField));
+    await tester.enterText(field, 'Look at');
+    for (final page in pages) {
+      if (page == AppPage.claude) continue;
+      await open(tester, page);
+      expect(panel.hitTestable(), findsOne, reason: '$page');
+      expect(find.byTooltip('Open Claude'), findsNothing);
+    }
+    await tester.tap(find.byTooltip('Close Claude'));
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+
+    // Without the room it lies over the page, which keeps its size.
+    tester.view.physicalSize = const Size(900, 700);
+    await tester.pumpAndSettle();
+    final close = find.byTooltip('Remove the API key');
+    final before = tester.getRect(close);
+    await tester.tap(find.byTooltip('Open Claude'));
+    await tester.pumpAndSettle();
+    expect(find.text('Look at').hitTestable(), findsOne);
+    expect(tester.getRect(close), before);
+
+    // A narrow window shows it as a page, from which back leads on.
+    tester.view.physicalSize = _phone;
+    await tester.pumpAndSettle();
+    expect(find.text('Look at').hitTestable(), findsNothing);
+    await open(tester, AppPage.claude);
+    expect(find.text('Look at').hitTestable(), findsOne);
+    tester.view.physicalSize = _desktop;
+    await tester.pumpAndSettle();
+    expect(find.text('Look at').hitTestable(), findsOne);
+    expect(find.byTooltip('Close Claude'), findsOne);
+  });
+
+  testWidgets('the wide layout always shows connection, code and Stop', (
+    tester,
+  ) async {
+    await start(tester, _desktop);
+    await connect(tester);
+    backend.emit({
+      'event': 'agent',
+      'agent': {..._agent, 'elevated': true},
+    });
+    run();
+    run(id: 2);
+    await tester.pump();
+    for (final page in pages) {
+      await open(tester, page, settles: false);
+      expect(find.text('Administrator').hitTestable(), findsWidgets);
+      expect(find.text('ABCD-EFGH').hitTestable(), findsWidgets);
+      expect(find.text('Stop all (2)').hitTestable(), findsOne);
+    }
+    await tester.tap(find.text('Stop all (2)'));
+    expect(backend.requests.last.$1, 'stop_all');
   });
 
   testWidgets('nothing moves when animations are switched off', (tester) async {
@@ -743,9 +1049,11 @@ void main() {
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await start(tester, _phone, isPhone: true);
-    await tester.tap(find.text('Scan'));
+    bluetooth.goesOn = true;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search again'));
     await tester.pump();
-    expect(find.text('Stop scanning'), findsOne);
+    expect(find.text('Stop searching'), findsOne);
     // Only the feedback of the button takes a moment.
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.hasScheduledFrame, false);
@@ -757,15 +1065,16 @@ void main() {
 
   testWidgets('bars blur only what is below them', (tester) async {
     await start(tester, _phone, isPhone: true);
-    Iterable<bool> blurs() => tester
-        .widgetList<BackdropFilter>(find.byType(BackdropFilter))
-        .map((filter) => filter.enabled);
-    expect(blurs(), everyElement(false));
-    await connect(tester);
-    expect(blurs(), [false, true]);
+    bool blurs() => tester
+        .widget<BackdropFilter>(find.byType(BackdropFilter).first)
+        .enabled;
+    await tester.pumpAndSettle();
+    expect(blurs(), false);
+    await connect(tester, withAgent: false);
+    expect(blurs(), false);
     await tester.drag(find.text('Start the agent'), const Offset(0, -300));
     await tester.pumpAndSettle();
-    expect(blurs(), [true, true]);
+    expect(blurs(), true);
   });
 
   testWidgets('high contrast has solid bars', (tester) async {
@@ -795,32 +1104,26 @@ void main() {
 
     for (final brightness in Brightness.values) {
       final theme = buildTheme(brightness, touch: true);
-      final colors = theme.colorScheme;
-      final states = theme.extension<StateColors>()!;
+      final palette = theme.extension<Palette>()!;
       for (final (text, surface) in [
         for (final surface in [
-          colors.surface,
-          colors.surfaceContainer,
-          colors.surfaceContainerHigh,
+          palette.page,
+          palette.card,
+          palette.side,
+          palette.fill,
         ]) ...[
-          (colors.onSurface, surface),
-          (colors.onSurfaceVariant, surface),
-          (colors.primary, surface),
-          (states.bad, surface),
+          (palette.ink, surface),
+          (palette.mute, surface),
+          (palette.bad, surface),
         ],
-        (colors.onPrimary, colors.primary),
-        (colors.onPrimaryContainer, colors.primaryContainer),
-        (colors.onSurface, colors.primaryContainer),
-        (colors.onSurfaceVariant, colors.primaryContainer),
-        (colors.onError, colors.error),
-        (states.bad, states.badContainer),
-        (colors.onSurface, states.badContainer),
-        (states.onElevated, states.elevated),
-        (states.onSimulated, states.simulated),
-        (states.onCard, states.cardTop),
-        (states.onCardMuted, states.cardTop),
-        (states.cardBottom, states.onCard),
-        (states.onCard, Color.lerp(states.cardTop, states.onCard, 0.14)!),
+        (palette.faint, palette.page),
+        (palette.faint, palette.card),
+        (palette.ink, palette.chosen),
+        (palette.mute, palette.chosen),
+        (palette.onMain, palette.main),
+        (theme.colorScheme.onError, palette.bad),
+        (palette.warn, palette.warnFill),
+        (Palette.onPicture, Palette.picture),
       ]) {
         expect(
           contrast(text, surface),
@@ -828,18 +1131,15 @@ void main() {
           reason: '$brightness: $text on $surface',
         );
       }
-      for (final dot in [states.good, states.busy, states.bad, states.off]) {
-        expect(contrast(dot, colors.surfaceContainer), greaterThanOrEqualTo(3));
+      for (final dot in [palette.good, palette.warn, palette.faint]) {
+        for (final surface in [palette.page, palette.side, palette.chosen]) {
+          expect(contrast(dot, surface), greaterThanOrEqualTo(3));
+        }
       }
     }
   });
 
   group('on a phone', () {
-    Future<void> back(WidgetTester tester) async {
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('the back gesture can be cancelled or finished', (
       tester,
     ) async {
@@ -857,7 +1157,7 @@ void main() {
         'swipeEdge': 0,
       };
       await start(tester, _phone, isPhone: true);
-      await open(tester, 'Settings');
+      await open(tester, AppPage.settings);
       final title = find.text('Settings').hitTestable();
       final before = tester.getTopLeft(title);
       await gesture('startBackGesture', at(0));
@@ -870,7 +1170,7 @@ void main() {
       await gesture('startBackGesture', at(0));
       await gesture('commitBackGesture');
       await tester.pumpAndSettle();
-      expect(find.text('Scan').hitTestable(), findsOne);
+      expect(find.text('Connect a device').hitTestable(), findsOne);
     });
 
     testWidgets('a text field stays above the on-screen keyboard', (
@@ -878,9 +1178,8 @@ void main() {
     ) async {
       await start(tester, _phone, isPhone: true);
       await connect(tester);
-      await open(tester, 'Input');
+      await open(tester, AppPage.input);
       final field = find.byType(TextField).hitTestable();
-      await reveal(tester, find.text('Text to type on the client'));
       await tester.tap(field);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
@@ -893,16 +1192,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       await start(tester, _phone, isPhone: true);
       await connect(tester);
-      for (final page in [
-        'Device',
-        'Shell',
-        'Files',
-        'Screen',
-        'Input',
-        'Assistant',
-        'Activity',
-        'Settings',
-      ]) {
+      for (final page in pages) {
         await open(tester, page);
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
@@ -915,18 +1205,16 @@ void main() {
     ) async {
       await start(tester, _phone, isPhone: true);
       await connect(tester);
-      for (final size in [const Size(800, 360), const Size(640, 340), _phone]) {
+      for (final size in [
+        const Size(920, 411),
+        const Size(800, 360),
+        const Size(640, 340),
+        _phone,
+      ]) {
         tester.view.physicalSize = size;
-        for (final page in [
-          'Device',
-          'Shell',
-          'Files',
-          'Screen',
-          'Input',
-          'Assistant',
-          'Activity',
-          'Settings',
-        ]) {
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Open Claude'), findsNothing);
+        for (final page in pages) {
           await open(tester, page);
           tester.view.viewInsets = const FakeViewPadding(bottom: 200);
           await tester.pumpAndSettle();
@@ -947,15 +1235,17 @@ void main() {
           child: RdbgApp(state: state),
         ),
       );
-      await open(tester, 'Files');
+      await open(tester, AppPage.files);
       expect(find.text('notes.txt'), findsOne);
     });
 
     testWidgets('rotation keeps what is on the page', (tester) async {
       await start(tester, _phone, isPhone: true);
       await connect(tester);
-      await open(tester, 'Shell');
-      await tester.enterText(find.byType(TextField).first, 'ipconfig');
+      await open(tester, AppPage.terminal);
+      await tester.tap(find.text('Run single commands'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).hitTestable(), 'ipconfig');
       tester.view.physicalSize = const Size(800, 360);
       await tester.pumpAndSettle();
       expect(find.text('ipconfig'), findsOne);
@@ -971,9 +1261,9 @@ void main() {
         },
       );
       await start(tester, _phone, isPhone: true);
-      await open(tester, 'Settings');
+      await open(tester, AppPage.settings);
       await back(tester);
-      expect(find.text('Scan'), findsOne);
+      expect(find.text('Connect a device').hitTestable(), findsOne);
       expect(left, isNot(contains('SystemNavigator.pop')));
       await back(tester);
       expect(left, contains('SystemNavigator.pop'));
@@ -997,8 +1287,9 @@ void main() {
       tester,
     ) async {
       await start(tester, _phone, isPhone: true);
+      await tester.pumpAndSettle();
       bluetooth.problem = const PermissionException('Not allowed.');
-      await tester.tap(find.text('Scan'));
+      await tester.tap(find.text('Search again'));
       await tester.pumpAndSettle();
       expect(find.text('Not allowed.'), findsOne);
       await tester.tap(find.textContaining('app settings'));
@@ -1007,8 +1298,78 @@ void main() {
 
     testWidgets('there is no MCP server', (tester) async {
       await start(tester, _phone, isPhone: true);
-      await open(tester, 'Settings');
+      await open(tester, AppPage.settings);
       expect(find.textContaining('MCP'), findsNothing);
+    });
+
+    testWidgets('every page fits a small phone with twice the text size', (
+      tester,
+    ) async {
+      // The letters of tests are far wider than real ones.
+      await tester.runAsync(() async {
+        for (final (family, file) in [
+          ('Geist', 'Geist'),
+          ('Geist Mono', 'GeistMono'),
+        ]) {
+          final font = rootBundle.load('assets/fonts/$file.ttf');
+          await (FontLoader(family)..addFont(font)).load();
+        }
+      });
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await start(tester, const Size(320, 640), isPhone: true);
+      await tester.pumpAndSettle();
+      await reveal(tester, find.text('rdbg-1234'));
+      await connect(tester, withAgent: false);
+      await open(tester, AppPage.input);
+      await back(tester);
+      backend
+        ..emit({'event': 'device', 'status': _status})
+        ..emit({
+          'event': 'agent',
+          'agent': {..._agent, 'elevated': true},
+        });
+      await tester.pumpAndSettle();
+      run();
+      run(id: 2);
+      await tester.pump(const Duration(seconds: 1));
+      for (final page in pages) {
+        await open(tester, page, settles: false);
+        expect(find.text('Administrator').hitTestable(), findsOne);
+        expect(find.text('Stop all (2)').hitTestable(), findsOne);
+      }
+    });
+
+    testWidgets('a Claude subscription is chosen and connected in the browser', (
+      tester,
+    ) async {
+      await start(tester, _desktop);
+      await connect(tester);
+      await open(tester, AppPage.settings);
+      await reveal(tester, find.text('Subscription'));
+      await tester.tap(find.text('Subscription'));
+      await tester.pumpAndSettle();
+      // Nothing is connected yet, so the button to connect shows.
+      expect(find.text('Connect Claude'), findsOne);
+
+      await tester.tap(find.text('Connect Claude'));
+      await tester.pumpAndSettle();
+      // The sign-in page was opened in the browser and the code is asked for.
+      expect(platform.openedUrls.single.host, 'claude.ai');
+      expect(find.text('Paste the code'), findsOne);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // Once the subscription is connected, it can be disconnected again.
+      await state.settings.setSubscription(
+        ClaudeTokens(
+          access: 'a',
+          refresh: 'r',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Disconnect the Claude subscription'), findsOne);
     });
   });
 }

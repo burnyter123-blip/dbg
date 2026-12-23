@@ -1,9 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'assistant/claude_api.dart';
+import 'assistant/claude_oauth.dart';
+
+/// How the app proves who it is to the Claude API.
+enum ClaudeAuthMethod { apiKey, subscription }
 
 /// How the live view uses the slow link: many pictures or detailed ones.
 enum ScreenQuality {
@@ -40,6 +46,7 @@ class Settings extends ChangeNotifier {
   Settings._(this._preferences, this._secrets);
 
   static const _apiKeyName = 'anthropic_api_key';
+  static const _subscriptionName = 'claude_subscription';
   static const _mcpTokenName = 'mcp_token';
   static const defaultMcpPort = 47610;
 
@@ -47,11 +54,23 @@ class Settings extends ChangeNotifier {
     final settings = Settings._(await SharedPreferences.getInstance(), secrets);
     try {
       settings._apiKey = await secrets.read(_apiKeyName);
+      settings._subscription = _readSubscription(
+        await secrets.read(_subscriptionName),
+      );
       settings._mcpToken = await secrets.read(_mcpTokenName);
     } on PlatformException {
       settings.secretProblem = _noKeyring;
     }
     return settings;
+  }
+
+  static ClaudeTokens? _readSubscription(String? stored) {
+    if (stored == null) return null;
+    try {
+      return ClaudeTokens.fromJson(jsonDecode(stored) as Map<String, Object?>);
+    } on FormatException {
+      return null;
+    }
   }
 
   static const _noKeyring =
@@ -61,6 +80,7 @@ class Settings extends ChangeNotifier {
   final SharedPreferences _preferences;
   final SecretStore _secrets;
   String? _apiKey;
+  ClaudeTokens? _subscription;
   String? _mcpToken;
 
   /// Set when secrets cannot be stored. They are never written elsewhere.
@@ -68,6 +88,26 @@ class Settings extends ChangeNotifier {
 
   String? get apiKey => _apiKey;
   String? get mcpToken => _mcpToken;
+
+  /// The connected Claude subscription, if any.
+  ClaudeTokens? get subscription => _subscription;
+
+  /// Whether the operator chose the API key or their Claude subscription.
+  ClaudeAuthMethod get claudeAuthMethod => ClaudeAuthMethod.values.firstWhere(
+    (method) => method.name == _preferences.getString('claude_auth'),
+    orElse: () => ClaudeAuthMethod.apiKey,
+  );
+
+  set claudeAuthMethod(ClaudeAuthMethod method) {
+    _preferences.setString('claude_auth', method.name);
+    notifyListeners();
+  }
+
+  /// Whether the chosen way of reaching Claude is ready to use.
+  bool get claudeReady => switch (claudeAuthMethod) {
+    ClaudeAuthMethod.apiKey => _apiKey != null,
+    ClaudeAuthMethod.subscription => _subscription != null,
+  };
 
   Future<void> _writeSecret(String name, String? value) async {
     // The first write can take a while on Android: it creates the key.
@@ -84,6 +124,11 @@ class Settings extends ChangeNotifier {
   Future<void> setApiKey(String? value) {
     _apiKey = value;
     return _writeSecret(_apiKeyName, value);
+  }
+
+  Future<void> setSubscription(ClaudeTokens? tokens) {
+    _subscription = tokens;
+    return _writeSecret(_subscriptionName, tokens?.toJson());
   }
 
   Future<void> setMcpToken(String value) {

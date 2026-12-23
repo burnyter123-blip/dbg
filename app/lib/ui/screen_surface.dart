@@ -236,7 +236,7 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
         child: ClipRect(
           child: CustomPaint(
             size: Size.infinite,
-            painter: _ScreenPainter(_screen, context.states.picture),
+            painter: _ScreenPainter(_screen),
           ),
         ),
       );
@@ -245,14 +245,13 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
 }
 
 class _ScreenPainter extends CustomPainter {
-  _ScreenPainter(this.screen, this.background) : super(repaint: screen.repaint);
+  _ScreenPainter(this.screen) : super(repaint: screen.repaint);
 
   final RemoteScreen screen;
-  final Color background;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    canvas.drawRect(Offset.zero & size, Paint()..color = Palette.picture);
     final view = screen.view;
     final picture = screen.picture;
     if (view == null || picture == null) return;
@@ -308,6 +307,5 @@ class _ScreenPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ScreenPainter old) =>
-      old.screen != screen || old.background != background;
+  bool shouldRepaint(_ScreenPainter old) => old.screen != screen;
 }

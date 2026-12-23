@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../assistant/claude_api.dart';
-import 'common.dart';
-import 'edges.dart';
+import '../settings.dart';
+import 'frame.dart';
+import 'icons.dart';
+import 'navigation.dart';
+import 'scope.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -12,36 +16,69 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return ListenableBuilder(
-      listenable: state.settings,
-      builder: (context, _) => PageFrame(
-        child: Builder(
-          builder: (context) => SingleChildScrollView(
-            padding: context.edges(vertical: Space.s),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Transform.translate(
-                      offset: const Offset(-Space.l, 0),
-                      child: const PageTitle('Settings'),
-                    ),
-                    if (state.settings.secretProblem case final problem?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Space.xl),
-                        child: Note(problem),
-                      ),
-                    const _AssistantSettings(),
-                    const _ScreenAccess(),
-                    if (state.platform.offersMcpServer) const _McpSettings(),
-                  ],
-                ),
-              ),
+    return PageFrame(
+      page: AppPage.settings,
+      child: PageScroll(
+        maxWidth: 600,
+        children: [
+          if (state.settings.secretProblem case final problem?)
+            Inset(bottom: 12, child: Note(problem)),
+          const _ClaudeSettings(),
+          const _ScreenAccess(),
+          if (state.platform.offersMcpServer) const _McpSettings(),
+          const Heading('App', top: 34),
+          if (!context.isWide)
+            LineButton(
+              icon: AppPage.activity.icon,
+              title: AppPage.activity.title,
+              onTap: () => context.pages.open(AppPage.activity),
             ),
+          LineButton(
+            icon: Lucide.fileText,
+            title: 'Licences',
+            onTap: () =>
+                showLicensePage(context: context, applicationName: 'rdbg'),
           ),
-        ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A name with its value or explanation below, and a control next to it.
+class _Setting extends StatelessWidget {
+  const _Setting({required this.name, this.text, required this.control});
+
+  final String name;
+  final String? text;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(name, style: context.text.titleSmall),
+        if (text case final text?) Text(text, style: context.text.bodySmall),
+      ],
+    );
+    return Inset(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: context.isTouch ? 56 : 44),
+        child: context.hasLargeText
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [words, control],
+              )
+            : Row(
+                children: [
+                  Expanded(child: words),
+                  const SizedBox(width: 14),
+                  control,
+                ],
+              ),
       ),
     );
   }
@@ -50,26 +87,31 @@ class SettingsPage extends StatelessWidget {
 /// A switch that can be tapped anywhere on its line.
 class _SwitchLine extends StatelessWidget {
   const _SwitchLine({
-    required this.text,
+    required this.name,
+    this.text,
     required this.value,
     required this.onChanged,
   });
 
-  final String text;
+  final String name;
+  final String? text;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-    child: InkWell(
-      borderRadius: const BorderRadius.all(Corner.key),
-      onTap: () => _change(context, !value),
-      child: Row(
-        children: [
-          Expanded(child: Text(text, style: context.text.titleSmall)),
-          const SizedBox(width: Space.m),
-          Switch(value: value, onChanged: (on) => _change(context, on)),
-        ],
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () => _change(context, !value),
+        child: _Setting(
+          name: name,
+          text: text,
+          control: Switch(
+            value: value,
+            onChanged: (on) => _change(context, on),
+          ),
+        ),
       ),
     ),
   );
@@ -80,14 +122,24 @@ class _SwitchLine extends StatelessWidget {
   }
 }
 
-class _AssistantSettings extends StatefulWidget {
-  const _AssistantSettings();
+class _Explanation extends StatelessWidget {
+  const _Explanation(this.text);
+
+  final String text;
 
   @override
-  State<_AssistantSettings> createState() => _AssistantSettingsState();
+  Widget build(BuildContext context) =>
+      Inset(top: 6, child: Text(text, style: context.text.bodySmall));
 }
 
-class _AssistantSettingsState extends State<_AssistantSettings> {
+class _ClaudeSettings extends StatefulWidget {
+  const _ClaudeSettings();
+
+  @override
+  State<_ClaudeSettings> createState() => _ClaudeSettingsState();
+}
+
+class _ClaudeSettingsState extends State<_ClaudeSettings> {
   final _key = TextEditingController();
 
   @override
@@ -103,73 +155,160 @@ class _AssistantSettingsState extends State<_AssistantSettings> {
     _key.clear();
   }
 
+  bool _connecting = false;
+
+  Future<void> _connect() async {
+    final state = AppScope.read(context);
+    final flow = state.startClaudeSignIn();
+    try {
+      await state.openSignIn(flow);
+    } on Object {
+      await Clipboard.setData(ClipboardData(text: flow.url.toString()));
+      if (!mounted) return;
+      showMessage(
+        context,
+        'Could not open the browser. The sign-in link is copied: open it, '
+        'then paste the code here.',
+      );
+    }
+    if (!mounted) return;
+    final pasted = await askText(
+      context,
+      title: 'Paste the code',
+      action: 'Connect',
+      note:
+          'Sign in to Claude in the browser, allow access, then copy the code '
+          'it shows and paste it here.',
+    );
+    if (pasted == null || pasted.trim().isEmpty || !mounted) return;
+    setState(() => _connecting = true);
+    try {
+      await state.completeClaudeSignIn(flow, pasted);
+      if (mounted) showMessage(context, 'Claude subscription connected.');
+    } on ClaudeException catch (problem) {
+      if (mounted) showMessage(context, problem.message);
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = AppScope.of(context).settings;
-    return Section(
-      title: 'Assistant',
-      child: Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Claude API key', style: context.text.titleSmall),
-            if (settings.apiKey == null) ...[
-              const SizedBox(height: Space.s),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _key,
-                      scrollPadding: context.fieldPadding,
-                      obscureText: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: const InputDecoration(hintText: 'sk-ant-…'),
-                      onSubmitted: (_) => _save(),
-                    ),
-                  ),
-                  const SizedBox(width: Space.s),
-                  FilledButton(onPressed: _save, child: const Text('Save')),
-                ],
-              ),
-            ] else
-              Wrap(
-                spacing: Space.s,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    settings.secretProblem != null
-                        ? 'Set until the app closes'
-                        : context.isPhone
-                        ? 'Stored, encrypted by the Android Keystore'
-                        : 'Stored in the system keyring',
-                    style: context.text.bodySmall,
-                  ),
-                  TextButton(
-                    onPressed: () => settings.setApiKey(null),
-                    child: const Text('Remove'),
-                  ),
-                ],
-              ),
-            const Divider(height: Space.xl),
-            Text('Model', style: context.text.titleSmall),
-            const SizedBox(height: Space.s),
-            Choice(
+    final method = settings.claudeAuthMethod;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Heading('Claude', top: 0),
+        Inset(
+          top: 4,
+          bottom: 4,
+          child: Segments<ClaudeAuthMethod>(
+            options: const {
+              ClaudeAuthMethod.subscription: 'Subscription',
+              ClaudeAuthMethod.apiKey: 'API key',
+            },
+            selected: method,
+            onSelected: (chosen) => settings.claudeAuthMethod = chosen,
+          ),
+        ),
+        if (method == ClaudeAuthMethod.subscription)
+          _subscription(context, settings)
+        else
+          _apiKey(context, settings),
+        _Setting(
+          name: 'Model',
+          control: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Choice(
               tooltip: 'Model',
-              isExpanded: true,
               value: settings.model,
               options: {for (final model in claudeModels) model: model.name},
               onChanged: (model) => settings.model = model,
             ),
-            const SizedBox(height: Space.m),
-            Text(
-              'The key is used for requests to api.anthropic.com only. Chats '
-              'and the command output in them go there too. Claude Opus 5.6 and '
-              'Fable 5.2 need an API organization with 30-day data retention.',
-              style: context.text.bodySmall,
+          ),
+        ),
+        _Explanation(
+          method == ClaudeAuthMethod.subscription
+              ? 'Your Claude subscription is used for requests to '
+                    'api.anthropic.com, the same way the Claude Code CLI uses '
+                    'it. Chats and the command output in them go there too.'
+              : 'The key is used for requests to api.anthropic.com only. Chats '
+                    'and the command output in them go there too. Claude Opus '
+                    '5.6 and Fable 5.2 need an API organization with 30-day '
+                    'data retention.',
+        ),
+      ],
+    );
+  }
+
+  Widget _subscription(BuildContext context, Settings settings) {
+    if (settings.subscription != null) {
+      return _Setting(
+        name: 'Claude subscription',
+        text: settings.secretProblem != null
+            ? 'Connected until the app closes'
+            : context.isPhone
+            ? 'Connected, encrypted by the Android Keystore'
+            : 'Connected, stored in the system keyring',
+        control: Pill(
+          label: 'Disconnect',
+          tooltip: 'Disconnect the Claude subscription',
+          onPressed: () =>
+              AppScope.read(context).disconnectClaude(),
+        ),
+      );
+    }
+    return Inset(
+      top: 10,
+      bottom: 8,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton(
+          onPressed: _connecting ? null : _connect,
+          child: Text(_connecting ? 'Connecting…' : 'Connect Claude'),
+        ),
+      ),
+    );
+  }
+
+  Widget _apiKey(BuildContext context, Settings settings) {
+    if (settings.apiKey == null) {
+      return Inset(
+        top: 4,
+        bottom: 8,
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _key,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                // Above the fade at the bottom of the page.
+                scrollPadding: const EdgeInsets.all(48),
+                style: context.text.bodyLarge,
+                decoration: const InputDecoration(hintText: 'API key, sk-ant-…'),
+                onSubmitted: (_) => _save(),
+              ),
             ),
+            const SizedBox(width: 10),
+            FilledButton(onPressed: _save, child: const Text('Save')),
           ],
         ),
+      );
+    }
+    return _Setting(
+      name: 'API key',
+      text: settings.secretProblem != null
+          ? 'Set until the app closes'
+          : context.isPhone
+          ? 'Stored, encrypted by the Android Keystore'
+          : 'Stored in the system keyring',
+      control: Pill(
+        label: 'Remove',
+        tooltip: 'Remove the API key',
+        onPressed: () => settings.setApiKey(null),
       ),
     );
   }
@@ -182,42 +321,35 @@ class _ScreenAccess extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final allowed = state.settings.screenAccess;
-    final hasMcp = state.platform.offersMcpServer;
-    return Section(
-      title: 'Screen of the client',
-      child: Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _SwitchLine(
-              text: 'Let Claude see the screen and use the pointer',
-              value: allowed,
-              onChanged: (on) => guarded(context, state.setScreenAccess(on)),
-            ),
-            const SizedBox(height: Space.s),
-            Text(
-              [
-                'What is visible on the client\'s screen is then sent to the '
-                    'Claude API',
-                if (hasMcp) ', also when Claude Code uses the MCP server',
-                '. Pictures that are already in a chat stay in it until you '
-                    'start a new one.',
-              ].join(),
-              style: context.text.bodySmall,
-            ),
-            if (allowed &&
-                state.conversation.items.isNotEmpty &&
-                !state.conversation.hasTool('screenshot'))
-              const Padding(
-                padding: EdgeInsets.only(top: Space.m),
-                child: Note(
-                  'The assistant can use it from the next new chat on.',
-                  tone: Tone.note,
-                ),
-              ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Heading('Screen of the PC', top: 34),
+        _SwitchLine(
+          name: 'Let Claude see the screen and use the pointer',
+          value: allowed,
+          onChanged: (on) => guarded(context, state.setScreenAccess(on)),
         ),
-      ),
+        _Explanation(
+          [
+            "What is visible on the PC's screen is then sent to the Claude API",
+            if (state.platform.offersMcpServer)
+              ', also when Claude Code uses the MCP server',
+            '. Pictures that are already in a chat stay in it until you start '
+                'a new one.',
+          ].join(),
+        ),
+        if (allowed &&
+            state.conversation.items.isNotEmpty &&
+            !state.conversation.hasTool('screenshot'))
+          const Inset(
+            top: 12,
+            child: Note(
+              'Claude can use it from the next new chat on.',
+              isProblem: false,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -254,9 +386,8 @@ class _McpSettingsState extends State<_McpSettings> {
   Future<void> _renewToken() async {
     final sure = await confirm(
       context,
-      text:
-          'Create a new token? Clients with the old one lose access and must '
-          'be added again.',
+      title: 'Create a new token?',
+      text: 'Clients with the old one lose access and must be added again.',
       action: 'Create',
     );
     if (sure && mounted) await AppScope.read(context).renewMcpToken();
@@ -265,91 +396,84 @@ class _McpSettingsState extends State<_McpSettings> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return Section(
-      title: 'Claude Code (MCP)',
-      child: Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _SwitchLine(
-              text: state.mcpRunning
-                  ? 'Server on, 127.0.0.1:${state.settings.mcpPort}'
-                  : 'Server off',
-              value: state.mcpRunning,
-              onChanged: (on) {
-                state.settings.mcpEnabled = on;
-                on ? state.startMcp() : state.stopMcp();
-              },
-            ),
-            const SizedBox(height: Space.s),
-            Text(
-              'Lets Claude Code on this computer use the same tools. Whoever '
-              'has the token can run commands on the connected client.',
-              style: context.text.bodySmall,
-            ),
-            if (state.mcpProblem case final problem?)
-              Padding(
-                padding: const EdgeInsets.only(top: Space.m),
-                child: Note(problem),
-              ),
-            const SizedBox(height: Space.m),
-            Wrap(
-              spacing: Space.s,
-              runSpacing: Space.s,
-              children: [
-                OutlinedButton(
-                  onPressed: _changePort,
-                  child: const Text('Change port'),
-                ),
-                if (state.settings.mcpToken != null)
-                  OutlinedButton(
-                    onPressed: _renewToken,
-                    child: const Text('New token'),
-                  ),
-              ],
-            ),
-            if (state.mcpRunning) ...[
-              const Divider(height: Space.xxl),
-              Text(
-                'Run this once in a terminal:',
-                style: context.text.titleSmall,
-              ),
-              const SizedBox(height: Space.s),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(Space.m),
-                decoration: BoxDecoration(
-                  color: context.colors.surfaceContainerHigh,
-                  borderRadius: const BorderRadius.all(Corner.key),
-                ),
-                child: SelectableText(
-                  state.mcpCommand(showToken: _showToken),
-                  style: monospace.copyWith(color: context.colors.onSurface),
-                ),
-              ),
-              const SizedBox(height: Space.m),
-              Wrap(
-                spacing: Space.s,
-                children: [
-                  FilledButton(
-                    onPressed: () {
-                      Clipboard.setData(
-                        ClipboardData(text: state.mcpCommand(showToken: true)),
-                      );
-                      showMessage(context, 'Copied, with the token.');
-                    },
-                    child: const Text('Copy command'),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() => _showToken = !_showToken),
-                    child: Text(_showToken ? 'Hide token' : 'Show token'),
-                  ),
-                ],
-              ),
-            ],
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Heading('Claude Code (MCP)', top: 34),
+        _SwitchLine(
+          name: 'MCP server',
+          text: state.mcpRunning
+              ? 'On, 127.0.0.1:${state.settings.mcpPort}'
+              : 'Off',
+          value: state.mcpRunning,
+          onChanged: (on) {
+            state.settings.mcpEnabled = on;
+            on ? state.startMcp() : state.stopMcp();
+          },
         ),
-      ),
+        const _Explanation(
+          'Lets Claude Code on this computer use the same tools. Whoever has '
+          'the token can run commands on the connected PC.',
+        ),
+        if (state.mcpProblem case final problem?)
+          Inset(top: 12, child: Note(problem)),
+        if (state.mcpRunning) ...[
+          Inset(
+            top: 18,
+            child: Text(
+              'Run this once in a terminal:',
+              style: context.text.bodyMedium,
+            ),
+          ),
+          Inset(
+            top: 8,
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: context.palette.fill,
+                borderRadius: BorderRadius.circular(14),
+                border: context.palette.outline,
+              ),
+              child: SelectableText(
+                state.mcpCommand(showToken: _showToken),
+                style: monospace.copyWith(
+                  fontSize: 13,
+                  color: context.palette.ink,
+                ),
+              ),
+            ),
+          ),
+        ],
+        Inset(
+          top: 12,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (state.mcpRunning) ...[
+                Pill(
+                  icon: Lucide.copy,
+                  label: 'Copy command',
+                  isMain: true,
+                  onPressed: () {
+                    Clipboard.setData(
+                      ClipboardData(text: state.mcpCommand(showToken: true)),
+                    );
+                    showMessage(context, 'Copied, with the token.');
+                  },
+                ),
+                Pill(
+                  label: _showToken ? 'Hide token' : 'Show token',
+                  onPressed: () => setState(() => _showToken = !_showToken),
+                ),
+              ],
+              Pill(label: 'Change port', onPressed: _changePort),
+              if (state.settings.mcpToken != null)
+                Pill(label: 'New token', onPressed: _renewToken),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

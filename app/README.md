@@ -15,7 +15,7 @@ Needs Flutter, cargo and the GTK headers. The build compiles the Rust library
 
 **The simulated device only simulates the USB dongle. Its agent is real and runs
 commands on this computer.** With the simulator compiled in,
-`RDBG_CLAUDE_ENDPOINT` points the assistant at a mock of the Messages API.
+`RDBG_CLAUDE_ENDPOINT` points Claude at a mock of the Messages API.
 
 ## Test
 
@@ -32,7 +32,11 @@ commands on this computer.** With the simulator compiled in,
 - `lib/screen`: the live view of the client's screen: what part of it is asked
   for, where a position in the picture lies on the screen, and the pointer.
 - `lib/assistant`: the Messages API and the tool loop.
-- `lib/ui`: the pages. Below 860 px they use the phone layout.
+- `lib/ui`: `Shell` holds the pages: one after the other below 860 px and on
+  phones, next to a list and the chat with Claude in larger windows. `frame.dart`
+  is what every page has in common, `theme.dart` the colours and letters.
+- `tool/icons.py`: builds the icon font and `lib/ui/icons.dart` from Lucide. An
+  icon that is not in its list is not in the app.
 
 ## The screen of the client
 
@@ -48,8 +52,8 @@ that is chosen. Two fingers scroll, or enlarge and move the picture; an enlarged
 part is then fetched with more detail.
 
 "Let Claude see the screen and use the pointer" in the settings is off at first.
-It applies to the assistant and to MCP clients. Turning it off works at once;
-turning it on reaches the assistant with the next new chat, because the tools of a
+It applies to Claude in the app and to MCP clients. Turning it off works at once;
+turning it on reaches Claude with the next new chat, because the tools of a
 chat cannot change. A chat holds at most 100 pictures and 20 MB of them. Later ones
 are not sent, and the chat says so.
 

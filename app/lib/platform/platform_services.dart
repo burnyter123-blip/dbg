@@ -34,6 +34,9 @@ abstract interface class PlatformServices {
 
   /// Where the operator can grant a permission that was denied.
   Future<void> openAppSettings();
+
+  /// Opens a web page in the operator's browser, for signing in to Claude.
+  Future<void> openUrl(Uri url);
 }
 
 abstract interface class PickedFile {
@@ -97,6 +100,11 @@ class LinuxServices implements PlatformServices {
 
   @override
   Future<void> openAppSettings() async {}
+
+  @override
+  Future<void> openUrl(Uri url) async {
+    await Process.run('xdg-open', [url.toString()]);
+  }
 }
 
 class _LocalFile implements PickedFile {

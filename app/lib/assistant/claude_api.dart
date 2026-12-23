@@ -35,6 +35,76 @@ class ClaudeStopped implements Exception {
   const ClaudeStopped();
 }
 
+/// How a request proves who it is: either an API key, or the operator's Claude
+/// subscription over OAuth. The subscription path mirrors the Claude Code CLI.
+abstract interface class ClaudeAuth {
+  /// The headers that carry the identity, read fresh for every attempt so an
+  /// OAuth token can be refreshed first. Throws [ClaudeException] when it
+  /// cannot be obtained.
+  Future<Map<String, String>> headers();
+
+  /// Beta flags this way of signing in needs, besides the model's own.
+  List<String> get betas;
+
+  /// What goes into the request's `system` field. The subscription path has to
+  /// lead with the Claude Code identity, so it turns the prompt into blocks.
+  Object buildSystem(String system);
+
+  /// Shown when the server rejects the identity with 401.
+  String get rejected;
+}
+
+/// A normal `sk-ant-…` key against api.anthropic.com.
+class ApiKeyAuth implements ClaudeAuth {
+  const ApiKeyAuth(this.apiKey);
+
+  final String apiKey;
+
+  @override
+  Future<Map<String, String>> headers() async => {'x-api-key': apiKey};
+
+  @override
+  List<String> get betas => const [];
+
+  @override
+  Object buildSystem(String system) => system;
+
+  @override
+  String get rejected => 'The API key was not accepted';
+}
+
+/// The operator's Claude subscription over OAuth. The access token is fetched
+/// through [token], which refreshes it when needed. The request looks like the
+/// Claude Code CLI: a Bearer token, the OAuth beta, and the identity block
+/// first in the system prompt. Anthropic rejects the token otherwise.
+class SubscriptionAuth implements ClaudeAuth {
+  const SubscriptionAuth(this.token);
+
+  /// Returns a valid access token, refreshing it first if it has expired.
+  final Future<String> Function() token;
+
+  static const beta = 'oauth-2025-04-20';
+  static const identity =
+      "You are Claude Code, Anthropic's official CLI for Claude.";
+
+  @override
+  Future<Map<String, String>> headers() async =>
+      {'authorization': 'Bearer ${await token()}'};
+
+  @override
+  List<String> get betas => const [beta];
+
+  @override
+  Object buildSystem(String system) => [
+    {'type': 'text', 'text': identity},
+    {'type': 'text', 'text': system},
+  ];
+
+  @override
+  String get rejected =>
+      'The Claude subscription was not accepted. Reconnect it in the settings';
+}
+
 /// A complete reply. [content] goes back to the API unchanged.
 class ClaudeReply {
   const ClaudeReply(this.content, this.stopReason);
@@ -56,14 +126,20 @@ abstract interface class ReplyListener {
 /// The Messages API over HTTP. Dart has no official SDK.
 class ClaudeApi {
   ClaudeApi({
-    required this.apiKey,
+    String? apiKey,
+    ClaudeAuth? auth,
     required this.client,
     Uri? endpoint,
     this.retryPause = const Duration(seconds: 2),
-  }) : endpoint =
+  }) : assert(
+         (apiKey == null) != (auth == null),
+         'Pass exactly one of apiKey or auth.',
+       ),
+       auth = auth ?? ApiKeyAuth(apiKey!),
+       endpoint =
            endpoint ?? Uri.parse('https://api.anthropic.com/v1/messages');
 
-  final String apiKey;
+  final ClaudeAuth auth;
   final http.Client client;
   final Uri endpoint;
   final Duration retryPause;
@@ -88,7 +164,7 @@ class ClaudeApi {
       'output_config': {'effort': 'medium'},
       'cache_control': {'type': 'ephemeral'},
       if (model.hasFallback) 'fallbacks': 'default',
-      'system': system,
+      'system': auth.buildSystem(system),
       'tools': tools,
       'messages': messages,
     });
@@ -113,12 +189,13 @@ class ClaudeApi {
     ReplyListener listener,
     Future<void> stop,
   ) async {
+    final betas = [if (model.hasFallback) _fallbackBeta, ...auth.betas];
     final request = http.AbortableRequest('POST', endpoint, abortTrigger: stop)
       ..headers.addAll({
         'content-type': 'application/json',
-        'x-api-key': apiKey,
+        ...await auth.headers(),
         'anthropic-version': _version,
-        if (model.hasFallback) 'anthropic-beta': _fallbackBeta,
+        if (betas.isNotEmpty) 'anthropic-beta': betas.join(','),
       })
       ..body = body;
     try {
@@ -145,7 +222,7 @@ class ClaudeApi {
     }
   }
 
-  static Exception _httpProblem(http.StreamedResponse response, String body) {
+  Exception _httpProblem(http.StreamedResponse response, String body) {
     final status = response.statusCode;
     var message = 'HTTP $status';
     try {
@@ -155,8 +232,8 @@ class ClaudeApi {
     } on FormatException {
       // A proxy answered with something else; the status has to do.
     }
-    if (status == 401) {
-      return ClaudeException('The API key was not accepted: $message');
+    if (status == 401 || status == 403) {
+      return ClaudeException('${auth.rejected}: $message');
     }
     if (status == 408 || status == 409 || status == 429 || status >= 500) {
       final seconds = int.tryParse(response.headers['retry-after'] ?? '');

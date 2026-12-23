@@ -25,7 +25,12 @@ class MockClaude {
       jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>,
     );
     headers.add({
-      for (final name in ['x-api-key', 'anthropic-version', 'anthropic-beta'])
+      for (final name in [
+        'x-api-key',
+        'authorization',
+        'anthropic-version',
+        'anthropic-beta',
+      ])
         name: request.headers.value(name),
     });
     try {

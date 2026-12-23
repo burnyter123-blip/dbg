@@ -1,0 +1,100 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import 'icons.dart';
+
+enum AppPage {
+  /// What comes first: a device to connect, the agent to start, or the PC.
+  first('Overview', Lucide.house),
+  screen('Screen', Lucide.monitor),
+  terminal('Terminal', Lucide.squareTerminal),
+  files('Files', Lucide.folder),
+  input('Keyboard and mouse', Lucide.keyboard),
+  claude('Claude', Lucide.messageCircle),
+  activity('Activity', Lucide.history),
+
+  /// The dongle and the connection. Bears the name of the dongle.
+  device('Dongle', Lucide.plug),
+
+  /// Starts the agent although one is connected.
+  start('Start the agent', Lucide.plug),
+  settings('Settings', Lucide.settings);
+
+  const AppPage(this.title, this.icon);
+
+  final String title;
+  final IconData icon;
+
+  static const tools = [screen, terminal, files, input];
+
+  /// Otherwise the page only says what is missing.
+  bool isUsefulIn(AppState state) => switch (this) {
+    screen || terminal || files => state.agent != null,
+    input => state.phase == LinkPhase.connected,
+    _ => true,
+  };
+
+  String titleIn(AppState state) => switch (this) {
+    first => switch (state) {
+      AppState(agent: final agent?) => agent.name,
+      AppState(phase: LinkPhase.connected) => 'Start the agent',
+      _ => 'Connect a device',
+    },
+    device when state.phase == LinkPhase.connected => state.device!.name,
+    _ => title,
+  };
+}
+
+/// Moves between the pages. Implemented by the shell around them.
+abstract interface class PageControl {
+  /// Opens [page] from the current one, to which back returns.
+  void open(AppPage page);
+
+  /// Opens [page] instead of the current one.
+  void jump(AppPage page);
+  void back();
+
+  /// Opens Claude with [text] in the message line, if it could not be sent.
+  void openClaude({String text = ''});
+  void closeClaude();
+  void setFullScreen(bool on);
+}
+
+class Pages extends InheritedWidget {
+  const Pages({
+    super.key,
+    required this.control,
+    required this.page,
+    required this.isClaudeOpen,
+    required this.isFullScreen,
+    required super.child,
+  });
+
+  final PageControl control;
+
+  /// The one that is shown.
+  final AppPage page;
+
+  /// Whether the chat is open at the side.
+  final bool isClaudeOpen;
+
+  /// The picture of the PC has the window to itself.
+  final bool isFullScreen;
+
+  static Pages of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Pages>()!;
+
+  /// For callbacks: does not subscribe.
+  static PageControl read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<Pages>()!.control;
+
+  @override
+  bool updateShouldNotify(Pages old) =>
+      old.page != page ||
+      old.isClaudeOpen != isClaudeOpen ||
+      old.isFullScreen != isFullScreen;
+}
+
+extension PageLookup on BuildContext {
+  PageControl get pages => Pages.read(this);
+}

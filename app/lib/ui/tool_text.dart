@@ -52,3 +52,65 @@ String describeArguments(Map<String, Object?> arguments) => [
   for (final MapEntry(:key, :value) in arguments.entries)
     '$key: ${value is String ? value : jsonEncode(value)}',
 ].join('\n');
+
+/// What a call does as a sentence: words, and what they are about.
+({String words, String object}) describeStep(
+  String tool,
+  Map<String, Object?> arguments, {
+  bool isRunning = false,
+}) {
+  String text(String key) => '${arguments[key] ?? ''}'.trim().split('\n').first;
+  String now(String running, String done) => isRunning ? running : done;
+  return switch (tool) {
+    'run_command' => (words: now('Running', 'Ran'), object: text('command')),
+    'screenshot' => (
+      words: now('Taking a screenshot', 'Took a screenshot'),
+      object: arguments.isEmpty ? '' : summarize(tool, arguments),
+    ),
+    'pointer' => (words: 'Mouse:', object: summarize(tool, arguments)),
+    'file_read' => (words: now('Reading', 'Read'), object: text('path')),
+    'file_write' => (words: now('Writing', 'Wrote'), object: text('path')),
+    'file_edit' => (words: now('Editing', 'Edited'), object: text('path')),
+    'file_list' => (words: now('Listing', 'Listed'), object: text('path')),
+    'file_stat' => (words: now('Checking', 'Checked'), object: text('path')),
+    'file_delete' => (words: now('Deleting', 'Deleted'), object: text('path')),
+    'file_mkdir' => (
+      words: now('Creating the folder', 'Created the folder'),
+      object: text('path'),
+    ),
+    'file_move' => (words: now('Moving', 'Moved'), object: text('from')),
+    'upload' => (
+      words: now('Uploading', 'Uploaded'),
+      object: text('remote_path'),
+    ),
+    'download' => (
+      words: now('Downloading', 'Downloaded'),
+      object: text('remote_path'),
+    ),
+    'inject_hid' => (
+      words: now('Typing', 'Typed'),
+      object: summarize(tool, arguments),
+    ),
+    'fire_payload' => (
+      words: now('Starting the agent', 'Started the agent'),
+      object: '',
+    ),
+    'set_mode' => (words: 'System:', object: text('os')),
+    'set_layout' => (words: 'Keyboard layout:', object: text('layout')),
+    'set_msc_image' => (words: 'Drive:', object: text('image')),
+    'session_open' => (
+      words: now('Opening', 'Opened'),
+      object: text('shell').isEmpty ? 'a shell' : text('shell'),
+    ),
+    'session_send' => (
+      words: now('Sending', 'Sent'),
+      object: text('input').isEmpty ? 'a key' : text('input'),
+    ),
+    'session_read' => (words: 'Read the shell', object: ''),
+    'session_close' => (words: 'Closed the shell', object: ''),
+    'get_status' => (words: 'Asked for the state of the dongle', object: ''),
+    'list_payloads' => (words: 'Asked how to start the agent', object: ''),
+    'list_clients' => (words: 'Asked for the PC', object: ''),
+    _ => (words: tool, object: summarize(tool, arguments)),
+  };
+}

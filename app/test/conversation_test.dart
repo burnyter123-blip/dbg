@@ -78,6 +78,7 @@ void main() {
     ]);
     expect(claude.headers.first, {
       'x-api-key': 'test-key',
+      'authorization': null,
       'anthropic-version': '2026-10-21',
       'anthropic-beta': 'server-side-fallback-2026-07-01',
     });

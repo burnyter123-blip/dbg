@@ -11,9 +11,9 @@ import 'core/rust_core.dart';
 import 'link/simulated_link.dart';
 import 'platform/platform_services.dart';
 import 'settings.dart';
-import 'ui/common.dart';
 import 'ui/contrast.dart';
-import 'ui/home.dart';
+import 'ui/scope.dart';
+import 'ui/shell.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
@@ -39,8 +39,8 @@ Future<void> main() async {
 }
 
 void _addFontLicences() => LicenseRegistry.addLicense(() async* {
-  for (final font in ['AtkinsonHyperlegibleNext', 'CascadiaMono']) {
-    final text = await rootBundle.loadString('assets/fonts/$font-OFL.txt');
+  for (final font in ['Geist', 'Lucide']) {
+    final text = await rootBundle.loadString('assets/fonts/$font-LICENSE.txt');
     yield LicenseEntryWithLineBreaks([font], text);
   }
 });
@@ -86,7 +86,7 @@ class RdbgApp extends StatelessWidget {
           },
         ),
       ),
-      home: const Home(),
+      home: const Shell(),
     ),
   );
 }

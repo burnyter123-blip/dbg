@@ -59,6 +59,9 @@ class AndroidServices implements PlatformServices {
 
   @override
   Future<void> openAppSettings() => _call('openAppSettings');
+
+  @override
+  Future<void> openUrl(Uri url) => _call('openUrl', url.toString());
 }
 
 Future<T> _call<T>(String method, [Object? arguments]) async {

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'assistant/claude_api.dart';
+import 'assistant/claude_oauth.dart';
 import 'assistant/conversation.dart';
 import 'core/backend.dart';
 import 'link/device_link.dart';
@@ -155,6 +156,8 @@ class AppState extends ChangeNotifier {
   final SimulatedTransport? simulator;
   final Uri? claudeEndpoint;
   final http.Client _httpClient;
+  late final ClaudeOAuth _oauth = ClaudeOAuth(_httpClient);
+  Future<String>? _refreshing;
 
   late final screen = RemoteScreen(
     backend,
@@ -368,13 +371,54 @@ class AppState extends ChangeNotifier {
 
   Future<void> say(String text) => conversation.say(
     text,
-    ClaudeApi(
-      apiKey: settings.apiKey!,
-      client: _httpClient,
-      endpoint: claudeEndpoint,
-    ),
+    ClaudeApi(auth: _claudeAuth(), client: _httpClient, endpoint: claudeEndpoint),
     settings.model,
   );
+
+  /// How the next request signs in, from the operator's choice.
+  ClaudeAuth _claudeAuth() => switch (settings.claudeAuthMethod) {
+    ClaudeAuthMethod.subscription => SubscriptionAuth(_freshToken),
+    ClaudeAuthMethod.apiKey => ApiKeyAuth(settings.apiKey!),
+  };
+
+  /// A valid subscription access token, refreshed once if it has expired even
+  /// when several requests ask at the same time.
+  Future<String> _freshToken() {
+    final subscription = settings.subscription;
+    if (subscription == null) {
+      return Future.error(
+        const ClaudeException('The Claude subscription is not connected.'),
+      );
+    }
+    if (subscription.fresh) return Future.value(subscription.access);
+    return _refreshing ??= _refresh(subscription.refresh);
+  }
+
+  Future<String> _refresh(String refreshToken) async {
+    try {
+      final tokens = await _oauth.refresh(refreshToken);
+      await settings.setSubscription(tokens);
+      return tokens.access;
+    } finally {
+      _refreshing = null;
+    }
+  }
+
+  /// Begins connecting a Claude subscription: the page to sign in on.
+  ClaudeAuthFlow startClaudeSignIn() => _oauth.start();
+
+  /// Opens the sign-in page in the browser.
+  Future<void> openSignIn(ClaudeAuthFlow flow) => platform.openUrl(flow.url);
+
+  /// Finishes the sign-in with the code the operator pasted back.
+  Future<void> completeClaudeSignIn(ClaudeAuthFlow flow, String pasted) async {
+    final tokens = await _oauth.exchange(flow, pasted);
+    await settings.setSubscription(tokens);
+    settings.claudeAuthMethod = ClaudeAuthMethod.subscription;
+  }
+
+  /// Disconnects the Claude subscription.
+  Future<void> disconnectClaude() => settings.setSubscription(null);
 
   Future<void> startMcp() async {
     mcpProblem = null;

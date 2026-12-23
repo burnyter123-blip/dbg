@@ -1,213 +1,193 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import 'common.dart';
-import 'edges.dart';
+import 'format.dart';
+import 'frame.dart';
+import 'icons.dart';
+import 'navigation.dart';
+import 'scope.dart';
 import 'theme.dart';
 import 'tool_text.dart';
+import 'widgets.dart';
 
 /// Every tool call, whoever made it.
 class ActivityPage extends StatelessWidget {
   const ActivityPage({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const PageFrame(child: ActivityList(title: 'Activity'));
-}
-
-class ActivityList extends StatelessWidget {
-  const ActivityList({super.key, required this.title});
-
-  final String title;
-
-  @override
   Widget build(BuildContext context) {
-    final activity = AppScope.of(context).activity;
-    if (activity.isEmpty) {
-      final others = AppScope.of(context).platform.offersMcpServer
-          ? 'by you, by the assistant and by Claude Code over MCP'
-          : 'by you and by the assistant';
-      return Missing(
-        'Everything done on the client appears here: $others. Live keyboard '
-        'and mouse input is not listed.',
-        icon: Icons.history,
-      );
-    }
-    return ListView.separated(
-      physics: onlyWhenLonger,
-      padding: context.edges(horizontal: 0, vertical: Space.s),
-      itemCount: activity.length + 1,
-      separatorBuilder: (_, index) => index == 0
-          ? const SizedBox.shrink()
-          : const Divider(indent: 52, endIndent: Space.l),
-      itemBuilder: (context, index) => index == 0
-          ? PageTitle(title)
-          : _ActivityRow(
-              key: ValueKey(activity[index - 1].id),
-              entry: activity[index - 1],
+    final state = AppScope.of(context);
+    final activity = state.activity;
+    return PageFrame(
+      page: AppPage.activity,
+      child: activity.isEmpty
+          ? Missing(
+              title: 'Nothing done yet',
+              text:
+                  'Everything done on the PC appears here: by you'
+                  '${state.platform.offersMcpServer ? ', by Claude and by Claude Code over MCP' : ' and by Claude'}'
+                  '. Live keyboard and mouse input is not listed.',
+            )
+          : Builder(
+              builder: (context) => ListView.builder(
+                physics: onlyWhenLonger,
+                padding: context.edges(vertical: 8),
+                itemCount: activity.length,
+                itemBuilder: (context, index) => Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 860),
+                    child: _ActivityLine(
+                      key: ValueKey(activity[index].id),
+                      entry: activity[index],
+                    ),
+                  ),
+                ),
+              ),
             ),
     );
   }
 }
 
-class _ActivityRow extends StatefulWidget {
-  const _ActivityRow({super.key, required this.entry});
+String sourceOf(ActivityEntry entry) => switch (entry.source) {
+  'operator' => 'You',
+  'assistant' => 'Claude',
+  'mcp' => 'MCP client',
+  final other => other,
+};
+
+String titleOf(ActivityEntry entry) {
+  if (entry.arguments case {'command': final String command}) {
+    return command.trim().split('\n').first;
+  }
+  final step = describeStep(
+    entry.tool,
+    entry.arguments,
+    isRunning: entry.state == ActivityState.running,
+  );
+  return '${step.words} ${step.object}'.trim();
+}
+
+/// How a call ended, or that it has not yet.
+class ActivityMark extends StatelessWidget {
+  const ActivityMark(this.state, {super.key});
+
+  final ActivityState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = context.isTouch ? 22.0 : 17.0;
+    return ExcludeSemantics(
+      child: switch (state) {
+        ActivityState.running => Busy(size: size),
+        ActivityState.done => Icon(Lucide.circleCheck, size: size),
+        ActivityState.failed => Icon(
+          Lucide.circleX,
+          size: size,
+          color: context.palette.bad,
+        ),
+        ActivityState.stopped => Icon(Lucide.circleStop, size: size),
+      },
+    );
+  }
+}
+
+class _ActivityLine extends StatefulWidget {
+  const _ActivityLine({super.key, required this.entry});
 
   final ActivityEntry entry;
 
   @override
-  State<_ActivityRow> createState() => _ActivityRowState();
+  State<_ActivityLine> createState() => _ActivityLineState();
 }
 
-class _ActivityRowState extends State<_ActivityRow> {
-  bool _open = false;
+class _ActivityLineState extends State<_ActivityLine> {
+  bool _isOpen = false;
 
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
-    final source = switch (entry.source) {
-      'operator' => 'You',
-      'assistant' => 'Assistant',
-      'mcp' => 'MCP client',
-      final other => other,
-    };
-    final (state, color) = switch (entry.state) {
-      ActivityState.running => ('running', context.states.busy),
-      ActivityState.done => (_duration(entry.duration), context.states.good),
-      ActivityState.failed => ('failed', context.states.bad),
-      ActivityState.stopped => ('stopped', context.states.off),
-    };
-    final summary = summarize(entry.tool, entry.arguments);
-    return Material(
-      type: MaterialType.transparency,
-      child: Semantics(
-        expanded: _open,
-        child: InkWell(
-          onTap: () => setState(() => _open = !_open),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.l,
-              vertical: Space.m,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ExcludeSemantics(
-                  child: SizedBox.square(
-                    dimension: 24,
-                    child: Center(
-                      child: entry.state == ActivityState.running
-                          ? Busy(color: color)
-                          : Icon(
-                              switch (entry.state) {
-                                ActivityState.done => Icons.check_circle,
-                                ActivityState.failed => Icons.error,
-                                _ => Icons.stop_circle_outlined,
-                              },
-                              size: 20,
-                              color: color,
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        spacing: Space.m,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(entry.tool, style: context.text.titleSmall),
-                          Text(
-                            '$source, $state',
-                            style: context.text.bodySmall!.copyWith(
-                              color: entry.state == ActivityState.failed
-                                  ? color
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              summary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: monospace.copyWith(
-                                color: context.colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: Space.s),
-                          Text(
-                            formatTime(entry.started),
-                            style: context.text.bodySmall!.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Unfold(
-                        isOpen: _open,
-                        child: ToolDetails(entry.arguments, entry.result),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    return Semantics(
+      expanded: _isOpen,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LineButton(
+            leading: ActivityMark(entry.state),
+            title: titleOf(entry),
+            subtitle: [
+              sourceOf(entry),
+              formatTime(entry.started),
+              switch (entry.state) {
+                ActivityState.running => 'running',
+                ActivityState.done => formatDuration(entry.duration),
+                ActivityState.failed => 'failed',
+                ActivityState.stopped => 'stopped',
+              },
+            ].join(', '),
+            trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
+            onTap: () => setState(() => _isOpen = !_isOpen),
+          ),
+          Unfold(
+            isOpen: _isOpen,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                context.gutter + (context.isTouch ? 38 : 29),
+                2,
+                context.gutter,
+                14,
+              ),
+              child: ToolDetails(entry.tool, entry.arguments, entry.result),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
-
-  static String _duration(Duration duration) => duration.inSeconds < 1
-      ? '${duration.inMilliseconds} ms'
-      : '${(duration.inMilliseconds / 1000).toStringAsFixed(1)} s';
 }
 
-/// Arguments and result of a call.
+/// Everything about a call: the tool, its arguments and its result.
 class ToolDetails extends StatelessWidget {
-  const ToolDetails(this.arguments, this.result, {super.key});
+  const ToolDetails(this.tool, this.arguments, this.result, {super.key});
 
+  final String tool;
   final Map<String, Object?> arguments;
   final String result;
 
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(top: Space.s),
     constraints: const BoxConstraints(maxHeight: 320),
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: context.colors.surfaceContainerHigh,
-      borderRadius: const BorderRadius.all(Corner.key),
+      color: context.palette.fill,
+      borderRadius: BorderRadius.circular(14),
+      border: context.palette.outline,
     ),
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(Space.m),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (arguments.isNotEmpty)
-            SelectableText(
-              describeArguments(arguments),
-              style: monospace.copyWith(color: context.colors.onSurfaceVariant),
+          SelectableText(
+            [
+              tool,
+              if (arguments.isNotEmpty) describeArguments(arguments),
+            ].join('\n'),
+            style: monospace.copyWith(
+              fontSize: 12.5,
+              color: context.palette.mute,
             ),
-          if (arguments.isNotEmpty && result.isNotEmpty)
-            const SizedBox(height: Space.s),
-          if (result.isNotEmpty)
+          ),
+          if (result.isNotEmpty) ...[
+            const SizedBox(height: 8),
             SelectableText(
               result.trimRight(),
-              style: monospace.copyWith(color: context.colors.onSurface),
+              style: monospace.copyWith(
+                fontSize: 12.5,
+                color: context.palette.ink,
+              ),
             ),
+          ],
         ],
       ),
     ),

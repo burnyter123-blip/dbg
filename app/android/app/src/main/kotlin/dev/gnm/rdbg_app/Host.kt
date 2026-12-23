@@ -70,6 +70,15 @@ object Host {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 result.success(null)
             }
+            "openUrl" -> {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String))
+                try {
+                    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(null)
+                } catch (error: ActivityNotFoundException) {
+                    result.error("no_browser", "No app can open this link.", null)
+                }
+            }
             else -> result.notImplemented()
         }
     }

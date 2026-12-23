@@ -147,8 +147,13 @@ class FakePlatform implements PlatformServices {
   @override
   Stream<void> get disconnectRequests => disconnects.stream;
 
+  final openedUrls = <Uri>[];
+
   @override
   Future<void> openAppSettings() async => settingsOpened++;
+
+  @override
+  Future<void> openUrl(Uri url) async => openedUrls.add(url);
 }
 
 /// Two monitors, and a live view that shows what is asked for.
