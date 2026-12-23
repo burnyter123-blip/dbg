@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../core/backend.dart';
 import '../platform/platform_services.dart';
 import 'common.dart';
+import 'edges.dart';
 import 'remote_path.dart';
 import 'theme.dart';
 
@@ -178,16 +179,28 @@ class _FilesPageState extends State<FilesPage> {
 
   Future<void> _view(_Entry entry) async {
     final path = _path.child(entry.name).text;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => _TextView(
-        path: path,
-        content: _backend.operate('file_read', {
-          'path': path,
-          'max_bytes': 50000,
-        }),
-      ),
-    );
+    final content = _backend.operate('file_read', {
+      'path': path,
+      'max_bytes': 50000,
+    });
+    if (context.isWide) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: _TextView(path: path, content: content),
+          ),
+        ),
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _TextView(path: path, content: content),
+        ),
+      );
+    }
   }
 
   Future<void> _rename(_Entry entry) async {
@@ -212,6 +225,7 @@ class _FilesPageState extends State<FilesPage> {
           ? 'Delete the folder $path and everything in it from the client?'
           : 'Delete $path from the client?',
       action: 'Delete',
+      isDestructive: true,
     );
     if (!sure || !mounted) return;
     await _run('file_delete', {'path': path, 'recursive': entry.isDirectory});
@@ -221,6 +235,16 @@ class _FilesPageState extends State<FilesPage> {
     final name = await askText(context, title: 'New folder', action: 'Create');
     if (name == null || !mounted) return;
     await _run('file_mkdir', {'path': _path.child(name).text});
+  }
+
+  Future<void> _askAction(_Entry entry) async {
+    final action = await showModalBottomSheet<_FileAction>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _ActionSheet(entry: entry),
+    );
+    if (action != null && mounted) _act(entry, action);
   }
 
   void _act(_Entry entry, _FileAction action) {
@@ -245,78 +269,120 @@ class _FilesPageState extends State<FilesPage> {
       for (final entry in state.running)
         if (entry.tool == 'upload' || entry.tool == 'download') entry,
     ];
-    final isNarrow = MediaQuery.sizeOf(context).width < 600;
-    final field = TextField(
-      controller: _pathField,
-      style: monospace,
-      autocorrect: false,
-      enableSuggestions: false,
-      decoration: const InputDecoration(hintText: 'Path'),
-      onSubmitted: (text) => _go(RemotePath(text, isWindows: agent.isWindows)),
-    );
-    return Column(
-      children: [
-        if (isNarrow)
+    return PageFrame(
+      top: _places(context, agent),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final transfer in transfers) _Transfer(entry: transfer),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: field,
+            padding: const EdgeInsets.fromLTRB(
+              Space.m,
+              Space.s,
+              Space.m,
+              Space.s,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: Space.s,
+              children: [
+                Flexible(
+                  child: OutlinedButton.icon(
+                    onPressed: _newFolder,
+                    icon: const Icon(
+                      Icons.create_new_folder_outlined,
+                      size: 20,
+                    ),
+                    label: const FitText('New folder'),
+                  ),
+                ),
+                Flexible(
+                  child: Tooltip(
+                    message: 'Upload a file here',
+                    child: FilledButton.icon(
+                      onPressed: _upload,
+                      icon: const Icon(Icons.upload, size: 20),
+                      label: const FitText('Upload'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            6,
-            isNarrow ? 2 : 8,
-            6,
-            isNarrow ? 2 : 8,
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Parent folder',
-                icon: const Icon(Icons.arrow_upward, size: 20),
-                onPressed: () => _go(_path.parent),
-              ),
-              IconButton(
-                tooltip: 'Home folder',
-                icon: const Icon(Icons.home_outlined, size: 20),
-                onPressed: () =>
-                    _go(RemotePath.home(isWindows: agent.isWindows)),
-              ),
-              if (isNarrow) const Spacer() else Expanded(child: field),
-              IconButton(
-                tooltip: 'Reload',
-                icon: const Icon(Icons.refresh, size: 20),
-                onPressed: () => _go(_path),
-              ),
-              IconButton(
-                tooltip: 'New folder',
-                icon: const Icon(Icons.create_new_folder_outlined, size: 20),
-                onPressed: _newFolder,
-              ),
-              IconButton(
-                tooltip: 'Upload a file here',
-                icon: const Icon(Icons.upload_file_outlined, size: 20),
-                onPressed: _upload,
-              ),
-            ],
+        ],
+      ),
+      child: Builder(
+        builder: (context) => AnimatedSwitcher(
+          duration: context.motion(Motion.medium),
+          switchInCurve: Motion.curve,
+          child: KeyedSubtree(
+            key: ValueKey((_request, _entries == null && _problem == null)),
+            child: _list(context),
           ),
         ),
-        const Divider(),
-        for (final transfer in transfers) _Transfer(entry: transfer),
-        Expanded(child: _list(context)),
-      ],
+      ),
     );
   }
 
+  Widget _places(BuildContext context, AgentInfo agent) => Padding(
+    padding: const EdgeInsets.fromLTRB(Space.s, Space.xs, Space.m, Space.xs),
+    child: Row(
+      children: [
+        IconButton(
+          tooltip: 'Parent folder',
+          icon: const Icon(Icons.arrow_upward),
+          onPressed: () => _go(_path.parent),
+        ),
+        IconButton(
+          tooltip: 'Home folder',
+          icon: const Icon(Icons.home_outlined),
+          onPressed: () => _go(RemotePath.home(isWindows: agent.isWindows)),
+        ),
+        const SizedBox(width: Space.xs),
+        Expanded(
+          child: TextField(
+            controller: _pathField,
+            style: monospace.copyWith(
+              fontSize: 14,
+              color: context.colors.onSurface,
+            ),
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              hintText: 'Path',
+              suffixIcon: IconButton(
+                tooltip: 'Reload',
+                icon: const Icon(Icons.refresh),
+                onPressed: () => _go(_path),
+              ),
+            ),
+            onSubmitted: (text) =>
+                _go(RemotePath(text, isWindows: agent.isWindows)),
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _list(BuildContext context) {
-    if (_problem case final problem?) return Missing(problem);
+    if (_problem case final problem?) {
+      return Missing(problem, icon: Icons.folder_off_outlined);
+    }
     final entries = _entries;
-    if (entries == null) return const Missing('Loading');
-    if (entries.isEmpty) return const Missing('This folder is empty.');
+    if (entries == null) return const Missing('Loading', isBusy: true);
+    if (entries.isEmpty) {
+      return const Missing(
+        'This folder is empty.',
+        icon: Icons.folder_open_outlined,
+      );
+    }
     // Android enlarges small text more than a height of this size.
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return ListView.builder(
+      physics: onlyWhenLonger,
+      padding: context.edges(horizontal: 0, vertical: Space.xs),
       itemCount: entries.length,
-      itemExtent: textScale * (context.isWide && !context.isPhone ? 30 : 56),
+      itemExtent: textScale * (context.isWide && !context.isPhone ? 36 : 60),
       itemBuilder: (context, index) {
         final entry = entries[index];
         return _EntryRow(
@@ -324,10 +390,29 @@ class _FilesPageState extends State<FilesPage> {
           onOpen: () =>
               entry.isDirectory ? _go(_path.child(entry.name)) : _view(entry),
           onAction: (action) => _act(entry, action),
+          onAskAction: () => _askAction(entry),
         );
       },
     );
   }
+}
+
+const _fileIcons = [
+  (Icons.image_outlined, ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg']),
+  (Icons.folder_zip_outlined, ['zip', '7z', 'rar', 'gz', 'xz', 'tar', 'cab']),
+  (Icons.article_outlined, ['txt', 'log', 'md', 'pdf', 'doc', 'docx', 'rtf']),
+  (Icons.settings_applications_outlined, ['exe', 'msi', 'dll', 'sys', 'deb']),
+  (Icons.data_object, ['json', 'xml', 'ini', 'conf', 'yaml', 'yml', 'reg']),
+  (Icons.terminal, ['ps1', 'bat', 'cmd', 'sh']),
+];
+
+IconData _iconFor(_Entry entry) {
+  if (entry.isDirectory) return Icons.folder;
+  final extension = entry.name.split('.').last.toLowerCase();
+  for (final (icon, extensions) in _fileIcons) {
+    if (extensions.contains(extension)) return icon;
+  }
+  return Icons.insert_drive_file_outlined;
 }
 
 class _EntryRow extends StatelessWidget {
@@ -335,11 +420,13 @@ class _EntryRow extends StatelessWidget {
     required this.entry,
     required this.onOpen,
     required this.onAction,
+    required this.onAskAction,
   });
 
   final _Entry entry;
   final VoidCallback onOpen;
   final ValueChanged<_FileAction> onAction;
+  final VoidCallback onAskAction;
 
   @override
   Widget build(BuildContext context) {
@@ -353,77 +440,131 @@ class _EntryRow extends StatelessWidget {
       final modified? => formatDate(modified),
       null => '',
     };
-    final name = Text(entry.name, overflow: TextOverflow.ellipsis);
-    return InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 14, right: 6),
-        child: Row(
-          children: [
-            Icon(
-              entry.isDirectory
-                  ? Icons.folder_outlined
-                  : Icons.insert_drive_file_outlined,
-              size: 18,
-              color: context.colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: 10),
-            if (context.isWide) ...[
-              Expanded(child: name),
-              SizedBox(
-                width: 90,
-                child: Text(size, style: small, textAlign: TextAlign.right),
-              ),
-              const SizedBox(width: 24),
-              SizedBox(width: 130, child: Text(modified, style: small)),
-            ] else
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    name,
-                    Text(
-                      [
-                        if (size.isNotEmpty) size,
-                        if (modified.isNotEmpty) modified,
-                      ].join(', '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: small,
-                    ),
+    final name = Text(
+      entry.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: context.text.titleSmall!.copyWith(
+        fontWeight: entry.isDirectory ? FontWeight.w500 : FontWeight.w400,
+      ),
+    );
+    final icon = Icon(
+      _iconFor(entry),
+      size: 24,
+      color: entry.isDirectory
+          ? context.colors.primary
+          : context.colors.onSurfaceVariant,
+    );
+    final tooltip = 'Actions for ${entry.name}';
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onOpen,
+        onLongPress: context.isWide ? null : onAskAction,
+        child: Padding(
+          padding: const EdgeInsets.only(left: Space.l, right: Space.xs),
+          child: Row(
+            children: [
+              icon,
+              const SizedBox(width: Space.l),
+              if (context.isWide) ...[
+                Expanded(child: name),
+                SizedBox(
+                  width: 90,
+                  child: Text(size, style: small, textAlign: TextAlign.right),
+                ),
+                const SizedBox(width: Space.xl),
+                SizedBox(width: 140, child: Text(modified, style: small)),
+                PopupMenuButton<_FileAction>(
+                  tooltip: tooltip,
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  onSelected: onAction,
+                  itemBuilder: (_) => [
+                    for (final (action, label, _) in _actionsFor(entry))
+                      PopupMenuItem(value: action, child: Text(label)),
                   ],
                 ),
-              ),
-            PopupMenuButton<_FileAction>(
-              tooltip: 'Actions for ${entry.name}',
-              padding: EdgeInsets.zero,
-              iconSize: 18,
-              icon: const Icon(Icons.more_vert),
-              onSelected: onAction,
-              itemBuilder: (_) => [
-                if (!entry.isDirectory) ...const [
-                  PopupMenuItem(value: _FileAction.view, child: Text('View')),
-                  PopupMenuItem(
-                    value: _FileAction.download,
-                    child: Text('Download'),
+              ] else ...[
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      name,
+                      Text(
+                        [
+                          if (size.isNotEmpty) size,
+                          if (modified.isNotEmpty) modified,
+                        ].join(', '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                    ],
                   ),
-                ],
-                const PopupMenuItem(
-                  value: _FileAction.rename,
-                  child: Text('Rename'),
                 ),
-                const PopupMenuItem(
-                  value: _FileAction.delete,
-                  child: Text('Delete'),
+                IconButton(
+                  tooltip: tooltip,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: onAskAction,
                 ),
               ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+List<(_FileAction, String, IconData)> _actionsFor(_Entry entry) => [
+  if (!entry.isDirectory) ...const [
+    (_FileAction.view, 'View', Icons.visibility_outlined),
+    (_FileAction.download, 'Download', Icons.download),
+  ],
+  const (_FileAction.rename, 'Rename', Icons.edit_outlined),
+  const (_FileAction.delete, 'Delete', Icons.delete_outline),
+];
+
+/// What can be done with a file or folder, close to the thumb.
+class _ActionSheet extends StatelessWidget {
+  const _ActionSheet({required this.entry});
+
+  final _Entry entry;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: Space.s),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
+            child: Text(
+              entry.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleMedium,
+            ),
+          ),
+          for (final (action, label, icon) in _actionsFor(entry))
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+              minTileHeight: 56,
+              leading: Icon(icon),
+              title: Text(label, style: context.text.bodyLarge),
+              iconColor: action == _FileAction.delete
+                  ? context.states.bad
+                  : null,
+              onTap: () => Navigator.pop(context, action),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Transfer extends StatelessWidget {
@@ -433,26 +574,31 @@ class _Transfer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-    child: Row(
-      children: [
-        const SizedBox.square(
-          dimension: 14,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            '${entry.tool == 'upload' ? 'Uploading' : 'Downloading'} '
-            '${entry.arguments['remote_path']}',
-            overflow: TextOverflow.ellipsis,
+    padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+    child: Panel(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.l,
+        vertical: Space.m,
+      ),
+      child: Row(
+        children: [
+          const Busy(),
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Text(
+              '${entry.tool == 'upload' ? 'Uploading' : 'Downloading'} '
+              '${entry.arguments['remote_path']}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
 
+/// A file of the client: a page on phones, a window on computers.
 class _TextView extends StatelessWidget {
   const _TextView({required this.path, required this.content});
 
@@ -460,41 +606,57 @@ class _TextView extends StatelessWidget {
   final Future<String> content;
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 900),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-            child: Row(
-              children: [
-                Expanded(child: SelectableText(path, style: monospace)),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Close'),
-                ),
-              ],
+  Widget build(BuildContext context) => Material(
+    color: context.colors.surface,
+    child: PageFrame(
+      top: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Space.s,
+          Space.xs,
+          Space.l,
+          Space.xs,
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Close',
+              icon: Icon(context.isWide ? Icons.close : Icons.arrow_back),
+              onPressed: () => Navigator.pop(context),
             ),
-          ),
-          const Divider(),
-          Expanded(
-            child: FutureBuilder(
-              future: content,
-              builder: (context, snapshot) => SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: SelectableText(
-                    snapshot.data ?? snapshot.error?.toString() ?? 'Loading',
-                    style: monospace,
-                  ),
+            const SizedBox(width: Space.s),
+            Expanded(
+              child: SelectableText(
+                path,
+                minLines: 1,
+                maxLines: 2,
+                style: monospace.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.onSurface,
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
+      ),
+      child: Builder(
+        builder: (context) => FutureBuilder(
+          future: content,
+          builder: (context, snapshot) =>
+              snapshot.connectionState == ConnectionState.waiting
+              ? const Missing('Loading', isBusy: true)
+              : SingleChildScrollView(
+                  padding: context.edges(),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SelectableText(
+                      snapshot.data ?? '${snapshot.error}',
+                      style: monospace.copyWith(
+                        color: context.colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
       ),
     ),
   );

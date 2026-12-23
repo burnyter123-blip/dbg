@@ -3,6 +3,7 @@ package dev.gnm.rdbg_app
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -12,6 +13,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Host.activity = this
         super.onCreate(savedInstanceState)
+        // Android would frame the whole app once a key of an attached keyboard is pressed.
+        findViewById<View>(FLUTTER_VIEW_ID)?.defaultFocusHighlightEnabled = false
     }
 
     override fun onStart() {

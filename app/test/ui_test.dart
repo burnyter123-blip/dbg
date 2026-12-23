@@ -13,6 +13,7 @@ import 'package:rdbg_app/settings.dart';
 import 'package:rdbg_app/screen/remote_screen.dart';
 import 'package:rdbg_app/ui/assistant_page.dart';
 import 'package:rdbg_app/ui/screen_surface.dart';
+import 'package:rdbg_app/ui/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_backend.dart';
@@ -134,9 +135,22 @@ void main() {
     await tester.pumpWidget(RdbgApp(state: state));
   }
 
-  Future<void> connect(WidgetTester tester) async {
+  /// Scroll to what the bars at the top and bottom would otherwise cover.
+  Future<void> reveal(WidgetTester tester, Finder finder) async {
+    await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+    await tester.pump();
+  }
+
+  /// The picture of the connection moves for as long as the scan runs.
+  Future<void> scan(WidgetTester tester) async {
     await tester.tap(find.text('Scan'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  Future<void> connect(WidgetTester tester) async {
+    await scan(tester);
+    await reveal(tester, find.widgetWithText(FilledButton, 'Pair'));
     await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -202,12 +216,14 @@ void main() {
     await connect(tester);
     backend.answers['call_tool'] = (_) =>
         throw const BackendException('Caps Lock is on at the PC');
+    await reveal(tester, find.text('Type on Windows, German keyboard'));
     await tester.tap(find.text('Type on Windows, German keyboard'));
     await tester.pumpAndSettle();
     expect(
       find.text('The device refused: Caps Lock is on at the PC'),
       findsOneWidget,
     );
+    await reveal(tester, find.text('US'));
     await tester.tap(find.text('US'));
     expect(backend.requests.last.$2, {
       'source': 'operator',
@@ -232,8 +248,8 @@ void main() {
 
   testWidgets('a cancelled pairing is explained', (tester) async {
     await start(tester, _phone);
-    await tester.tap(find.text('Scan'));
-    await tester.pumpAndSettle();
+    await scan(tester);
+    await reveal(tester, find.widgetWithText(FilledButton, 'Pair'));
     await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Cancel'));
@@ -599,6 +615,25 @@ void main() {
       expect(pointer(), isEmpty);
     });
 
+    testWidgets('shows the whole notice with large text', (tester) async {
+      await show(tester, const Size(320, 640), isPhone: true);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      backend.emit({
+        'event': 'screen',
+        'pointer': null,
+        'bytes_per_second': 0,
+        'frames_per_second': 0,
+        'hidden': true,
+      });
+      await tester.pumpAndSettle();
+      final notice = tester.getRect(find.textContaining('has to answer it'));
+      final picture = tester.getRect(surface);
+      expect(picture.contains(notice.topLeft), true);
+      expect(picture.contains(notice.bottomRight), true);
+      await tester.pump(RemoteScreen.settleTime);
+    });
+
     testWidgets('fits small phones with large text and a keyboard', (
       tester,
     ) async {
@@ -665,11 +700,215 @@ void main() {
     expect(find.byType(InteractiveViewer), findsNothing);
   });
 
+  testWidgets('the rights of the agent can be read on every page', (
+    tester,
+  ) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    backend.emit({
+      'event': 'agent',
+      'agent': {..._agent, 'elevated': true},
+    });
+    backend.emit({
+      'event': 'activity',
+      'id': 1,
+      'state': 'running',
+      'source': 'mcp',
+      'tool': 'run_command',
+      'arguments': {'command': 'dir'},
+    });
+    await tester.pump();
+    for (final page in ['Shell', 'Files', 'Screen', 'Input', 'Assistant']) {
+      await tester.tap(find.byTooltip(page).first);
+      await tester.pump(const Duration(seconds: 1));
+      final rights = find.text('administrator').hitTestable();
+      expect(rights, findsOne);
+      expect(tester.widget<Text>(rights).overflow, isNull);
+      expect(find.widgetWithText(TextButton, 'Stop').hitTestable(), findsOne);
+    }
+  });
+
+  testWidgets('the connection leads to the Device page', (tester) async {
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    await open(tester, 'Files');
+    expect(find.text('ABCD-EFGH'), findsNothing);
+    await tester.tap(find.text('rdbg-1234'));
+    await tester.pumpAndSettle();
+    expect(find.text('ABCD-EFGH'), findsOne);
+  });
+
+  testWidgets('nothing moves when animations are switched off', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await start(tester, _phone, isPhone: true);
+    await tester.tap(find.text('Scan'));
+    await tester.pump();
+    expect(find.text('Stop scanning'), findsOne);
+    // Only the feedback of the button takes a moment.
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, false);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, false);
+  });
+
+  testWidgets('bars blur only what is below them', (tester) async {
+    await start(tester, _phone, isPhone: true);
+    Iterable<bool> blurs() => tester
+        .widgetList<BackdropFilter>(find.byType(BackdropFilter))
+        .map((filter) => filter.enabled);
+    expect(blurs(), everyElement(false));
+    await connect(tester);
+    expect(blurs(), [false, true]);
+    await tester.drag(find.text('Start the agent'), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(blurs(), [true, true]);
+  });
+
+  testWidgets('high contrast has solid bars', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dev.gnm.rdbg/display'),
+      (_) async => true,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('dev.gnm.rdbg/display'),
+        null,
+      ),
+    );
+    await start(tester, _phone, isPhone: true);
+    await connect(tester);
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
+  testWidgets('colours of text have enough contrast', (tester) async {
+    double contrast(Color first, Color second) {
+      final [dark, light] = [
+        first.computeLuminance(),
+        second.computeLuminance(),
+      ]..sort();
+      return (light + 0.05) / (dark + 0.05);
+    }
+
+    for (final brightness in Brightness.values) {
+      final theme = buildTheme(brightness, touch: true);
+      final colors = theme.colorScheme;
+      final states = theme.extension<StateColors>()!;
+      for (final (text, surface) in [
+        for (final surface in [
+          colors.surface,
+          colors.surfaceContainer,
+          colors.surfaceContainerHigh,
+        ]) ...[
+          (colors.onSurface, surface),
+          (colors.onSurfaceVariant, surface),
+          (colors.primary, surface),
+          (states.bad, surface),
+        ],
+        (colors.onPrimary, colors.primary),
+        (colors.onPrimaryContainer, colors.primaryContainer),
+        (colors.onSurface, colors.primaryContainer),
+        (colors.onSurfaceVariant, colors.primaryContainer),
+        (colors.onError, colors.error),
+        (states.bad, states.badContainer),
+        (colors.onSurface, states.badContainer),
+        (states.onElevated, states.elevated),
+        (states.onSimulated, states.simulated),
+        (states.onCard, states.cardTop),
+        (states.onCardMuted, states.cardTop),
+        (states.cardBottom, states.onCard),
+        (states.onCard, Color.lerp(states.cardTop, states.onCard, 0.14)!),
+      ]) {
+        expect(
+          contrast(text, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: '$brightness: $text on $surface',
+        );
+      }
+      for (final dot in [states.good, states.busy, states.bad, states.off]) {
+        expect(contrast(dot, colors.surfaceContainer), greaterThanOrEqualTo(3));
+      }
+    }
+  });
+
   group('on a phone', () {
     Future<void> back(WidgetTester tester) async {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     }
+
+    testWidgets('the back gesture can be cancelled or finished', (
+      tester,
+    ) async {
+      Future<void> gesture(String method, [Object? arguments]) =>
+          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+            SystemChannels.backGesture.name,
+            SystemChannels.backGesture.codec.encodeMethodCall(
+              MethodCall(method, arguments),
+            ),
+            (_) {},
+          );
+      Map<String, Object?> at(double progress) => {
+        'touchOffset': [5.0 + progress * 100, 300.0],
+        'progress': progress,
+        'swipeEdge': 0,
+      };
+      await start(tester, _phone, isPhone: true);
+      await open(tester, 'Settings');
+      final title = find.text('Settings').hitTestable();
+      final before = tester.getTopLeft(title);
+      await gesture('startBackGesture', at(0));
+      await gesture('updateBackGestureProgress', at(0.5));
+      await tester.pump();
+      expect(tester.getTopLeft(title), isNot(before));
+      await gesture('cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(title), before);
+      await gesture('startBackGesture', at(0));
+      await gesture('commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('Scan').hitTestable(), findsOne);
+    });
+
+    testWidgets('a text field stays above the on-screen keyboard', (
+      tester,
+    ) async {
+      await start(tester, _phone, isPhone: true);
+      await connect(tester);
+      await open(tester, 'Input');
+      final field = find.byType(TextField).hitTestable();
+      await reveal(tester, find.text('Text to type on the client'));
+      await tester.tap(field);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(field).dy, lessThan(_phone.height - 300));
+    });
+
+    testWidgets('everything to tap is large enough and has a name', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await start(tester, _phone, isPhone: true);
+      await connect(tester);
+      for (final page in [
+        'Device',
+        'Shell',
+        'Files',
+        'Screen',
+        'Input',
+        'Assistant',
+        'Activity',
+        'Settings',
+      ]) {
+        await open(tester, page);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      }
+      semantics.dispose();
+    });
 
     testWidgets('pages fit in landscape and with the keyboard open', (
       tester,

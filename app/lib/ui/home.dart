@@ -1,10 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../app_state.dart';
 import 'activity_page.dart';
 import 'assistant_page.dart';
 import 'common.dart';
+import 'connection.dart';
 import 'device_page.dart';
 import 'files_page.dart';
 import 'input_page.dart';
@@ -14,19 +16,25 @@ import 'shell_page.dart';
 import 'theme.dart';
 
 enum AppPage {
-  device('Device', Icons.usb),
-  shell('Shell', Icons.terminal),
-  files('Files', Icons.folder_outlined),
-  screen('Screen', Icons.desktop_windows_outlined),
-  input('Input', Icons.keyboard_outlined),
-  assistant('Assistant', Icons.chat_outlined),
-  activity('Activity', Icons.list_alt),
-  settings('Settings', Icons.settings_outlined);
+  device('Device', Icons.usb, Icons.usb),
+  shell('Shell', Icons.terminal, Icons.terminal),
+  files('Files', Icons.folder_outlined, Icons.folder),
+  screen('Screen', Icons.desktop_windows_outlined, Icons.desktop_windows),
+  input('Input', Icons.keyboard_outlined, Icons.keyboard),
+  assistant('Assistant', Icons.forum_outlined, Icons.forum),
+  activity('Activity', Icons.history, Icons.history),
+  settings('Settings', Icons.settings_outlined, Icons.settings);
 
-  const AppPage(this.title, this.icon);
+  const AppPage(this.title, this.icon, this.openIcon);
 
   final String title;
   final IconData icon;
+  final IconData openIcon;
+
+  /// Where most of the work is done. On phones they are at the bottom, close to
+  /// the thumb; the connection at the top leads to the Device page.
+  static const work = [shell, files, screen, input, assistant];
+  static const records = [activity, settings];
 }
 
 class Home extends StatefulWidget {
@@ -36,7 +44,8 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> {
+class _HomeState extends State<Home>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   var _page = AppPage.device;
 
   /// Rotating a phone changes the layout around the pages, not the pages.
@@ -45,10 +54,71 @@ class _HomeState extends State<Home> {
   /// A phone shows nothing but the client's screen, sideways.
   bool _isFullScreen = false;
 
+  /// A new page fades in from the side it lies on.
+  late final _switch = AnimationController(
+    vsync: this,
+    duration: Motion.medium,
+    value: 1,
+  );
+  double _side = 1;
+
+  /// How far the back gesture of Android has come.
+  final _back = ValueNotifier<PredictiveBackEvent?>(null);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _switch.dispose();
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    final isOnTop = ModalRoute.isCurrentOf(context) ?? true;
+    if (backEvent.isButtonEvent ||
+        !isOnTop ||
+        _isFullScreen ||
+        _page == AppPage.device) {
+      return false;
+    }
+    _back.value = backEvent;
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
+      _back.value = backEvent;
+
+  @override
+  void handleCancelBackGesture() => _back.value = null;
+
+  @override
+  void handleCommitBackGesture() {
+    _back.value = null;
+    _open(AppPage.device);
+  }
+
   void _open(AppPage page) {
     final screen = AppScope.read(context).screen;
     page == AppPage.screen ? screen.resume() : screen.pause();
+    if (page == _page) return;
+    _side = page.index > _page.index ? 1 : -1;
     setState(() => _page = page);
+    context.motion(Motion.medium) == Duration.zero
+        ? _switch.value = 1
+        : _switch.forward(from: 0);
+  }
+
+  void _choose(AppPage page) {
+    context.tick();
+    _open(page);
   }
 
   void _setFullScreen(bool on) {
@@ -67,40 +137,45 @@ class _HomeState extends State<Home> {
 
   /// All pages stay alive, so that a shell session or a half-typed message
   /// survives switching.
-  Widget _pages() => IndexedStack(
+  Widget _pages() => _PageMotion(
     key: _pagesKey,
-    index: _page.index,
-    sizing: StackFit.expand,
-    children: [
-      for (final page in AppPage.values)
-        ExcludeFocus(
-          excluding: page != _page,
-          child: switch (page) {
-            AppPage.device => const DevicePage(),
-            AppPage.shell => ShellPage(
-              openDevicePage: () => _open(AppPage.device),
-            ),
-            AppPage.files => FilesPage(
-              openDevicePage: () => _open(AppPage.device),
-            ),
-            AppPage.screen => ScreenPage(
-              isVisible: _page == AppPage.screen,
-              isFullScreen: _isFullScreen,
-              setFullScreen: _setFullScreen,
-              openDevicePage: () => _open(AppPage.device),
-            ),
-            AppPage.input => InputPage(
-              isVisible: _page == AppPage.input,
-              openDevicePage: () => _open(AppPage.device),
-            ),
-            AppPage.assistant => AssistantPage(
-              openSettings: () => _open(AppPage.settings),
-            ),
-            AppPage.activity => const ActivityPage(),
-            AppPage.settings => const SettingsPage(),
-          },
-        ),
-    ],
+    arrival: _switch,
+    side: () => _side,
+    back: _back,
+    child: IndexedStack(
+      index: _page.index,
+      sizing: StackFit.expand,
+      children: [
+        for (final page in AppPage.values)
+          ExcludeFocus(
+            excluding: page != _page,
+            child: switch (page) {
+              AppPage.device => const DevicePage(),
+              AppPage.shell => ShellPage(
+                openDevicePage: () => _open(AppPage.device),
+              ),
+              AppPage.files => FilesPage(
+                openDevicePage: () => _open(AppPage.device),
+              ),
+              AppPage.screen => ScreenPage(
+                isVisible: _page == AppPage.screen,
+                isFullScreen: _isFullScreen,
+                setFullScreen: _setFullScreen,
+                openDevicePage: () => _open(AppPage.device),
+              ),
+              AppPage.input => InputPage(
+                isVisible: _page == AppPage.input,
+                openDevicePage: () => _open(AppPage.device),
+              ),
+              AppPage.assistant => AssistantPage(
+                openSettings: () => _open(AppPage.settings),
+              ),
+              AppPage.activity => const ActivityPage(),
+              AppPage.settings => const SettingsPage(),
+            },
+          ),
+      ],
+    ),
   );
 
   @override
@@ -113,6 +188,8 @@ class _HomeState extends State<Home> {
     },
     child: _isFullScreen
         ? _buildFullScreen()
+        : context.isWide
+        ? _buildWide()
         : context.hasSideNavigation
         ? _buildSide(context)
         : _buildBottom(context),
@@ -127,56 +204,31 @@ class _HomeState extends State<Home> {
   }
 
   Widget _buildFullScreen() => Scaffold(
+    backgroundColor: context.states.picture,
     body: SafeArea(
       child: Column(
         children: [
-          if (!_isCramped(context)) const _SimulatedBar(),
+          if (!_isCramped(context)) const SimulatedBar(),
           Expanded(child: _pages()),
         ],
       ),
     ),
   );
 
-  Widget _buildSide(BuildContext context) => Scaffold(
+  /// Everything about the connection has its place in the list at the side.
+  Widget _buildWide() => Scaffold(
     body: SafeArea(
+      bottom: false,
       child: Column(
         children: [
-          if (!_isCramped(context)) const _SimulatedBar(),
+          const SimulatedBar(),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: context.isWide ? 172 : 56,
-                  color: context.colors.surfaceContainer,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(
-                      vertical: context.isPhone ? 4 : 8,
-                    ),
-                    child: Column(
-                      children: [
-                        for (final page in AppPage.values)
-                          _SideItem(
-                            page: page,
-                            selected: page == _page,
-                            onTap: () => _open(page),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                _SideList(page: _page, onChoose: _choose),
                 const VerticalDivider(),
-                Expanded(
-                  child: Column(
-                    children: [
-                      if (!_isCramped(context)) ...const [
-                        _StatusLine(),
-                        Divider(),
-                      ],
-                      Expanded(child: _pages()),
-                    ],
-                  ),
-                ),
+                Expanded(child: _pages()),
               ],
             ),
           ),
@@ -185,207 +237,441 @@ class _HomeState extends State<Home> {
     ),
   );
 
-  Widget _buildBottom(BuildContext context) {
-    const bottom = [
-      AppPage.device,
-      AppPage.shell,
-      AppPage.files,
-      AppPage.screen,
-      AppPage.input,
-      AppPage.assistant,
-    ];
-    final inBottom = bottom.contains(_page);
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text(_page.title),
-        actions: [
-          for (final page in [AppPage.activity, AppPage.settings])
-            IconButton(
-              tooltip: page.title,
-              isSelected: page == _page,
-              icon: Icon(page.icon),
-              onPressed: () => _open(page),
+  Widget _buildSide(BuildContext context) {
+    final cutout = MediaQuery.paddingOf(context);
+    return Material(
+      color: context.colors.surface,
+      child: Padding(
+        padding: EdgeInsets.only(left: cutout.left, right: cutout.right),
+        child: MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          removeRight: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SideIcons(page: _page, onChoose: _choose),
+              Expanded(
+                child: Scaffold(
+                  extendBodyBehindAppBar: true,
+                  appBar: _isCramped(context)
+                      ? null
+                      : _Header(page: _page, onChoose: _choose, isNarrow: true),
+                  body: _pages(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottom(BuildContext context) => Scaffold(
+    extendBody: true,
+    extendBodyBehindAppBar: true,
+    appBar: _Header(page: _page, onChoose: _choose),
+    body: _pages(),
+    bottomNavigationBar: _BottomBar(page: _page, onChoose: _choose),
+  );
+}
+
+/// Moves the pages: when another one opens, and with the back gesture.
+class _PageMotion extends StatelessWidget {
+  const _PageMotion({
+    super.key,
+    required this.arrival,
+    required this.side,
+    required this.back,
+    required this.child,
+  });
+
+  final Animation<double> arrival;
+  final double Function() side;
+  final ValueNotifier<PredictiveBackEvent?> back;
+  final Widget child;
+
+  static const _distance = 20.0;
+  static const _shrink = 0.08;
+
+  @override
+  Widget build(BuildContext context) {
+    final isStill = MediaQuery.disableAnimationsOf(context);
+    return AnimatedBuilder(
+      animation: Listenable.merge([arrival, back]),
+      builder: (context, child) {
+        final arrived = Motion.curve.transform(arrival.value);
+        final event = isStill ? null : back.value;
+        final gone = event?.progress ?? 0;
+        final from = event?.swipeEdge == SwipeEdge.right ? -1 : 1;
+        return Opacity(
+          opacity: arrived,
+          child: Transform.translate(
+            offset: Offset(
+              side() * _distance * (1 - arrived) + from * gone * _distance,
+              0,
             ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Column(
-        children: [
-          const _SimulatedBar(),
-          const _StatusLine(),
-          const Divider(),
-          Expanded(child: _pages()),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: inBottom ? bottom.indexOf(_page) : 0,
-        indicatorColor: inBottom ? null : Colors.transparent,
-        labelBehavior: _fitLabels(context, bottom)
-            ? NavigationDestinationLabelBehavior.alwaysShow
-            : NavigationDestinationLabelBehavior.alwaysHide,
-        onDestinationSelected: (index) => _open(bottom[index]),
-        destinations: [
-          for (final page in bottom)
-            NavigationDestination(icon: Icon(page.icon), label: page.title),
-        ],
-      ),
+            child: Transform.scale(
+              scale: 1 - gone * _shrink,
+              child: ClipRRect(
+                borderRadius: BorderRadius.all(Corner.sheet * gone),
+                clipBehavior: gone == 0 ? Clip.none : Clip.antiAlias,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: child,
     );
   }
 }
 
-/// Whether every title fits below its icon. If not, the icons stand alone, with
-/// the title of the open page at the top.
-bool _fitLabels(BuildContext context, List<AppPage> pages) {
-  final style = NavigationBarTheme.of(context).labelTextStyle!.resolve({});
-  final room = MediaQuery.sizeOf(context).width / pages.length - 4;
-  return pages.every((page) {
-    final label = TextPainter(
-      text: TextSpan(
-        text: page.title,
-        style: DefaultTextStyle.of(context).style.merge(style),
-      ),
-      textDirection: TextDirection.ltr,
-      // The largest size a navigation bar uses.
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-    )..layout();
-    final width = label.width;
-    label.dispose();
-    return width <= room;
-  });
-}
-
-class _SideItem extends StatelessWidget {
-  const _SideItem({
+/// The top of the app on phones: the connection, what runs, and the records.
+class _Header extends StatelessWidget implements PreferredSizeWidget {
+  const _Header({
     required this.page,
-    required this.selected,
-    required this.onTap,
+    required this.onChoose,
+    this.isNarrow = false,
   });
 
   final AppPage page;
-  final bool selected;
-  final VoidCallback onTap;
+  final ValueChanged<AppPage> onChoose;
+
+  /// The records are in the list at the side.
+  final bool isNarrow;
+
+  /// The most it may take. It is as high as its content.
+  @override
+  Size get preferredSize => const Size.fromHeight(400);
 
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(
-      page.icon,
-      size: context.isPhone ? 20 : 18,
-      color: context.colors.onSurfaceVariant,
-    );
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: context.isPhone ? 40 : 36,
-          color: selected ? context.colors.secondaryContainer : null,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: context.isWide
-              ? Row(
-                  children: [
-                    icon,
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        page.title,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : Center(
-                  child: Tooltip(message: page.title, child: icon),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Cannot be missed while the simulator is in use.
-class _SimulatedBar extends StatelessWidget {
-  const _SimulatedBar();
-
-  @override
-  Widget build(BuildContext context) {
-    if (!AppScope.of(context).isSimulated) return const SizedBox.shrink();
-    return Container(
-      width: double.infinity,
-      color: context.states.simulated,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-      child: Text(
-        'Simulated device. Commands and file changes are real and happen on '
-        'this ${context.host}.',
-        style: TextStyle(
-          color: context.states.onSimulated,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusLine extends StatelessWidget {
-  const _StatusLine();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final running = state.running.length;
-    final (deviceText, deviceColor) = switch (state.phase) {
-      LinkPhase.disconnected => ('No device', context.states.off),
-      LinkPhase.connecting => (
-        'Connecting to ${state.device!.name}',
-        context.states.busy,
-      ),
-      LinkPhase.connected => (state.device!.name, context.states.good),
-    };
-    final (agentText, agentColor) = switch (state.agent) {
-      final agent? => (
-        '${agent.name}, ${agent.user}, ${agent.rights}',
-        context.states.good,
-      ),
-      null when state.agentIsConnecting => (
-        'Connecting to agent',
-        context.states.busy,
-      ),
-      null => ('No agent', context.states.off),
-    };
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 38),
-      child: Padding(
-        padding: const EdgeInsets.only(left: 14, right: 6),
-        child: Row(
+    final stopsBelow =
+        context.hasLargeText || MediaQuery.sizeOf(context).width < 360;
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
+            const SimulatedBar(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.m,
+                Space.xs,
+                Space.s,
+                Space.xs,
+              ),
               child: Row(
                 children: [
-                  Flexible(child: StateLabel(deviceText, deviceColor)),
-                  if (state.phase == LinkPhase.connected) ...[
-                    const SizedBox(width: 18),
-                    Flexible(flex: 2, child: StateLabel(agentText, agentColor)),
-                  ],
+                  Expanded(
+                    child: ConnectionButton(
+                      isSelected: page == AppPage.device,
+                      onTap: () => onChoose(AppPage.device),
+                    ),
+                  ),
+                  const SizedBox(width: Space.xs),
+                  if (!stopsBelow && AppScope.of(context).running.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: Space.xs),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 116),
+                        child: const StopButton(),
+                      ),
+                    ),
+                  if (!isNarrow)
+                    for (final record in AppPage.records)
+                      IconButton(
+                        tooltip: record.title,
+                        isSelected: record == page,
+                        icon: Icon(record.icon),
+                        selectedIcon: Icon(record.openIcon),
+                        onPressed: () => onChoose(record),
+                      ),
                 ],
               ),
             ),
-            if (running > 0)
-              TextButton(
-                onPressed: state.stopEverything,
-                style: TextButton.styleFrom(
-                  foregroundColor: context.states.bad,
-                  minimumSize: const Size(56, 38),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(running == 1 ? 'Stop' : 'Stop all ($running)'),
+            if (stopsBelow)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: Space.m),
+                child: StopButton(isExpanded: true),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The pages for the work on the client, without a bar of their own: the
+/// content of the page fades out behind them.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.page, required this.onChoose});
+
+  final AppPage page;
+  final ValueChanged<AppPage> onChoose;
+
+  static const _height = 64.0;
+  static const _markWidth = 56.0;
+  static const _markHeight = 32.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.labelSmall!;
+    final scaler = _largestThatFits(context, style);
+    final open = AppPage.work.indexOf(page);
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: Space.xs),
+        child: SizedBox(
+          height: _height + scaler.scale(style.fontSize!) - style.fontSize!,
+          child: Stack(
+            children: [
+              Positioned(
+                top: 6,
+                left: 0,
+                right: 0,
+                height: _markHeight,
+                child: AnimatedOpacity(
+                  duration: context.motion(Motion.fast),
+                  opacity: open < 0 ? 0 : 1,
+                  child: AnimatedAlign(
+                    duration: context.motion(Motion.medium),
+                    curve: Motion.curve,
+                    alignment: Alignment(
+                      max(open, 0) * 2 / (AppPage.work.length - 1) - 1,
+                      0,
+                    ),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / AppPage.work.length,
+                      child: Center(
+                        child: Container(
+                          width: _markWidth,
+                          decoration: BoxDecoration(
+                            color: context.colors.primaryContainer,
+                            borderRadius: BorderRadius.circular(
+                              _markHeight / 2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final item in AppPage.work)
+                    Expanded(child: _item(context, item, style, scaler)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _item(
+    BuildContext context,
+    AppPage item,
+    TextStyle style,
+    TextScaler scaler,
+  ) {
+    final isOpen = item == page;
+    final color = isOpen
+        ? context.colors.onSurface
+        : context.colors.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: isOpen,
+      child: Tooltip(
+        message: item.title,
+        excludeFromSemantics: true,
+        child: InkResponse(
+          onTap: () => onChoose(item),
+          radius: 40,
+          child: Column(
+            children: [
+              SizedBox(
+                height: _markHeight + 12,
+                child: Icon(
+                  isOpen ? item.openIcon : item.icon,
+                  color: isOpen ? context.colors.onPrimaryContainer : color,
+                ),
+              ),
+              Text(
+                item.title,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
+                textScaler: scaler,
+                style: style.copyWith(color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Every title stays below its icon, so they grow only as far as there is
+  /// room. A long press shows them in full size.
+  static TextScaler _largestThatFits(BuildContext context, TextStyle style) {
+    final room = MediaQuery.sizeOf(context).width / AppPage.work.length - 4;
+    var widest = 1.0;
+    for (final page in AppPage.work) {
+      final label = TextPainter(
+        text: TextSpan(text: page.title, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      widest = max(widest, label.width);
+      label.dispose();
+    }
+    return MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: (room / widest).clamp(1.0, 1.4));
+  }
+}
+
+/// All pages as icons, for phones in landscape.
+class _SideIcons extends StatelessWidget {
+  const _SideIcons({required this.page, required this.onChoose});
+
+  final AppPage page;
+  final ValueChanged<AppPage> onChoose;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: SafeArea(
+      right: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.s, Space.xs, 0, Space.xs),
+        child: Column(
+          children: [
+            for (final item in [...AppPage.work, ...AppPage.records])
+              Semantics(
+                selected: item == page,
+                child: IconButton(
+                  tooltip: item.title,
+                  isSelected: item == page,
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.openIcon),
+                  onPressed: () => onChoose(item),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The connection and all pages, for computers and tablets.
+class _SideList extends StatelessWidget {
+  const _SideList({required this.page, required this.onChoose});
+
+  final AppPage page;
+  final ValueChanged<AppPage> onChoose;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    // A phone in landscape needs the room for the page.
+    width: context.isPhone ? 212 : 248,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConnectionButton(
+              isSelected: false,
+              isStacked: true,
+              onTap: () => onChoose(AppPage.device),
+            ),
+            const SizedBox(height: Space.s),
+            const StopButton(isExpanded: true),
+            const SizedBox(height: Space.s),
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  SliverList.list(
+                    children: [
+                      _item(context, AppPage.device),
+                      for (final item in AppPage.work) _item(context, item),
+                    ],
+                  ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: Space.m + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          for (final item in AppPage.records)
+                            _item(context, item),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _item(BuildContext context, AppPage item) {
+    final isOpen = item == page;
+    final color = isOpen
+        ? context.colors.onPrimaryContainer
+        : context.colors.onSurface;
+    return Semantics(
+      selected: isOpen,
+      button: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Material(
+          color: isOpen ? context.colors.primaryContainer : Colors.transparent,
+          borderRadius: const BorderRadius.all(Corner.key),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onChoose(item),
+            child: Container(
+              constraints: BoxConstraints(
+                minHeight: context.isPhone ? touchTarget : 38,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: Space.m),
+              child: Row(
+                children: [
+                  Icon(
+                    isOpen ? item.openIcon : item.icon,
+                    size: 20,
+                    color: isOpen ? color : context.colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: Space.m),
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.labelMedium!.copyWith(color: color),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

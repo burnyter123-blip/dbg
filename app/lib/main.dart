@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,11 +12,14 @@ import 'link/simulated_link.dart';
 import 'platform/platform_services.dart';
 import 'settings.dart';
 import 'ui/common.dart';
+import 'ui/contrast.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+  _addFontLicences();
   final native = NativeLibrary.bundled();
   // For trying the assistant against a mock, only next to the simulator. Android
   // apps have no environment, so there it is set with --dart-define.
@@ -33,6 +38,13 @@ Future<void> main() async {
   runApp(RdbgApp(state: state));
 }
 
+void _addFontLicences() => LicenseRegistry.addLicense(() async* {
+  for (final font in ['AtkinsonHyperlegibleNext', 'CascadiaMono']) {
+    final text = await rootBundle.loadString('assets/fonts/$font-OFL.txt');
+    yield LicenseEntryWithLineBreaks([font], text);
+  }
+});
+
 class RdbgApp extends StatelessWidget {
   const RdbgApp({super.key, required this.state});
 
@@ -46,21 +58,34 @@ class RdbgApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light, touch: false),
       darkTheme: buildTheme(Brightness.dark, touch: false),
-      builder: (context, child) {
-        final brightness = Theme.of(context).brightness;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: brightness == Brightness.dark
-              ? SystemUiOverlayStyle.light
-              : SystemUiOverlayStyle.dark,
-          child: Theme(
-            data: buildTheme(
-              brightness,
-              touch: state.platform.isPhone || !context.isWide,
-            ),
-            child: child!,
-          ),
-        );
-      },
+      builder: (context, child) => SystemContrast(
+        child: Builder(
+          builder: (context) {
+            final brightness = Theme.of(context).brightness;
+            final style = brightness == Brightness.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              // The app draws behind the bars of the system.
+              value: style.copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarContrastEnforced: false,
+                systemNavigationBarIconBrightness:
+                    style.statusBarIconBrightness,
+              ),
+              child: Theme(
+                data: buildTheme(
+                  brightness,
+                  touch: state.platform.isPhone || !context.isWide,
+                  contrast: MediaQuery.highContrastOf(context),
+                ),
+                child: child!,
+              ),
+            );
+          },
+        ),
+      ),
       home: const Home(),
     ),
   );

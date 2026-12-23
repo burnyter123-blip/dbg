@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import 'common.dart';
+import 'edges.dart';
 import 'hid_input.dart';
 import 'keyboard_input.dart';
 import 'theme.dart';
@@ -55,18 +56,22 @@ class _InputPageState extends State<InputPage> {
     }
     final keyboard = _keyboard(context, state);
     final pad = _MousePad(key: _padKey, sender: _sender);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: context.isWide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: keyboard),
-                const SizedBox(width: 32),
-                Expanded(child: pad),
-              ],
-            )
-          : Column(children: [pad, keyboard]),
+    return PageFrame(
+      child: Builder(
+        builder: (context) => SingleChildScrollView(
+          padding: context.edges(vertical: Space.s),
+          child: context.isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: keyboard),
+                    const SizedBox(width: Space.xl),
+                    Expanded(child: pad),
+                  ],
+                )
+              : Column(children: [pad, keyboard]),
+        ),
+      ),
     );
   }
 
@@ -82,9 +87,11 @@ class _InputPageState extends State<InputPage> {
       children: [
         Section(
           title: 'Keyboard',
-          child: KeyboardInput(
-            sender: _sender,
-            note: 'Typed for a $layout keyboard layout on the client.',
+          child: Panel(
+            child: KeyboardInput(
+              sender: _sender,
+              note: 'Typed for a $layout keyboard layout on the client.',
+            ),
           ),
         ),
         _Capture(focusNode: _captureFocus, sender: _sender),
@@ -104,46 +111,48 @@ class _Capture extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Section(
     title: context.isPhone ? 'Attached keyboard' : 'This keyboard',
-    child: KeyCapture(
-      focusNode: focusNode,
-      sender: sender,
-      child: Builder(
-        builder: (context) {
-          final active = Focus.of(context).hasFocus;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.isPhone
-                    ? active
-                          ? 'Every key of the keyboard attached to this phone '
-                                'goes to the client. Press the right Ctrl key '
-                                'or the button to stop.'
-                          : 'Send the keys of a keyboard attached to this '
-                                'phone to the client as you press them.'
-                    : active
-                    ? 'Every key goes to the client. Press the right Ctrl key '
-                          'to stop. Shortcuts of this desktop still work here '
-                          'and not there.'
-                    : 'Send the keys of the keyboard on this computer to the '
-                          'client as you press them.',
-              ),
-              const SizedBox(height: 10),
-              // Not focusable: Space and Enter must reach the client.
-              ExcludeFocus(
-                child: active
-                    ? FilledButton(
-                        onPressed: focusNode.unfocus,
-                        child: const Text('Stop sending keys'),
-                      )
-                    : OutlinedButton(
-                        onPressed: focusNode.requestFocus,
-                        child: const Text('Send my keys'),
-                      ),
-              ),
-            ],
-          );
-        },
+    child: Panel(
+      child: KeyCapture(
+        focusNode: focusNode,
+        sender: sender,
+        child: Builder(
+          builder: (context) {
+            final active = Focus.of(context).hasFocus;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.isPhone
+                      ? active
+                            ? 'Every key of the keyboard attached to this phone '
+                                  'goes to the client. Press the right Ctrl key '
+                                  'or the button to stop.'
+                            : 'Send the keys of a keyboard attached to this '
+                                  'phone to the client as you press them.'
+                      : active
+                      ? 'Every key goes to the client. Press the right Ctrl key '
+                            'to stop. Shortcuts of this desktop still work here '
+                            'and not there.'
+                      : 'Send the keys of the keyboard on this computer to the '
+                            'client as you press them.',
+                ),
+                const SizedBox(height: Space.m),
+                // Not focusable: Space and Enter must reach the client.
+                ExcludeFocus(
+                  child: active
+                      ? FilledButton(
+                          onPressed: focusNode.unfocus,
+                          child: const Text('Stop sending keys'),
+                        )
+                      : OutlinedButton(
+                          onPressed: focusNode.requestFocus,
+                          child: const Text('Send my keys'),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     ),
   );
@@ -202,65 +211,82 @@ class _MousePadState extends State<_MousePad> {
   @override
   Widget build(BuildContext context) => Section(
     title: 'Mouse',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Listener(
-          onPointerSignal: (event) {
-            if (event is PointerScrollEvent) {
-              GestureBinding.instance.pointerSignalResolver.register(
-                event,
-                (_) => _scroll(event.scrollDelta.dy, 50),
-              );
-            }
-          },
-          child: RawGestureDetector(
-            gestures: {
-              // Wins against the page's own scrolling.
-              EagerGestureRecognizer:
-                  GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-                    EagerGestureRecognizer.new,
-                    (_) {},
-                  ),
+    child: Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainer,
+        borderRadius: const BorderRadius.all(Corner.panel),
+      ),
+      // The line is part of the pad and stays above its buttons.
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(color: context.colors.outlineVariant),
+        borderRadius: const BorderRadius.all(Corner.panel),
+      ),
+      child: Column(
+        children: [
+          Listener(
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent) {
+                GestureBinding.instance.pointerSignalResolver.register(
+                  event,
+                  (_) => _scroll(event.scrollDelta.dy, 50),
+                );
+              }
             },
-            child: _PadSurface(
-              onMove: _move,
-              onScroll: (pixels) => _scroll(pixels, 24),
-              onTap: () => _click(_left),
-              onSecondaryTap: () => _click(_right),
+            child: RawGestureDetector(
+              gestures: {
+                // Wins against the page's own scrolling.
+                EagerGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      EagerGestureRecognizer
+                    >(EagerGestureRecognizer.new, (_) {}),
+              },
+              child: _PadSurface(
+                onMove: _move,
+                onScroll: (pixels) => _scroll(pixels, 24),
+                onTap: () => _click(_left),
+                onSecondaryTap: () => _click(_right),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          spacing: 8,
-          children: [
-            for (final (label, button) in const [
-              ('Left button', _left),
-              ('Right button', _right),
-            ])
-              Expanded(
-                child: Listener(
-                  onPointerDown: (_) => _hold(button, down: true),
-                  onPointerUp: (_) => _hold(button, down: false),
-                  onPointerCancel: (_) => _hold(button, down: false),
-                  child: OutlinedButton(
-                    onPressed: () {},
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                      backgroundColor: _buttons & button == 0
-                          ? null
-                          : context.colors.secondaryContainer,
-                    ),
-                    child: Text(label),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
+          const Divider(),
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(child: _button(context, 'Left button', _left)),
+                const VerticalDivider(),
+                Expanded(child: _button(context, 'Right button', _right)),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
+
+  Widget _button(BuildContext context, String label, int button) {
+    final isDown = _buttons & button != 0;
+    return Listener(
+      onPointerDown: (_) {
+        context.tick();
+        _hold(button, down: true);
+      },
+      onPointerUp: (_) => _hold(button, down: false),
+      onPointerCancel: (_) => _hold(button, down: false),
+      child: TextButton(
+        onPressed: () {},
+        style: TextButton.styleFrom(
+          minimumSize: const Size.fromHeight(60),
+          shape: const RoundedRectangleBorder(),
+          foregroundColor: isDown
+              ? context.colors.onPrimary
+              : context.colors.onSurface,
+          backgroundColor: isDown ? context.colors.primary : null,
+        ),
+        child: FitText(label),
+      ),
+    );
+  }
 }
 
 class _PadSurface extends StatefulWidget {
@@ -334,14 +360,9 @@ class _PadSurfaceState extends State<_PadSurface> {
     onPointerUp: _up,
     onPointerCancel: _up,
     child: Container(
-      height: 240,
+      constraints: const BoxConstraints(minHeight: 260),
       alignment: Alignment.center,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainer,
-        border: Border.all(color: context.colors.outline),
-        borderRadius: BorderRadius.circular(4),
-      ),
+      padding: const EdgeInsets.all(Space.xl),
       child: Text(
         'Drag to move the pointer, tap to click. Two fingers scroll, a tap '
         'with two fingers is a right click.',
@@ -360,9 +381,11 @@ class _SimulatorLog extends StatelessWidget {
     final log = AppScope.of(context).simulatorLog;
     return Section(
       title: 'What the simulated device received',
-      child: SelectableText(
-        log.isEmpty ? 'Nothing yet' : log.reversed.take(12).join('\n'),
-        style: monospace,
+      child: Panel(
+        child: SelectableText(
+          log.isEmpty ? 'Nothing yet' : log.reversed.take(12).join('\n'),
+          style: monospace.copyWith(color: context.colors.onSurface),
+        ),
       ),
     );
   }

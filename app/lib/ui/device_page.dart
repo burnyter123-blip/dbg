@@ -6,109 +6,65 @@ import '../app_state.dart';
 import '../core/backend.dart';
 import '../link/device_link.dart';
 import 'common.dart';
+import 'connection.dart';
+import 'edges.dart';
 import 'theme.dart';
 
-class DevicePage extends StatelessWidget {
+/// The way to the client and everything about both of its ends.
+class DevicePage extends StatefulWidget {
   const DevicePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1000),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (state.problem case final problem?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(
-                    problem,
-                    style: TextStyle(color: context.states.bad),
-                  ),
-                ),
-              if (state.connectionNote case final note?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Text(note, style: context.text.bodySmall),
-                ),
-              switch (state.phase) {
-                LinkPhase.disconnected => const _Connect(),
-                LinkPhase.connecting => const _Connecting(),
-                LinkPhase.connected => const _Connected(),
-              },
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  State<DevicePage> createState() => _DevicePageState();
 }
 
-class _Connecting extends StatelessWidget {
-  const _Connecting();
-
-  @override
-  Widget build(BuildContext context) {
-    final device = AppScope.of(context).device!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const SizedBox.square(
-              dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text('Connecting to ${device.name}')),
-          ],
-        ),
-        if (context.isPhone && !device.paired)
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: Text(
-              'Android asks for a pairing code: enter the six digits on the '
-              'display of the device. If no window opens, look in the '
-              'notifications.',
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Connect extends StatefulWidget {
-  const _Connect();
-
-  @override
-  State<_Connect> createState() => _ConnectState();
-}
-
-class _ConnectState extends State<_Connect> {
+class _DevicePageState extends State<DevicePage> {
   StreamSubscription<List<FoundDevice>>? _scan;
   List<FoundDevice> _found = const [];
-  Object? _problem;
-  late final _lifecycle = AppLifecycleListener(onHide: _stopScan);
+  Object? _scanProblem;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Keeps its state when a rotated phone gets another layout.
+  final _payloads = GlobalKey();
+
+  final _scroll = ScrollController();
+  String? _session;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle;
+    _lifecycle = AppLifecycleListener(onHide: _stopScan);
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final session = AppScope.of(context).agent?.sessionCode;
+    if (session != null && session != _session) _showSessionCode();
+    _session = session;
+  }
+
+  /// It is on the card at the top, and the operator was at the payloads.
+  void _showSessionCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_scroll.hasClients) return;
+    final duration = context.motion(Motion.medium);
+    if (duration == Duration.zero) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0, duration: duration, curve: Motion.curve);
+    }
+  });
+
+  @override
   void dispose() {
+    _scroll.dispose();
     _lifecycle.dispose();
     _scan?.cancel();
     super.dispose();
   }
 
   void _stopScan() {
+    if (_scan == null) return;
     _scan?.cancel();
     setState(() => _scan = null);
   }
@@ -116,92 +72,235 @@ class _ConnectState extends State<_Connect> {
   void _toggleScan() {
     if (_scan != null) return _stopScan();
     setState(() {
-      _problem = null;
+      _scanProblem = null;
       _scan = AppScope.read(context).bluetooth.scan().listen(
         (found) => setState(() => _found = found),
         onError: (Object error) => setState(() {
-          _problem = error;
+          _scanProblem = error;
           _scan = null;
         }),
       );
     });
   }
 
-  Future<void> _connect(DeviceTransport transport, FoundDevice device) {
+  Future<void> _connect(DeviceTransport transport, FoundDevice device) async {
     _scan?.cancel();
-    _scan = null;
-    // This list is gone by the time the device asks.
-    final navigator = Navigator.of(context);
-    return AppScope.read(
-      context,
-    ).connect(transport, device, () => _askPasskey(navigator.context));
+    setState(() {
+      _scan = null;
+      _scanProblem = null;
+      _found = const [];
+    });
+    final state = AppScope.read(context);
+    await state.connect(transport, device, _askPasskey);
+    if (mounted && state.phase == LinkPhase.connected) context.thud();
   }
 
-  static Future<int?> _askPasskey(BuildContext context) async {
+  Future<int?> _askPasskey() async {
     final text = await askText(
       context,
       title: 'Pair with the device',
       note: 'Enter the six digits on the display of the device.',
       action: 'Pair',
       keyboard: TextInputType.number,
+      isCode: true,
     );
     return text == null ? null : int.tryParse(text.replaceAll(' ', ''));
+  }
+
+  Future<void> _forget(FoundDevice device) async {
+    try {
+      await AppScope.read(context).bluetooth.forget(device);
+    } on LinkException catch (problem) {
+      if (mounted) showMessage(context, problem.message);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final simulator = state.simulator;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Section(
-          title: 'Devices nearby',
-          action: OutlinedButton(
-            onPressed: _toggleScan,
-            child: Text(_scan == null ? 'Scan' : 'Stop scanning'),
+    final isConnected = state.phase == LinkPhase.connected;
+    const gap = SizedBox(height: Space.xl);
+    final notes = [
+      if (state.problem case final problem?) Note(problem),
+      if (state.connectionNote case final note?) Note(note, tone: Tone.note),
+    ];
+    final card = _buildCard(context, state);
+    final main = [
+      ...[
+        for (final note in notes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.m),
+            child: note,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_problem case final problem?) ...[
-                Text('$problem', style: TextStyle(color: context.states.bad)),
-                if (problem is PermissionException) ...[
-                  const SizedBox(height: 10),
-                  OutlinedButton(
-                    onPressed: state.platform.openAppSettings,
-                    child: const Text('Open the app settings'),
+      ],
+      if (isConnected)
+        _PayloadSection(key: _payloads)
+      else if (state.phase == LinkPhase.disconnected)
+        ..._buildSearch(context, state),
+    ];
+    const facts = [_AgentSection(), _StatusSection()];
+    return PageFrame(
+      child: SingleChildScrollView(
+        controller: _scroll,
+        padding: context.edges(vertical: Space.s),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: context.isWide && isConnected ? 1040 : 600,
+            ),
+            child: context.isWide && isConnected
+                ? Padding(
+                    padding: const EdgeInsets.only(top: Space.s),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: Column(children: [card, gap, ...main]),
+                        ),
+                        const SizedBox(width: Space.xl),
+                        const Expanded(flex: 5, child: Column(children: facts)),
+                      ],
+                    ),
+                  )
+                : Column(
+                    children: [card, gap, ...main, if (isConnected) ...facts],
                   ),
-                ],
-              ] else if (_found.isEmpty)
-                Text(
-                  _scan == null
-                      ? 'Plug the device into the client and scan for it. Its '
-                            'name is on its display.'
-                      : 'Scanning. The device shows its name on its display.',
-                ),
-              for (final device in _found)
-                _DeviceRow(
-                  device: device,
-                  onConnect: () => _connect(state.bluetooth, device),
-                  onForget: device.paired
-                      ? () async {
-                          try {
-                            await state.bluetooth.forget(device);
-                          } on LinkException catch (problem) {
-                            if (context.mounted) {
-                              showMessage(context, problem.message);
-                            }
-                          }
-                        }
-                      : null,
-                ),
-            ],
           ),
         ),
-        if (simulator != null)
-          Section(
-            title: 'Development',
+      ),
+    );
+  }
+
+  Widget _buildCard(BuildContext context, AppState state) {
+    final isScanning = _scan != null;
+    Widget space(Widget child, [double top = Space.xs]) => Padding(
+      padding: EdgeInsets.only(top: top),
+      child: child,
+    );
+    // The thumb gets the whole width, a mouse does not need it.
+    Widget action(Widget button) => space(
+      context.isWide
+          ? Align(alignment: Alignment.centerLeft, child: button)
+          : button,
+      Space.l,
+    );
+    final (title, children) = switch (state.phase) {
+      LinkPhase.disconnected => (
+        isScanning ? 'Looking for devices' : 'Not connected',
+        [
+          space(
+            Text(
+              isScanning
+                  ? 'Scanning. The device shows its name on its display.'
+                  : 'Plug the device into the client and scan for it. Its name '
+                        'is on its display.',
+            ),
+          ),
+          action(
+            isScanning
+                ? OutlinedButton(
+                    style: ConnectionCard.quietButton(context),
+                    onPressed: _toggleScan,
+                    child: const Text('Stop scanning'),
+                  )
+                : FilledButton(
+                    style: ConnectionCard.mainButton(context),
+                    onPressed: () {
+                      context.tick();
+                      _toggleScan();
+                    },
+                    child: const Text('Scan'),
+                  ),
+          ),
+        ],
+      ),
+      LinkPhase.connecting => (
+        'Connecting to ${state.device!.name}',
+        [
+          if (context.isPhone && !state.device!.paired)
+            space(
+              const Text(
+                'Android asks for a pairing code: enter the six digits on the '
+                'display of the device. If no window opens, look in the '
+                'notifications.',
+              ),
+            ),
+        ],
+      ),
+      LinkPhase.connected => (
+        state.agent?.name ??
+            (state.agentIsConnecting
+                ? 'The agent is starting'
+                : 'Device connected'),
+        [
+          if (state.agent case final agent?)
+            space(_SessionCode(agent.sessionCode))
+          else
+            space(
+              Text(
+                state.agentIsConnecting
+                    ? 'This can take a few seconds.'
+                    : 'Start the agent on the client to work on it.',
+              ),
+            ),
+          action(
+            OutlinedButton(
+              style: ConnectionCard.quietButton(context),
+              onPressed: state.disconnect,
+              child: const Text('Disconnect'),
+            ),
+          ),
+        ],
+      ),
+    };
+    return ConnectionCard(
+      isScanning: isScanning,
+      title: title,
+      children: children,
+    );
+  }
+
+  List<Widget> _buildSearch(BuildContext context, AppState state) {
+    final simulator = state.simulator;
+    return [
+      if (_scanProblem case final problem?)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.xl),
+          child: Note(
+            '$problem',
+            action: problem is PermissionException
+                ? OutlinedButton(
+                    onPressed: state.platform.openAppSettings,
+                    child: const Text('Open the app settings'),
+                  )
+                : null,
+          ),
+        )
+      else if (_found.isNotEmpty)
+        Section(
+          title: 'Devices nearby',
+          child: Panel(
+            padding: const EdgeInsets.symmetric(vertical: Space.xs),
+            child: Column(
+              children: [
+                for (final (index, device) in _found.indexed) ...[
+                  if (index > 0)
+                    const Divider(indent: Space.l, endIndent: Space.l),
+                  _DeviceRow(
+                    device: device,
+                    onConnect: () => _connect(state.bluetooth, device),
+                    onForget: device.paired ? () => _forget(device) : null,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      if (simulator != null)
+        Section(
+          title: 'Development',
+          child: Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -209,8 +308,9 @@ class _ConnectState extends State<_Connect> {
                   'The simulated device needs no hardware. Its agent is real: '
                   'commands run on this ${context.host}'
                   '${context.isPhone ? ', with the rights of this app' : ''}.',
+                  style: context.text.bodySmall,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: Space.m),
                 OutlinedButton(
                   onPressed: () async => _connect(
                     simulator,
@@ -221,9 +321,40 @@ class _ConnectState extends State<_Connect> {
               ],
             ),
           ),
-      ],
-    );
+        ),
+    ];
   }
+}
+
+/// Read aloud and compared with the window on the client, so it is large.
+class _SessionCode extends StatelessWidget {
+  const _SessionCode(this.code);
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('Session code'),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: SelectableText(
+          code,
+          maxLines: 1,
+          style: monospace.copyWith(
+            fontSize: 24,
+            // High enough for a finger that copies it.
+            height: 2,
+            fontWeight: FontWeight.w600,
+            color: context.states.onCard,
+          ),
+        ),
+      ),
+      const Text('Must be the same in the rdbg window on the client.'),
+    ],
+  );
 }
 
 class _DeviceRow extends StatelessWidget {
@@ -238,10 +369,11 @@ class _DeviceRow extends StatelessWidget {
   final VoidCallback? onForget;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
+  Widget build(BuildContext context) {
+    final facts = Row(
       children: [
+        _Signal(device.signal),
+        const SizedBox(width: Space.m),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,57 +389,70 @@ class _DeviceRow extends StatelessWidget {
             ],
           ),
         ),
-        if (onForget case final onForget?)
-          TextButton(onPressed: onForget, child: const Text('Unpair')),
-        const SizedBox(width: 8),
-        FilledButton(
-          onPressed: onConnect,
-          child: Text(device.paired ? 'Connect' : 'Pair'),
-        ),
+      ],
+    );
+    final buttons = [
+      if (onForget case final onForget?)
+        TextButton(onPressed: onForget, child: const Text('Unpair')),
+      const SizedBox(width: Space.xs),
+      FilledButton(
+        onPressed: onConnect,
+        child: Text(device.paired ? 'Connect' : 'Pair'),
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.l,
+        vertical: Space.m,
+      ),
+      child: context.hasLargeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                facts,
+                const SizedBox(height: Space.s),
+                Wrap(children: buttons),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: facts),
+                ...buttons,
+              ],
+            ),
+    );
+  }
+}
+
+/// How well the device is received, as four bars.
+class _Signal extends StatelessWidget {
+  const _Signal(this.signal);
+
+  final int? signal;
+
+  static const _limits = [-95, -82, -70, -58];
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: 2,
+      children: [
+        for (final (index, limit) in _limits.indexed)
+          Container(
+            width: 4,
+            height: 7.0 + index * 4,
+            decoration: BoxDecoration(
+              color: (signal ?? -999) >= limit
+                  ? context.colors.primary
+                  : context.colors.outlineVariant,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
       ],
     ),
   );
-}
-
-class _Connected extends StatefulWidget {
-  const _Connected();
-
-  @override
-  State<_Connected> createState() => _ConnectedState();
-}
-
-class _ConnectedState extends State<_Connected> {
-  /// Keeps its state when a rotated phone gets another layout.
-  final _payloads = GlobalKey();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final left = [_PayloadSection(key: _payloads), const _AgentSection()];
-    const right = [_StatusSection()];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (context.isWide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: Column(children: left)),
-              const SizedBox(width: 32),
-              const Expanded(flex: 2, child: Column(children: right)),
-            ],
-          )
-        else ...[
-          ...left,
-          ...right,
-        ],
-        OutlinedButton(
-          onPressed: state.disconnect,
-          child: const Text('Disconnect'),
-        ),
-      ],
-    );
-  }
 }
 
 class _PayloadSection extends StatefulWidget {
@@ -350,103 +495,170 @@ class _PayloadSectionState extends State<_PayloadSection> {
     ];
     void set(String tool, String key, String value) =>
         guarded(context, state.backend.operate(tool, {key: value}));
-    return Section(
-      title: 'Start the agent',
+    Widget choice(String title, Widget segments) => Padding(
+      padding: const EdgeInsets.only(bottom: Space.m),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Fact(
-            'Client runs',
-            _Choice(
-              options: _systems,
-              selected: status?.os,
-              onSelected: (os) => set('set_mode', 'os', os),
-            ),
-          ),
-          Fact(
-            'Keyboard',
-            _Choice(
-              options: _layouts,
-              selected: status?.layout,
-              onSelected: (layout) => set('set_layout', 'layout', layout),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (status != null && payloads.isEmpty)
-            Text(
-              status.cardPresent
-                  ? 'The device has no payload for this system.'
-                  : 'The device has no SD card, so there are no payloads.',
-            ),
-          for (final payload in payloads)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(payload.name),
-                  const SizedBox(height: 4),
-                  FilledButton(
-                    onPressed: _firing == null ? () => _fire(payload) : null,
-                    child: Text(
-                      _firing == payload.id
-                          ? 'Typing'
-                          : 'Type on ${_systems[status!.os]}, '
-                                '${_layouts[status.layout]} keyboard',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (_problem case final problem?)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(
-                'The device refused: $problem',
-                style: TextStyle(color: context.states.bad),
-              ),
-            ),
-          const SizedBox(height: 8),
-          Text(
-            'The keyboard must be the one the client uses. With the wrong one '
-            'the device types garbage and still presses Enter. The desktop of '
-            'the client must be unlocked and in front. If the client asks for administrator '
-            'rights, you or its owner answer there.',
-            style: context.text.bodySmall,
-          ),
+          Text(title, style: context.text.bodySmall),
+          const SizedBox(height: Space.xs),
+          segments,
         ],
+      ),
+    );
+    return Section(
+      title: 'Start the agent',
+      child: Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            choice(
+              'Client runs',
+              Segments(
+                options: _systems,
+                selected: status?.os,
+                onSelected: (os) => set('set_mode', 'os', os),
+              ),
+            ),
+            choice(
+              'Keyboard',
+              Segments(
+                options: _layouts,
+                selected: status?.layout,
+                onSelected: (layout) => set('set_layout', 'layout', layout),
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+            if (status != null && payloads.isEmpty)
+              Text(
+                status.cardPresent
+                    ? 'The device has no payload for this system.'
+                    : 'The device has no SD card, so there are no payloads.',
+              ),
+            for (final (index, payload) in payloads.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.s),
+                child: _PayloadButton(
+                  name: payload.name,
+                  action:
+                      'Type on ${_systems[status!.os]}, '
+                      '${_layouts[status.layout]} keyboard',
+                  isMain: index == 0,
+                  isTyping: _firing == payload.id,
+                  onPressed: _firing == null ? () => _fire(payload) : null,
+                ),
+              ),
+            if (_problem case final problem?)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xs, bottom: Space.s),
+                child: Note('The device refused: $problem'),
+              ),
+            for (final (icon, text) in const [
+              (
+                Icons.keyboard_outlined,
+                'The keyboard must be the one the client uses. With the wrong '
+                    'one the device types garbage and still presses Enter.',
+              ),
+              (
+                Icons.desktop_windows_outlined,
+                'The desktop of the client must be unlocked and in front.',
+              ),
+              (
+                Icons.verified_user_outlined,
+                'If the client asks for administrator rights, you or its owner '
+                    'answer there.',
+              ),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(top: Space.s),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: Space.m),
+                    Expanded(child: Text(text, style: context.text.bodySmall)),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _Choice extends StatelessWidget {
-  const _Choice({
-    required this.options,
-    required this.selected,
-    required this.onSelected,
+/// Says what will be started and, below, what the device will do for it.
+class _PayloadButton extends StatelessWidget {
+  const _PayloadButton({
+    required this.name,
+    required this.action,
+    required this.isMain,
+    required this.isTyping,
+    required this.onPressed,
   });
 
-  final Map<String, String> options;
-  final String? selected;
-  final ValueChanged<String> onSelected;
+  final String name;
+  final String action;
+  final bool isMain;
+  final bool isTyping;
+  final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<String>(
-    showSelectedIcon: false,
-    emptySelectionAllowed: true,
-    segments: [
-      for (final MapEntry(:key, :value) in options.entries)
-        ButtonSegment(value: key, label: Text(value)),
-    ],
-    selected: {?selected},
-    onSelectionChanged: selected == null
-        ? null
-        : (selection) {
-            // Tapping the current one gives an empty selection.
-            if (selection.isNotEmpty) onSelected(selection.first);
-          },
-  );
+  Widget build(BuildContext context) {
+    final content = SizedBox(
+      width: double.infinity,
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 24,
+            child: Center(
+              child: isTyping
+                  ? Busy(size: 20, color: context.colors.onSurface)
+                  : const Icon(Icons.play_arrow_rounded, size: 24),
+            ),
+          ),
+          const SizedBox(width: Space.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name),
+                const SizedBox(height: 2),
+                Text(
+                  isTyping ? 'Typing' : action,
+                  style: TextStyle(
+                    fontSize: context.text.labelMedium!.fontSize,
+                    fontWeight: context.text.labelMedium!.fontWeight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    const padding = EdgeInsets.symmetric(horizontal: Space.m, vertical: 10);
+    void press() {
+      context.thud();
+      onPressed!();
+    }
+
+    return isMain
+        ? FilledButton(
+            style: FilledButton.styleFrom(padding: padding),
+            onPressed: onPressed == null ? null : press,
+            child: content,
+          )
+        : OutlinedButton(
+            style: OutlinedButton.styleFrom(padding: padding),
+            onPressed: onPressed == null ? null : press,
+            child: content,
+          );
+  }
 }
 
 class _AgentSection extends StatelessWidget {
@@ -459,26 +671,15 @@ class _AgentSection extends StatelessWidget {
     if (agent == null) return const SizedBox.shrink();
     return Section(
       title: 'Client',
-      child: Column(
-        children: [
-          Fact('Name', SelectableText(agent.name)),
-          Fact('System', Text('${agent.osVersion}, ${agent.arch}')),
-          Fact('User', Text('${agent.user}, ${agent.rights}')),
-          Fact('Shells', Text(agent.shells.join(', '))),
-          Fact(
-            'Session code',
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SelectableText(agent.sessionCode, style: monospace),
-                Text(
-                  'Must be the same in the rdbg window on the client.',
-                  style: context.text.bodySmall,
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: Panel(
+        child: Column(
+          children: [
+            Fact('Name', SelectableText(agent.name)),
+            Fact('System', Text('${agent.osVersion}, ${agent.arch}')),
+            Fact('User', Text('${agent.user}, ${agent.rights}')),
+            Fact('Shells', Text(agent.shells.join(', '))),
+          ],
+        ),
       ),
     );
   }
@@ -512,40 +713,42 @@ class _StatusSection extends StatelessWidget {
         onPressed: () => guarded(context, state.backend.call('refresh_status')),
         child: const Text('Refresh'),
       ),
-      child: status == null
-          ? const Text('Waiting for the device to answer.')
-          : Column(
-              children: [
-                Fact('Name', Text(state.device!.name)),
-                Fact('Firmware', Text(status.firmware)),
-                Fact(
-                  'SD card',
-                  Text(status.cardPresent ? 'inserted' : 'missing'),
-                ),
-                Fact(
-                  'Drive',
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Text(status.image),
-                      TextButton(
-                        onPressed: () => _changeImage(context, status.image),
-                        child: const Text('Change'),
-                      ),
-                    ],
+      child: Panel(
+        child: status == null
+            ? const Text('Waiting for the device to answer.')
+            : Column(
+                children: [
+                  Fact('Name', Text(state.device!.name)),
+                  Fact('Firmware', Text(status.firmware)),
+                  Fact(
+                    'SD card',
+                    Text(status.cardPresent ? 'inserted' : 'missing'),
                   ),
-                ),
-                Fact(
-                  'Serial port',
-                  Text(
-                    status.agentConnected
-                        ? 'opened by the agent'
-                        : 'not in use',
+                  Fact(
+                    'Drive',
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        Text(status.image),
+                        TextButton(
+                          onPressed: () => _changeImage(context, status.image),
+                          child: const Text('Change'),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
+                  Fact(
+                    'Serial port',
+                    Text(
+                      status.agentConnected
+                          ? 'opened by the agent'
+                          : 'not in use',
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../screen/pointer_sender.dart';
 import '../screen/remote_screen.dart';
+import 'theme.dart';
 
 enum _Touch {
   none,
@@ -235,7 +236,7 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
         child: ClipRect(
           child: CustomPaint(
             size: Size.infinite,
-            painter: _ScreenPainter(_screen),
+            painter: _ScreenPainter(_screen, context.states.picture),
           ),
         ),
       );
@@ -244,15 +245,14 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
 }
 
 class _ScreenPainter extends CustomPainter {
-  _ScreenPainter(this.screen) : super(repaint: screen.repaint);
+  _ScreenPainter(this.screen, this.background) : super(repaint: screen.repaint);
 
   final RemoteScreen screen;
-
-  static const _background = Color(0xFF101112);
+  final Color background;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = _background);
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
     final view = screen.view;
     final picture = screen.picture;
     if (view == null || picture == null) return;
@@ -308,5 +308,6 @@ class _ScreenPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ScreenPainter old) => old.screen != screen;
+  bool shouldRepaint(_ScreenPainter old) =>
+      old.screen != screen || old.background != background;
 }

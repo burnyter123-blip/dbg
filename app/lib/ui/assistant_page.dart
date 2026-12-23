@@ -7,10 +7,13 @@ import '../app_state.dart';
 import '../assistant/conversation.dart';
 import 'activity_page.dart';
 import 'common.dart';
+import 'edges.dart';
 import 'theme.dart';
 import 'tool_text.dart';
 
 /// Chat with Claude, which works on the client through the same tools.
+const _chatWidth = 760.0;
+
 class AssistantPage extends StatelessWidget {
   const AssistantPage({super.key, required this.openSettings});
 
@@ -23,12 +26,16 @@ class AssistantPage extends StatelessWidget {
       listenable: Listenable.merge([state.settings, state.conversation]),
       builder: (context, _) {
         if (state.settings.apiKey == null) {
-          return Missing(
-            'The assistant needs a Claude API key. What it does on the client, '
-            'and the output it reads there, is sent to the Claude API.',
-            action: FilledButton(
-              onPressed: openSettings,
-              child: const Text('Enter the API key'),
+          return PageFrame(
+            child: Missing(
+              'The assistant needs a Claude API key. What it does on the '
+              'client, and the output it reads there, is sent to the Claude '
+              'API.',
+              icon: Icons.key_outlined,
+              action: FilledButton(
+                onPressed: openSettings,
+                child: const Text('Enter the API key'),
+              ),
             ),
           );
         }
@@ -42,19 +49,9 @@ class AssistantPage extends StatelessWidget {
           children: [
             Expanded(child: chat),
             const VerticalDivider(),
-            SizedBox(
+            const SizedBox(
               width: 340,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                    child: Text('Activity', style: context.text.titleSmall),
-                  ),
-                  const Divider(),
-                  const Expanded(child: ActivityList()),
-                ],
-              ),
+              child: PageFrame(child: ActivityList(title: 'Activity')),
             ),
           ],
         );
@@ -103,6 +100,7 @@ class _ChatState extends State<_Chat> {
     if (!mounted) return;
     final text = _input.text.trim();
     if (text.isEmpty || widget.conversation.isRunning) return;
+    context.tick();
     _input.clear();
     // The answer needs the room of the on-screen keyboard.
     if (context.isPhone) _focus.unfocus();
@@ -122,8 +120,13 @@ class _ChatState extends State<_Chat> {
     final conversation = widget.conversation;
     final items = conversation.items;
     return LayoutBuilder(
-      builder: (context, size) =>
-          _build(context, state, conversation, items, size.maxHeight),
+      builder: (context, size) => _build(
+        context,
+        state,
+        conversation,
+        items,
+        size.maxHeight - MediaQuery.paddingOf(context).vertical,
+      ),
     );
   }
 
@@ -133,88 +136,99 @@ class _ChatState extends State<_Chat> {
     Conversation conversation,
     List<ChatItem> items,
     double height,
-  ) {
-    return Column(
-      children: [
-        Expanded(
-          child: items.isEmpty
-              ? Missing(
-                  state.agent == null
-                      ? 'No agent is connected yet. The assistant can still '
-                            'start it and use the keyboard and mouse.'
-                      : 'Describe the problem on ${state.agent!.name}. You see '
-                            'every command as it runs and can stop at any '
-                            'time.',
-                )
-              : ListView.builder(
-                  reverse: true,
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) => Align(
-                    alignment: Alignment.topLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
-                      child: _ItemView(item: items[items.length - 1 - index]),
-                    ),
-                  ),
-                ),
-        ),
-        const Divider(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _input,
-                  focusNode: _focus,
-                  // On-screen keyboards have no Shift+Enter; Send is close.
-                  inputFormatters: [if (!context.isPhone) _enterSends],
-                  minLines: 1,
-                  maxLines: (height ~/ 50).clamp(1, 6),
-                  decoration: const InputDecoration(
-                    hintText: 'What should be done on the client?',
+  ) => PageFrame(
+    // Not above an on-screen keyboard in landscape.
+    top: height > 200 ? _buildTop(context, state, conversation) : null,
+    bottom: Composer(
+      maxWidth: _chatWidth,
+      field: TextField(
+        controller: _input,
+        focusNode: _focus,
+        // On-screen keyboards have no Shift+Enter; Send is close.
+        inputFormatters: [if (!context.isPhone) _enterSends],
+        minLines: 1,
+        maxLines: (height ~/ 50).clamp(1, 6),
+        decoration: Composer.decoration('What should be done on the client?'),
+      ),
+      button: conversation.isRunning
+          ? FilledButton(
+              onPressed: () {
+                context.thud();
+                conversation.stop();
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: context.states.bad,
+                foregroundColor: context.colors.onError,
+              ),
+              child: const Text('Stop'),
+            )
+          : FilledButton(onPressed: _send, child: const Text('Send')),
+    ),
+    child: Builder(
+      builder: (context) => items.isEmpty
+          ? Missing(
+              state.agent == null
+                  ? 'No agent is connected yet. The assistant can still '
+                        'start it and use the keyboard and mouse.'
+                  : 'Describe the problem on ${state.agent!.name}. You see '
+                        'every command as it runs and can stop at any '
+                        'time.',
+              icon: Icons.forum_outlined,
+            )
+          : ListView.builder(
+              physics: onlyWhenLonger,
+              reverse: true,
+              padding: context.edges(),
+              itemCount: items.length,
+              itemBuilder: (context, index) => Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _chatWidth),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: _ItemView(item: items[items.length - 1 - index]),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              if (conversation.isRunning)
-                FilledButton(
-                  onPressed: conversation.stop,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.states.bad,
-                    foregroundColor: context.colors.onError,
-                  ),
-                  child: const Text('Stop'),
-                )
-              else
-                FilledButton(onPressed: _send, child: const Text('Send')),
-            ],
-          ),
-        ),
-        // Not above an on-screen keyboard in landscape.
-        if (height > 200)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 6, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    conversation.isRunning
-                        ? '${state.settings.model.name} is working'
-                        : state.settings.model.name,
+            ),
+    ),
+  );
+
+  Widget _buildTop(
+    BuildContext context,
+    AppState state,
+    Conversation conversation,
+  ) {
+    final model = state.settings.model.name;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.l + Space.xs, 0, Space.s, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: conversation.isRunning
+                ? DefaultTextStyle.merge(
+                    style: context.text.bodySmall,
+                    child: StateLabel(
+                      '$model is working',
+                      context.states.busy,
+                      isBusy: true,
+                    ),
+                  )
+                : Text(
+                    model,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: context.text.bodySmall,
                   ),
-                ),
-                TextButton(
-                  onPressed: items.isEmpty ? null : state.newConversation,
-                  child: const Text('New chat'),
-                ),
-              ],
-            ),
           ),
-      ],
+          TextButton(
+            onPressed: conversation.items.isEmpty
+                ? null
+                : state.newConversation,
+            child: const Text('New chat'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -226,27 +240,44 @@ class _ItemView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (item) {
-    OperatorMessage(:final text) => Container(
-      margin: const EdgeInsets.only(top: 10, bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: context.colors.secondaryContainer,
-        borderRadius: BorderRadius.circular(4),
+    OperatorMessage(:final text) => Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        margin: const EdgeInsets.only(
+          left: Space.xxl,
+          top: Space.l,
+          bottom: Space.m,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.l,
+          vertical: Space.m,
+        ),
+        decoration: BoxDecoration(
+          color: context.colors.primaryContainer,
+          borderRadius: const BorderRadius.all(
+            Corner.panel,
+          ).copyWith(bottomRight: const Radius.circular(6)),
+        ),
+        child: SelectableText(
+          text,
+          style: context.text.bodyLarge!.copyWith(
+            color: context.colors.onPrimaryContainer,
+          ),
+        ),
       ),
-      child: SelectableText(text),
     ),
     AssistantText(:final text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: SelectableText(text.trim()),
+      padding: const EdgeInsets.symmetric(vertical: Space.s),
+      child: SelectableText(text.trim(), style: context.text.bodyLarge),
     ),
     AssistantProgress(:final text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
       child: Text(text.trim(), style: context.text.bodySmall),
     ),
     final ToolUse use => _ToolView(use: use),
     Notice(:final text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text(text, style: TextStyle(color: context.states.bad)),
+      padding: const EdgeInsets.symmetric(vertical: Space.s),
+      child: Note(text),
     ),
   };
 }
@@ -273,51 +304,87 @@ class _ToolViewState extends State<_ToolView> {
       ToolState.failed => ('failed', context.states.bad),
       ToolState.stopped => ('stopped', context.states.off),
     };
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.colors.outline),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: InkWell(
-        onTap: () => setState(() => _open = !_open),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    use.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      summarize(use.name, use.input),
-                      style: monospace,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  StateLabel(state, color),
-                ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: context.colors.surfaceContainer,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Corner.control),
+          side: BorderSide(color: context.colors.outlineVariant),
+        ),
+        child: Semantics(
+          expanded: _open,
+          child: InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.m,
+                vertical: 10,
               ),
-              if (use.pictures.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      for (final picture in use.pictures) _Thumbnail(picture),
+                      Expanded(
+                        child: Text(
+                          use.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.labelMedium!.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: Space.s),
+                      Flexible(
+                        child: DefaultTextStyle.merge(
+                          style: context.text.labelMedium!.copyWith(
+                            color: use.state == ToolState.failed
+                                ? color
+                                : context.colors.onSurfaceVariant,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: StateLabel(
+                              state,
+                              color,
+                              isBusy: use.state == ToolState.running,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              if (_open) ToolDetails(use.input, use.result),
-            ],
+                  const SizedBox(height: 2),
+                  Text(
+                    summarize(use.name, use.input),
+                    style: monospace.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (use.pictures.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.s),
+                      child: Wrap(
+                        spacing: Space.s,
+                        runSpacing: Space.s,
+                        children: [
+                          for (final picture in use.pictures)
+                            _Thumbnail(picture),
+                        ],
+                      ),
+                    ),
+                  Unfold(
+                    isOpen: _open,
+                    child: ToolDetails(use.input, use.result),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -333,18 +400,31 @@ class _Thumbnail extends StatelessWidget {
 
   void _enlarge(BuildContext context) => showDialog<void>(
     context: context,
-    builder: (context) => Dialog(
-      insetPadding: const EdgeInsets.all(16),
+    builder: (context) => Dialog.fullscreen(
+      backgroundColor: context.states.picture,
       child: Stack(
-        alignment: Alignment.topRight,
         children: [
-          InteractiveViewer(maxScale: 6, child: Image.memory(picture.bytes)),
-          Padding(
-            padding: const EdgeInsets.all(6),
-            child: IconButton.filled(
-              tooltip: 'Close',
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(context),
+          Positioned.fill(
+            child: InteractiveViewer(
+              maxScale: 6,
+              child: Center(child: Image.memory(picture.bytes)),
+            ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.m),
+                child: IconButton(
+                  style: IconButton.styleFrom(
+                    backgroundColor: context.colors.surfaceContainer,
+                    foregroundColor: context.colors.onSurface,
+                  ),
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
             ),
           ),
         ],
@@ -352,20 +432,31 @@ class _Thumbnail extends StatelessWidget {
     ),
   );
 
+  static const _height = 140.0;
+
   @override
   Widget build(BuildContext context) => Tooltip(
     message: 'Enlarge the picture',
-    child: InkWell(
-      onTap: () => _enlarge(context),
-      child: ConstrainedBox(
-        // Takes its room before the picture is decoded.
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 120),
-        child: Image.memory(
-          picture.bytes,
-          height: 120,
-          cacheHeight: (120 * MediaQuery.devicePixelRatioOf(context)).round(),
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const Text('The picture cannot be shown.'),
+    child: Material(
+      color: context.colors.surfaceContainerHigh,
+      borderRadius: const BorderRadius.all(Corner.key),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _enlarge(context),
+        child: ConstrainedBox(
+          // Takes its room before the picture is decoded.
+          constraints: const BoxConstraints(minWidth: 48, minHeight: _height),
+          child: Image.memory(
+            picture.bytes,
+            height: _height,
+            cacheHeight: (_height * MediaQuery.devicePixelRatioOf(context))
+                .round(),
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const Padding(
+              padding: EdgeInsets.all(Space.m),
+              child: Text('The picture cannot be shown.'),
+            ),
+          ),
         ),
       ),
     ),

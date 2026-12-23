@@ -24,3 +24,14 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/AtkinsonHyperlegibleNext-OFL.txt
+    - assets/fonts/CascadiaMono-OFL.txt
+  fonts:
+    # Variable fonts, unchanged. Both under the SIL Open Font License.
+    - family: Atkinson Hyperlegible Next
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegibleNext.ttf
+    - family: Cascadia Mono
+      fonts:
+        - asset: assets/fonts/CascadiaMono.ttf

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../core/backend.dart';
 import 'common.dart';
+import 'edges.dart';
 import 'theme.dart';
 
 /// Single commands, or a shell that stays open.
@@ -29,75 +30,66 @@ class _ShellPageState extends State<ShellPage> {
     final agent = AppScope.of(context).agent;
     if (agent == null) return NoAgent(openDevicePage: widget.openDevicePage);
     if (agent.shells.isEmpty) {
-      return const Missing('The agent found no shell on the client.');
+      return const PageFrame(
+        child: Missing(
+          'The agent found no shell on the client.',
+          icon: Icons.terminal,
+        ),
+      );
     }
     final shell = agent.shells.contains(_shell) ? _shell! : agent.shells.first;
     return LayoutBuilder(
-      builder: (context, size) =>
-          // In landscape, an on-screen keyboard leaves room for little else.
-          _build(context, agent, shell, showChoice: size.maxHeight > 240),
+      builder: (context, size) {
+        // In landscape, an on-screen keyboard leaves room for little else.
+        final room = size.maxHeight - MediaQuery.paddingOf(context).vertical;
+        final top = room > 200 ? _choices(context, agent, shell) : null;
+        // A new agent connection has none of the old sessions.
+        return IndexedStack(
+          key: ValueKey(agent.sessionCode),
+          index: _interactive ? 1 : 0,
+          sizing: StackFit.expand,
+          children: [
+            _Commands(shell: shell, top: top),
+            _Terminal(shell: shell, top: top),
+          ],
+        );
+      },
     );
   }
 
-  Widget _build(
-    BuildContext context,
-    AgentInfo agent,
-    String shell, {
-    required bool showChoice,
-  }) {
-    return Column(
-      children: [
-        if (showChoice) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Commands')),
-                      ButtonSegment(value: true, label: Text('Terminal')),
-                    ],
-                    selected: {_interactive},
-                    onSelectionChanged: (selection) =>
-                        setState(() => _interactive = selection.first),
+  Widget _choices(BuildContext context, AgentInfo agent, String shell) {
+    final mode = Segments(
+      options: const {false: 'Commands', true: 'Terminal'},
+      selected: _interactive,
+      onSelected: (interactive) => setState(() => _interactive = interactive),
+    );
+    final shells = Choice(
+      tooltip: 'Shell of the client',
+      value: shell,
+      options: {for (final shell in agent.shells) shell: shell},
+      onChanged: (shell) => setState(() => _shell = shell),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.xs),
+      child: context.hasLargeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.xs,
+              children: [mode, shells],
+            )
+          : Row(
+              children: [
+                Flexible(
+                  flex: 3,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: mode,
                   ),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: shell,
-                      isDense: true,
-                      style: context.text.bodyMedium,
-                      items: [
-                        for (final shell in agent.shells)
-                          DropdownMenuItem(value: shell, child: Text(shell)),
-                      ],
-                      onChanged: (shell) => setState(() => _shell = shell),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: Space.s),
+                Flexible(flex: 2, child: shells),
+              ],
             ),
-          ),
-          const Divider(),
-        ],
-        Expanded(
-          // A new agent connection has none of the old sessions.
-          child: IndexedStack(
-            key: ValueKey(agent.sessionCode),
-            index: _interactive ? 1 : 0,
-            sizing: StackFit.expand,
-            children: [
-              _Commands(shell: shell),
-              _Terminal(shell: shell),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
@@ -111,9 +103,10 @@ class _Run {
 }
 
 class _Commands extends StatefulWidget {
-  const _Commands({required this.shell});
+  const _Commands({required this.shell, required this.top});
 
   final String shell;
+  final Widget? top;
 
   @override
   State<_Commands> createState() => _CommandsState();
@@ -134,6 +127,7 @@ class _CommandsState extends State<_Commands> {
   Future<void> _run() async {
     final command = _command.text.trim();
     if (command.isEmpty) return;
+    context.tick();
     _command.clear();
     _focus.requestFocus();
     final run = _Run(
@@ -154,32 +148,33 @@ class _CommandsState extends State<_Commands> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: _runs.isEmpty
-            ? const Missing(
-                'Each command runs in a process of its own. Folders and '
-                'variables do not carry over to the next one; use the terminal '
-                'for that.',
-              )
-            : ListView.builder(
-                reverse: true,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: _runs.length,
-                itemBuilder: (context, index) =>
-                    _RunView(run: _runs[_runs.length - 1 - index]),
-              ),
-      ),
-      const Divider(),
-      _InputLine(
-        controller: _command,
-        focusNode: _focus,
-        hint: 'Command',
-        action: 'Run',
-        onSubmit: _run,
-      ),
-    ],
+  Widget build(BuildContext context) => PageFrame(
+    top: widget.top,
+    bottom: _InputLine(
+      controller: _command,
+      focusNode: _focus,
+      hint: 'Command',
+      action: 'Run',
+      onSubmit: _run,
+    ),
+    child: Builder(
+      builder: (context) => _runs.isEmpty
+          ? const Missing(
+              'Each command runs in a process of its own. Folders and '
+              'variables do not carry over to the next one; use the terminal '
+              'for that.',
+              icon: Icons.terminal,
+            )
+          : ListView.separated(
+              physics: onlyWhenLonger,
+              reverse: true,
+              padding: context.edges(vertical: Space.l),
+              itemCount: _runs.length,
+              separatorBuilder: (_, _) => const Divider(height: Space.xl),
+              itemBuilder: (context, index) =>
+                  _RunView(run: _runs[_runs.length - 1 - index]),
+            ),
+    ),
   );
 }
 
@@ -189,30 +184,58 @@ class _RunView extends StatelessWidget {
   final _Run run;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SelectableText(
-                '> ${run.command}',
-                style: monospace.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: context.colors.primary,
-                ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Text(
+              '> ',
+              style: monospace.copyWith(
+                fontWeight: FontWeight.w600,
+                color: context.colors.primary,
               ),
             ),
-            if (run.output == null)
-              TextButton(onPressed: run.call.stop, child: const Text('Stop')),
+          ),
+          Expanded(
+            child: SelectableText(
+              run.command,
+              style: monospace.copyWith(
+                fontWeight: FontWeight.w600,
+                color: context.colors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: Space.xs),
+      if (run.output case final output?)
+        SelectableText(
+          output,
+          style: monospace.copyWith(color: context.colors.onSurface),
+        )
+      else
+        Row(
+          children: [
+            Expanded(
+              child: StateLabel('Running', context.states.busy, isBusy: true),
+            ),
+            TextButton(
+              onPressed: () {
+                context.thud();
+                run.call.stop();
+              },
+              style: TextButton.styleFrom(
+                backgroundColor: context.states.badContainer,
+                foregroundColor: context.states.bad,
+              ),
+              child: const Text('Stop'),
+            ),
           ],
         ),
-        SelectableText(run.output ?? 'Running', style: monospace),
-      ],
-    ),
+    ],
   );
 }
 
@@ -232,34 +255,27 @@ class _InputLine extends StatelessWidget {
   final VoidCallback onSubmit;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(10),
-    child: Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: controller,
-            focusNode: focusNode,
-            style: monospace,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(hintText: hint),
-            onSubmitted: (_) => onSubmit(),
-            // Keep the focus and the keyboard on phones.
-            onEditingComplete: () {},
-          ),
-        ),
-        const SizedBox(width: 8),
-        FilledButton(onPressed: onSubmit, child: Text(action)),
-      ],
+  Widget build(BuildContext context) => Composer(
+    field: TextField(
+      controller: controller,
+      focusNode: focusNode,
+      style: monospace.copyWith(fontSize: 15, color: context.colors.onSurface),
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: Composer.decoration(hint),
+      onSubmitted: (_) => onSubmit(),
+      // Keep the focus and the keyboard on phones.
+      onEditingComplete: () {},
     ),
+    button: FilledButton(onPressed: onSubmit, child: Text(action)),
   );
 }
 
 class _Terminal extends StatefulWidget {
-  const _Terminal({required this.shell});
+  const _Terminal({required this.shell, required this.top});
 
   final String shell;
+  final Widget? top;
 
   @override
   State<_Terminal> createState() => _TerminalState();
@@ -363,100 +379,124 @@ class _TerminalState extends State<_Terminal> {
   @override
   Widget build(BuildContext context) {
     if (_session == null && _output.isEmpty) {
-      return Missing(
-        'A shell that stays open. It keeps its folder and variables and can '
-        'run programs that ask questions.',
-        action: FilledButton(
-          onPressed: _open,
-          child: Text('Open ${widget.shell}'),
+      return PageFrame(
+        top: widget.top,
+        child: Missing(
+          'A shell that stays open. It keeps its folder and variables and can '
+          'run programs that ask questions.',
+          icon: Icons.terminal,
+          action: FilledButton(
+            onPressed: _open,
+            child: Text('Open ${widget.shell}'),
+          ),
         ),
       );
     }
     return LayoutBuilder(
-      builder: (context, size) =>
-          _build(context, showKeys: size.maxHeight > 160),
+      builder: (context, size) => _build(
+        context,
+        showKeys: size.maxHeight - MediaQuery.paddingOf(context).vertical > 120,
+      ),
     );
   }
 
-  Widget _build(BuildContext context, {required bool showKeys}) {
-    final keys = [
-      for (final (label, input) in const [
-        ('Ctrl+C', '\x03'),
-        ('Ctrl+D', '\x04'),
-        ('Tab', '\t'),
-        ('Esc', '\x1b'),
-        ('Up', '\x1b[A'),
-        ('Down', '\x1b[B'),
-      ])
-        OutlinedButton(onPressed: () => _send(input), child: Text(label)),
-      OutlinedButton(onPressed: _close, child: const Text('Close shell')),
-    ];
-    return Column(
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            // Reversed: the last line stays visible when an on-screen keyboard
-            // opens. Short output still starts at the top.
-            builder: (context, size) => SingleChildScrollView(
-              controller: _scroll,
-              reverse: true,
-              child: Container(
-                constraints: BoxConstraints(minHeight: size.maxHeight),
-                padding: const EdgeInsets.all(14),
-                alignment: Alignment.topLeft,
-                child: SelectableText(_output, style: monospace),
-              ),
-            ),
-          ),
-        ),
-        const Divider(),
-        if (_session == null)
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton(
-                onPressed: _open,
-                child: Text('Open ${widget.shell}'),
-              ),
+  Widget _build(BuildContext context, {required bool showKeys}) => PageFrame(
+    top: widget.top,
+    bottom: _session == null
+        ? Padding(
+            padding: const EdgeInsets.all(Space.m),
+            child: FilledButton(
+              onPressed: _open,
+              child: Text('Open ${widget.shell}'),
             ),
           )
-        else ...[
-          if (showKeys)
-            context.isPhone
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                      child: Row(spacing: 6, children: keys),
-                    ),
-                  )
-                : Container(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                    child: Wrap(spacing: 6, runSpacing: 6, children: keys),
-                  ),
-          CallbackShortcuts(
-            bindings: {
-              if (!_hasSelection)
-                const SingleActivator(
-                  LogicalKeyboardKey.keyC,
-                  control: true,
-                ): () =>
-                    _send('\x03'),
-            },
-            child: _InputLine(
-              controller: _input,
-              focusNode: _focus,
-              hint: 'Input',
-              action: 'Send',
-              onSubmit: _submit,
-            ),
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showKeys) _keys(context),
+              CallbackShortcuts(
+                bindings: {
+                  if (!_hasSelection)
+                    const SingleActivator(
+                      LogicalKeyboardKey.keyC,
+                      control: true,
+                    ): () =>
+                        _send('\x03'),
+                },
+                child: _InputLine(
+                  controller: _input,
+                  focusNode: _focus,
+                  hint: 'Input',
+                  action: 'Send',
+                  onSubmit: _submit,
+                ),
+              ),
+            ],
           ),
-        ],
-      ],
-    );
+    child: LayoutBuilder(
+      // Reversed: the last line stays visible when an on-screen keyboard
+      // opens. Short output still starts at the top.
+      builder: (context, size) => SingleChildScrollView(
+        controller: _scroll,
+        reverse: true,
+        child: Container(
+          constraints: BoxConstraints(minHeight: size.maxHeight),
+          padding: context.edges(),
+          alignment: Alignment.topLeft,
+          child: SelectableText(
+            _output,
+            style: monospace.copyWith(color: context.colors.onSurface),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _keys(BuildContext context) {
+    final keys = [
+      for (final (label, icon, input) in const [
+        ('Ctrl+C', null, '\x03'),
+        ('Ctrl+D', null, '\x04'),
+        ('Tab', null, '\t'),
+        ('Esc', null, '\x1b'),
+        ('Up', Icons.arrow_upward, '\x1b[A'),
+        ('Down', Icons.arrow_downward, '\x1b[B'),
+      ])
+        KeyCap(label: label, icon: icon, onPressed: () => _send(input)),
+    ];
+    return context.isPhone
+        ? Padding(
+            padding: const EdgeInsets.only(top: Space.xs, right: Space.xs),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.m),
+                    child: Row(spacing: 6, children: keys),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close shell',
+                  onPressed: _close,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          )
+        : Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 0),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ...keys,
+                TextButton(onPressed: _close, child: const Text('Close shell')),
+              ],
+            ),
+          );
   }
 
   bool get _hasSelection =>

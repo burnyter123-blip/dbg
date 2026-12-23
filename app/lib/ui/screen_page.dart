@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../screen/remote_screen.dart';
 import '../settings.dart';
 import 'common.dart';
+import 'edges.dart';
 import 'hid_input.dart';
 import 'keyboard_input.dart';
 import 'screen_surface.dart';
@@ -103,58 +106,98 @@ class _ScreenPageState extends State<ScreenPage> {
       builder: (context, _) => _screen.phase == ScreenPhase.off
           ? _buildOff(context, agent)
           : LayoutBuilder(
-              builder: (context, size) =>
-                  _buildView(context, agent, size.maxHeight),
+              builder: (context, size) => _buildView(
+                context,
+                agent,
+                size.maxHeight - MediaQuery.paddingOf(context).vertical,
+              ),
             ),
     );
   }
 
-  Widget _buildOff(BuildContext context, AgentInfo agent) => Missing(
-    [
-      ?_screen.problem,
-      'See the screen of ${agent.name} and use its mouse from here. The '
-          'picture comes over Bluetooth: it can be coarse while things move and '
-          'gets sharp when they stand still. It stops when you leave this page.',
-    ].join('\n\n'),
-    action: FilledButton(
-      onPressed: _screen.start,
-      child: const Text('Show the screen'),
+  Widget _buildOff(BuildContext context, AgentInfo agent) => PageFrame(
+    child: Missing(
+      [
+        ?_screen.problem,
+        'See the screen of ${agent.name} and use its mouse from here. The '
+            'picture comes over Bluetooth: it can be coarse while things move '
+            'and gets sharp when they stand still. It stops when you leave '
+            'this page.',
+      ].join('\n\n'),
+      icon: Icons.desktop_windows_outlined,
+      action: FilledButton(
+        onPressed: () {
+          context.tick();
+          _screen.start();
+        },
+        child: const Text('Show the screen'),
+      ),
     ),
   );
 
   Widget _buildView(BuildContext context, AgentInfo agent, double height) {
-    final isCramped = height < 260;
     final surface = Expanded(child: _buildSurface(context, agent));
     final keyboard = Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+      padding: const EdgeInsets.only(top: Space.s),
       child: KeyboardInput(key: _keyboardKey, sender: _keys, isCompact: true),
     );
     if (widget.isFullScreen) {
-      return Column(
-        children: [
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                surface,
-                SingleChildScrollView(child: Column(children: _touchTools())),
-              ],
-            ),
+      return Theme(
+        // Nothing next to the picture should be brighter than it.
+        data: buildTheme(
+          Brightness.dark,
+          touch: true,
+          contrast: MediaQuery.highContrastOf(context),
+        ),
+        child: Builder(
+          builder: (context) => Column(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    surface,
+                    Material(
+                      color: context.colors.surface,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(Space.xs),
+                        child: Column(children: _touchTools()),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_hasKeyboard)
+                Material(color: context.colors.surface, child: keyboard),
+            ],
           ),
-          if (_hasKeyboard) keyboard,
-        ],
+        ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!(_hasKeyboard && isCramped)) ...[
-          _buildBar(context),
-          const Divider(),
+    final hasBars = !(_hasKeyboard && height < 260);
+    final isOneLine =
+        !context.isPhone || MediaQuery.sizeOf(context).width >= 700;
+    return Padding(
+      padding: MediaQuery.paddingOf(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hasBars) _buildFacts(context, hasTools: isOneLine),
+          surface,
+          if (_hasKeyboard) keyboard,
+          if (hasBars && !isOneLine)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.s,
+                vertical: Space.xs,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: _phoneTools(context),
+              ),
+            ),
         ],
-        surface,
-        if (_hasKeyboard) keyboard,
-      ],
+      ),
     );
   }
 
@@ -175,6 +218,7 @@ class _ScreenPageState extends State<ScreenPage> {
         const _Overlay(
           'The PC shows a confirmation prompt or the lock screen. The person '
           'at the PC has to answer it.',
+          isBlocking: true,
         )
       else if (_screen.phase == ScreenPhase.starting)
         _Overlay(
@@ -191,24 +235,32 @@ class _ScreenPageState extends State<ScreenPage> {
 
   /// The facts have their own fixed place: a bar that changes its height would
   /// change the size of the picture, too.
-  Widget _buildBar(BuildContext context) {
+  Widget _buildFacts(BuildContext context, {required bool hasTools}) {
     final image = _screen.picture?.image;
+    final speed =
+        '${_screen.framesPerSecond.toStringAsFixed(1)} fps,  '
+        '${formatSize(_screen.bytesPerSecond)}/s';
     final facts = Text(
-      [
-        if (image != null) '${image.width} × ${image.height}',
-        '${_screen.framesPerSecond.toStringAsFixed(1)} fps',
-        '${formatSize(_screen.bytesPerSecond)}/s',
-      ].join(',  '),
-      maxLines: 1,
+      image == null ? speed : '$speed\n${image.width} × ${image.height}',
+      maxLines: context.hasLargeText ? 1 : 2,
       overflow: TextOverflow.ellipsis,
-      style: context.text.bodySmall,
+      textAlign: TextAlign.right,
+      style: context.text.labelSmall!.copyWith(
+        color: context.colors.onSurfaceVariant,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
     );
-    const widest = BoxConstraints(maxWidth: 130);
+    Widget choice(Widget button) => Flexible(
+      flex: 3,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 136),
+        child: button,
+      ),
+    );
     final choices = [
-      if (_screen.screens.length > 1)
-        ConstrainedBox(
-          constraints: widest,
-          child: _Choice(
+      if (_screen.screens.length > 1) ...[
+        choice(
+          Choice(
             tooltip: 'Screen',
             value: _screen.selected!,
             options: {
@@ -220,9 +272,10 @@ class _ScreenPageState extends State<ScreenPage> {
             onChanged: _screen.select,
           ),
         ),
-      ConstrainedBox(
-        constraints: widest,
-        child: _Choice(
+        const SizedBox(width: Space.s),
+      ],
+      choice(
+        Choice(
           tooltip: 'Picture',
           value: AppScope.read(context).settings.screenQuality,
           options: {
@@ -231,51 +284,76 @@ class _ScreenPageState extends State<ScreenPage> {
           onChanged: (quality) => _screen.quality = quality,
         ),
       ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Align(alignment: Alignment.centerRight, child: facts),
-      ),
-      const SizedBox(width: 8),
     ];
-    final tools = context.isPhone
-        ? [
-            IconButton(
-              tooltip: 'Stop the view',
-              icon: const Icon(Icons.stop),
-              onPressed: _screen.stop,
-            ),
-            ..._touchTools(),
-          ]
-        : [
-            Flexible(
-              child: OutlinedButton(
-                onPressed: _screen.stop,
-                child: const Text(
-                  'Stop the view',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(child: _buildCaptureButton()),
-          ];
+    if (context.hasLargeText && !hasTools) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.m,
+          vertical: Space.xs,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: choices),
+            facts,
+          ],
+        ),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      child: MediaQuery.sizeOf(context).width >= 700
-          ? Row(
+      padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.l, Space.xs),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
               children: [
-                ...tools,
-                Expanded(flex: 3, child: Row(children: choices)),
-              ],
-            )
-          : Column(
-              children: [
-                Row(children: tools),
-                Row(children: choices),
+                if (hasTools) ...[
+                  if (context.isPhone)
+                    ..._phoneTools(context)
+                  else ...[
+                    Flexible(
+                      flex: 2,
+                      child: OutlinedButton(
+                        onPressed: _screen.stop,
+                        child: const Text(
+                          'Stop the view',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.xs),
+                    Flexible(flex: 3, child: _buildCaptureButton()),
+                  ],
+                  const SizedBox(width: Space.s),
+                ],
+                ...choices,
               ],
             ),
+          ),
+          const SizedBox(width: Space.s),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: facts,
+          ),
+        ],
+      ),
     );
   }
+
+  List<Widget> _phoneTools(BuildContext context) => [
+    IconButton(
+      tooltip: 'Stop the view',
+      color: context.states.bad,
+      style: IconButton.styleFrom(
+        backgroundColor: context.states.badContainer,
+        foregroundColor: context.states.bad,
+      ),
+      icon: const Icon(Icons.stop_rounded),
+      onPressed: _screen.stop,
+    ),
+    ..._touchTools(),
+  ];
 
   Widget _buildCaptureButton() => ListenableBuilder(
     listenable: _captureFocus,
@@ -289,6 +367,7 @@ class _ScreenPageState extends State<ScreenPage> {
           _captureFocus.hasFocus
               ? 'Stop sending keys (right Ctrl)'
               : 'Send my keys',
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
       ),
@@ -306,6 +385,7 @@ class _ScreenPageState extends State<ScreenPage> {
             : Icons.near_me_outlined,
       ),
       onPressed: () {
+        context.tick();
         setState(() => _holdsWhileDragging = !_holdsWhileDragging);
         showMessage(
           context,
@@ -332,17 +412,35 @@ class _ScreenPageState extends State<ScreenPage> {
       onPressed: () => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          content: const SingleChildScrollView(
-            child: Text(
-              'Tap: left click\n'
-              'Tap twice: double click\n'
-              'Press long: right click\n'
-              'Move one finger: drag, or move the pointer, as chosen with the '
-              'hand button\n'
-              'Pinch: enlarge the picture\n'
-              'Move two fingers: scroll on the PC, or move the picture while '
-              'it is enlarged',
-            ),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (gesture, effect) in const [
+                ('Tap', 'left click'),
+                ('Tap twice', 'double click'),
+                ('Press long', 'right click'),
+                (
+                  'Move one finger',
+                  'drag, or move the pointer, as chosen with the hand button',
+                ),
+                ('Pinch', 'enlarge the picture'),
+                (
+                  'Move two fingers',
+                  'scroll on the PC, or move the picture while it is enlarged',
+                ),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(gesture, style: context.text.titleSmall),
+                      Text(effect, style: context.text.bodySmall),
+                    ],
+                  ),
+                ),
+            ],
           ),
           actions: [
             TextButton(
@@ -363,62 +461,64 @@ class _ScreenPageState extends State<ScreenPage> {
   ];
 }
 
-/// A button that names the current choice and opens the others.
-class _Choice<T> extends StatelessWidget {
-  const _Choice({
-    required this.tooltip,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String tooltip;
-  final T value;
-  final Map<T, String> options;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) => PopupMenuButton<T>(
-    tooltip: tooltip,
-    initialValue: value,
-    onSelected: onChanged,
-    itemBuilder: (_) => [
-      for (final MapEntry(:key, :value) in options.entries)
-        PopupMenuItem(value: key, child: Text(value)),
-    ],
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(8, 10, 4, 10),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(options[value]!, overflow: TextOverflow.ellipsis),
-          ),
-          const Icon(Icons.arrow_drop_down, size: 20),
-        ],
-      ),
-    ),
-  );
-}
-
 /// A text over the picture.
 class _Overlay extends StatelessWidget {
-  const _Overlay(this.text);
+  const _Overlay(this.text, {this.isBlocking = false});
 
   final String text;
 
+  /// The picture is an old one and takes no input.
+  final bool isBlocking;
+
   @override
-  Widget build(BuildContext context) => Center(
-    child: Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(14),
-      constraints: const BoxConstraints(maxWidth: 420),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        border: Border.all(color: context.colors.outline),
-        borderRadius: BorderRadius.circular(4),
+  Widget build(BuildContext context) {
+    // Gets smaller rather than hiding the end of the text.
+    final card = LayoutBuilder(
+      builder: (context, size) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Container(
+          margin: const EdgeInsets.all(Space.l),
+          padding: const EdgeInsets.all(Space.l),
+          constraints: BoxConstraints(
+            maxWidth: min(420, size.maxWidth - 2 * Space.l),
+          ),
+          decoration: BoxDecoration(
+            color: isBlocking
+                ? context.states.elevated
+                : context.colors.surfaceContainer,
+            borderRadius: const BorderRadius.all(Corner.panel),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isBlocking) ...[
+                Icon(
+                  Icons.lock_person_outlined,
+                  color: context.states.onElevated,
+                ),
+                const SizedBox(width: Space.m),
+              ],
+              Flexible(
+                child: Text(
+                  text,
+                  style: isBlocking
+                      ? context.text.titleSmall!.copyWith(
+                          color: context.states.onElevated,
+                        )
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      child: Text(text),
-    ),
-  );
+    );
+    return Semantics(
+      liveRegion: true,
+      child: isBlocking
+          ? ColoredBox(color: const Color(0xB3000000), child: card)
+          : card,
+    );
+  }
 }

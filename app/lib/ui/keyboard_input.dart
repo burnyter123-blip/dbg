@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'common.dart';
+import 'edges.dart';
 import 'hid_input.dart';
 import 'theme.dart';
 
@@ -12,6 +13,13 @@ const _modifierKeys = [
   ('AltGr', 'altgr'),
   ('Win', 'win'),
 ];
+
+const _arrows = {
+  'Left': Icons.arrow_back,
+  'Down': Icons.arrow_downward,
+  'Up': Icons.arrow_upward,
+  'Right': Icons.arrow_forward,
+};
 
 final _keyRows = <List<(String, List<String>)>>[
   const [
@@ -92,56 +100,58 @@ class _KeyboardInputState extends State<KeyboardInput> {
     _text.clear();
   }
 
-  Widget _key(String label, List<String> names) => OutlinedButton(
-    style: const ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(44, 34)),
-      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
-    ),
+  KeyCap _key(String label, List<String> names) => KeyCap(
+    label: label,
+    icon: _arrows[label],
     onPressed: () => _press(names),
-    child: Text(label),
   );
 
-  Widget _modifier(String label, String name) => FilterChip(
-    label: Text(label),
-    showCheckmark: false,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(4)),
+  KeyCap _modifier(String label, String name) => KeyCap(
+    label: label,
+    isHeld: _modifiers.contains(name),
+    onPressed: () => setState(
+      () => _modifiers.contains(name)
+          ? _modifiers.remove(name)
+          : _modifiers.add(name),
     ),
-    selected: _modifiers.contains(name),
-    onSelected: (on) =>
-        setState(() => on ? _modifiers.add(name) : _modifiers.remove(name)),
   );
 
-  Widget _textField() => Row(
+  Widget _textField(BuildContext context) => Row(
     children: [
       Expanded(
         child: TextField(
           controller: _text,
+          scrollPadding: context.fieldPadding,
           autofocus: widget.isCompact,
           autocorrect: false,
           enableSuggestions: false,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Text to type on the client',
+            fillColor: widget.isCompact ? null : context.colors.surface,
           ),
           onSubmitted: (_) => _sendText(),
           onEditingComplete: () {},
         ),
       ),
-      const SizedBox(width: 8),
+      const SizedBox(width: Space.s),
       FilledButton(onPressed: _sendText, child: const Text('Type')),
     ],
   );
 
   @override
   Widget build(BuildContext context) =>
-      widget.isCompact ? _buildCompact() : _buildFull(context);
+      widget.isCompact ? _buildCompact(context) : _buildFull(context);
 
-  Widget _buildCompact() => Column(
+  Widget _buildCompact(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      _textField(),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.m),
+        child: _textField(context),
+      ),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.xs),
         child: Row(
           spacing: 6,
           children: [
@@ -157,29 +167,21 @@ class _KeyboardInputState extends State<KeyboardInput> {
   Widget _buildFull(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _textField(),
-      const SizedBox(height: 6),
+      _textField(context),
+      const SizedBox(height: Space.s),
       Text(widget.note, style: context.text.bodySmall),
-      const SizedBox(height: 14),
-      Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
+      const SizedBox(height: Space.l),
+      KeyRow(
+        keys: [
           for (final (label, name) in _modifierKeys) _modifier(label, name),
         ],
       ),
-      const SizedBox(height: 4),
+      const SizedBox(height: Space.xs),
       Text('Held for the next key or letter.', style: context.text.bodySmall),
-      const SizedBox(height: 14),
-      for (final row in _keyRows)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final (label, names) in row) _key(label, names)],
-          ),
-        ),
+      for (final row in _keyRows) ...[
+        const SizedBox(height: Space.l),
+        KeyRow(keys: [for (final (label, names) in row) _key(label, names)]),
+      ],
     ],
   );
 }

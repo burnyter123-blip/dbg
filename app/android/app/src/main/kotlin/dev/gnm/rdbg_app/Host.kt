@@ -1,6 +1,7 @@
 package dev.gnm.rdbg_app
 
 import android.annotation.SuppressLint
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.system.Os
+import android.view.accessibility.AccessibilityManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -44,6 +46,9 @@ object Host {
                 if (!documents.handle(call, result)) handle(context, call, result)
             }
         }
+        MethodChannel(messenger, "dev.gnm.rdbg/display").setMethodCallHandler { call, result ->
+            if (call.method == "highContrast") result.success(wantsHighContrast(context)) else result.notImplemented()
+        }
         val bluetooth = MethodChannel(messenger, "dev.gnm.rdbg/bluetooth")
         bluetooth.setMethodCallHandler(Bluetooth(context, bluetooth))
         engine = created
@@ -67,6 +72,18 @@ object Host {
             }
             else -> result.notImplemented()
         }
+    }
+
+    /** Whether the system is set to high contrast, or to outlined text. Flutter does not pass that on. */
+    private fun wantsHighContrast(context: Context): Boolean {
+        val contrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            context.getSystemService(UiModeManager::class.java).contrast
+        } else {
+            0f
+        }
+        val hasOutlinedText = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+            context.getSystemService(AccessibilityManager::class.java).isHighContrastTextEnabled
+        return contrast >= 1f || hasOutlinedText
     }
 
     /** The operator ended the connection outside the app's window. */

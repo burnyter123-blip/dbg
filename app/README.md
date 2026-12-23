@@ -80,4 +80,5 @@ The Kotlin code in `android/app/src/main/kotlin` belongs to `AndroidTransport` a
 `AndroidServices`: `GattLink.kt` is one Bluetooth connection, `Bluetooth.kt` scans
 and pairs, `ConnectionService.kt` shows the notification while connected,
 `Documents.kt` copies files between the system's picker and the app's cache, and
-`Host.kt` keeps the app running without its window.
+`Host.kt` keeps the app running without its window and tells whether the system asks
+for high contrast.
