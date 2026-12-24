@@ -1,0 +1,148 @@
+@font-face {
+  font-family: Geist;
+  src: url('/fonts/Geist.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --brand-yellow: #ffc42e;
+  --brand-ink: #171716;
+  --brand-ink-raised: #21211f;
+  --brand-paper: #fafaf9;
+
+  --vp-font-family-base: Geist, system-ui, sans-serif;
+  --vp-font-family-mono: 'Geist Mono', ui-monospace, monospace;
+  --vp-layout-max-width: 1400px;
+
+  --vp-c-bg: #fafaf9;
+  --vp-c-bg-alt: #f1f0ed;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f1f0ed;
+  --vp-c-divider: #dfded9;
+  --vp-c-gutter: #dfded9;
+  --vp-c-border: #a3a29c;
+  --vp-c-text-1: #171716;
+  --vp-c-text-2: #5b5b56;
+  --vp-c-text-3: #6b6b66;
+
+  /* Yellow is not readable on paper, so links are ink with a yellow line. */
+  --vp-c-brand-1: #171716;
+  --vp-c-brand-2: #3a3a37;
+  --vp-c-brand-3: #171716;
+  --vp-c-brand-soft: rgb(255 196 46 / 28%);
+
+  --vp-c-default-soft: #ebeae6;
+  --vp-code-block-bg: #f1f0ed;
+
+  --state-ok: #17703f;
+  --state-error: #b3261e;
+  --state-error-soft: #fbeae8;
+  --state-warning: #7a5200;
+  --state-warning-soft: #fdf2d6;
+}
+
+.dark {
+  --vp-c-bg: #171716;
+  --vp-c-bg-alt: #1f1f1d;
+  --vp-c-bg-elv: #262624;
+  --vp-c-bg-soft: #242422;
+  --vp-c-divider: #353532;
+  --vp-c-gutter: #353532;
+  --vp-c-border: #6e6e68;
+  --vp-c-text-1: #f2f1ee;
+  --vp-c-text-2: #b4b3ac;
+  --vp-c-text-3: #98978f;
+
+  --vp-c-brand-1: #ffc42e;
+  --vp-c-brand-2: #ffd667;
+  --vp-c-brand-3: #ffc42e;
+  --vp-c-brand-soft: rgb(255 196 46 / 16%);
+
+  --vp-c-default-soft: #2a2a27;
+  --vp-code-block-bg: #1f1f1d;
+
+  --state-ok: #6fce97;
+  --state-error: #ff9d92;
+  --state-error-soft: #3a201d;
+  --state-warning: #ffc966;
+  --state-warning-soft: #342a14;
+}
+
+.dark .only-light,
+html:not(.dark) .only-dark {
+  display: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--vp-c-text-1);
+  outline-offset: 2px;
+}
+
+.VPSidebarItem.is-active > .item > .link > .text {
+  font-weight: 600;
+}
+.VPSidebarItem.is-active > .item > .link > .text,
+.VPNavBarMenuLink.active {
+  text-decoration: underline;
+  text-decoration-color: var(--brand-yellow);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+.vp-doc a:not(.header-anchor) {
+  color: var(--vp-c-text-1);
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--brand-yellow);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.vp-doc a:not(.header-anchor):hover {
+  text-decoration-color: currentColor;
+}
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3 {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.vp-doc :not(pre) > code {
+  color: var(--vp-c-text-1);
+}
+.vp-doc .screenshot {
+  margin: 24px 0;
+}
+.vp-doc details {
+  margin: 16px 0;
+}
+.vp-doc summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.state {
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+}
+.state.tested {
+  color: var(--state-ok);
+}
+
+/* Only pages with a sidebar have something to show in it. */
+.VPLocalNav:not(.has-sidebar) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

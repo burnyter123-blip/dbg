@@ -1,0 +1,66 @@
+# Tests and builds the website in docs/, with the files of the latest release.
+#
+# The result is the artifact "website". Nothing is published yet: add a job for that here once it is
+# clear where the website will be. Set DOCS_BASE if it is not at the root of its domain.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/website.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: node:24-bookworm
+    defaults:
+      run:
+        shell: bash
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A release would otherwise build the website of its tag.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Test
+        run: pnpm test
+
+      - name: Copy the files of the latest release
+        run: pnpm firmware
+        env:
+          FORGEJO_TOKEN: ${{ github.token }}
+
+      - name: Build
+        run: pnpm build
+
+      - name: Try the flasher in a browser
+        run: |
+          apt-get update -qq
+          apt-get install -qq --no-install-recommends chromium
+          CHROME=/usr/bin/chromium pnpm test:flow
+
+      # On GitHub, use actions/upload-artifact instead. Its present versions do not work on Forgejo,
+      # and GitHub does not have this one.
+      - uses: forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
+        with:
+          name: website
+          path: docs/.vitepress/dist
+          if-no-files-found: error

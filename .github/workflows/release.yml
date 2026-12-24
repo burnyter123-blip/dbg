@@ -1,0 +1,63 @@
+# Builds everything that the website needs for a tag such as v0.1.0, and puts it into a release.
+#
+# Runs on Forgejo Actions and on GitHub Actions. All it needs is git, curl and docker with buildx:
+# the tools are in ../release.Dockerfile. If no runner has docker, do the same steps by hand, see
+# docs/development/building.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  release:
+    # GitHub has no runner of this name. Set the variable to ubuntu-latest there.
+    runs-on: ${{ vars.DOCKER_RUNNER || 'docker' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+      TOKEN: ${{ github.token }}
+      SERVER: ${{ github.server_url }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      # Without actions/checkout, which is in another place on every server.
+      - name: Check out
+        run: |
+          set -euo pipefail
+          git init -q .
+          credentials=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraHeader=Authorization: Basic $credentials" \
+            fetch -q --depth 1 "$SERVER/$REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Build the firmware
+        run: docker build -f .github/release.Dockerfile --target firmware --output firmware/dist .
+
+      - name: Build the agents
+        run: docker build -f .github/release.Dockerfile --target agents --output rdbg/dist .
+
+      # Without the cache of docker, so that it has the present packages of Debian.
+      - name: Build the rescue system
+        run: rescue/build.sh --no-cache
+
+      - name: Collect the files of the SD card
+        run: docker build -f .github/release.Dockerfile --target card --output sdcard/dist .
+
+      - name: Publish
+        run: .github/publish.sh "$TAG" firmware/dist sdcard/dist
+
+      # A release that a workflow has made may not start other workflows by itself.
+      - name: Build the website with the new files
+        env:
+          API: ${{ github.api_url }}/repos/${{ github.repository }}
+        run: |
+          curl -fsS -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"ref": "${{ github.event.repository.default_branch }}"}' \
+            "$API/actions/workflows/website.yml/dispatches" ||
+            echo 'The website was not started. Run the workflow "Website" by hand.'

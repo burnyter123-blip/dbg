@@ -1,0 +1,46 @@
+# The app
+
+The app runs on Android 8 or newer and on Linux with BlueZ. It is the same app on both. A wide window shows Claude next to the page you are on.
+
+<Screenshot name="desktop" alt="The app on Linux with a terminal on the PC and the chat with Claude next to it" />
+
+## Screen
+
+Shows the screen of the PC. You can click, scroll and type in it. The clicks and keys come from the dongle, so they also work in windows with administrator rights.
+
+The live view uses most of the Bluetooth link. It starts with a button and stops when you leave the page. When much of the picture changes, it first gets coarse and then sharp again. We measured 7 to 9 pictures a second at a rate of 100 kbit/s.
+
+Some things cannot be seen:
+
+- **Windows** hides the question for administrator rights and the lock screen from all programs. The person at the PC answers them.
+- **Linux with Wayland** asks the person at the PC first which screen may be shared. If the agent runs as root, it sees all screens without that question.
+
+## Terminal
+
+“Open shell” keeps one shell open, as if you were sitting at the PC. “Single commands” runs one command after the other and shows how each one ended. You can choose the shell, such as PowerShell or cmd on Windows and bash or sh on Linux.
+
+## Files
+
+View and edit text files, create folders, move and delete, upload and download. After a transfer, both sides compare the checksum of the file.
+
+<Screenshot name="phone-files" alt="The files of the PC in the app on a phone" is-phone />
+
+## Keyboard and mouse
+
+This page works without the agent, because the dongle is a real USB keyboard and mouse to the PC. Use it in the BIOS, at the login screen, or when the PC has no working keyboard.
+
+- Choose the keyboard layout that is set on the PC.
+- Text is refused while Caps Lock is on at the PC.
+- On Linux, the right Ctrl key stops sending your keys to the PC.
+
+## Actions
+
+Prepared repairs with questions. See [Actions](/guide/actions).
+
+## Activity
+
+Lists what has been done on the PC, by you, by Claude and by Claude Code. Live keyboard and mouse input is not in this list.
+
+## Dongle
+
+Shows the version of the firmware, the state of the SD card and which drive the PC sees. Here you turn on the [rescue system](/guide/rescue) and disconnect.
