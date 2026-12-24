@@ -4,17 +4,21 @@
 #include "ff.h"
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "medium.h"
 #include "nvs.h"
 #include "sdmmc_cmd.h"
+#include "tusb.h"
 #include <ctype.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/param.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -33,6 +37,17 @@
 static const char *TAG = "storage";
 
 static sdmmc_card_t *card;
+
+/* Read before the PC asks for it. */
+#define AHEAD_BLOCKS (CFG_TUD_MSC_EP_BUFSIZE / STORAGE_BLOCK_SIZE)
+static struct {
+    uint32_t block, blocks;
+    bool ready;
+    WORD_ALIGNED_ATTR uint8_t data[CFG_TUD_MSC_EP_BUFSIZE];
+} ahead;
+static uint32_t next_block;
+static TaskHandle_t ahead_task;
+static void read_ahead(void *argument);
 static bool label_wrong;
 
 static StaticSemaphore_t lock_storage;
@@ -79,6 +94,9 @@ static const char *show_file(const char *name);
 void storage_init(void)
 {
     lock = xSemaphoreCreateMutexStatic(&lock_storage);
+    static StaticTask_t tcb;
+    static StackType_t stack[3072];
+    ahead_task = xTaskCreateStaticPinnedToCore(read_ahead, "card", sizeof(stack), NULL, 6, stack, &tcb, 0);
     const sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 4;
@@ -154,6 +172,8 @@ static void show(const char *name, int file, uint32_t blocks)
     }
     image_file = file;
     block_count = blocks;
+    ahead.ready = false;
+    ahead.blocks = 0;
     memset(image_name, 0, sizeof(image_name));
     strcpy(image_name, name);
     medium_replace(&medium, blocks > 0);
@@ -248,13 +268,40 @@ static bool read_blocks(uint32_t block, void *buffer, uint32_t blocks)
            read(image_file, buffer, length) == (ssize_t)length;
 }
 
+/* While the USB sends one piece, the next one already comes from the card. */
+static void read_ahead(void *argument)
+{
+    while (true) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        xSemaphoreTake(lock, portMAX_DELAY);
+        ahead.ready = ahead.blocks > 0 && read_blocks(ahead.block, ahead.data, ahead.blocks);
+        xSemaphoreGive(lock);
+    }
+}
+
 bool storage_read(uint32_t block, uint32_t offset, void *buffer, uint32_t length)
 {
     if (offset % STORAGE_BLOCK_SIZE != 0 || length % STORAGE_BLOCK_SIZE != 0) {
         return false;
     }
+    block += offset / STORAGE_BLOCK_SIZE;
+    uint32_t blocks = length / STORAGE_BLOCK_SIZE;
     xSemaphoreTake(lock, portMAX_DELAY);
-    bool success = read_blocks(block + offset / STORAGE_BLOCK_SIZE, buffer, length / STORAGE_BLOCK_SIZE);
+    bool success = true;
+    if (ahead.ready && ahead.block == block && ahead.blocks >= blocks && medium_readable(&medium)) {
+        memcpy(buffer, ahead.data, length);
+    } else {
+        success = read_blocks(block, buffer, blocks);
+    }
+    bool in_order = block == next_block;
+    next_block = block + blocks;
+    ahead.ready = false;
+    ahead.block = next_block;
+    ahead.blocks = success && in_order && next_block < block_count ? MIN(AHEAD_BLOCKS, block_count - next_block) : 0;
+    bool more = ahead.blocks > 0;
     xSemaphoreGive(lock);
+    if (more) {
+        xTaskNotifyGive(ahead_task);
+    }
     return success;
 }

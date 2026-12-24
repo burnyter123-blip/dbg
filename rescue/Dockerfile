@@ -27,10 +27,31 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/release-dongle \
     && cd /lib/modules/*/kernel \
     && rm -rf sound drivers/gpu drivers/media drivers/net/wireless drivers/infiniband drivers/isdn drivers/iio \
         drivers/staging drivers/comedi drivers/accel net/wireless net/mac80211 net/bluetooth drivers/bluetooth \
+        # What only data centres and other computers than PCs have.
+        drivers/xen drivers/vhost drivers/vfio drivers/vdpa drivers/target drivers/w1 drivers/slimbus drivers/soundwire \
+        drivers/net/can drivers/net/wwan drivers/net/ieee802154 drivers/net/hamradio \
+        drivers/net/ethernet/mellanox drivers/net/ethernet/chelsio drivers/net/ethernet/qlogic drivers/net/ethernet/netronome \
+        drivers/net/ethernet/cavium drivers/net/ethernet/sfc drivers/net/ethernet/huawei drivers/net/ethernet/pensando \
+        drivers/net/ethernet/fungible drivers/net/ethernet/amazon drivers/net/ethernet/emulex drivers/net/ethernet/brocade \
+        drivers/net/ethernet/cisco drivers/net/ethernet/broadcom/bnx2x drivers/net/ethernet/broadcom/bnxt \
+        drivers/net/ethernet/intel/ice \
+        drivers/scsi/lpfc drivers/scsi/qla2xxx drivers/scsi/qla4xxx drivers/scsi/bfa drivers/scsi/bnx2fc drivers/scsi/bnx2i \
+        drivers/scsi/csiostor drivers/scsi/cxgbi drivers/scsi/qedf drivers/scsi/qedi drivers/scsi/fnic drivers/scsi/elx \
+        drivers/scsi/be2iscsi \
+        fs/ocfs2 fs/gfs2 fs/dlm fs/ceph fs/afs fs/coda fs/orangefs fs/nfsd fs/ubifs fs/jffs2 fs/smb/server \
+        net/netfilter net/ipv4/netfilter net/ipv6/netfilter net/bridge net/sched net/sctp net/tipc net/ceph net/rds \
+        net/openvswitch net/batman-adv net/rxrpc net/nfc net/can net/mac802154 net/ieee802154 net/smc \
     && depmod "$(ls /lib/modules)" \
+    && cd / \
+    && rm -f /usr/share/initramfs-tools/hooks/lvm2 /usr/share/initramfs-tools/hooks/mdadm /usr/share/initramfs-tools/hooks/btrfs \
+        /usr/share/initramfs-tools/hooks/crypt* /usr/share/initramfs-tools/hooks/dmsetup \
+    && sed -i 's/^auto_add_modules net$/:/' /usr/share/initramfs-tools/hooks/live \
+    && chmod 755 /etc/initramfs-tools/hooks/slim \
     && update-initramfs -u \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale \
-        /usr/lib/python3* /tmp/* \
+        /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
+        /usr/bin/ruby* /usr/lib/ruby /usr/lib/x86_64-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
+        /usr/sbin/xfs_scrub* /usr/lib/x86_64-linux-gnu/libicu* \
     && : > /etc/machine-id
 
 FROM debian:trixie-slim AS image

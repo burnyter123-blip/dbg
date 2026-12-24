@@ -293,8 +293,11 @@ NVS, because many PCs cut the power when they restart. The mode ends when the PC
 ejects the drive or the app sets `agent`: the device reconnects as usual.
 `rescue.img` (built by `rescue/build.sh`) is a Debian that loads into memory,
 ejects the drive, and starts the agent as root. UEFI with Secure Boot and BIOS;
-none of the PC's disks is mounted or assembled. At 1 MB/s it takes about three
-minutes. Images are read-only and smaller than 4 GiB (FAT32), so systems that
+none of the PC's disks is mounted or assembled. It loads about 115 MB, two minutes
+at the 1 MB/s that USB full speed allows; a USB hub shared with other slow devices
+can take 40 % off that. The firmware reads the card one piece ahead, because the
+card and the cable would otherwise wait for each other. A piece must stay below
+8 KiB: the USB controller counts at most 127 packets per transfer and hangs beyond. Images are read-only and smaller than 4 GiB (FAT32), so systems that
 write to their drive, such as Tails, do not run.
 
 **USB identity**: `303a:4007`, composite CDC + MSC + HID. The microSD is presented
