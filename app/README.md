@@ -11,6 +11,7 @@ Needs Flutter, cargo and the GTK headers. The build compiles the Rust library
 
     flutter run                        # debug, with the simulated device
     flutter build linux                # release, without it
+    build/linux/x64/release/bundle/add-to-menu.sh   # menu entry with the icon
     RDBG_SIMULATOR=1 flutter build linux
 
 **The simulated device only simulates the USB dongle. Its agent is real and runs

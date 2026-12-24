@@ -12,6 +12,7 @@ use tokio::sync::watch;
 #[derive(Default)]
 struct Ui {
     window: nwg::Window,
+    icon: nwg::Icon,
     bold: nwg::Font,
     mono: nwg::Font,
     status: nwg::Label,
@@ -33,8 +34,14 @@ fn build(args: &Args, elevated: bool) -> Result<Ui, nwg::NwgError> {
         .weight(700)
         .build(&mut ui.bold)?;
     nwg::Font::builder().family("Consolas").size(15).build(&mut ui.mono)?;
+    let resources = nwg::EmbedResource::load(None)?;
+    nwg::Icon::builder()
+        .source_embed(Some(&resources))
+        .source_embed_id(1)
+        .build(&mut ui.icon)?;
     nwg::Window::builder()
         .title("rdbg - Remote Debug")
+        .icon(Some(&ui.icon))
         .size((520, 440))
         .center(true)
         .flags(nwg::WindowFlags::WINDOW | nwg::WindowFlags::MINIMIZE_BOX | nwg::WindowFlags::VISIBLE)

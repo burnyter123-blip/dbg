@@ -7,5 +7,13 @@ fn main() {
                 .dpi_awareness(embed_manifest::manifest::DpiAwareness::System),
         )
         .expect("embed manifest");
+        // Made by brand/build.py.
+        println!("cargo:rerun-if-changed=rdbg.ico");
+        winresource::WindowsResource::new()
+            .set_icon("rdbg.ico")
+            .set("ProductName", "rdbg")
+            .set("FileDescription", "rdbg - Remote Debug")
+            .compile()
+            .expect("embed icon");
     }
 }

@@ -182,19 +182,24 @@ fn index(host: Option<&str>) -> String {
              <b>More info</b>, then <b>Run anyway</b>.</p>\n{curl}"
         )
     };
+    let icon_address = ICON.replace('"', "'").replace('#', "%23").replace('<', "%3C").replace('>', "%3E");
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>rdbg</title>\n<style>{STYLE}</style>\n</head>\n<body>\n<main>\n\
-         <h1>rdbg <small>remote debug</small></h1>\n{body}</main>\n</body>\n</html>\n"
+         <title>rdbg</title>\n<link rel=\"icon\" href=\"data:image/svg+xml,{icon_address}\">\n<style>{STYLE}</style>\n</head>\n<body>\n<main>\n\
+         <h1>{ICON}rdbg <small>remote debug</small></h1>\n{body}</main>\n</body>\n</html>\n"
     )
 }
+
+/// Made by `brand/build.py`.
+const ICON: &str = include_str!("icon.svg");
 
 const STYLE: &str = "\
 :root{color-scheme:light dark}\
 body{margin:0;font:16px/1.5 system-ui,sans-serif}\
 main{max-width:34rem;margin:0 auto;padding:2.5rem 1rem}\
 h1{font-size:1.6rem;margin:0 0 1rem}\
+h1 svg{width:2.4rem;vertical-align:middle;margin-right:.6rem}\
 h1 small{font-size:1rem;font-weight:400;opacity:.6;margin-left:.4rem}\
 .dls{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0}\
 .dl{flex:1 1 12rem;padding:.9rem 1.1rem;border:1px solid;border-radius:.5rem;\

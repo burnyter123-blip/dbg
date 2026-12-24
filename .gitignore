@@ -3,3 +3,4 @@
 # Made by rescue/build.sh
 /rescue/dist/
 /app-before-redesign.tgz
+__pycache__/

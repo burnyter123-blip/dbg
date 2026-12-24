@@ -24,8 +24,9 @@ serde_json = "1.0.154"
 x11rb = { version = "0.14.0", features = ["randr"] }
 
 [target."cfg(windows)".dependencies]
-native-windows-gui = { version = "1.0.13", default-features = false, features = ["notice", "textbox", "high-dpi"] }
+native-windows-gui = { version = "1.0.13", default-features = false, features = ["embed-resource", "notice", "textbox", "high-dpi"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 embed-manifest = "1.5.1"
+winresource = "0.1.34"

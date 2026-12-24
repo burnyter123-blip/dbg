@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Made by brand/build.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="2.3"
-        android:scaleY="2.3"
-        android:translateX="26.4"
-        android:translateY="26.4">
-        <path
-            android:fillColor="#FFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M8,2h8v5h1.5v13.5a1.5,1.5 0 0 1 -1.5,1.5h-8a1.5,1.5 0 0 1 -1.5,-1.5V7H8zM9.8,3.8V7h4.4V3.8zM9,11v6h6v-6z" />
-    </group>
+    <path
+        android:fillColor="#171716"
+        android:fillType="evenOdd"
+        android:pathData="M36.92 34.13L67.42 43.51Q69.53 44.16 68.88 46.28Q68.59 47.22 67.69 47.63L61.47 50.49L73.41 62.44Q74.59 63.61 73.41 64.78L64.81 73.39Q63.64 74.56 62.47 73.39L50.52 61.44L47.66 67.66Q46.74 69.67 44.73 68.75Q43.83 68.34 43.54 67.39L34.15 36.89Q33.5 34.78 35.62 34.13Q36.27 33.93 36.92 34.13ZM66.18 64.59Q66.57 64.98 66.96 64.59L69.11 62.44Q69.5 62.05 69.11 61.66L66.96 59.51Q66.57 59.11 66.18 59.51L64.03 61.66Q63.64 62.05 64.03 62.44ZM61.68 69.09Q62.07 69.48 62.47 69.09L64.62 66.94Q65.01 66.54 64.62 66.15L62.47 64Q62.07 63.61 61.68 64L59.53 66.15Q59.14 66.54 59.53 66.94Z" />
 </vector>

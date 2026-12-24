@@ -1,0 +1,250 @@
+// Writes pictures of the app for ../brand, with invented data:
+//
+//     flutter test tool/screenshots.dart
+
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rdbg_app/app_state.dart';
+import 'package:rdbg_app/assistant/conversation.dart';
+import 'package:rdbg_app/link/device_link.dart';
+import 'package:rdbg_app/main.dart';
+import 'package:rdbg_app/settings.dart';
+import 'package:rdbg_app/ui/navigation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../test/support/fake_backend.dart';
+
+const _output = '../brand/screens';
+
+class _Link implements DeviceLink {
+  @override
+  int get payload => 244;
+  @override
+  Stream<Uint8List> get control => const Stream.empty();
+  @override
+  Stream<Uint8List> get data => const Stream.empty();
+  @override
+  Future<void> get closed => Completer<void>().future;
+  @override
+  Future<void> close() async {}
+  @override
+  Future<void> startData() async {}
+  @override
+  Future<void> writeControl(Uint8List bytes) async {}
+  @override
+  Future<void> writeData(Uint8List bytes) async {}
+}
+
+class _Bluetooth extends NoBluetooth {
+  @override
+  Stream<List<FoundDevice>> scan() async* {
+    yield const [FoundDevice(id: '1', name: 'rdbg-1234', signal: -52)];
+  }
+
+  @override
+  Future<DeviceLink> connect(FoundDevice device) async => _Link();
+}
+
+const _agent = {
+  'name': 'RECEPTION-PC',
+  'os': 'windows',
+  'os_version': 'Windows 11 Pro 24H2',
+  'arch': 'x86_64',
+  'user': 'Maria',
+  'elevated': true,
+  'shells': ['powershell', 'cmd'],
+  'agent_version': '0.1.0',
+  'session_code': 'ABCD-EFGH',
+};
+
+const _printers =
+    'PS C:\\Users\\Maria> Get-Service Spooler\n\n'
+    'Status   Name      DisplayName\n'
+    '------   ----      -----------\n'
+    'Stopped  Spooler   Print Spooler\n\n'
+    'PS C:\\Users\\Maria> Start-Service Spooler\n'
+    'PS C:\\Users\\Maria> Get-Printer | ft Name, PrinterStatus\n\n'
+    'Name                 PrinterStatus\n'
+    '----                 -------------\n'
+    'Front desk printer          Normal\n'
+    'Label printer               Normal\n\n'
+    'PS C:\\Users\\Maria> ';
+
+List<ChatItem> _chat() => [
+  OperatorMessage('The front desk printer does not print. Can you check?'),
+  ToolUse('run_command', const {'command': 'Get-Service Spooler'})
+    ..state = ToolState.done
+    ..result = 'Exit code: 0',
+  AssistantText()
+    ..text =
+        'The print spooler was stopped, so nothing could print. I am '
+        'starting it again.',
+  ToolUse('run_command', const {'command': 'Start-Service Spooler'})
+    ..state = ToolState.done
+    ..result = 'Exit code: 0',
+  AssistantText()
+    ..text =
+        'The spooler is running and both printers report Normal. Please '
+        'print a test page.',
+];
+
+void main() {
+  setUpAll(() async {
+    for (final (family, file) in [
+      ('Geist', 'Geist'),
+      ('Geist Mono', 'GeistMono'),
+      ('Lucide', 'Lucide'),
+    ]) {
+      final loader = FontLoader(family)
+        ..addFont(rootBundle.load('assets/fonts/$file.ttf'));
+      await loader.load();
+    }
+  });
+
+  Future<void> save(WidgetTester tester, String name, double ratio) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const ValueKey('picture')),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: ratio);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await Directory(_output).create(recursive: true);
+      await File(
+        '$_output/$name.png',
+      ).writeAsBytes(bytes!.buffer.asUint8List());
+    });
+  }
+
+  Future<void> show(
+    WidgetTester tester, {
+    required String name,
+    required bool isPhone,
+    required bool isDark,
+    required AppPage page,
+    bool withClaude = false,
+  }) async {
+    final size = isPhone ? const Size(400, 860) : const Size(1280, 800);
+    debugDisableShadows = false;
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.platformBrightnessTestValue = isDark
+        ? Brightness.dark
+        : Brightness.light;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    SharedPreferences.setMockInitialValues({});
+    var reads = 0;
+    final backend = FakeBackend({
+      'payloads': (_) => {'payloads': <Object?>[]},
+      'call_tool': (_) => 'done',
+      'new_token': (_) => 't' * 43,
+      'session_open': (_) => 7,
+      'session_read': (_) => reads++ == 0
+          ? {'text': _printers, 'ended': false}
+          : Completer<Object?>().future,
+      'list_directory': (_) => [
+        for (final folder in ['Desktop', 'Documents', 'Downloads', 'Pictures'])
+          {'name': folder, 'directory': true, 'size': 0, 'modified': 1791968400},
+        {
+          'name': 'printer-driver.exe',
+          'directory': false,
+          'size': 48 << 20,
+          'modified': 1791968400,
+        },
+      ],
+      ...screenAnswers(),
+    });
+    final state = AppState(
+      backend: backend,
+      settings: await Settings.load(MemorySecretStore()),
+      platform: FakePlatform(isPhone: isPhone, bluetooth: _Bluetooth())
+        ..window = isPhone ? null : FakeWindow(),
+      claudeEndpoint: Uri.parse('http://127.0.0.1:9/'),
+    );
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const ValueKey('picture'),
+        child: RdbgApp(state: state),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rdbg-1234'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    backend.emit({
+      'event': 'device',
+      'status': {
+        'os': 'windows',
+        'layout': 'us',
+        'agent_connected': true,
+        'msc_image': 'agent',
+        'firmware': '0.1.0',
+        'sd_present': true,
+      },
+    });
+    backend.emit({'event': 'agent', 'agent': _agent});
+    await tester.pumpAndSettle();
+    if (page == AppPage.claude || withClaude) {
+      await state.settings.setApiKey('test-key');
+      state.conversation.items.addAll(_chat());
+      final button = isPhone
+          ? find.byTooltip('Ask Claude')
+          : find.byTooltip('Open Claude');
+      await tester.tap(button.first);
+      await tester.pumpAndSettle();
+    }
+    if (page != AppPage.claude && page != AppPage.first) {
+      await tester.tap(find.text(page.title).first);
+      await tester.pumpAndSettle();
+    }
+    if (page == AppPage.terminal) {
+      await tester.tap(find.text('Open PowerShell'));
+      await tester.pumpAndSettle();
+    }
+    // Nothing is chosen or blinks.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await save(tester, name, isPhone ? 3 : 2);
+    await tester.pumpWidget(const SizedBox());
+    debugDisableShadows = true;
+  }
+
+  for (final isDark in [false, true]) {
+    final theme = isDark ? 'dark' : 'light';
+    for (final page in [
+      AppPage.first,
+      AppPage.terminal,
+      AppPage.files,
+      AppPage.claude,
+    ]) {
+      final title = page == AppPage.first ? 'home' : page.name;
+      testWidgets('phone $title $theme', (tester) async {
+        await show(
+          tester,
+          name: 'phone-$title-$theme',
+          isPhone: true,
+          isDark: isDark,
+          page: page,
+        );
+      });
+    }
+    testWidgets('desktop $theme', (tester) async {
+      await show(
+        tester,
+        name: 'desktop-$theme',
+        isPhone: false,
+        isDark: isDark,
+        page: AppPage.terminal,
+        withClaude: true,
+      );
+    });
+  }
+}
