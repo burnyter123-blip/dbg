@@ -1,6 +1,7 @@
-//! Minimal MCP server: JSON-RPC handling for whichever transport
-//! carries the messages.
+//! Minimal MCP server: the JSON-RPC messages, without their transport.
 
+use crate::Core;
+use crate::tools::{self, INSTRUCTIONS, Output};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::future::Future;
@@ -10,53 +11,24 @@ use tokio::sync::oneshot;
 
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 
-/// The result of a tool.
-#[derive(Debug, Default)]
-pub struct Output {
-    pub text: String,
-    pub images: Vec<Image>,
-}
-
-#[derive(Debug)]
-pub struct Image {
-    pub media_type: &'static str,
-    pub base64: String,
-}
-
-impl From<String> for Output {
-    fn from(text: String) -> Output {
-        Output { text, images: Vec::new() }
-    }
-}
-
-/// The tools behind an MCP server.
-pub trait ToolSet: Send + Sync + 'static {
-    fn instructions(&self) -> String;
-    fn definitions(&self) -> Value;
-    /// Run a tool. `Err` becomes an MCP tool error. Dropping the future must
-    /// stop the work.
-    fn call(&self, name: &str, args: &Value)
-    -> impl Future<Output = Result<Output, String>> + Send;
-}
-
 /// A connection and a request id on it. Two connections can use the same ids.
 type CallKey = (String, String);
 /// `None` when the request was cancelled and must not be answered.
 pub type Reply = Pin<Box<dyn Future<Output = Option<Value>> + Send>>;
 
-pub struct Server<T> {
-    tools: T,
+pub struct Server {
+    core: Arc<Core>,
     /// Running tool calls. Dropping the sender cancels the call.
     running: Mutex<HashMap<CallKey, oneshot::Sender<()>>>,
 }
 
 /// Forgets the call when it ends in any way.
-struct Running<T: ToolSet> {
-    server: Arc<Server<T>>,
+struct Running {
+    server: Arc<Server>,
     key: CallKey,
 }
 
-impl<T: ToolSet> Drop for Running<T> {
+impl Drop for Running {
     fn drop(&mut self) {
         self.server.running.lock().unwrap().remove(&self.key);
     }
@@ -67,12 +39,9 @@ pub fn parse_error(problem: impl std::fmt::Display) -> Value {
         "error": {"code": -32700, "message": format!("parse error: {problem}")}})
 }
 
-impl<T: ToolSet> Server<T> {
-    pub fn new(tools: T) -> Arc<Server<T>> {
-        Arc::new(Server {
-            tools,
-            running: Mutex::default(),
-        })
+impl Server {
+    pub fn new(core: Arc<Core>) -> Arc<Server> {
+        Arc::new(Server { core, running: Mutex::default() })
     }
 
     /// Take one message from `connection`. A request gives the future of its
@@ -99,11 +68,11 @@ impl<T: ToolSet> Server<T> {
                     "protocolVersion": version,
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "rdbg", "version": env!("CARGO_PKG_VERSION")},
-                    "instructions": self.tools.instructions(),
+                    "instructions": INSTRUCTIONS,
                 }))
             }
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": self.tools.definitions()})),
+            "tools/list" => Ok(json!({"tools": tools::definitions()})),
             "tools/call" => return Some(self.call(connection, id, params)),
             "resources/list" => Ok(json!({"resources": []})),
             "prompts/list" => Ok(json!({"prompts": []})),
@@ -129,12 +98,12 @@ impl<T: ToolSet> Server<T> {
             let empty = json!({});
             let args = params.get("arguments").unwrap_or(&empty);
             let result = tokio::select! {
-                result = running.server.tools.call(name, args) => result,
+                result = running.server.core.call_tool("mcp", name, args) => result,
                 _ = cancelled => return None,
             };
             let (output, is_error) = match result {
                 Ok(output) => (output, false),
-                Err(problem) => (Output::from(problem), true),
+                Err(problem) => (Output { text: problem, images: Vec::new() }, true),
             };
             let mut content = vec![json!({"type": "text", "text": output.text})];
             content.extend(output.images.into_iter().map(|image| {

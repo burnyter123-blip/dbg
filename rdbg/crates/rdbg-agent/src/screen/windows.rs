@@ -37,14 +37,9 @@ fn is_hidden() -> bool {
     false
 }
 
+#[derive(Default)]
 pub struct Desktop {
     canvas: Option<Canvas>,
-}
-
-impl Desktop {
-    pub fn open() -> Desktop {
-        Desktop { canvas: None }
-    }
 }
 
 /// Memory that GDI can draw into.

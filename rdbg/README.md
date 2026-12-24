@@ -56,7 +56,7 @@ The app adds its own for the device and the screen to these:
 
 | Tool | Purpose |
 |---|---|
-| `list_clients` | connected machines: OS, user, elevation, shells, session code |
+| `list_clients` | the connected client: OS, user, elevation, shells, session code |
 | `run_command` | one command in PowerShell, cmd, bash or sh: output and exit code |
 | `session_open`, `session_send`, `session_read`, `session_close` | persistent shell in a real terminal |
 | `file_read`, `file_write`, `file_edit` | text files |
@@ -75,8 +75,9 @@ same four-byte **session code**; they differ if someone sits in between.
 - `crates/rdbg-agent` — the client program (`rdbg`)
 - `crates/rdbg-screen` — live picture of the screen for slow links
 - `crates/rdbg-wayland` — helper of the agent for screens of Wayland desktops
-- `crates/rdbg-app-core` — the controlling side in the app for the USB device
-- `crates/rdbg-hub` — serves agents and offers them as tools; used by the app
+- `crates/rdbg-app-core` — the library in the app: talks to the device and the
+  agent, offers the tools, and serves them over MCP on the desktop
 
-`cargo test` runs the protocol tests and connects agents and hubs over an
-in-process pipe and a pseudo terminal.
+`cargo test` also runs a real agent on this computer, behind an in-process pipe, a
+pseudo terminal and a simulated device. The screen test needs `Xvfb` and
+`xsetroot`.

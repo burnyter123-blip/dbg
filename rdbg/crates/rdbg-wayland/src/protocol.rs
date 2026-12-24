@@ -8,9 +8,8 @@
 //! Every byte `f` on stdin is answered with one `F` or `N`, the first one
 //! always with `F`: it waits for the desktop to send a picture.
 //!
-//! With `--root` the first message is `L`, a JSON list of the screens
-//! with the main one first, and the
-//! requests are:
+//! With `--root` the first message is `L`, a JSON list of the screens with the
+//! main one first, and the requests are:
 //!
 //! - `l` list the screens again
 //! - `g` `u32 LE screen | x | y | width | height`, answered with an `F` of that

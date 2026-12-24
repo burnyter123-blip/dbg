@@ -94,9 +94,6 @@ class HidSender {
     if (!_sending) unawaited(_run());
   }
 
-  /// Drop what has not been sent.
-  void clear() => _queue.clear();
-
   static const _maxMove = 32767;
   static const _maxWheel = 127;
 

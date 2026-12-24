@@ -42,7 +42,7 @@ void main() {
     final client = http.Client();
     addTearDown(client.close);
     api = ClaudeApi(
-      apiKey: 'test-key',
+      auth: const ApiKeyAuth('test-key'),
       client: client,
       endpoint: claude.uri,
       retryPause: const Duration(milliseconds: 1),

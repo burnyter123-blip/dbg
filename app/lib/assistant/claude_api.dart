@@ -88,8 +88,9 @@ class SubscriptionAuth implements ClaudeAuth {
       "You are Claude Code, Anthropic's official CLI for Claude.";
 
   @override
-  Future<Map<String, String>> headers() async =>
-      {'authorization': 'Bearer ${await token()}'};
+  Future<Map<String, String>> headers() async => {
+    'authorization': 'Bearer ${await token()}',
+  };
 
   @override
   List<String> get betas => const [beta];
@@ -126,17 +127,11 @@ abstract interface class ReplyListener {
 /// The Messages API over HTTP. Dart has no official SDK.
 class ClaudeApi {
   ClaudeApi({
-    String? apiKey,
-    ClaudeAuth? auth,
+    required this.auth,
     required this.client,
     Uri? endpoint,
     this.retryPause = const Duration(seconds: 2),
-  }) : assert(
-         (apiKey == null) != (auth == null),
-         'Pass exactly one of apiKey or auth.',
-       ),
-       auth = auth ?? ApiKeyAuth(apiKey!),
-       endpoint =
+  }) : endpoint =
            endpoint ?? Uri.parse('https://api.anthropic.com/v1/messages');
 
   final ClaudeAuth auth;

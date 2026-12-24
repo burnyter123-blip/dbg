@@ -2,33 +2,38 @@
 //!
 //! The app owns the Bluetooth connection and moves bytes between it and the
 //! core. The core runs the control channel, the encrypted agent protocol and
-//! the tools. [`ffi`] is the C interface for the Flutter app.
+//! the tools. `ffi` is the C interface for the Flutter app.
 
 mod activity;
+mod agent_tools;
+mod client;
 mod control;
-pub mod ffi;
+mod ffi;
 #[cfg(feature = "http")]
-pub mod http;
+mod http;
+mod hub;
+#[cfg(feature = "http")]
+mod mcp;
 mod payloads;
 mod pipe;
 mod screen;
 #[cfg(feature = "simulator")]
 pub mod simulator;
-pub mod tools;
+mod text;
+mod tools;
 mod writer;
 
 use activity::Activity;
 use control::Control;
+use hub::Hub;
 use pipe::{Pipe, PipeEvent};
-use rdbg_hub::Hub;
-use rdbg_hub::client::Client;
-use rdbg_hub::text::clean_terminal;
-use rdbg_proto::{Request, Response};
-use serde_json::{Value, json};
+use rdbg_proto::Request;
 use screen::{Seen, Watching};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use text::clean_terminal;
 use writer::Writer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,10 +204,6 @@ impl Core {
         Ok(status)
     }
 
-    fn client(&self) -> Result<Arc<Client>, String> {
-        self.hub.pick(None)
-    }
-
     /// Calls from the app's own UI. `call_tool` reaches the same tools as the
     /// MCP server; the others return structured data that tools give as text.
     pub async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, String> {
@@ -250,44 +251,34 @@ impl Core {
                     .map(Value::from)
             }
             "list_directory" => {
-                let path = text("path")?;
-                match self.client()?.request(Request::FsList { path }).await? {
-                    Response::List(entries) => Ok(entries
-                        .into_iter()
-                        .map(|entry| {
-                            let stat = entry.stat;
-                            json!({
-                                "name": entry.name,
-                                "directory": stat.as_ref().is_some_and(|s| s.is_dir),
-                                "size": stat.as_ref().map(|s| s.size),
-                                "modified": stat.as_ref().and_then(|s| s.modified),
-                            })
+                let entries = self.hub.client()?.list_directory(&text("path")?).await?;
+                Ok(entries
+                    .into_iter()
+                    .map(|entry| {
+                        let stat = entry.stat;
+                        json!({
+                            "name": entry.name,
+                            "directory": stat.as_ref().is_some_and(|s| s.is_dir),
+                            "size": stat.as_ref().map(|s| s.size),
+                            "modified": stat.as_ref().and_then(|s| s.modified),
                         })
-                        .collect()),
-                    other => Err(format!("unexpected response from client: {other:?}")),
-                }
+                    })
+                    .collect())
             }
             "session_open" => {
                 let shell = text("shell")?;
-                let client = self.client()?;
-                let request = Request::SessionOpen { shell: shell.clone(), cwd: None, cols: 200, rows: 50 };
-                let open = async {
-                    match client.request(request).await? {
-                        Response::SessionOpened { session } => Ok(session.to_string()),
-                        other => Err(format!("unexpected response from client: {other:?}")),
-                    }
-                };
+                let client = self.hub.client()?;
+                let open = async { Ok(client.open_session(&shell, None).await?.to_string()) };
                 let arguments = json!({"shell": shell});
                 let session = self.activity.run("operator", "session_open", &arguments, open).await?;
                 let session: u32 = session.parse().map_err(|_| "bad session id".to_string())?;
-                client.register_session(session);
                 Ok(json!(session))
             }
             "session_write" => {
                 let session = number("session")? as u32;
                 let input = text("input")?;
                 let arguments = json!({"session": session, "input": input});
-                let client = self.client()?;
+                let client = self.hub.client()?;
                 let write = async {
                     let data = input.into_bytes();
                     client.request(Request::SessionWrite { session, data }).await.map(|_| String::new())
@@ -298,6 +289,7 @@ impl Core {
                 let session = number("session")? as u32;
                 let wait = Duration::from_millis(number("wait_ms")?);
                 let out = self
+                    .hub
                     .client()?
                     .read_session(session, Duration::from_millis(60), wait)
                     .await?;
@@ -308,23 +300,20 @@ impl Core {
                 }
                 Ok(json!({
                     "text": text,
-                    "dropped": out.dropped,
                     "ended": out.exited.is_some(),
                     "code": out.exited.flatten(),
                 }))
             }
             "session_close" => {
                 let session = number("session")? as u32;
-                let client = self.client()?;
-                let result = client.request(Request::SessionClose { session }).await;
-                client.forget_session(session);
-                result.map(|_| Value::Null)
+                self.hub.client()?.close_session(session).await.map(|()| Value::Null)
             }
             "stop_all" => {
                 self.activity.stop_all();
                 self.release_mouse().await?;
                 Ok(Value::Null)
             }
+            #[cfg(feature = "http")]
             "new_token" => new_token().map(Value::from),
             #[cfg(feature = "http")]
             "mcp_start" => {
@@ -352,8 +341,9 @@ impl Core {
     }
 }
 
+#[cfg(feature = "http")]
 fn new_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers: {e}"))?;
-    Ok(rdbg_hub::text::hex(&bytes))
+    Ok(text::hex(&bytes))
 }

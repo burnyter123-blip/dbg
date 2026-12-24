@@ -4,9 +4,8 @@
 #   make_card.sh DIRECTORY            fill a mounted card (or any directory)
 #   make_card.sh --image FILE         create a 1 GiB FAT32 image named RDBG
 #
-# The agents come from ../rdbg/dist, or from the directory in $AGENTS, and the
-# rescue system from ../rescue/dist. Your own tools for the rescue system go into
-# the directory "tools" of the card.
+# The agents come from ../rdbg/dist and the rescue system from ../rescue/dist.
+# Your own tools for the rescue system go into the directory "tools" of the card.
 #
 # This script never formats or writes to a device: writing the image to a card,
 # or formatting a card, is up to you.
@@ -14,7 +13,7 @@ set -eu
 
 label=RDBG
 here=$(cd "$(dirname "$0")" && pwd)
-agents=${AGENTS:-$here/../rdbg/dist}
+agents=$here/../rdbg/dist
 rescue=$here/../rescue/dist/rescue.img
 
 fail() {
@@ -25,7 +24,6 @@ fail() {
 fill() {
     cp -r "$here/card/." "$1/"
     cp "$agents/rdbg.exe" "$1/rdbg.exe"
-    cp "$agents/rdbg" "$1/rdbg"
     # The names under which VFAT mounts let them run, see rdbg.sh.
     cp "$agents/rdbg" "$1/rdbg-linux.com"
     cp "$agents/rdbg-wayland" "$1/rdbg-wayland.com"

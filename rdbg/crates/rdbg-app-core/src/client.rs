@@ -1,21 +1,23 @@
 //! One connected agent, seen from the hub.
 
 use crate::text::Capture;
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use rdbg_proto::secure::{FrameReader, FrameWriter};
 use rdbg_proto::{
-    AgentInfo, AgentMsg, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Request,
-    Area, Picture, Response, ScreenUpdate, Size, Stream,
+    AgentInfo, AgentMsg, Area, DirEntry, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Picture, Request,
+    Response, ScreenUpdate, Size, Stream,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot};
 
 /// Session output kept on the hub until a tool call fetches it.
 const SESSION_BUFFER: usize = 2 * 1024 * 1024;
+/// Kept of each output stream of a command.
+const OUTPUT_LIMIT: usize = 40_000;
 
 pub struct ExecCapture {
     pub stdout: Capture,
@@ -65,10 +67,7 @@ pub struct SessionOutput {
 }
 
 pub struct Client {
-    pub name: String,
     pub info: AgentInfo,
-    /// Names the byte stream to the agent, such as a serial port.
-    pub peer: String,
     pub fingerprint: String,
     pub connected: Instant,
     tx: mpsc::Sender<HubMsg>,
@@ -76,83 +75,83 @@ pub struct Client {
     pending: Mutex<HashMap<u64, Pending>>,
     sessions: Mutex<HashMap<u32, SessionBuf>>,
     /// Ended sessions; late messages for them are ignored.
-    ended: Mutex<std::collections::HashSet<u32>>,
-    tasks: Mutex<Vec<tokio::task::AbortHandle>>,
+    ended: Mutex<HashSet<u32>>,
     /// Live view: its number, and who gets the updates.
     view: Mutex<Option<(u32, mpsc::UnboundedSender<ViewEvent>)>>,
     next_view: AtomicU32,
-    /// Ends `read_loop`, so that both halves of the stream are dropped.
-    closed: Notify,
+}
+
+pub fn unexpected(response: Response) -> String {
+    format!("unexpected response from client: {response:?}")
 }
 
 impl Client {
-    pub fn new<W>(
-        name: String,
-        info: AgentInfo,
-        peer: String,
-        fingerprint: String,
-        mut writer: FrameWriter<W>,
-    ) -> Arc<Client>
-    where
-        W: AsyncWrite + Unpin + Send + 'static,
-    {
-        let (tx, mut rx) = mpsc::channel::<HubMsg>(64);
-        let write_task = tokio::spawn(async move {
-            while let Some(msg) = rx.recv().await {
-                if writer.send(&msg).await.is_err() {
-                    break;
-                }
-            }
-        });
-        let ping_tx = tx.clone();
-        let ping_task = tokio::spawn(async move {
-            let mut n = 0;
-            loop {
-                tokio::time::sleep(Duration::from_secs(PING_INTERVAL_SECS)).await;
-                n += 1;
-                if ping_tx.send(HubMsg::Ping(n)).await.is_err() {
-                    break;
-                }
-            }
-        });
-        Arc::new(Client {
-            name,
+    /// Also gives the messages that [`Self::run`] sends.
+    pub fn new(info: AgentInfo, fingerprint: String) -> (Arc<Client>, mpsc::Receiver<HubMsg>) {
+        let (tx, messages) = mpsc::channel(64);
+        let client = Arc::new(Client {
             info,
-            peer,
             fingerprint,
             connected: Instant::now(),
             tx,
             next_id: AtomicU64::new(1),
-            pending: Mutex::new(HashMap::new()),
-            sessions: Mutex::new(HashMap::new()),
+            pending: Mutex::default(),
+            sessions: Mutex::default(),
             ended: Mutex::default(),
-            tasks: Mutex::new(vec![write_task.abort_handle(), ping_task.abort_handle()]),
-            view: Mutex::new(None),
+            view: Mutex::default(),
             next_view: AtomicU32::new(1),
-            closed: Notify::new(),
-        })
+        });
+        (client, messages)
     }
 
-    /// Stop talking to the agent; every waiting request fails.
-    pub fn close(&self) {
-        for task in self.tasks.lock().unwrap().drain(..) {
-            task.abort();
+    /// Exchange messages with the agent until the link drops.
+    pub async fn run<R, W>(
+        &self,
+        reader: FrameReader<R>,
+        mut writer: FrameWriter<W>,
+        mut messages: mpsc::Receiver<HubMsg>,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin,
+        W: AsyncWrite + Unpin,
+    {
+        let write = async move {
+            while let Some(message) = messages.recv().await {
+                if writer.send(&message).await.is_err() {
+                    break;
+                }
+            }
+            // What the agent has sent before is still read.
+            drop(messages);
+            std::future::pending().await
+        };
+        let ping = async {
+            let mut number = 0;
+            loop {
+                tokio::time::sleep(Duration::from_secs(PING_INTERVAL_SECS)).await;
+                number += 1;
+                let _ = self.tx.send(HubMsg::Ping(number)).await;
+            }
+        };
+        tokio::select! {
+            ended = self.read(reader) => ended,
+            never = write => never,
+            never = ping => never,
         }
+    }
+
+    /// Nothing answers any more.
+    pub fn fail_requests(&self) {
         self.pending.lock().unwrap().clear();
         *self.view.lock().unwrap() = None;
-        self.closed.notify_one();
     }
 
-    pub async fn read_loop<R>(&self, reader: &mut FrameReader<R>) -> Result<()>
+    async fn read<R>(&self, mut reader: FrameReader<R>) -> Result<()>
     where
         R: AsyncRead + Unpin,
     {
         loop {
-            let received = tokio::select! {
-                received = reader.recv::<AgentMsg>() => received,
-                _ = self.closed.notified() => bail!("closed by the hub"),
-            };
-            let msg = received.context("lost the client")?;
+            let msg = reader.recv::<AgentMsg>().await.context("lost the client")?;
             match msg {
                 AgentMsg::Resp { id, body } => {
                     if let Some(p) = self.pending.lock().unwrap().remove(&id) {
@@ -204,7 +203,7 @@ impl Client {
     }
 
     fn disconnected(&self) -> String {
-        format!("client '{}' disconnected", self.name)
+        format!("client '{}' disconnected", self.info.hostname)
     }
 
     async fn send_request(
@@ -230,7 +229,7 @@ impl Client {
             Ok(Err(_)) => Err(self.disconnected()),
             Err(_) => {
                 self.pending.lock().unwrap().remove(&id);
-                Err(format!("client '{}' did not answer in time", self.name))
+                Err(format!("client '{}' did not answer in time", self.info.hostname))
             }
         }
     }
@@ -238,12 +237,11 @@ impl Client {
     /// Run a command to completion. Dropping the returned future (tool call
     /// cancelled) kills the command on the client.
     pub async fn exec(
-        self: &Arc<Self>,
+        &self,
         shell: &str,
         command: &str,
         cwd: Option<&str>,
         timeout: Duration,
-        output_limit: usize,
     ) -> Result<ExecResult, String> {
         struct KillOnDrop<'a>(&'a Client, Option<u64>);
         impl Drop for KillOnDrop<'_> {
@@ -259,8 +257,8 @@ impl Client {
             }
         }
         let capture = ExecCapture {
-            stdout: Capture::new(output_limit),
-            stderr: Capture::new(output_limit),
+            stdout: Capture::new(OUTPUT_LIMIT),
+            stderr: Capture::new(OUTPUT_LIMIT),
         };
         let body = Request::Exec {
             shell: shell.to_string(),
@@ -282,14 +280,14 @@ impl Client {
                         timed_out,
                         output: capture.expect("exec capture"),
                     }),
-                    other => Err(format!("unexpected response {other:?}")),
+                    other => Err(unexpected(other)),
                 }
             }
             Ok(Err(_)) => {
                 guard.1 = None;
                 Err(self.disconnected())
             }
-            Err(_) => Err(format!("client '{}' did not answer in time", self.name)),
+            Err(_) => Err(format!("client '{}' did not answer in time", self.info.hostname)),
         }
     }
 
@@ -308,7 +306,7 @@ impl Client {
         let request = Request::ScreenStart { view: number, screen, area, limit, frames_per_second };
         match self.request(request).await {
             Ok(Response::ScreenStarted(picture)) => Ok(View { number, picture, events }),
-            Ok(other) => Err(format!("unexpected response from client: {other:?}")),
+            Ok(other) => Err(unexpected(other)),
             Err(problem) => {
                 self.view.lock().unwrap().take_if(|(current, _)| *current == number);
                 Err(problem)
@@ -335,7 +333,7 @@ impl Client {
         let (picture, length) =
             match self.request(Request::Screenshot { screen, area, limit }).await? {
                 Response::Screenshot { picture, length } => (picture, length as usize),
-                other => return Err(format!("unexpected response from client: {other:?}")),
+                other => return Err(unexpected(other)),
             };
         let mut jpeg = Vec::new();
         loop {
@@ -353,19 +351,40 @@ impl Client {
                         return Err("the picture arrived damaged".to_string());
                     }
                 }
-                other => return Err(format!("unexpected response from client: {other:?}")),
+                other => return Err(unexpected(other)),
             }
         }
         Ok((picture, jpeg))
     }
 
-    pub fn register_session(&self, session: u32) {
-        self.sessions.lock().unwrap().entry(session).or_default();
+    pub async fn list_directory(&self, path: &str) -> Result<Vec<DirEntry>, String> {
+        match self.request(Request::FsList { path: path.to_string() }).await? {
+            Response::List(entries) => Ok(entries),
+            other => Err(unexpected(other)),
+        }
     }
 
-    pub fn forget_session(&self, session: u32) {
+    pub async fn open_session(&self, shell: &str, cwd: Option<&str>) -> Result<u32, String> {
+        let request = Request::SessionOpen {
+            shell: shell.to_string(),
+            cwd: cwd.map(str::to_string),
+            cols: 200,
+            rows: 50,
+        };
+        match self.request(request).await? {
+            Response::SessionOpened { session } => {
+                self.sessions.lock().unwrap().entry(session).or_default();
+                Ok(session)
+            }
+            other => Err(unexpected(other)),
+        }
+    }
+
+    pub async fn close_session(&self, session: u32) -> Result<(), String> {
+        let result = self.request(Request::SessionClose { session }).await;
         self.ended.lock().unwrap().insert(session);
         self.sessions.lock().unwrap().remove(&session);
+        result.map(|_| ())
     }
 
     pub fn has_session(&self, session: u32) -> bool {

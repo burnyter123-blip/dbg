@@ -2,13 +2,13 @@
 //! the USB device and executes its requests.
 
 pub mod conn;
-pub mod exec;
-pub mod fs;
+mod exec;
+mod fs;
 pub mod platform;
-pub mod screen;
+mod screen;
 pub mod serial;
-pub mod session;
-pub mod sysinfo;
+mod session;
+mod sysinfo;
 
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ pub enum UiEvent {
     Connecting(String),
     Connected {
         hub: String,
-        addr: String,
+        port: String,
         fingerprint: String,
     },
     Disconnected(String),

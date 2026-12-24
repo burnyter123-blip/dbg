@@ -9,24 +9,25 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # MCP over HTTP on 127.0.0.1. Desktop only.
-http = ["dep:axum", "dep:futures-util"]
+http = ["dep:axum", "dep:futures-util", "dep:getrandom", "tokio/net"]
 # A device without hardware, with a real agent on this computer. Development only.
 simulator = ["dep:rdbg-agent"]
 
 [dependencies]
+anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 base64 = "0.23.1"
 futures-util = { version = "0.3.34", default-features = false, optional = true }
-getrandom = "0.4.4"
+getrandom = { version = "0.4.4", optional = true }
 rdbg-agent = { version = "0.1.0", path = "../rdbg-agent", optional = true }
-rdbg-hub = { version = "0.1.0", path = "../rdbg-hub" }
 rdbg-proto = { version = "0.1.0", path = "../rdbg-proto" }
 rdbg-screen = { version = "0.1.0", path = "../rdbg-screen" }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "io-util", "sync", "time", "macros"] }
 
 [dev-dependencies]
 # Tests need the optional parts.
 rdbg-app-core = { path = ".", features = ["http", "simulator"] }
 tempfile = "3.27.0"
+tokio-serial = "5.5.0"

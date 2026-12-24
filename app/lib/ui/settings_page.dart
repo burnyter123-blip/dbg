@@ -254,8 +254,7 @@ class _ClaudeSettingsState extends State<_ClaudeSettings> {
         control: Pill(
           label: 'Disconnect',
           tooltip: 'Disconnect the Claude subscription',
-          onPressed: () =>
-              AppScope.read(context).disconnectClaude(),
+          onPressed: () => AppScope.read(context).disconnectClaude(),
         ),
       );
     }
@@ -288,7 +287,9 @@ class _ClaudeSettingsState extends State<_ClaudeSettings> {
                 // Above the fade at the bottom of the page.
                 scrollPadding: const EdgeInsets.all(48),
                 style: context.text.bodyLarge,
-                decoration: const InputDecoration(hintText: 'API key, sk-ant-…'),
+                decoration: const InputDecoration(
+                  hintText: 'API key, sk-ant-…',
+                ),
                 onSubmitted: (_) => _save(),
               ),
             ),

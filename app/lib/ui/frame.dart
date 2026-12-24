@@ -124,20 +124,17 @@ class PageFrame extends StatelessWidget {
 
 /// The bar of a page on phones.
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.page, this.action, this.onBack});
+  const PageHeader({super.key, required this.page, this.action});
 
   final AppPage page;
   final Widget? action;
-
-  /// Instead of returning to the page before.
-  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => HeaderRow(
     start: RoundButton(
       icon: Lucide.arrowLeft,
       tooltip: 'Back',
-      onPressed: onBack ?? context.pages.back,
+      onPressed: context.pages.back,
     ),
     end: action,
     child: Semantics(
@@ -325,29 +322,20 @@ extension EdgePadding on BuildContext {
 
 /// A page that scrolls as a whole, in a column that is comfortable to read.
 class PageScroll extends StatelessWidget {
-  const PageScroll({
-    super.key,
-    this.controller,
-    this.maxWidth = 560,
-    required this.children,
-  });
+  const PageScroll({super.key, this.maxWidth = 560, required this.children});
 
-  final ScrollController? controller;
   final double maxWidth;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Builder(
-    builder: (context) => SingleChildScrollView(
-      controller: controller,
-      padding: context.edges(vertical: context.isWide ? 36 : 14),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: context.edges(vertical: context.isWide ? 36 : 14),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
       ),
     ),

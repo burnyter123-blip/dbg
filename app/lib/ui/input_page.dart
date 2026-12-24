@@ -132,64 +132,60 @@ class _InputPageState extends State<InputPage> {
     );
   }
 
-  Widget _buildWide(BuildContext context, AppState state) => Builder(
-    builder: (context) => LayoutBuilder(
-      builder: (context, size) {
-        final keyboard = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TypeLine(model: _keyboard),
-            const SizedBox(height: 10),
-            Text(_layoutNote(state), style: context.text.bodySmall),
-            const SizedBox(height: 22),
-            AllKeys(model: _keyboard),
+  Widget _buildWide(BuildContext context, AppState state) => LayoutBuilder(
+    builder: (context, size) {
+      final keyboard = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TypeLine(model: _keyboard),
+          const SizedBox(height: 10),
+          Text(_layoutNote(state), style: context.text.bodySmall),
+          const SizedBox(height: 22),
+          AllKeys(model: _keyboard),
+          const SizedBox(height: 28),
+          _Capture(focusNode: _captureFocus),
+          if (state.isSimulated) ...[
             const SizedBox(height: 28),
-            _Capture(focusNode: _captureFocus),
-            if (state.isSimulated) ...[
-              const SizedBox(height: 28),
-              const _SimulatorLog(),
-            ],
+            const _SimulatorLog(),
           ],
-        );
-        final pad = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 340,
-              child: _MousePad(
-                key: _padKey,
-                sender: _sender,
-                captureFocus: _captureFocus,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(_padHelp, style: context.text.bodySmall),
-          ],
-        );
-        return SingleChildScrollView(
-          padding:
-              context.edges(vertical: 24) +
-              EdgeInsets.symmetric(horizontal: context.gutter),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1080),
-              child: size.maxWidth < 760
-                  ? Column(
-                      children: [pad, const SizedBox(height: 28), keyboard],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: keyboard),
-                        const SizedBox(width: 32),
-                        Expanded(child: pad),
-                      ],
-                    ),
+        ],
+      );
+      final pad = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 340,
+            child: _MousePad(
+              key: _padKey,
+              sender: _sender,
+              captureFocus: _captureFocus,
             ),
           ),
-        );
-      },
-    ),
+          const SizedBox(height: 10),
+          Text(_padHelp, style: context.text.bodySmall),
+        ],
+      );
+      return SingleChildScrollView(
+        padding:
+            context.edges(vertical: 24) +
+            EdgeInsets.symmetric(horizontal: context.gutter),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: size.maxWidth < 760
+                ? Column(children: [pad, const SizedBox(height: 28), keyboard])
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: keyboard),
+                      const SizedBox(width: 32),
+                      Expanded(child: pad),
+                    ],
+                  ),
+          ),
+        ),
+      );
+    },
   );
 
   static const _padHelp =

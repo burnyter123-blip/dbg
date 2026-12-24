@@ -11,7 +11,6 @@ use x11rb::rust_connection::RustConnection;
 pub struct Desktop {
     connection: RustConnection,
     root: Window,
-    size: Size,
 }
 
 fn failed(problem: impl std::fmt::Display) -> String {
@@ -46,23 +45,12 @@ impl Desktop {
             return Err(format!("screens with {} bit colour are not supported", screen.root_depth));
         }
         let root = screen.root;
-        let size = Size {
-            width: screen.width_in_pixels.into(),
-            height: screen.height_in_pixels.into(),
-        };
-        Ok(Desktop { connection, root, size })
+        Ok(Desktop { connection, root })
     }
 }
 
 impl Capture for Desktop {
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String> {
-        let root = self
-            .connection
-            .get_geometry(self.root)
-            .map_err(failed)?
-            .reply()
-            .map_err(failed)?;
-        self.size = Size { width: root.width.into(), height: root.height.into() };
         let monitors = self
             .connection
             .randr_get_monitors(self.root, true)
@@ -90,12 +78,18 @@ impl Capture for Desktop {
         }
         screens.sort_by_key(|screen| (!screen.primary, screen.x, screen.y));
         if screens.is_empty() {
+            let root = self
+                .connection
+                .get_geometry(self.root)
+                .map_err(failed)?
+                .reply()
+                .map_err(failed)?;
             screens.push(ScreenInfo {
                 index: 0,
                 name: "Screen".to_string(),
                 x: 0,
                 y: 0,
-                size: self.size,
+                size: Size { width: root.width.into(), height: root.height.into() },
                 primary: true,
             });
         }

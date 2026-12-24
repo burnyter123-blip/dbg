@@ -105,37 +105,11 @@ class _StartPageState extends State<StartPage> {
           if (isBootDrive)
             const RescueView()
           else if (state.agentIsConnecting)
-            Inset(
-              top: 34,
-              child: Row(
-                children: [
-                  const Busy(),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'The agent is starting. This can take a few seconds.',
-                      style: context.text.bodyLarge,
-                    ),
-                  ),
-                ],
-              ),
+            const _Waiting(
+              'The agent is starting. This can take a few seconds.',
             )
           else if (status == null)
-            Inset(
-              top: 34,
-              child: Row(
-                children: [
-                  const Busy(),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Waiting for the dongle to answer.',
-                      style: context.text.bodyLarge,
-                    ),
-                  ),
-                ],
-              ),
-            )
+            const _Waiting('Waiting for the dongle to answer.')
           else
             ..._buildChoices(context, state, status),
           if (widget.isFirst) ..._buildOthers(context, state),
@@ -315,6 +289,24 @@ class _StartPageState extends State<StartPage> {
       ),
     ],
   ];
+}
+
+class _Waiting extends StatelessWidget {
+  const _Waiting(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 34,
+    child: Row(
+      children: [
+        const Busy(),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: context.text.bodyLarge)),
+      ],
+    ),
+  );
 }
 
 class _StartButton extends StatelessWidget {

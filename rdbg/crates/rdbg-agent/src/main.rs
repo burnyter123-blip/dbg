@@ -4,26 +4,25 @@
 mod gui;
 
 use rdbg_agent::serial::SerialTarget;
+#[cfg(unix)]
 use rdbg_agent::{UiEvent, UiSink};
-use std::sync::Arc;
 
-pub struct Args {
-    pub serial: SerialTarget,
-    pub headless: bool,
-    /// Ask for administrator rights first (Windows).
-    pub admin: bool,
+struct Args {
+    serial: SerialTarget,
+    /// Ask for administrator rights first.
+    #[cfg(windows)]
+    admin: bool,
 }
 
 fn parse_args() -> Args {
     let mut args = Args {
         serial: SerialTarget::Detect,
-        headless: !cfg!(windows),
+        #[cfg(windows)]
         admin: false,
     };
     let mut it = std::env::args().skip(1).peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--headless" => args.headless = true,
             #[cfg(windows)]
             "--admin" => args.admin = true,
             "--serial" => {
@@ -45,7 +44,7 @@ fn parse_args() -> Args {
             "-h" | "--help" => {
                 println!(
                     "rdbg {} - remote debug agent\n\n\
-                     Usage: rdbg [--serial [PATH]] [--headless]\n\n\
+                     Usage: rdbg [--serial [PATH]]\n\n\
                      Connects through the plugged-in USB device, which is found by its USB\n\
                      id. --serial PATH (such as /dev/ttyACM0 or COM3) names its port.\n\
                      rdbg quits when the device is unplugged.\n\n\
@@ -60,15 +59,16 @@ fn parse_args() -> Args {
     args
 }
 
+#[cfg(unix)]
 fn console_sink() -> UiSink {
-    Arc::new(|event| match event {
+    std::sync::Arc::new(|event| match event {
         UiEvent::Searching => eprintln!("Waiting for the USB device ..."),
         UiEvent::Connecting(to) => eprintln!("Found the device on {to}. Waiting for the app ..."),
         UiEvent::Connected {
             hub,
-            addr,
+            port,
             fingerprint,
-        } => eprintln!("Connected to {hub} ({addr}). Session code: {fingerprint}"),
+        } => eprintln!("Connected to {hub} ({port}). Session code: {fingerprint}"),
         UiEvent::Disconnected(why) => eprintln!("Disconnected: {why}"),
         UiEvent::Watched(true) => eprintln!("The screen is being watched."),
         UiEvent::Watched(false) => eprintln!("The screen is no longer watched."),
@@ -76,7 +76,8 @@ fn console_sink() -> UiSink {
     })
 }
 
-pub fn run_console(args: Args) {
+#[cfg(unix)]
+fn run_console(args: Args) {
     eprintln!(
         "rdbg {} on {} - administrator: {}. Press Ctrl+C to quit.",
         env!("CARGO_PKG_VERSION"),
@@ -96,11 +97,11 @@ pub fn run_console(args: Args) {
 
 fn main() {
     let args = parse_args();
-    rdbg_agent::platform::kill_children_on_exit();
     #[cfg(windows)]
-    if !args.headless {
+    {
+        rdbg_agent::platform::kill_children_on_exit();
         gui::run(args);
-        return;
     }
+    #[cfg(unix)]
     run_console(args);
 }

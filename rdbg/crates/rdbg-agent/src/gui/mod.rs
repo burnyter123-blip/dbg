@@ -369,7 +369,7 @@ impl App {
         let Some(controls) = self.controls.get() else { return 1 };
         let scale = self.painter.scale.get();
         let width = self.entry_text_area(client(controls.log).right as f32 / scale).w;
-        let (_, height) = self.painter.measure(&entry.text, self.entry_font(entry.kind), width, true);
+        let height = self.painter.measure(&entry.text, self.entry_font(entry.kind), width);
         // More is not possible in a list of Windows.
         (((height + 14.0).max(ENTRY) * scale).ceil() as u32).min(255)
     }
@@ -411,7 +411,7 @@ impl App {
             canvas.icon(icon, Rect::new(12.0, row.y, 20.0, ENTRY), color);
             let mut text = self.entry_text_area(row.w);
             let font = self.entry_font(entry.kind);
-            let (_, height) = self.painter.measure(&entry.text, font, text.w, true);
+            let height = self.painter.measure(&entry.text, font, text.w);
             (text.y, text.h) = (row.y + ((row.h - height) / 2.0).max(text.y), row.h);
             let quiet = matches!(entry.kind, Kind::Note | Kind::Done);
             let color = if quiet { theme.text_secondary } else { theme.text };
@@ -530,8 +530,8 @@ impl App {
             UiEvent::Connecting(_) => {
                 self.status.replace(Status::Connecting);
             }
-            UiEvent::Connected { hub, addr, fingerprint } => {
-                self.log(Kind::Note, &format!("Connected to {hub} ({addr})"));
+            UiEvent::Connected { hub, port, fingerprint } => {
+                self.log(Kind::Note, &format!("Connected to {hub} ({port})"));
                 self.status.replace(Status::Connected { hub, code: fingerprint });
             }
             UiEvent::Watched(watched) => {
@@ -588,7 +588,7 @@ impl App {
         self.painter.theme.set(theme);
         self.painter.mica.set(paint::dress(self.window, &theme));
         self.animated.set(paint::animations());
-        let brush = unsafe { CreateSolidBrush(paint::gdi_color(self.log_color(), theme.solid)) };
+        let brush = unsafe { CreateSolidBrush(paint::gdi_color(self.log_color())) };
         let old = self.log_brush.replace(brush);
         if let Some(controls) = self.controls.get() {
             let bars = if theme.dark && !theme.high_contrast { w!("DarkMode_Explorer") } else { w!("Explorer") };

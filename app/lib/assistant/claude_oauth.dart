@@ -29,9 +29,7 @@ class ClaudeTokens {
     return ClaudeTokens(
       access: json['access_token'] as String,
       refresh: json['refresh_token'] as String? ?? previousRefresh!,
-      expiresAt: DateTime.now().add(
-        Duration(seconds: seconds ?? 3600),
-      ),
+      expiresAt: DateTime.now().add(Duration(seconds: seconds ?? 3600)),
     );
   }
 
@@ -119,11 +117,15 @@ class ClaudeOAuth {
   }
 
   /// Gets a new access token from the refresh token.
-  Future<ClaudeTokens> refresh(String refreshToken) => _post({
-    'grant_type': 'refresh_token',
-    'refresh_token': refreshToken,
-    'client_id': _clientId,
-  }, 'The subscription session expired. Reconnect it in the settings.', previousRefresh: refreshToken);
+  Future<ClaudeTokens> refresh(String refreshToken) => _post(
+    {
+      'grant_type': 'refresh_token',
+      'refresh_token': refreshToken,
+      'client_id': _clientId,
+    },
+    'The subscription session expired. Reconnect it in the settings.',
+    previousRefresh: refreshToken,
+  );
 
   Future<ClaudeTokens> _post(
     Map<String, Object?> body,

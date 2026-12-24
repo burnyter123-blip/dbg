@@ -23,7 +23,7 @@ pub const PING_INTERVAL_SECS: u64 = 5;
 /// A side that hears nothing for this long considers the link dead.
 pub const DEAD_AFTER_SECS: u64 = 20;
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AgentInfo {
     pub hostname: String,
     /// "windows" or "linux"

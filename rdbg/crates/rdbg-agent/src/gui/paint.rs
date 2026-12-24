@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Globalization::GetUserDefaultLocaleName;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -351,12 +351,12 @@ impl Painter {
         }
     }
 
-    /// How large the text becomes in a column of this width.
-    pub fn measure(&self, text: &str, font: &IDWriteTextFormat, width: f32, wrap: bool) -> (f32, f32) {
+    /// How high the text becomes in a column of this width.
+    pub fn measure(&self, text: &str, font: &IDWriteTextFormat, width: f32) -> f32 {
         let mut size = DWRITE_TEXT_METRICS::default();
-        match self.layout(text, font, width, 10_000.0, wrap) {
-            Ok(layout) if unsafe { layout.GetMetrics(&mut size) }.is_ok() => (size.widthIncludingTrailingWhitespace, size.height),
-            _ => (0.0, 20.0),
+        match self.layout(text, font, width, 10_000.0, true) {
+            Ok(layout) if unsafe { layout.GetMetrics(&mut size) }.is_ok() => size.height,
+            _ => 20.0,
         }
     }
 }
@@ -507,12 +507,10 @@ impl Canvas<'_> {
     }
 }
 
-/// The colour as GDI writes it, mixed with what is behind it.
-pub fn gdi_color(over: Color, behind: Color) -> windows::Win32::Foundation::COLORREF {
-    let mix = |above: f32, below: f32| ((above * over.a + below * (1.0 - over.a)) * 255.0).round() as u32;
-    windows::Win32::Foundation::COLORREF(
-        mix(over.r, behind.r) | mix(over.g, behind.g) << 8 | mix(over.b, behind.b) << 16,
-    )
+/// An opaque colour as GDI writes it.
+pub fn gdi_color(color: Color) -> COLORREF {
+    let byte = |part: f32| (part * 255.0).round() as u32;
+    COLORREF(byte(color.r) | byte(color.g) << 8 | byte(color.b) << 16)
 }
 
 /// The frame of the window: Mica, and a title bar in the same colours.

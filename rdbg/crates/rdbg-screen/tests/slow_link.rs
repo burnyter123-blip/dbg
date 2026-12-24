@@ -210,6 +210,6 @@ fn bluetooth_at_400_kbit() {
 }
 
 #[test]
-fn network() {
+fn fast_link() {
     everyday_use(5_000_000.0);
 }

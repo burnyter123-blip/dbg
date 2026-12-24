@@ -99,9 +99,6 @@ pub fn kill_children_on_exit() {
     }
 }
 
-#[cfg(unix)]
-pub fn kill_children_on_exit() {}
-
 /// Start a second, elevated copy of this program (UAC prompt). Returns true
 /// when it was started; the caller should then exit.
 #[cfg(windows)]

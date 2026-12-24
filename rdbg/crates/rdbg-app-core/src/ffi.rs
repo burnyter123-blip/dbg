@@ -29,16 +29,6 @@ pub const KIND_REPLY: u32 = 5;
 /// green, blue, 255. `id` is its width in the upper and height in the lower
 /// half. The callback should return quickly.
 pub const KIND_PICTURE: u32 = 11;
-/// Simulator: notification from *control*.
-pub const KIND_SIMULATED_CONTROL: u32 = 6;
-/// Simulator: notification from *data out*.
-pub const KIND_SIMULATED_DATA: u32 = 7;
-/// Simulator: write `id` has been answered.
-pub const KIND_SIMULATED_WRITTEN: u32 = 8;
-/// Simulator: `bytes` is a line of text about what the PC saw.
-pub const KIND_SIMULATED_LOG: u32 = 9;
-/// Simulator: the device ended the connection.
-pub const KIND_SIMULATED_CLOSED: u32 = 10;
 
 pub struct Handle {
     runtime: Runtime,
@@ -219,9 +209,9 @@ pub unsafe extern "C" fn rdbg_cancel(handle: *const Handle, id: u64) {
 /// # Safety
 /// `length` must be writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn rdbg_tools(handle: *const Handle, length: *mut usize) -> *mut u8 {
+pub unsafe extern "C" fn rdbg_tools(_handle: *const Handle, length: *mut usize) -> *mut u8 {
     let tools = json!({
-        "tools": unsafe { &*handle }.core.tool_definitions(),
+        "tools": crate::tools::definitions(),
         "instructions": crate::tools::INSTRUCTIONS,
     });
     let bytes = Box::leak(tools.to_string().into_bytes().into_boxed_slice());
@@ -234,6 +224,17 @@ pub unsafe extern "C" fn rdbg_tools(handle: *const Handle, length: *mut usize) -
 mod simulated {
     use super::*;
     use crate::simulator::{FromDevice, Options, Simulator};
+
+    /// Notification from *control*.
+    pub const KIND_SIMULATED_CONTROL: u32 = 6;
+    /// Notification from *data out*.
+    pub const KIND_SIMULATED_DATA: u32 = 7;
+    /// Write `id` has been answered.
+    pub const KIND_SIMULATED_WRITTEN: u32 = 8;
+    /// `bytes` is a line of text about what the PC saw.
+    pub const KIND_SIMULATED_LOG: u32 = 9;
+    /// The device ended the connection.
+    pub const KIND_SIMULATED_CLOSED: u32 = 10;
 
     pub struct SimulatorHandle {
         runtime: Runtime,

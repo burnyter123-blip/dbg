@@ -198,11 +198,6 @@ def windows_icon():
     subprocess.run(["convert", *pictures, ROOT / "rdbg/crates/rdbg-agent/rdbg.ico"], check=True)
 
 
-def web_mark():
-    write(ROOT / "rdbg/crates/rdbg-hub/src/icon.svg", icon().strip())
-
-
 if __name__ == "__main__":
     render(logos() + app_icons() + marketing())
     windows_icon()
-    web_mark()

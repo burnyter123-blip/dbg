@@ -37,7 +37,9 @@ class _TokenServer {
   Future<void> close() => _server.close(force: true);
 
   Future<void> _answer(HttpRequest request) async {
-    bodies.add(jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>);
+    bodies.add(
+      jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>,
+    );
     request.response.statusCode = status;
     request.response.write(jsonEncode(answers.removeAt(0)));
     await request.response.close();
@@ -120,11 +122,7 @@ void main() {
       claude.replyWith([
         {'type': 'text', 'text': 'ok'},
       ], 'end_turn');
-      return ClaudeApi(
-        auth: auth,
-        client: client,
-        endpoint: claude.uri,
-      ).send(
+      return ClaudeApi(auth: auth, client: client, endpoint: claude.uri).send(
         model: model ?? claudeModels.first,
         system: 'BASE PROMPT',
         tools: const [],

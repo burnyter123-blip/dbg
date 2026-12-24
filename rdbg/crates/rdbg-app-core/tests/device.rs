@@ -188,7 +188,7 @@ async fn structured_requests_for_the_ui() {
     assert_eq!(ended["code"], 3);
 }
 
-/// More than 20 s for each direction, which is what used to end the link.
+/// More than 20 s for each direction. Only silence of that length may end the link.
 #[tokio::test(flavor = "multi_thread")]
 async fn files_at_100_kbit() {
     let rig = rig(512, Some(SLOW));

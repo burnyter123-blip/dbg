@@ -6,10 +6,10 @@
 //! the port, or when the protocol fails; in the second case the agent may not
 //! know, and subscribing again makes the device tell it.
 
+use crate::client::Client;
+use crate::hub::Hub;
 use crate::writer::Writer;
 use crate::{Outgoing, Sink};
-use rdbg_hub::Hub;
-use rdbg_hub::client::Client;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -177,7 +177,10 @@ async fn serve(
 ) {
     let (hub_end, link_end) = tokio::io::duplex(16 * 1024);
     let (mut from_hub, mut to_hub) = tokio::io::split(link_end);
-    let mut serving = tokio::spawn(hub.clone().serve(hub_end, "USB device".into()));
+    let mut serving = tokio::spawn({
+        let hub = hub.clone();
+        async move { hub.serve(hub_end).await }
+    });
     let inbound = async {
         while let Some(bytes) = received.recv().await {
             if to_hub.write_all(&bytes).await.is_err() {
@@ -200,46 +203,37 @@ async fn serve(
     };
     let mut announced = false;
     let announce = async {
-        hub.wait_for_client(Duration::from_secs(60)).await;
-        if let Some(client) = hub.clients().first() {
-            announced = true;
-            sink(Outgoing::Event(json!({"event": "agent", "agent": describe(client)})));
-        }
+        let client = hub.connected().await;
+        announced = true;
+        sink(Outgoing::Event(json!({"event": "agent", "agent": describe(&client)})));
         std::future::pending::<()>().await
     };
-    let mut result = None;
-    tokio::select! {
-        ended = &mut serving => result = Some(ended),
-        _ = inbound => {}
-        _ = outbound => {}
-        _ = announce => {}
-    }
+    let ended = tokio::select! {
+        _ = &mut serving => true,
+        _ = inbound => false,
+        _ = outbound => false,
+        _ = announce => false,
+    };
     // Without its other end the hub ends the session and forgets the client.
     drop((from_hub, to_hub));
-    let result = match result {
-        Some(result) => result,
-        None => serving.await,
-    };
+    if !ended {
+        let _ = serving.await;
+    }
     if announced {
-        let reason = match result {
-            Ok(Err(e)) => format!("{e:#}"),
-            _ => "connection closed".to_string(),
-        };
-        sink(Outgoing::Event(json!({"event": "agent", "agent": null, "reason": reason})));
+        sink(Outgoing::Event(json!({"event": "agent", "agent": null})));
     }
 }
 
 fn describe(client: &Client) -> serde_json::Value {
     let info = &client.info;
     json!({
-        "name": client.name,
+        "name": info.hostname,
         "os": info.os,
         "os_version": info.os_version,
         "arch": info.arch,
         "user": info.user,
         "elevated": info.elevated,
         "shells": info.shells,
-        "agent_version": info.agent_version,
         "session_code": client.fingerprint,
     })
 }

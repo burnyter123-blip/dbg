@@ -1380,28 +1380,15 @@ dependencies = [
 name = "rdbg-app-core"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "axum",
  "base64",
  "futures-util",
  "getrandom 0.4.4",
  "rdbg-agent",
  "rdbg-app-core",
- "rdbg-hub",
  "rdbg-proto",
  "rdbg-screen",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "rdbg-hub"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rdbg-agent",
- "rdbg-proto",
  "serde_json",
  "sha2 0.11.1",
  "tempfile",

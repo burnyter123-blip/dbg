@@ -94,6 +94,8 @@ class Palette extends ThemeExtension<Palette> {
   static const onPicture = Color(0xFFA3A29D);
 
   Border? get outline => hasOutlines ? Border.all(color: line) : null;
+  BorderSide get outlineSide =>
+      hasOutlines ? BorderSide(color: line) : BorderSide.none;
 
   Palette get _contrasting => Palette(
     page: page,
@@ -243,11 +245,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
   );
   final buttonStyle = ButtonStyle(
     elevation: const WidgetStatePropertyAll(0),
-    shape: WidgetStatePropertyAll(
-      StadiumBorder(
-        side: contrast ? BorderSide(color: palette.line) : BorderSide.none,
-      ),
-    ),
+    shape: WidgetStatePropertyAll(StadiumBorder(side: palette.outlineSide)),
     visualDensity: VisualDensity.standard,
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     minimumSize: WidgetStatePropertyAll(Size(64, touch ? 54 : 40)),
@@ -302,9 +300,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
         overlayColor: WidgetStatePropertyAll(
           palette.ink.withValues(alpha: 0.07),
         ),
-        side: WidgetStatePropertyAll(
-          contrast ? BorderSide(color: palette.line) : BorderSide.none,
-        ),
+        side: WidgetStatePropertyAll(palette.outlineSide),
         textStyle: WidgetStatePropertyAll(
           text.labelLarge!.copyWith(fontWeight: FontWeight.w500),
         ),
@@ -399,7 +395,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(touch ? 28 : 20),
-        side: contrast ? BorderSide(color: palette.line) : BorderSide.none,
+        side: palette.outlineSide,
       ),
       insetPadding: const EdgeInsets.all(16),
     ),

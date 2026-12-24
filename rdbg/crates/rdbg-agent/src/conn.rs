@@ -35,8 +35,8 @@ struct Conn {
     ui: UiSink,
 }
 
-/// `addr` names the other end for the user: the path of the port.
-pub async fn serve<S>(mut stream: S, addr: String, ui: &UiSink) -> Result<()>
+/// `port` names the other end for the user.
+pub async fn serve<S>(mut stream: S, port: String, ui: &UiSink) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -76,7 +76,7 @@ where
                     }
                     ui(UiEvent::Connected {
                         hub: hostname,
-                        addr: addr.clone(),
+                        port: port.clone(),
                         fingerprint: hs.fingerprint.clone(),
                     });
                 }

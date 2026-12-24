@@ -16,7 +16,7 @@ const DRAIN_WAIT: Duration = Duration::from_secs(2);
 const DRAIN_BYTES: usize = 128 * 1024;
 
 /// Find a program in PATH.
-pub fn find_in_path(name: &str) -> Option<std::path::PathBuf> {
+fn find_in_path(name: &str) -> Option<std::path::PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|dir| dir.join(name))
@@ -99,14 +99,12 @@ fn build(shell: &str, command: &str) -> Result<Command, String> {
             ]);
             cmd.arg(powershell_encoded(command)?);
         }
+        #[cfg(windows)]
         "cmd" => {
             cmd = Command::new("cmd.exe");
             // cmd has its own quoting rules, so the line is passed verbatim.
             // chcp 65001 makes the output UTF-8 instead of the OEM code page.
-            #[cfg(windows)]
             cmd.raw_arg(format!("/d /s /c \"chcp 65001>nul & {command}\""));
-            #[cfg(not(windows))]
-            cmd.args(["/d", "/s", "/c", command]);
         }
         "bash" | "sh" => {
             cmd = Command::new(shell);

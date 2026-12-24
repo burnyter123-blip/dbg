@@ -6,7 +6,7 @@
 //! rebinding).
 
 use crate::Core;
-use crate::tools::McpTools;
+use crate::mcp::{Server, parse_error};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -15,7 +15,6 @@ use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use rdbg_hub::mcp::{Server, parse_error};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::convert::Infallible;
@@ -64,7 +63,7 @@ impl HttpServer {
             // Other methods get 405: there is no server-initiated stream.
             .route("/mcp", post(message))
             .layer(DefaultBodyLimit::max(MAX_BODY))
-            .with_state(Server::new(McpTools(core.clone())))
+            .with_state(Server::new(core.clone()))
             .layer(middleware::from_fn_with_state(guard, check));
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, router).await;
@@ -119,7 +118,7 @@ async fn check(State(guard): State<Guard>, request: Request, next: Next) -> Resp
 }
 
 async fn message(
-    State(server): State<Arc<Server<McpTools>>>,
+    State(server): State<Arc<Server>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {

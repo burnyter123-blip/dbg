@@ -3,7 +3,7 @@ name = "rdbg-wayland"
 version = "0.1.0"
 edition = "2024"
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[dependencies]
 anyhow = "1.0.105"
 drm = "0.14"
 glow = "0.16"

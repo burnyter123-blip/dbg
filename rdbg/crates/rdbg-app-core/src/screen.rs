@@ -1,10 +1,10 @@
 //! The client's screen: the live view of the operator, and the tools with
 //! which Claude looks and points.
 
+use crate::client::{Client, View, ViewEvent, unexpected};
+use crate::tools::{Image, Output};
 use crate::{Core, Outgoing, Sink};
 use base64::Engine;
-use rdbg_hub::client::{Client, View, ViewEvent};
-use rdbg_hub::mcp::{Image, Output};
 use rdbg_proto::{Area, Picture, Request, Response, ScreenInfo, ScreenUpdate, Size};
 use rdbg_screen::Decoder;
 use serde_json::{Value, json};
@@ -66,8 +66,6 @@ fn describe(screen: &ScreenInfo) -> Value {
     json!({
         "index": screen.index,
         "name": screen.name,
-        "x": screen.x,
-        "y": screen.y,
         "width": screen.size.width,
         "height": screen.size.height,
         "primary": screen.primary,
@@ -147,9 +145,9 @@ pub(crate) fn definitions() -> [Value; 2] {
 
 impl Core {
     pub(crate) async fn screens(&self) -> Result<Vec<ScreenInfo>, String> {
-        match self.client()?.request(Request::ScreenList).await? {
+        match self.hub.client()?.request(Request::ScreenList).await? {
             Response::Screens(screens) => Ok(screens),
-            other => Err(format!("unexpected response from client: {other:?}")),
+            other => Err(unexpected(other)),
         }
     }
 
@@ -166,7 +164,7 @@ impl Core {
                     width: number(params, "max_width")?,
                     height: number(params, "max_height")?,
                 };
-                let client = self.client()?;
+                let client = self.hub.client()?;
                 self.watching.lock().unwrap().take();
                 let view = client
                     .watch(number(params, "screen")?, area(params)?, limit, number(params, "fps")?)
@@ -185,7 +183,7 @@ impl Core {
             }
             "screen_stop" => {
                 self.watching.lock().unwrap().take();
-                self.client()?.stop_watching().await?;
+                self.hub.client()?.stop_watching().await?;
                 Ok(Value::Null)
             }
             "screen_pointer" => {
@@ -212,7 +210,7 @@ impl Core {
         buttons: u32,
         wheel: i64,
     ) -> Result<(), String> {
-        match self.client()?.request(Request::PointerMove { screen, x, y }).await? {
+        match self.hub.client()?.request(Request::PointerMove { screen, x, y }).await? {
             Response::PointerMoved => {
                 if wheel != 0 || self.buttons_held.load(Ordering::SeqCst) != buttons {
                     self.press("mouse", json!({"buttons": buttons, "wheel": wheel})).await?;
@@ -223,7 +221,7 @@ impl Core {
                 let report = json!({"x": x, "y": y, "buttons": buttons, "wheel": wheel});
                 self.press("pointer", report).await
             }
-            other => Err(format!("unexpected response from client: {other:?}")),
+            other => Err(unexpected(other)),
         }
     }
 
@@ -260,7 +258,7 @@ impl Core {
         arguments: &Value,
     ) -> Result<Output, String> {
         self.check_access(source)?;
-        let client = self.client()?;
+        let client = self.hub.client()?;
         let part = area(arguments)?;
         let (screen, part) = match part {
             None => (arguments.get("screen").map_or(Ok(0), |_| number(arguments, "screen"))?, None),
@@ -310,7 +308,7 @@ impl Core {
 
     pub(crate) async fn pointer(&self, source: &str, arguments: &Value) -> Result<String, String> {
         self.check_access(source)?;
-        let seen = self.last_seen(source, self.client()?.as_ref())?;
+        let seen = self.last_seen(source, &*self.hub.client()?)?;
         let screen = seen.screen.index;
         let place = on_screen(&seen, number(arguments, "x")?, number(arguments, "y")?)?;
         let action = arguments.get("action").and_then(Value::as_str).unwrap_or("");

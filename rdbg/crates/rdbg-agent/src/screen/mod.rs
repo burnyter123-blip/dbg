@@ -30,7 +30,7 @@ const HIDDEN: &str = "the PC shows a confirmation prompt or the lock screen, whi
 enum Grab {
     New(Pixels),
     /// The same as last time.
-    #[cfg_attr(windows, expect(dead_code))]
+    #[cfg_attr(all(windows, not(test)), expect(dead_code))]
     Same,
     #[cfg_attr(unix, expect(dead_code))]
     Hidden,
@@ -54,7 +54,7 @@ trait Capture {
 fn open() -> Result<Box<dyn Capture>, String> {
     #[cfg(windows)]
     {
-        Ok(Box::new(windows::Desktop::open()))
+        Ok(Box::new(windows::Desktop::default()))
     }
     #[cfg(unix)]
     if root::is_needed() {
@@ -174,7 +174,7 @@ impl Worker {
                     Grab::Hidden => return Err(HIDDEN.to_string()),
                     Grab::Same => unreachable!("asked for fresh pixels"),
                 };
-                let rgb = scale(&pixels, whole(area), size);
+                let rgb = scale(&pixels, size);
                 self.screenshot = encode_jpeg(
                     &rgb,
                     size.width as usize,
@@ -304,7 +304,7 @@ impl View {
         self.looked = Some(now);
         let hidden = matches!(grab, Grab::Hidden);
         if let Grab::New(pixels) = grab
-            && self.encoder.update(scale(&pixels, whole(*area), *size), now)
+            && self.encoder.update(scale(&pixels, *size), now)
         {
             self.changed = now;
         }
@@ -323,11 +323,6 @@ impl View {
         self.pace.sent(self.seq, bytes, now);
         Ok(Some(ScreenUpdate { view: self.number, seq: self.seq, pointer, hidden, parts }))
     }
-}
-
-/// Captured pixels hold only the area, so it starts at 0, 0 there.
-fn whole(area: Area) -> Area {
-    Area { x: 0, y: 0, ..area }
 }
 
 fn find(capture: &mut dyn Capture, index: u32) -> Result<ScreenInfo, String> {

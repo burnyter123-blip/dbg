@@ -1,31 +1,18 @@
-//! The MCP tools: definitions and implementations.
+//! The tools that the agent carries out: definitions and implementations.
 
-use crate::Hub;
-use crate::client::{Client, SessionOutput};
+use crate::client::{Client, SessionOutput, unexpected};
+use crate::hub::Hub;
 use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex, readable_errors};
+use crate::tools::tool;
 use rdbg_proto::{FILE_CHUNK, Request, Response};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
-use std::sync::Arc;
 use std::time::Duration;
 
-const CLIENT_PROP: &str = "Name of the client machine. Only needed when several are connected.";
-
-fn tool(name: &str, description: &str, read_only: bool, props: Value, required: &[&str]) -> Value {
-    let mut props = props;
-    props["client"] = json!({"type": "string", "description": CLIENT_PROP});
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": {"type": "object", "properties": props, "required": required},
-        "annotations": {"readOnlyHint": read_only, "openWorldHint": false},
-    })
-}
-
-pub fn definitions() -> Value {
+pub fn definitions() -> Vec<Value> {
     let path = |what: &str| json!({"type": "string", "description": what});
-    json!([
+    vec![
         tool(
             "list_clients",
             "List the client machines connected through rdbg, with OS, user, whether the agent \
@@ -192,7 +179,7 @@ pub fn definitions() -> Value {
             }),
             &["remote_path", "local_path"],
         ),
-    ])
+    ]
 }
 
 // ---- argument helpers ----
@@ -223,18 +210,14 @@ fn session_arg(args: &Value) -> Result<u32, String> {
         .ok_or_else(|| "missing argument `session`".to_string())
 }
 
-fn unexpected(r: Response) -> String {
-    format!("unexpected response from client: {r:?}")
-}
-
 // ---- implementations ----
 
 /// Run a tool. `Err` becomes an MCP tool error.
-pub async fn call(hub: &Arc<Hub>, name: &str, args: &Value) -> Result<String, String> {
+pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String> {
     if name == "list_clients" {
         return list_clients(hub, args).await;
     }
-    let client = hub.pick(opt_str(args, "client"))?;
+    let client = hub.client()?;
     match name {
         "run_command" => run_command(&client, args).await,
         "session_open" => session_open(&client, args).await,
@@ -252,8 +235,7 @@ pub async fn call(hub: &Arc<Hub>, name: &str, args: &Value) -> Result<String, St
             if !client.has_session(session) {
                 return Err(format!("session {session} does not exist or has ended"));
             }
-            let _ = client.request(Request::SessionClose { session }).await;
-            client.forget_session(session);
+            let _ = client.close_session(session).await;
             Ok(format!("Session {session} closed."))
         }
         "file_read" => file_read(&client, args).await,
@@ -306,41 +288,34 @@ pub async fn call(hub: &Arc<Hub>, name: &str, args: &Value) -> Result<String, St
     }
 }
 
-async fn list_clients(hub: &Arc<Hub>, args: &Value) -> Result<String, String> {
+async fn list_clients(hub: &Hub, args: &Value) -> Result<String, String> {
     if let Some(wait) = opt_u64(args, "wait_s") {
-        hub.wait_for_client(Duration::from_secs(wait.min(120))).await;
+        let wait = Duration::from_secs(wait.min(120));
+        let _ = tokio::time::timeout(wait, hub.connected()).await;
     }
-    let clients = hub.clients();
-    if clients.is_empty() {
-        return hub.pick(None).map(|_| String::new());
-    }
-    let mut out = String::new();
-    for c in clients {
-        let i = &c.info;
-        let admin = if i.os == "windows" { "administrator" } else { "root" };
-        out.push_str(&format!(
-            "{}\n  OS: {} ({})\n  User: {}, {}: {}\n  Shells: {} (first is the default)\n  \
-             Address: {}, connected {} s ago, session code {}\n",
-            c.name,
-            i.os_version,
-            i.arch,
-            i.user,
-            admin,
-            if i.elevated { "yes" } else { "NO" },
-            i.shells.join(", "),
-            c.peer,
-            c.connected.elapsed().as_secs(),
-            c.fingerprint,
-        ));
-        let sessions = c.session_ids();
-        if !sessions.is_empty() {
-            out.push_str(&format!("  Open shell sessions: {sessions:?}\n"));
-        }
+    let client = hub.client()?;
+    let info = &client.info;
+    let mut out = format!(
+        "{}\n  OS: {} ({})\n  User: {}, {}: {}\n  Shells: {} (first is the default)\n  \
+         Address: USB device, connected {} s ago, session code {}\n",
+        info.hostname,
+        info.os_version,
+        info.arch,
+        info.user,
+        if info.os == "windows" { "administrator" } else { "root" },
+        if info.elevated { "yes" } else { "NO" },
+        info.shells.join(", "),
+        client.connected.elapsed().as_secs(),
+        client.fingerprint,
+    );
+    let sessions = client.session_ids();
+    if !sessions.is_empty() {
+        out.push_str(&format!("  Open shell sessions: {sessions:?}\n"));
     }
     Ok(out)
 }
 
-async fn run_command(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn run_command(client: &Client, args: &Value) -> Result<String, String> {
     let command = str_arg(args, "command")?;
     let timeout = opt_u64(args, "timeout_s").unwrap_or(120).clamp(1, 3600);
     let result = client
@@ -349,7 +324,6 @@ async fn run_command(client: &Arc<Client>, args: &Value) -> Result<String, Strin
             command,
             opt_str(args, "cwd"),
             Duration::from_secs(timeout),
-            40_000,
         )
         .await?;
     let mut out = if result.timed_out {
@@ -398,25 +372,16 @@ fn render_session(out: SessionOutput, empty: &str) -> String {
     text
 }
 
-async fn session_open(client: &Arc<Client>, args: &Value) -> Result<String, String> {
-    let request = Request::SessionOpen {
-        shell: opt_str(args, "shell").unwrap_or("").to_string(),
-        cwd: opt_str(args, "cwd").map(str::to_string),
-        cols: 200,
-        rows: 50,
-    };
-    let session = match client.request(request).await? {
-        Response::SessionOpened { session } => session,
-        other => return Err(unexpected(other)),
-    };
-    client.register_session(session);
+async fn session_open(client: &Client, args: &Value) -> Result<String, String> {
+    let session =
+        client.open_session(opt_str(args, "shell").unwrap_or(""), opt_str(args, "cwd")).await?;
     let out = client
         .read_session(session, Duration::from_millis(500), Duration::from_secs(5))
         .await?;
     Ok(format!("Session {session} opened.\n{}", render_session(out, "")))
 }
 
-async fn session_send(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn session_send(client: &Client, args: &Value) -> Result<String, String> {
     let session = session_arg(args)?;
     if !client.has_session(session) {
         return Err(format!("session {session} does not exist or has ended"));
@@ -437,7 +402,7 @@ async fn session_send(client: &Arc<Client>, args: &Value) -> Result<String, Stri
 }
 
 async fn read_chunk(
-    client: &Arc<Client>,
+    client: &Client,
     path: &str,
     offset: u64,
     len: usize,
@@ -453,7 +418,7 @@ async fn read_chunk(
     }
 }
 
-async fn file_read(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn file_read(client: &Client, args: &Value) -> Result<String, String> {
     let path = str_arg(args, "path")?;
     let offset = opt_u64(args, "offset").unwrap_or(0);
     let len = opt_u64(args, "max_bytes").unwrap_or(200_000).clamp(1, 1_000_000) as usize;
@@ -482,7 +447,7 @@ async fn file_read(client: &Arc<Client>, args: &Value) -> Result<String, String>
 }
 
 async fn write_all(
-    client: &Arc<Client>,
+    client: &Client,
     path: &str,
     data: &[u8],
     append: bool,
@@ -509,7 +474,7 @@ async fn write_all(
     }
 }
 
-async fn file_write(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn file_write(client: &Client, args: &Value) -> Result<String, String> {
     let path = str_arg(args, "path")?;
     let content = str_arg(args, "content")?;
     let append = opt_bool(args, "append").unwrap_or(false);
@@ -521,7 +486,7 @@ async fn file_write(client: &Arc<Client>, args: &Value) -> Result<String, String
     ))
 }
 
-async fn read_all(client: &Arc<Client>, path: &str, max: usize) -> Result<Vec<u8>, String> {
+async fn read_all(client: &Client, path: &str, max: usize) -> Result<Vec<u8>, String> {
     let mut data = Vec::new();
     loop {
         let offset = data.len() as u64;
@@ -536,7 +501,7 @@ async fn read_all(client: &Arc<Client>, path: &str, max: usize) -> Result<Vec<u8
     }
 }
 
-async fn file_edit(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn file_edit(client: &Client, args: &Value) -> Result<String, String> {
     let path = str_arg(args, "path")?;
     let mut old = str_arg(args, "old_string")?.to_string();
     let mut new = str_arg(args, "new_string")?.to_string();
@@ -571,12 +536,9 @@ async fn file_edit(client: &Arc<Client>, args: &Value) -> Result<String, String>
     Ok(format!("Replaced {count} occurrence(s) in {path}"))
 }
 
-async fn file_list(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn file_list(client: &Client, args: &Value) -> Result<String, String> {
     let path = str_arg(args, "path")?;
-    let entries = match client.request(Request::FsList { path: path.into() }).await? {
-        Response::List(entries) => entries,
-        other => return Err(unexpected(other)),
-    };
+    let entries = client.list_directory(path).await?;
     if entries.is_empty() {
         return Ok("(empty directory)".to_string());
     }
@@ -596,14 +558,14 @@ async fn file_list(client: &Arc<Client>, args: &Value) -> Result<String, String>
     Ok(out)
 }
 
-async fn remote_hash(client: &Arc<Client>, path: &str) -> Result<Vec<u8>, String> {
+async fn remote_hash(client: &Client, path: &str) -> Result<Vec<u8>, String> {
     match client.request(Request::FsHash { path: path.into() }).await? {
         Response::Hash(h) => Ok(h),
         other => Err(unexpected(other)),
     }
 }
 
-async fn upload(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn upload(client: &Client, args: &Value) -> Result<String, String> {
     let local = str_arg(args, "local_path")?;
     let remote = str_arg(args, "remote_path")?;
     let mut file = std::fs::File::open(local).map_err(|e| format!("{local}: {e}"))?;
@@ -649,7 +611,7 @@ async fn upload(client: &Arc<Client>, args: &Value) -> Result<String, String> {
     ))
 }
 
-async fn download(client: &Arc<Client>, args: &Value) -> Result<String, String> {
+async fn download(client: &Client, args: &Value) -> Result<String, String> {
     let remote = str_arg(args, "remote_path")?;
     let local = str_arg(args, "local_path")?;
     // Fail early when the remote file is missing, before creating the local one.

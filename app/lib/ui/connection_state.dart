@@ -166,11 +166,7 @@ class StopPill extends StatelessWidget {
             decoration: ShapeDecoration(
               color: palette.card,
               shadows: palette.shadow,
-              shape: StadiumBorder(
-                side: palette.hasOutlines
-                    ? BorderSide(color: palette.line)
-                    : BorderSide.none,
-              ),
+              shape: StadiumBorder(side: palette.outlineSide),
             ),
             child: Material(
               type: MaterialType.transparency,

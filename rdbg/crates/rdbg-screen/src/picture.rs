@@ -32,7 +32,7 @@ struct Cover {
     weights: Vec<u32>,
 }
 
-fn covers(from: usize, start: usize, length: usize, target: usize) -> Vec<Cover> {
+fn covers(length: usize, target: usize) -> Vec<Cover> {
     (0..target)
         .map(|index| {
             let begin = index * length * 256 / target;
@@ -41,30 +41,25 @@ fn covers(from: usize, start: usize, length: usize, target: usize) -> Vec<Cover>
             let weights = (first..=last)
                 .map(|pixel| (end.min((pixel + 1) * 256) - begin.max(pixel * 256)) as u32)
                 .collect();
-            Cover { first: (start + first).min(from - 1), weights }
+            Cover { first, weights }
         })
         .collect()
 }
 
-/// `area` of `pixels` as red, green and blue in the given size. Every source
+/// `pixels` as red, green and blue in the given size. Every source
 /// pixel counts, so thin lines and small text stay visible.
-pub fn scale(pixels: &Pixels, area: Area, size: Size) -> Vec<u8> {
+pub fn scale(pixels: &Pixels, size: Size) -> Vec<u8> {
     let (width, height) = (size.width as usize, size.height as usize);
-    let left = area.x as usize;
     let mut out = vec![0u8; width * height * 3];
     let stride = pixels.width * 4;
-    if area.width == size.width && area.height == size.height {
-        for (row, out) in out.chunks_exact_mut(width * 3).enumerate() {
-            let start = (area.y as usize + row) * stride + left * 4;
-            let source = &pixels.bytes[start..start + width * 4];
-            for (from, to) in source.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<3>().0) {
-                *to = [from[2], from[1], from[0]];
-            }
+    if (pixels.width, pixels.height) == (width, height) {
+        for (from, to) in pixels.bytes.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<3>().0) {
+            *to = [from[2], from[1], from[0]];
         }
         return out;
     }
-    let columns = covers(pixels.width, left, area.width as usize, width);
-    let rows = covers(pixels.height, area.y as usize, area.height as usize, height);
+    let columns = covers(pixels.width, width);
+    let rows = covers(pixels.height, height);
     let mut sums = vec![0u32; width * 3];
     for (row, out) in rows.iter().zip(out.chunks_exact_mut(width * 3)) {
         sums.fill(0);
@@ -99,16 +94,16 @@ pub fn scale(pixels: &Pixels, area: Area, size: Size) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    fn area(x: u32, y: u32, width: u32, height: u32) -> Area {
-        Area { x, y, width, height }
+    fn area(width: u32, height: u32) -> Area {
+        Area { x: 0, y: 0, width, height }
     }
 
     #[test]
     fn keeps_the_proportions() {
         let limit = Size { width: 1280, height: 800 };
-        assert_eq!(fit(area(0, 0, 1920, 1080), limit), Size { width: 1280, height: 720 });
-        assert_eq!(fit(area(0, 0, 1080, 1920), limit), Size { width: 450, height: 800 });
-        assert_eq!(fit(area(0, 0, 640, 480), limit), Size { width: 640, height: 480 });
+        assert_eq!(fit(area(1920, 1080), limit), Size { width: 1280, height: 720 });
+        assert_eq!(fit(area(1080, 1920), limit), Size { width: 450, height: 800 });
+        assert_eq!(fit(area(640, 480), limit), Size { width: 640, height: 480 });
     }
 
     #[test]
@@ -123,17 +118,18 @@ mod tests {
             }
         }
         let pixels = Pixels { width, height, bytes };
-        let small = scale(&pixels, area(0, 0, 8, 8), Size { width: 2, height: 2 });
+        let small = scale(&pixels, Size { width: 2, height: 2 });
         assert_eq!(small, [0, 0, 150, 150, 0, 0, 0, 0, 150, 150, 0, 0]);
-        let part = scale(&pixels, area(3, 1, 2, 1), Size { width: 2, height: 1 });
-        assert_eq!(part, [0, 0, 200, 200, 0, 0]);
+        let row = Pixels { width: 2, height: 1, bytes: vec![200, 0, 0, 9, 0, 0, 200, 9] };
+        let same_size = scale(&row, Size { width: 2, height: 1 });
+        assert_eq!(same_size, [0, 0, 200, 200, 0, 0]);
     }
 
     #[test]
     fn uneven_sizes_reach_the_edges() {
         let pixels = Pixels { width: 1366, height: 768, bytes: vec![77; 1366 * 768 * 4] };
         for (width, height) in [(1280, 719), (333, 187), (1, 1), (1365, 767)] {
-            let out = scale(&pixels, area(0, 0, 1366, 768), Size { width, height });
+            let out = scale(&pixels, Size { width, height });
             assert!(out.iter().all(|&value| (76..=77).contains(&value)));
         }
     }

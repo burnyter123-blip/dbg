@@ -37,10 +37,9 @@ class Dot extends StatelessWidget {
 
 /// Something is going on. Stands still when animations are switched off.
 class Busy extends StatefulWidget {
-  const Busy({super.key, this.size = 17, this.color});
+  const Busy({super.key, this.size = 17});
 
   final double size;
-  final Color? color;
 
   @override
   State<Busy> createState() => _BusyState();
@@ -71,7 +70,7 @@ class _BusyState extends State<Busy> with SingleTickerProviderStateMixin {
       child: Icon(
         Lucide.loaderCircle,
         size: widget.size,
-        color: widget.color ?? context.palette.mute,
+        color: context.palette.mute,
       ),
     ),
   );
@@ -182,11 +181,7 @@ class Pill extends StatelessWidget {
       constraints: BoxConstraints(minHeight: height),
       decoration: ShapeDecoration(
         color: isDark ? palette.main : palette.fill,
-        shape: StadiumBorder(
-          side: palette.hasOutlines
-              ? BorderSide(color: palette.line)
-              : BorderSide.none,
-        ),
+        shape: StadiumBorder(side: palette.outlineSide),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -694,14 +689,12 @@ class Choice<T> extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Builder(
-    builder: (context) => Pill(
-      icon: icon,
-      label: hasLabel ? options[value] : null,
-      tooltip: tooltip,
-      trailing: hasArrow ? Lucide.chevronDown : null,
-      onPressed: () => _choose(context),
-    ),
+  Widget build(BuildContext context) => Pill(
+    icon: icon,
+    label: hasLabel ? options[value] : null,
+    tooltip: tooltip,
+    trailing: hasArrow ? Lucide.chevronDown : null,
+    onPressed: () => _choose(context),
   );
 }
 

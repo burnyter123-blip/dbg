@@ -21,7 +21,6 @@ commands on this computer.** With the simulator compiled in,
 ## Test
 
     flutter analyze && flutter test    # also builds and uses the Rust library
-    (cd ../rdbg && cargo test)
 
 ## Structure
 
@@ -82,22 +81,13 @@ person at the PC, also when the script would have answered.
 
 ## The screen of the client
 
-The Screen page needs the agent. The view uses most of the Bluetooth link, so it
-starts with a button, stops when the page or the app is left and goes on when the
-operator comes back. "Smooth", "Balanced" and "Sharp" trade pictures per second
-for detail.
+The live view needs the agent and uses most of the Bluetooth link, so it starts
+with a button and stops when the page or the app is left.
 
-A mouse acts on the picture directly, and a click sends the keys of this keyboard
-to the client until the right Ctrl key is pressed. With fingers, a tap clicks, a
-long press is a right click and one finger drags, or only moves the pointer when
-that is chosen. Two fingers scroll, or enlarge and move the picture; an enlarged
-part is then fetched with more detail.
-
-"Let Claude see the screen and use the pointer" in the settings is off at first.
-It applies to Claude in the app and to MCP clients. Turning it off works at once;
-turning it on reaches Claude with the next new chat, because the tools of a
-chat cannot change. A chat holds at most 100 pictures and 20 MB of them. Later ones
-are not sent, and the chat says so.
+"Let Claude see the screen and use the pointer" in the settings is off at first
+and applies to Claude in the app and to MCP clients. Turning it on reaches Claude
+with the next new chat, because the tools of a chat cannot change. A chat holds at
+most 100 pictures and 20 MB of them.
 
 The simulated device shows the screen of this computer. To keep the desktop out of
 it, start the app in an X server of its own:
@@ -118,13 +108,10 @@ For a mock of the Messages API, add
 `--dart-define=RDBG_CLAUDE_ENDPOINT=http://127.0.0.1:8099/` to a build with the
 simulator.
 
-Releases are signed with the debug key until `android/key.properties` exists. It
-is ignored by git and names the real one: `storeFile`, `storePassword`,
-`keyAlias`, `keyPassword`.
+Releases are signed with the debug key until `android/key.properties` names another
+one with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
-The Kotlin code in `android/app/src/main/kotlin` belongs to `AndroidTransport` and
-`AndroidServices`: `GattLink.kt` is one Bluetooth connection, `Bluetooth.kt` scans
-and pairs, `ConnectionService.kt` shows the notification while connected,
-`Documents.kt` copies files between the system's picker and the app's cache, and
-`Host.kt` keeps the app running without its window and tells whether the system asks
-for high contrast.
+In `android/app/src/main/kotlin`, `GattLink.kt` is one Bluetooth connection,
+`Bluetooth.kt` scans and pairs, `ConnectionService.kt` shows the notification while
+connected, `Documents.kt` copies files between the system's picker and the app's
+cache, and `Host.kt` keeps the app running without its window.
