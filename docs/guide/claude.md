@@ -26,6 +26,10 @@ Your messages go to `api.anthropic.com`, together with the output of every comma
 - Claude can start the agent on a PC with a desktop. It cannot sign in on a [text console](/guide/bare-linux). Only you can do that in the app, and Claude does not see the password.
 - It cannot see the screen until you turn on “Let Claude see the screen and use the pointer” in the settings. Everything that is visible on the screen then goes to the API. The setting applies from the next new chat. A chat holds at most 100 pictures.
 
+## In the rescue system
+
+Claude knows the tools of the [rescue system](/guide/rescue) too: the checks, the crashes of Windows, copying files and the repair of a Linux. It is told to show you the plan and ask you before a repair, because that writes to the disk. If a network share needs a password, start the copy on the screen of the PC yourself, so that Claude does not see it.
+
 ## Claude Code
 
 On Linux, the app can offer its tools to Claude Code over MCP. Android does not have this.
