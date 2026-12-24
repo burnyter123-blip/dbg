@@ -146,7 +146,10 @@ class Score(unittest.TestCase):
         self.assertEqual(score[4], "But the disks do not tell how they are.")
 
     def test_no_disk(self):
-        self.expect(Pc([]), ["health"], "40", "fail", "No disk found")
+        pc = Pc([])
+        self.expect(pc, ["health"], "40", "fail", "No disk found")
+        for check, words in dict(health="none found", disks="none found", speed="none that can be measured").items():
+            self.assertIn(["row", "Disks", words], pc.run(check))
 
     def test_a_new_result_replaces_the_old_one(self):
         pc = Pc([disk("hdd-failing")])

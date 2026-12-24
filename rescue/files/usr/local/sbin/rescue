@@ -229,7 +229,8 @@ check_disks() {
         lsblk -nrpo NAME,TYPE,SIZE,FSTYPE,LABEL "$disk" | awk -F'[ ]' '$2 != "disk" && $2 != "part" && !seen[$1]++ {
             sub(/.*\//, "", $1); print "row\t" $1 "\t" ($4 == "" ? "nothing known" : $4) ", " $3 "B, inside of another volume"}' | emit_all
     done
-    [ -n "${RESCUE_FIELDS-}" ] || emit hint "To look into one without changing it: mount -o ro /dev/... /mnt"
+    [ $count -gt 0 ] || row Disks "none found"
+    [ -n "${RESCUE_FIELDS-}" ] || [ $count = 0 ] || emit hint "To look into one without changing it: mount -o ro /dev/... /mnt"
     summary row "$count $([ $count = 1 ] && echo disk || echo disks), $volumes $([ $volumes = 1 ] && echo volume || echo volumes)$([ $locked = 0 ] || echo ", $locked locked")"
 }
 
@@ -342,8 +343,10 @@ check_speed() {
     done
     for line in "${lines[@]}"; do
         IFS=$'\t' read -r name speed level meaning <<<"${line/		/	-	}"
+        if [ "$speed" = 0 ]; then emit meter "$name" unknown "" unknown "$meaning"; continue; fi
         emit meter "$name" "$speed MB/s" $((speed * 100 / most)) "${level#-}" "$meaning"
     done
+    [ ${#lines[@]} -gt 0 ] || row Disks "none that can be measured"
     emit part "To compare" "" gauge
     for kind in hdd ssd nvme; do
         usual_speed $kind
