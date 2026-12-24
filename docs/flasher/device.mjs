@@ -3,13 +3,13 @@ import { boardPartition, readTable, TABLE, withFlashSize } from './image.mjs'
 import { FLASH_MINIMUM } from './release.mjs'
 
 const ESPRESSIF = 0x303a
-/** The chip in flashing mode: its built-in USB serial port, or the USB port of its ROM. */
-export const FLASHING_PORTS = [
-  { usbVendorId: ESPRESSIF, usbProductId: 0x1001 },
-  { usbVendorId: ESPRESSIF, usbProductId: 0x0009 },
-]
 /** The dongle while its firmware runs. */
 const RUNNING = [0x4007, 0x4008]
+/**
+ * The chip in flashing mode, as its built-in USB serial port or the USB port of its ROM. A running
+ * dongle is listed too: an empty list would not tell anybody what to do.
+ */
+const LISTED = [0x1001, 0x0009, ...RUNNING].map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
 const FASTER = 460800
 
 /** A problem with a title, what to do about it, and whether the flash may be half written. */
@@ -27,7 +27,7 @@ export const hasWebSerial = () => typeof navigator !== 'undefined' && 'serial' i
 export async function choosePort({ showAll = false } = {}) {
   let port
   try {
-    port = await navigator.serial.requestPort(showAll ? {} : { filters: FLASHING_PORTS })
+    port = await navigator.serial.requestPort(showAll ? {} : { filters: LISTED })
   } catch (error) {
     if (error.name === 'NotFoundError') return null
     throw error
