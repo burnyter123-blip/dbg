@@ -23,9 +23,9 @@ keyboard, mouse and drive. All other tools need the rdbg agent running on the cl
 connected, check get_status and offer to fire the start payload that matches the client's OS.
 
 Prefer run_command and the file tools over keyboard input whenever the agent is connected. Use \
-session_* when state must persist or a program is interactive. The link carries about 12 KB per \
-second: keep command output short (filter on the client) and do not move files of more than a few \
-hundred KB; for those, suggest a USB stick or a download on the client.
+session_* when state must persist or a program is interactive. The link carries about 25 KB per \
+second to the client and 60 KB back: keep command output short (filter on the client) and do not \
+move files of more than one or two MB; for those, suggest a USB stick or a download on the client.
 
 To see the client's screen use screenshot, and pointer to click in it, if the technician has \
 allowed that in the app. Otherwise ask the technician what the screen shows. Both are slow and \

@@ -19,12 +19,6 @@
 #define EVENT_SIZE 256
 #define CONGESTED_WAIT_MS 2
 
-typedef enum {
-    ANSWER_NONE,
-    ANSWER_CONTROL,
-    ANSWER_DATA,
-} owed_answer_t;
-
 static StaticSemaphore_t lock_storage;
 static SemaphoreHandle_t lock;
 
@@ -33,8 +27,8 @@ static link_t link_state;
 static uplink_t uplink;
 static ring_t requests;
 static uint8_t requests_storage[CONTROL_BUFFER_SIZE];
-/* ATT allows one unanswered write at a time, so one value is enough. */
-static owed_answer_t owed_answer;
+/* A control write is answered once there is room for the next one. */
+static bool answer_owed;
 
 /* Used by the control task only. */
 static frame_reader_t reader;
@@ -73,16 +67,13 @@ bridge_write_result_t bridge_app_write(bridge_channel_t channel, const uint8_t *
     if (channel == BRIDGE_DATA) {
         if (!link_app_write(&link_state, data, length)) {
             result = BRIDGE_NO_ROOM;
-        } else if (!link_app_may_write(&link_state)) {
-            owed_answer = ANSWER_DATA;
-            result = BRIDGE_ACCEPTED_ANSWER_LATER;
         }
     } else if (length > ring_free(&requests)) {
         result = BRIDGE_NO_ROOM;
     } else {
         ring_write(&requests, data, length);
         if (!may_write_control()) {
-            owed_answer = ANSWER_CONTROL;
+            answer_owed = true;
             result = BRIDGE_ACCEPTED_ANSWER_LATER;
         }
     }
@@ -111,12 +102,10 @@ void bridge_app_subscribed(bridge_channel_t channel, bool subscribed)
 void bridge_app_disconnected(void)
 {
     take();
-    if (link_state.app_subscribed) {
-        link_set_app(&link_state, false);
-    }
+    link_app_disconnected(&link_state);
     uplink_disconnected(&uplink);
     ring_clear(&requests);
-    owed_answer = ANSWER_NONE;
+    answer_owed = false;
     give();
     usb_wake();
     xTaskNotifyGive(control_task_handle);
@@ -155,9 +144,9 @@ size_t bridge_agent_read(uint8_t *data, size_t length, bool transmitter_idle, ui
     take();
     size_t count = link_agent_read(&link_state, data, length, transmitter_idle, now_ms());
     *generation = link_state.generation;
-    bool answer_due = owed_answer == ANSWER_DATA && link_app_may_write(&link_state);
+    bool limit_due = uplink_limit_due(&uplink, &link_state);
     give();
-    if (answer_due) {
+    if (limit_due) {
         xTaskNotifyGive(uplink_task_handle);
     }
     return count;
@@ -182,18 +171,16 @@ bool bridge_app_attached(void)
 static void answer_owed_write(void)
 {
     take();
-    bool due = (owed_answer == ANSWER_DATA && link_app_may_write(&link_state)) ||
-               (owed_answer == ANSWER_CONTROL && may_write_control());
-    owed_answer_t answer = owed_answer;
+    bool due = answer_owed && may_write_control();
     uint32_t connection = uplink.connection;
     if (due) {
-        owed_answer = ANSWER_NONE;
+        answer_owed = false;
     }
     give();
     if (due && !ble_answer_write()) {
         take();
         if (connection == uplink.connection) {
-            owed_answer = answer;
+            answer_owed = true;
         }
         give();
     }
@@ -222,7 +209,7 @@ static void uplink_task(void *argument)
         size_t max_length = ble_max_payload();
         take();
         bool available = uplink_next(&uplink, &link_state, max_length, &chunk);
-        bool answer_waiting = owed_answer != ANSWER_NONE;
+        bool answer_waiting = answer_owed;
         give();
         if (!available) {
             ulTaskNotifyTake(pdTRUE, answer_waiting ? pdMS_TO_TICKS(20) : portMAX_DELAY);

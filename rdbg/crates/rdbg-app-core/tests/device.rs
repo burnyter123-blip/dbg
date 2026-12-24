@@ -91,7 +91,7 @@ async fn agent_survives_the_app_coming_and_going() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     let from = rig.position();
     rig.core.link_down();
-    rig.device.subscribe_data(false);
+    rig.device.disconnected();
     let error = interrupted.await.unwrap().unwrap_err();
     assert!(error.contains("disconnected"), "{error}");
     assert!(rig.call("get_status", json!({})).await.unwrap_err().contains("not connected"));

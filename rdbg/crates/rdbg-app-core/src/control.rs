@@ -1,7 +1,7 @@
 //! The control channel: requests to the device's firmware and its events.
 //! Messages are `u16 BE length | JSON`, split over writes and notifications.
 
-use crate::writer::{Turn, Writer};
+use crate::writer::Writer;
 use crate::{Channel, Outgoing, Sink};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -54,8 +54,8 @@ pub fn decode(buffer: &mut Vec<u8>) -> Result<Option<Value>, String> {
 }
 
 impl Control {
-    pub fn new(sink: Sink, turn: Turn) -> Control {
-        let writer = Writer::new(Channel::Control, sink.clone(), turn);
+    pub fn new(sink: Sink) -> Control {
+        let writer = Writer::new(Channel::Control, sink.clone());
         let (queue, mut frames) = mpsc::unbounded_channel::<Vec<u8>>();
         let pending = Pending::default();
         // A task of its own: a request that is given up in the middle of its
@@ -80,6 +80,8 @@ impl Control {
 
     pub fn up(&self, payload: usize) {
         self.writer.up(payload);
+        // The answer to a write is the only limit.
+        self.writer.allow(u64::MAX);
     }
 
     pub fn down(&self) {

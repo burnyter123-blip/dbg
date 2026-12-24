@@ -76,10 +76,9 @@ impl Core {
     /// Must be called inside a tokio runtime.
     pub fn new(sink: Sink) -> Arc<Core> {
         let hub = Arc::new(Hub::default());
-        let turn = writer::Turn::default();
-        let data = Writer::new(Channel::Data, sink.clone(), turn.clone());
+        let data = Writer::new(Channel::Data, sink.clone());
         Arc::new(Core {
-            control: Control::new(sink.clone(), turn),
+            control: Control::new(sink.clone()),
             pipe: Pipe::spawn(hub.clone(), data.clone(), sink.clone()),
             activity: Activity::new(sink.clone()),
             status: Mutex::new(Value::Null),
@@ -176,6 +175,11 @@ impl Core {
                     }
                 }
                 self.set_status(status);
+            }
+            Some("data_limit") => {
+                if let Some(bytes) = event["bytes"].as_u64() {
+                    self.data.allow(bytes);
+                }
             }
             // The reply to a request the device could not read has no id.
             None if event.get("error").is_some() => {

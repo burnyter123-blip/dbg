@@ -233,11 +233,23 @@ are protected by the keys of that pairing.
 | Characteristic | UUID (same tail) | Properties | Content |
 |---|---|---|---|
 | control | `7d1a0002-…` | write, notify | messages, see below |
-| data in (app → agent) | `7d1a0003-…` | write **with** response | raw bytes |
+| data in (app → agent) | `7d1a0003-…` | write **without** response | raw bytes |
 | data out (agent → app) | `7d1a0004-…` | notify | raw bytes |
 
-One app at a time. MTU: request 517. The write response on *data in* is the flow
-control: the device answers only once it has room for the bytes.
+One app at a time. MTU: request 517. Writes and notifications carry at most 495
+bytes, which fill two radio packets.
+
+Flow control of *data in*: the event `{"event":"data_limit","bytes":N}` says how
+many bytes the app may have written in total since it connected, including those
+the device discards. The first one comes after the app subscribed to *data out*,
+the next ones as the agent reads. The device ends the connection of an app that
+writes more. *data out* needs none: a notification waits in the device until the
+radio takes it.
+
+Measured with a Realtek RTL8761BU adapter on Linux: 60 KB/s from the agent and 25 KB/s
+to it. That adapter sends at most 8 packets of 27 bytes at a time, so the device
+asks for the shortest connection interval, 7.5 ms. More Bluetooth buffers in the
+device do not make *data out* faster.
 
 **Control messages**: `u16 BE length | UTF-8 JSON` (at most 4096 bytes of JSON),
 split over as many writes / notifications as the MTU needs, in both directions.
@@ -263,8 +275,7 @@ Details both sides rely on:
 - `id` is an integer from 0 to 2^31-1. An unreadable request is answered with
   `"id":null` and an error; a bad length prefix ends the connection.
 - One write carries at most min(MTU - 3, 512) bytes; long (prepared) writes are
-  refused. A stalled *data in* write also blocks control writes, because BLE
-  allows one unanswered write at a time.
+  refused. An agent that does not read does not hold up control writes.
 - Subscriptions are not remembered: the app subscribes after every connect,
   control first. `agent_connected` / `agent_disconnected` then always arrive
   before the data of the session they announce.

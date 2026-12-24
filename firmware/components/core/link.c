@@ -109,6 +109,14 @@ void link_set_app(link_t *link, bool subscribed)
     }
 }
 
+void link_app_disconnected(link_t *link)
+{
+    if (link->app_subscribed) {
+        link_set_app(link, false);
+    }
+    link->app_written = 0;
+}
+
 size_t link_agent_room(const link_t *link)
 {
     return forwarding(link) ? ring_free(&link->to_app) : SIZE_MAX;
@@ -128,19 +136,19 @@ size_t link_app_read(link_t *link, uint8_t *data, size_t length)
 
 bool link_app_write(link_t *link, const uint8_t *data, size_t length)
 {
-    if (!forwarding(link)) {
-        return true;
-    }
     if (length > ring_free(&link->to_agent)) {
         return false;
     }
-    ring_write(&link->to_agent, data, length);
+    link->app_written += length;
+    if (forwarding(link)) {
+        ring_write(&link->to_agent, data, length);
+    }
     return true;
 }
 
-bool link_app_may_write(const link_t *link)
+uint64_t link_app_limit(const link_t *link)
 {
-    return ring_free(&link->to_agent) >= LINK_MAX_WRITE;
+    return link->app_written + ring_free(&link->to_agent);
 }
 
 static size_t read_zeros(link_t *link, uint8_t *data, size_t length, bool transmitter_idle, uint32_t now_ms)

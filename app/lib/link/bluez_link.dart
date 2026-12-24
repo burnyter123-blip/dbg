@@ -19,6 +19,8 @@ class BluezTransport implements DeviceTransport {
   final _bus = DBusClient.system();
   final _agent = _PairingAgent();
 
+  static const _attempts = 3;
+
   Future<BlueZClient> _connected() async {
     if (_client case final client?) return client;
     final client = BlueZClient();
@@ -100,7 +102,7 @@ class BluezTransport implements DeviceTransport {
     final device = _find(found);
     try {
       if (!await _property(device, 'Paired')) await _agent.pair(device);
-      if (!await _property(device, 'Connected')) await device.connect();
+      await _open(device);
       await _servicesResolved(device);
       return await _BluezLink.open(device);
     } on DBusMethodResponseException catch (error) {
@@ -109,6 +111,17 @@ class BluezTransport implements DeviceTransport {
     } on LinkException {
       await _hangUp(device);
       rethrow;
+    }
+  }
+
+  Future<void> _open(BlueZDevice device) async {
+    for (var attempt = 1; !await _property(device, 'Connected'); attempt++) {
+      try {
+        await device.connect();
+      } on DBusMethodResponseException {
+        // Often an attempt fails for no reason and the next one works.
+        if (attempt == _attempts) rethrow;
+      }
     }
   }
 
@@ -247,7 +260,7 @@ class _BluezLink implements DeviceLink {
 
   Future<void> _open() async {
     final notify = await _controlCharacteristic.acquireNotify();
-    payload = min(notify.mtu - 3, maxAttributeLength);
+    payload = min(notify.mtu - 3, maxWriteLength);
     _controlSocket = notify.socket;
     // BlueZ closes the socket when the connection ends.
     _forward(notify.socket, _control, onClosed: _end);
@@ -263,9 +276,10 @@ class _BluezLink implements DeviceLink {
       (event) {
         if (event == RawSocketEvent.readClosed) onClosed?.call();
         if (event != RawSocketEvent.read) return;
-        while (true) {
+        // Reading an empty socket is an error for Dart, which then closes it.
+        while (socket.available() > 0) {
           final packet = socket.read();
-          if (packet == null || packet.isEmpty) return;
+          if (packet == null) return;
           if (!to.isClosed) to.add(packet);
         }
       },
@@ -277,25 +291,27 @@ class _BluezLink implements DeviceLink {
   Future<void> _write(
     BlueZGattCharacteristic characteristic,
     Uint8List bytes,
+    BlueZGattCharacteristicWriteType type,
   ) async {
     if (_closed.isCompleted) {
       throw const LinkException('The connection is closed.');
     }
     try {
-      await characteristic.writeValue(
-        bytes,
-        type: BlueZGattCharacteristicWriteType.request,
-      );
+      await characteristic.writeValue(bytes, type: type);
     } on DBusMethodResponseException catch (error) {
       throw _problem('Cannot write to the device', error);
     }
   }
 
   @override
-  Future<void> writeControl(Uint8List bytes) =>
-      _write(_controlCharacteristic, bytes);
+  Future<void> writeControl(Uint8List bytes) => _write(
+    _controlCharacteristic,
+    bytes,
+    BlueZGattCharacteristicWriteType.request,
+  );
   @override
-  Future<void> writeData(Uint8List bytes) => _write(_dataIn, bytes);
+  Future<void> writeData(Uint8List bytes) =>
+      _write(_dataIn, bytes, BlueZGattCharacteristicWriteType.command);
 
   @override
   Future<void> startData() async {

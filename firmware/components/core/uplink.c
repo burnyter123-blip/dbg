@@ -1,12 +1,18 @@
 #include "uplink.h"
 
 #include <assert.h>
+#include <inttypes.h>
+#include <stdio.h>
 #include <string.h>
+
+/* Often enough that the app never waits while the agent keeps reading. */
+#define LIMIT_STEP (LINK_BUFFER_SIZE / 4)
 
 static void drop_messages(uplink_t *uplink)
 {
     uplink->message_length = 0;
     uplink->current = NULL;
+    uplink->announced_limit = 0;
 }
 
 void uplink_init(uplink_t *uplink)
@@ -54,11 +60,25 @@ static void start_message(uplink_t *uplink, const uint8_t *message, size_t lengt
     uplink->current_offset = 0;
 }
 
-static void start_event(uplink_t *uplink, link_event_t event)
+static void start_event(uplink_t *uplink, const char *json)
 {
-    const char *json = event == LINK_AGENT_CONNECTED ? "{\"event\":\"agent_connected\"}"
-                                                     : "{\"event\":\"agent_disconnected\"}";
     start_message(uplink, uplink->event, write_message(uplink->event, json, strlen(json)));
+}
+
+bool uplink_limit_due(const uplink_t *uplink, const link_t *link)
+{
+    /* Not before the app subscribed to the data as well: BlueZ loses what comes
+     * before it has finished subscribing to the first characteristic. */
+    return uplink->control_subscribed && link->app_subscribed &&
+           link_app_limit(link) - uplink->announced_limit >= LIMIT_STEP;
+}
+
+static void announce_limit(uplink_t *uplink, const link_t *link)
+{
+    char json[64];
+    uplink->announced_limit = link_app_limit(link);
+    snprintf(json, sizeof(json), "{\"event\":\"data_limit\",\"bytes\":%" PRIu64 "}", uplink->announced_limit);
+    start_event(uplink, json);
 }
 
 static void next_control_piece(uplink_t *uplink, size_t max_length, uplink_chunk_t *chunk)
@@ -88,8 +108,12 @@ bool uplink_next(uplink_t *uplink, link_t *link, size_t max_length, uplink_chunk
     link_event_t event;
     while (uplink->current == NULL && link_next_event(link, &event)) {
         if (uplink->control_subscribed) {
-            start_event(uplink, event);
+            start_event(uplink, event == LINK_AGENT_CONNECTED ? "{\"event\":\"agent_connected\"}"
+                                                             : "{\"event\":\"agent_disconnected\"}");
         }
+    }
+    if (uplink->current == NULL && uplink_limit_due(uplink, link)) {
+        announce_limit(uplink, link);
     }
     if (uplink->current == NULL && uplink->message_length > 0) {
         start_message(uplink, uplink->message, uplink->message_length);

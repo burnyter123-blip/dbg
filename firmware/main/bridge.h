@@ -16,7 +16,7 @@ typedef enum {
 
 typedef enum {
     BRIDGE_ACCEPTED,
-    /* Accepted, but the write must only be answered once the bridge calls
+    /* Control only: accepted, but the write must only be answered once the bridge calls
      * ble_answer_write(). */
     BRIDGE_ACCEPTED_ANSWER_LATER,
     BRIDGE_NO_ROOM,

@@ -259,6 +259,7 @@ static void test_bytes_pass_unchanged_in_both_directions(void)
     link_set_dtr(&link_state, true, false, 0);
     uint8_t in[LINK_MAX_WRITE], out[LINK_MAX_WRITE];
     uint8_t up_sent = 0, up_seen = 0, down_sent = 0, down_seen = 0;
+    uint64_t written = 0;
     srand(1);
     for (int round = 0; round < 20000; round++) {
         size_t length = (size_t)rand() % (sizeof(in) + 1);
@@ -272,8 +273,9 @@ static void test_bytes_pass_unchanged_in_both_directions(void)
         for (size_t i = 0; i < length; i++) {
             CHECK(out[i] == up_seen++);
         }
-        if (link_app_may_write(&link_state)) {
-            length = (size_t)rand() % (sizeof(in) + 1);
+        length = (size_t)rand() % (sizeof(in) + 1);
+        if (written + length <= link_app_limit(&link_state)) {
+            written += length;
             for (size_t i = 0; i < length; i++) {
                 in[i] = down_sent++;
             }
@@ -293,16 +295,15 @@ static void test_back_pressure(void)
     link_set_dtr(&link_state, true, false, 0);
     uint8_t block[LINK_MAX_WRITE] = {0};
     int writes = 0;
-    while (link_app_may_write(&link_state)) {
-        CHECK(link_app_write(&link_state, block, sizeof(block)));
+    CHECK(link_app_limit(&link_state) == LINK_BUFFER_SIZE);
+    while (link_app_write(&link_state, block, sizeof(block))) {
         writes++;
     }
     CHECK(writes == LINK_BUFFER_SIZE / LINK_MAX_WRITE);
+    CHECK(link_app_limit(&link_state) == LINK_BUFFER_SIZE);
     CHECK(!link_app_write(&link_state, block, 1));
     CHECK(link_agent_read(&link_state, block, 511, false, 0) == 511);
-    CHECK(!link_app_may_write(&link_state));
-    CHECK(link_agent_read(&link_state, block, 1, false, 0) == 1);
-    CHECK(link_app_may_write(&link_state));
+    CHECK(link_app_limit(&link_state) == LINK_BUFFER_SIZE + 511);
 
     while (link_agent_room(&link_state) > 0) {
         link_agent_write(&link_state, block, sizeof(block));
@@ -320,6 +321,10 @@ static void test_bytes_are_discarded_without_app_or_agent(void)
     link_agent_write(&link_state, block, sizeof(block));
     CHECK(link_state.to_app.count == 0);
     CHECK(link_state.to_agent.count == 0);
+    /* The app counts them as written all the same. */
+    CHECK(link_app_limit(&link_state) == sizeof(block) + LINK_BUFFER_SIZE);
+    link_app_disconnected(&link_state);
+    CHECK(link_app_limit(&link_state) == LINK_BUFFER_SIZE);
 }
 
 static void test_buffers_are_emptied(void)

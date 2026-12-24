@@ -5,7 +5,7 @@
 use crate::Channel;
 use crate::control::{decode, encode};
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf};
@@ -38,6 +38,8 @@ pub struct Options {
 const RESET_BYTES: usize = 65537;
 /// The real one buffers a few kilobytes.
 const USB_BUFFER: usize = 4096;
+/// Bytes for the agent that fit in the device.
+const DATA_BUFFER: u64 = 16384;
 /// The image that a PC can start from, and how long that takes here.
 const RESCUE_IMAGE: &str = "rescue";
 const RESCUE_TIME: Duration = Duration::from_secs(5);
@@ -56,7 +58,7 @@ fn is_key(name: &str) -> bool {
 }
 
 enum ToAgent {
-    Write(u64, Vec<u8>),
+    Write(Vec<u8>),
     Reset,
 }
 
@@ -66,7 +68,10 @@ pub struct Simulator {
     status: Mutex<Value>,
     subscribed: AtomicBool,
     resetting: AtomicBool,
+    /// A control write waits for its answer.
     unanswered: AtomicBool,
+    data_written: AtomicU64,
+    data_limit: AtomicU64,
     caps_lock: AtomicBool,
     control: mpsc::UnboundedSender<(u64, Vec<u8>)>,
     to_agent: mpsc::UnboundedSender<ToAgent>,
@@ -94,6 +99,8 @@ impl Simulator {
             subscribed: AtomicBool::new(false),
             resetting: AtomicBool::new(false),
             unanswered: AtomicBool::new(false),
+            data_written: AtomicU64::new(0),
+            data_limit: AtomicU64::new(0),
             caps_lock: AtomicBool::new(false),
             control,
             to_agent,
@@ -109,13 +116,35 @@ impl Simulator {
         if bytes.len() > self.options.payload {
             return self.close("a write is longer than the MTU allows");
         }
-        if self.unanswered.swap(true, Ordering::SeqCst) {
-            return self.close("a write came before the last one was answered");
+        match channel {
+            Channel::Control => {
+                if self.unanswered.swap(true, Ordering::SeqCst) {
+                    return self.close("a write came before the last one was answered");
+                }
+                let _ = self.control.send((id, bytes));
+            }
+            Channel::Data => {
+                let length = bytes.len() as u64;
+                let written = self.data_written.fetch_add(length, Ordering::SeqCst) + length;
+                if written > self.data_limit.load(Ordering::SeqCst) {
+                    return self.close("the app wrote more than it may");
+                }
+                let _ = self.to_agent.send(ToAgent::Write(bytes));
+                (self.sink)(FromDevice::Written(id));
+            }
         }
-        let _ = match channel {
-            Channel::Control => self.control.send((id, bytes)).is_ok(),
-            Channel::Data => self.to_agent.send(ToAgent::Write(id, bytes)).is_ok(),
-        };
+    }
+
+    /// The app is gone. It subscribes to everything again when it is back.
+    pub fn disconnected(&self) {
+        self.subscribe_data(false);
+        self.data_written.store(0, Ordering::SeqCst);
+        self.data_limit.store(0, Ordering::SeqCst);
+    }
+
+    fn allow_data(&self, more: u64) {
+        let limit = self.data_limit.fetch_add(more, Ordering::SeqCst) + more;
+        self.notify(&json!({"event": "data_limit", "bytes": limit}));
     }
 
     fn close(&self, reason: &str) {
@@ -133,6 +162,9 @@ impl Simulator {
         self.resetting.store(true, Ordering::SeqCst);
         self.subscribed.store(subscribe, Ordering::SeqCst);
         let _ = self.to_agent.send(ToAgent::Reset);
+        if subscribe && self.data_limit.load(Ordering::SeqCst) == 0 {
+            self.allow_data(DATA_BUFFER);
+        }
     }
 
     /// Close the agent's window.
@@ -292,13 +324,13 @@ impl Simulator {
     async fn run_to_agent(self: Arc<Self>, mut writes: mpsc::UnboundedReceiver<ToAgent>) {
         while let Some(write) = writes.recv().await {
             match write {
-                ToAgent::Write(id, bytes) => {
+                ToAgent::Write(bytes) => {
                     self.throttle(bytes.len()).await;
                     // Without an agent the bytes have nowhere to go.
                     if let Some(port) = &mut *self.port.lock().await {
                         let _ = port.write_all(&bytes).await;
                     }
-                    self.answer(id);
+                    self.allow_data(bytes.len() as u64);
                 }
                 ToAgent::Reset => {
                     if let Some(port) = &mut *self.port.lock().await {

@@ -10,8 +10,8 @@ abstract final class DeviceUuid {
 
 const deviceNamePrefix = 'rdbg-';
 
-/// The largest value of a characteristic, whatever the MTU.
-const maxAttributeLength = 512;
+/// The largest write, whatever the MTU. It fills two radio packets.
+const maxWriteLength = 495;
 
 class LinkException implements Exception {
   const LinkException(this.message);
@@ -63,11 +63,11 @@ abstract interface class DeviceTransport {
 
 /// An open connection. All methods fail with [LinkException].
 ///
-/// The core has at most one unanswered write over both characteristics. Only
-/// [startData] can overlap with a write; an implementation on a stack that
-/// allows one GATT operation at a time (Android) must queue it.
+/// The core has at most one unfinished write per characteristic. Those and
+/// [startData] can overlap; an implementation on a stack that allows one GATT
+/// operation at a time (Android) must queue them.
 abstract interface class DeviceLink {
-  /// Largest write: MTU - 3, at most [maxAttributeLength].
+  /// Largest write: MTU - 3, at most [maxWriteLength].
   int get payload;
 
   /// Notifications, complete and in order. A lost one breaks the connection.
@@ -75,8 +75,11 @@ abstract interface class DeviceLink {
   Stream<Uint8List> get data;
 
   /// Write with response, never a long (prepared) write. Completes when the
-  /// device has answered. For data that can take until the agent has read.
+  /// device has answered.
   Future<void> writeControl(Uint8List bytes);
+
+  /// Write without response. Completes when the system has taken the bytes, and
+  /// keeps their order. The core never writes more than the device has room for.
   Future<void> writeData(Uint8List bytes);
 
   /// Subscribe to *data out*. If it is subscribed already, unsubscribe first:

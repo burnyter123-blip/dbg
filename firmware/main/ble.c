@@ -39,6 +39,8 @@ void ble_store_config_init(void);
 
 #define PREFERRED_MTU 517
 #define NOTIFICATION_OVERHEAD 3
+/* Fills two radio packets of 251 bytes, with 7 bytes of headers. */
+#define BEST_PAYLOAD 495
 #define SECURING_TIMEOUT_MS 30000
 #define PIN_BUTTON 0
 #define BUTTON_POLL_MS 50
@@ -198,10 +200,15 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     case BRIDGE_ACCEPTED_ANSWER_LATER: return ANSWER_LATER;
     case BRIDGE_NO_ROOM: break;
     }
+    if (channel == BRIDGE_DATA) {
+        /* Such a write has no answer, and a lost byte breaks the session. */
+        ble_disconnect("the app wrote more than it may");
+    }
     return BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-#define WRITE_FLAGS (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC)
+#define CONTROL_FLAGS (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC)
+#define DATA_IN_FLAGS (BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC)
 #define NOTIFY_FLAGS (BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC)
 
 static const struct ble_gatt_svc_def SERVICES[] = {
@@ -214,13 +221,13 @@ static const struct ble_gatt_svc_def SERVICES[] = {
                     .uuid = &control_uuid.u,
                     .access_cb = on_write,
                     .val_handle = &control_handle_value,
-                    .flags = WRITE_FLAGS | NOTIFY_FLAGS,
+                    .flags = CONTROL_FLAGS | NOTIFY_FLAGS,
                 },
                 {
                     .uuid = &data_in_uuid.u,
                     .access_cb = on_write,
                     .val_handle = &data_in_handle_value,
-                    .flags = WRITE_FLAGS,
+                    .flags = DATA_IN_FLAGS,
                 },
                 {
                     .uuid = &data_out_uuid.u,
@@ -243,7 +250,7 @@ size_t ble_max_payload(void)
         mtu = BLE_ATT_MTU_DFLT;
     }
     size_t payload = mtu - NOTIFICATION_OVERHEAD;
-    return payload < LINK_MAX_WRITE ? payload : LINK_MAX_WRITE;
+    return payload < BEST_PAYLOAD ? payload : BEST_PAYLOAD;
 }
 
 bool ble_notify(bridge_channel_t channel, const uint8_t *data, size_t length)
@@ -306,9 +313,12 @@ static void on_encryption_changed(uint16_t connection, int status)
     update_pairing();
     ble_gap_set_prefered_le_phy(connection, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
     ble_gap_set_data_len(connection, 251, 2120);
+    /* The shortest there is: some adapters send only a few small packets per
+     * interval. Systems with a higher minimum use that. Given a range, BlueZ
+     * takes the longest. */
     const struct ble_gap_upd_params fast = {
-        .itvl_min = BLE_GAP_CONN_ITVL_MS(15),
-        .itvl_max = BLE_GAP_CONN_ITVL_MS(15),
+        .itvl_min = BLE_HCI_CONN_ITVL_MIN,
+        .itvl_max = BLE_HCI_CONN_ITVL_MIN,
         .supervision_timeout = BLE_GAP_SUPERVISION_TIMEOUT_MS(4000),
     };
     ble_gap_update_params(connection, &fast);

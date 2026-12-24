@@ -43,11 +43,12 @@ class FilesPage extends StatefulWidget {
 }
 
 class _FilesPageState extends State<FilesPage> {
-  /// Bluetooth carries about this much per second.
-  static const _bytesPerSecond = 12500;
+  /// Bluetooth carries at least about this much per second. Downloads are
+  /// often faster.
+  static const _bytesPerSecond = 25000;
 
   /// Ask before transfers that take longer than about a minute.
-  static const _largeFile = 750000;
+  static const _largeFile = 1500000;
 
   String? _session;
   RemotePath _path = RemotePath.home(isWindows: false);

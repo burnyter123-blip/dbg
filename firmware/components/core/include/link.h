@@ -9,7 +9,7 @@
  * Not thread safe: the caller holds one lock around every call.
  */
 
-#define LINK_BUFFER_SIZE 4096
+#define LINK_BUFFER_SIZE 16384
 /* The largest value one BLE write can carry (ATT limit). */
 #define LINK_MAX_WRITE 512
 /* Two length bytes plus the largest frame they can announce. */
@@ -45,6 +45,8 @@ typedef struct {
     /* Changes whenever the buffers are emptied, so that a chunk already taken
      * out can be recognised as stale. */
     uint32_t generation;
+    /* Bytes the app has written since it connected, discarded ones included. */
+    uint64_t app_written;
 
     link_event_t events[LINK_MAX_EVENTS];
     size_t event_count;
@@ -56,19 +58,21 @@ void link_init(link_t *link);
 void link_set_dtr(link_t *link, bool dtr, bool endpoint_busy, uint32_t now_ms);
 void link_poll(link_t *link, bool endpoint_busy, uint32_t now_ms);
 
-/* The app subscribed to "data out" (true) or went away (false). */
+/* The app subscribed to "data out" (true) or unsubscribed (false). */
 void link_set_app(link_t *link, bool subscribed);
+void link_app_disconnected(link_t *link);
 
 /* Agent -> app. link_agent_room() is SIZE_MAX while bytes are discarded. */
 size_t link_agent_room(const link_t *link);
 void link_agent_write(link_t *link, const uint8_t *data, size_t length);
 size_t link_app_read(link_t *link, uint8_t *data, size_t length);
 
-/* App -> agent. False if there is no room, which only an app that does not
- * wait for its write responses can cause. */
+/* App -> agent. False if there is no room, which only an app that writes past
+ * link_app_limit() can cause. */
 bool link_app_write(link_t *link, const uint8_t *data, size_t length);
-/* There is room for another write, so the last one may be answered. */
-bool link_app_may_write(const link_t *link);
+/* How many bytes the app may have written in total since it connected. Never
+ * goes down during a connection. */
+uint64_t link_app_limit(const link_t *link);
 /* Bytes for the agent: data, or the zeros of a reset.
  * transmitter_idle: everything given out before has been read by the PC. */
 size_t link_agent_read(link_t *link, uint8_t *data, size_t length, bool transmitter_idle, uint32_t now_ms);

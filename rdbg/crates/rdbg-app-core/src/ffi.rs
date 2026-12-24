@@ -16,7 +16,8 @@ pub type Callback = extern "C" fn(kind: u32, id: u64, bytes: *mut u8, length: us
 
 /// Write `bytes` to the *control* characteristic, then `rdbg_written(id)`.
 pub const KIND_WRITE_CONTROL: u32 = 1;
-/// Write `bytes` to *data in*, then `rdbg_written(id)`.
+/// Write `bytes` to *data in*, then `rdbg_written(id)` once the system has
+/// taken them.
 pub const KIND_WRITE_DATA: u32 = 2;
 /// (Re)subscribe to *data out*, then `rdbg_data_started`.
 pub const KIND_START_DATA: u32 = 3;

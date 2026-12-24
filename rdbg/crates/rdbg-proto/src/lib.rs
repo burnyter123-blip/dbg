@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Chunk size used for file transfers. The USB device's Bluetooth
-/// link carries about 12 KB/s and every other message waits for the chunk.
+/// link carries about 25 to 60 KB/s and every other message waits for the chunk.
 pub const FILE_CHUNK: usize = 16 * 1024;
 /// Largest piece of command or shell output in one message, for the same reason.
 pub const OUTPUT_CHUNK: usize = 4 * 1024;

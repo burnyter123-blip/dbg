@@ -116,7 +116,7 @@ class GattLink(
         within(PREPARE_MS, "The device did not answer in time.")
         // Without a larger MTU it still works, only slowly.
         run({ gatt!!.requestMtu(PREFERRED_MTU) }) {
-            payload = min(mtu - 3, MAX_ATTRIBUTE)
+            payload = min(mtu - 3, MAX_WRITE)
             run({ gatt!!.discoverServices() }) { problem ->
                 if (problem != null) end("The device did not list its services: $problem") else subscribeControl()
             }
@@ -198,14 +198,22 @@ class GattLink(
         }
     }
 
-    fun writeControl(bytes: ByteArray, done: (String?) -> Unit) = write(control, bytes, done)
-    fun writeData(bytes: ByteArray, done: (String?) -> Unit) = write(dataIn, bytes, done)
+    fun writeControl(bytes: ByteArray, done: (String?) -> Unit) =
+        write(control, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT, done)
 
-    private fun write(characteristic: BluetoothGattCharacteristic?, bytes: ByteArray, done: (String?) -> Unit) {
+    /** Without a response from the device: [done] once Android has taken it. */
+    fun writeData(bytes: ByteArray, done: (String?) -> Unit) =
+        write(dataIn, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE, done)
+
+    private fun write(
+        characteristic: BluetoothGattCharacteristic?,
+        bytes: ByteArray,
+        type: Int,
+        done: (String?) -> Unit,
+    ) {
         if (characteristic == null) return done(CLOSED)
         // Android would turn it into a long write, which the device refuses.
         if (bytes.size > payload) return done("A write of ${bytes.size} bytes is longer than $payload.")
-        val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         val start = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 gatt!!.writeCharacteristic(characteristic, bytes, type) == BluetoothStatusCodes.SUCCESS
@@ -318,7 +326,9 @@ class GattLink(
         const val CLOSE_MS = 2_000L
         const val DEFAULT_MTU = 23
         const val PREFERRED_MTU = 517
-        const val MAX_ATTRIBUTE = 512
+
+        /** Fills two radio packets. */
+        const val MAX_WRITE = 495
         const val CLOSED = "The connection is closed."
         val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
