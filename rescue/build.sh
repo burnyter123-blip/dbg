@@ -5,5 +5,6 @@
 # from rdbg/build.sh.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-docker build --build-context agent="$here/../rdbg/dist" --output "$here/dist" "$@" "$here"
+docker build --build-context agent="$here/../rdbg/dist" --build-context brand="$here/../brand" \
+    --build-context fonts="$here/../app/assets/fonts" --output "$here/dist" "$@" "$here"
 ls -lh "$here/dist"

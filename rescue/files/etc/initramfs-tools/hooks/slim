@@ -1,5 +1,0 @@
-#!/bin/sh
-# The list of hardware names takes half as much as all the rest of the start,
-# and nothing in it asks for names. Runs after the hooks of the packages.
-[ "$1" = prereqs ] && exit 0
-rm -f "$DESTDIR"/usr/lib/udev/hwdb.bin

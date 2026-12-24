@@ -83,7 +83,7 @@ class RescueView extends StatelessWidget {
         ),
         const _Step(
           4,
-          'Wait. Loading takes about 3 minutes, then the agent starts by '
+          'Wait. Loading takes about 2 minutes, then the agent starts by '
           'itself.',
         ),
         Inset(

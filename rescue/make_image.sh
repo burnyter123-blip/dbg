@@ -22,10 +22,14 @@ cp /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed $files/EFI/BOOT/grubx64.ef
 cp /boot-files/grub.cfg $files/EFI/debian/grub.cfg
 cp /boot/memtest86+x64.efi $files/live/memtest.efi
 cp /boot/memtest86+x64.bin $files/live/memtest.bin
-cp /boot-files/syslinux.cfg $files/syslinux.cfg
-for module in menu.c32 chain.c32 libutil.c32 libcom32.c32; do
-    cp /usr/lib/syslinux/modules/bios/$module $files/
-done
+mkdir -p $files/boot
+cp /pictures/* $files/boot/
+cp /usr/share/grub/unicode.pf2 $files/boot/unicode.pf2
+# GRUB for BIOS PCs lies between the partition table and the partition.
+modules=/usr/lib/grub/i386-pc
+grub-mkimage -O i386-pc -d $modules -o /core.img -p '(hd0,msdos1)/EFI/debian' \
+    biosdisk part_msdos fat normal configfile linux linux16 chain boot echo test font \
+    gfxterm gfxterm_background gfxmenu jpeg vbe vga video video_bochs video_cirrus all_video halt reboot
 
 image=/out/rescue.img
 offset=1048576
@@ -34,6 +38,7 @@ truncate -s "$((size + 1))M" $image
 echo 'start=2048, type=c, bootable' | sfdisk -q $image
 mkfs.vfat -F 32 -s 2 -n RDBG-RESCUE --offset 2048 $image $((size * 1024)) >/dev/null
 mcopy -s -Q -i $image@@$offset $files/* ::
-syslinux --install --offset $offset $image
-dd if=/usr/lib/syslinux/mbr/mbr.bin of=$image bs=440 count=1 conv=notrunc status=none
+[ "$(stat -c %s /core.img)" -lt $((offset - 512)) ]
+dd if=$modules/boot.img of=$image bs=440 count=1 conv=notrunc status=none
+dd if=/core.img of=$image bs=512 seek=1 conv=notrunc status=none
 du -sh $files/live/*

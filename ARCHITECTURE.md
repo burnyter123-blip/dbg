@@ -293,7 +293,11 @@ NVS, because many PCs cut the power when they restart. The mode ends when the PC
 ejects the drive or the app sets `agent`: the device reconnects as usual.
 `rescue.img` (built by `rescue/build.sh`) is a Debian that loads into memory,
 ejects the drive, and starts the agent as root. UEFI with Secure Boot and BIOS;
-none of the PC's disks is mounted or assembled. It loads about 115 MB, two minutes
+none of the PC's disks is mounted or assembled. GRUB shows still pictures while it
+loads the kernel, and `splash` (in the initramfs, `rescue/splash/`) draws the same
+screen from there on, with the size of the copy in memory as its progress; Esc
+shows messages instead. Alt+F2 has a menu of tools that only read (`rescue`, also
+`rescue health` and so on for the app and Claude). It loads about 115 MB, two minutes
 at the 1 MB/s that USB full speed allows; a USB hub shared with other slow devices
 can take 40 % off that. The firmware reads the card one piece ahead, because the
 card and the cable would otherwise wait for each other. A piece must stay below

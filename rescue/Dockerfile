@@ -1,10 +1,21 @@
 # The rescue system, see build.sh.
 
+FROM debian:trixie-slim AS splash
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev python3-pil
+COPY splash/ /splash/
+COPY boot/theme.txt /boot-files/
+COPY --from=brand logo/logo-paper.png /brand/logo/
+COPY --from=fonts Geist.ttf /fonts/
+RUN mkdir /pictures && cd /splash \
+    && python3 pictures.py header pictures.h && python3 pictures.py boot /pictures \
+    && gcc -static -Os -Wall -Werror -s splash.c -o /usr/local/bin/splash
+
 FROM debian:trixie-slim AS system
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         initramfs-tools zstd
 COPY files/etc/initramfs-tools/ /etc/initramfs-tools/
+COPY --from=splash /usr/local/bin/splash /usr/local/bin/splash
 RUN apt-get install -y --no-install-recommends \
         linux-image-amd64 live-boot live-boot-initramfs-tools rsync \
         systemd-sysv dbus udev kmod kbd login \
@@ -17,9 +28,9 @@ RUN apt-get install -y --no-install-recommends \
     && apt-get clean
 COPY files/ /
 COPY --from=agent rdbg /usr/local/bin/rdbg
-RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/release-dongle \
+RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
-    && systemctl enable rdbg.service release-dongle.service \
+    && systemctl enable rdbg.service release-dongle.service splash-end.service getty@tty2.service \
     && systemctl mask getty@tty1.service systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer \
         mdcheck_start.timer mdcheck_continue.timer mdmonitor-oneshot.timer e2scrub_all.timer e2scrub_reap.service xfs_scrub_all.timer fstrim.timer \
         dpkg-db-backup.timer nvmf-autoconnect.service \
@@ -46,7 +57,6 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/release-dongle \
     && rm -f /usr/share/initramfs-tools/hooks/lvm2 /usr/share/initramfs-tools/hooks/mdadm /usr/share/initramfs-tools/hooks/btrfs \
         /usr/share/initramfs-tools/hooks/crypt* /usr/share/initramfs-tools/hooks/dmsetup \
     && sed -i 's/^auto_add_modules net$/:/' /usr/share/initramfs-tools/hooks/live \
-    && chmod 755 /etc/initramfs-tools/hooks/slim \
     && update-initramfs -u \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale \
         /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
@@ -57,9 +67,10 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/release-dongle \
 FROM debian:trixie-slim AS image
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        squashfs-tools dosfstools mtools fdisk syslinux syslinux-common shim-signed grub-efi-amd64-signed \
+        squashfs-tools dosfstools mtools fdisk shim-signed grub-efi-amd64-signed grub-pc-bin grub-common \
         memtest86+ console-setup xkb-data
 COPY boot/ /boot-files/
+COPY --from=splash /pictures/ /pictures/
 COPY make_image.sh /
 COPY --from=system / /system
 RUN sh /make_image.sh

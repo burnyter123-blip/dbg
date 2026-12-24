@@ -7,7 +7,7 @@ After=release-dongle.service
 Type=idle
 Environment=HOME=/root TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/media/dongle/tools
 WorkingDirectory=/root
-ExecStartPre=-/usr/bin/cat /etc/motd
+ExecStartPre=-/bin/sh -c 'printf "\\033c"; cat /etc/motd'
 ExecStart=/usr/local/bin/rdbg --serial
 # The agent ends when the dongle is unplugged, and is wanted again afterwards.
 Restart=always

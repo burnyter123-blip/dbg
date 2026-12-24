@@ -15,3 +15,4 @@ nls_cp437
 nls_ascii
 nls_iso8859-1
 nls_utf8
+efivarfs
