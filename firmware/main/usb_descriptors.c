@@ -10,17 +10,21 @@
 #define PRODUCT_ID 0x4007
 /* Windows remembers the interfaces of a product. */
 #define PRODUCT_ID_BOOT 0x4008
+#define PRODUCT_ID_CARD_SETUP 0x4012
 
 enum { INTERFACE_CDC, INTERFACE_CDC_DATA, INTERFACE_MSC, INTERFACE_HID, INTERFACE_COUNT };
 enum { BOOT_INTERFACE_MSC, BOOT_INTERFACE_HID, BOOT_INTERFACE_COUNT };
-enum { STRING_LANGUAGE, STRING_MANUFACTURER, STRING_PRODUCT, STRING_SERIAL, STRING_CDC, STRING_MSC, STRING_HID, STRING_COUNT };
+enum { STRING_LANGUAGE, STRING_MANUFACTURER, STRING_PRODUCT, STRING_SERIAL, STRING_CDC, STRING_MSC, STRING_HID, STRING_CARD_SETUP, STRING_COUNT };
 
 #define CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
 
 #define BOOT_CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
 
+#define CARD_SETUP_INTERFACE_COUNT 2
+#define CARD_SETUP_CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN)
+
 static char serial_number[13];
-static atomic_bool boot_mode;
+static _Atomic usb_mode_t mode;
 
 static const char *const STRINGS[STRING_COUNT] = {
     [STRING_MANUFACTURER] = "rdbg",
@@ -29,6 +33,7 @@ static const char *const STRINGS[STRING_COUNT] = {
     [STRING_CDC] = "rdbg agent port",
     [STRING_MSC] = "rdbg drive",
     [STRING_HID] = "rdbg keyboard and mouse",
+    [STRING_CARD_SETUP] = "rdbg card setup",
 };
 
 static const tusb_desc_device_t DEVICE = {
@@ -58,6 +63,23 @@ static const tusb_desc_device_t BOOT_DEVICE = {
     .bcdDevice = 0x0100,
     .iManufacturer = STRING_MANUFACTURER,
     .iProduct = STRING_PRODUCT,
+    .iSerialNumber = STRING_SERIAL,
+    .bNumConfigurations = 1,
+};
+
+static const tusb_desc_device_t CARD_SETUP_DEVICE = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bDeviceClass = TUSB_CLASS_MISC,
+    .bDeviceSubClass = MISC_SUBCLASS_COMMON,
+    .bDeviceProtocol = MISC_PROTOCOL_IAD,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = VENDOR_ID,
+    .idProduct = PRODUCT_ID_CARD_SETUP,
+    .bcdDevice = 0x0100,
+    .iManufacturer = STRING_MANUFACTURER,
+    .iProduct = STRING_CARD_SETUP,
     .iSerialNumber = STRING_SERIAL,
     .bNumConfigurations = 1,
 };
@@ -151,14 +173,28 @@ static const uint8_t BOOT_CONFIGURATION[] = {
                        CFG_TUD_HID_EP_BUFSIZE, 4),
 };
 
-void usb_descriptors_set_boot_mode(bool enabled)
+static const uint8_t CARD_SETUP_CONFIGURATION[] = {
+    TUD_CONFIG_DESCRIPTOR(1, CARD_SETUP_INTERFACE_COUNT, 0, CARD_SETUP_CONFIGURATION_LENGTH, 0, 500),
+    TUD_CDC_DESCRIPTOR(INTERFACE_CDC, STRING_CARD_SETUP, ENDPOINT_CDC_NOTIFICATION, 8, ENDPOINT_CDC_OUT, ENDPOINT_CDC_IN, 64),
+};
+
+static const struct {
+    const tusb_desc_device_t *device;
+    const uint8_t *configuration;
+} MODES[] = {
+    [USB_MODE_NORMAL] = {&DEVICE, CONFIGURATION},
+    [USB_MODE_BOOT] = {&BOOT_DEVICE, BOOT_CONFIGURATION},
+    [USB_MODE_CARD_SETUP] = {&CARD_SETUP_DEVICE, CARD_SETUP_CONFIGURATION},
+};
+
+void usb_descriptors_set_mode(usb_mode_t new_mode)
 {
-    boot_mode = enabled;
+    mode = new_mode;
 }
 
-bool usb_descriptors_boot_mode(void)
+usb_mode_t usb_descriptors_mode(void)
 {
-    return boot_mode;
+    return mode;
 }
 
 void usb_descriptors_init(void)
@@ -171,12 +207,12 @@ void usb_descriptors_init(void)
 
 const uint8_t *tud_descriptor_device_cb(void)
 {
-    return (const uint8_t *)(boot_mode ? &BOOT_DEVICE : &DEVICE);
+    return (const uint8_t *)MODES[mode].device;
 }
 
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index)
 {
-    return boot_mode ? BOOT_CONFIGURATION : CONFIGURATION;
+    return MODES[mode].configuration;
 }
 
 const uint8_t *tud_hid_descriptor_report_cb(uint8_t instance)

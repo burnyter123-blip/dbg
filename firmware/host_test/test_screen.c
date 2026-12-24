@@ -12,10 +12,9 @@ static screen_t screen;
 /* With a directory as argument, every screen is also written as an image. */
 static const char *image_directory;
 
-static void compose(const char *name)
+static void draw(const char *name)
 {
     static uint8_t pixels[SCREEN_HEIGHT][SCREEN_WIDTH * 2];
-    screen_compose(&status, &screen);
     for (int line = 0; line < SCREEN_HEIGHT; line++) {
         screen_draw_line(&screen, 1, line, pixels[line]);
     }
@@ -35,6 +34,12 @@ static void compose(const char *name)
         fputc((color & 31) * 255 / 31, file);
     }
     fclose(file);
+}
+
+static void compose(const char *name)
+{
+    screen_compose(&status, &screen);
+    draw(name);
 }
 
 static void test_idle(void)
@@ -114,6 +119,55 @@ static void test_card_problems(void)
     CHECK_TEXT(screen.rows[3].text, "Drive: no SD card");
 }
 
+static void compose_setup(const char *name, const setup_status_t *setup)
+{
+    screen_compose_setup(setup, "0.1.0", &screen);
+    draw(name);
+    CHECK_TEXT(screen.rows[0].text, "CARD SETUP  0.1.0");
+}
+
+static void test_card_setup(void)
+{
+    setup_status_t setup = {.step = SETUP_WAITING};
+    compose_setup("setup-waiting", &setup);
+    CHECK_TEXT(screen.rows[1].text, "Waiting for browser");
+    CHECK_TEXT(screen.rows[2].text, "Choose this device");
+    CHECK_TEXT(screen.rows[3].text, "on the website");
+    CHECK(screen_setup_led(&setup).red == 160);
+    setup.step = SETUP_CONNECTED;
+    compose_setup("setup-connected", &setup);
+    setup.step = SETUP_FORMATTING;
+    compose_setup("setup-formatting", &setup);
+    setup = (setup_status_t){.step = SETUP_WRITING, .file = "rescue.img", .bytes_done = 100000000, .bytes_total = 134217728};
+    compose_setup("setup-writing", &setup);
+    CHECK_TEXT(screen.rows[1].text, "Writing");
+    CHECK_TEXT(screen.rows[2].text, "rescue.img");
+    CHECK_TEXT(screen.rows[3].text, "74 %");
+    CHECK(screen_setup_led(&setup).blue == 200);
+    setup.step = SETUP_CHECKING;
+    setup.bytes_done = setup.bytes_total;
+    compose_setup("setup-checking", &setup);
+    CHECK_TEXT(screen.rows[3].text, "100 %");
+    setup.step = SETUP_COMPARING;
+    setup.bytes_done = setup.bytes_total = 0;
+    compose_setup("setup-comparing", &setup);
+    CHECK_TEXT(screen.rows[3].text, "0 %");
+    setup = (setup_status_t){.step = SETUP_PROBLEM, .problem = "The SD card does not answer. Was it removed?"};
+    compose_setup("setup-problem", &setup);
+    CHECK_TEXT(screen.rows[2].text, "The SD card does not");
+    CHECK_TEXT(screen.rows[3].text, "answer. Was it");
+    CHECK_TEXT(screen.rows[4].text, "removed?");
+    CHECK(screen_setup_led(&setup).red == 255);
+    setup.problem = "abcdefghijklmnopqrstuvwxyz";
+    compose_setup("setup-long-word", &setup);
+    CHECK_TEXT(screen.rows[2].text, "abcdefghijklmnopqrst");
+    CHECK_TEXT(screen.rows[3].text, "uvwxyz");
+    setup.step = SETUP_DONE;
+    compose_setup("setup-done", &setup);
+    CHECK_TEXT(screen.rows[1].text, "Card is ready");
+    CHECK(screen_setup_led(&setup).green == 160);
+}
+
 static void check_area(int display_width, int display_height, screen_area_t expected)
 {
     screen_area_t area = screen_fit(display_width, display_height);
@@ -156,6 +210,7 @@ int main(int argc, char **argv)
     RUN(test_forgetting);
     RUN(test_input_is_always_visible);
     RUN(test_card_problems);
+    RUN(test_card_setup);
     RUN(test_fits_every_display);
     RUN(test_enlarged);
 }

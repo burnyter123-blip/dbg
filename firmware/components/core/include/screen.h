@@ -49,6 +49,27 @@ typedef struct {
     input_activity_t input;
 } screen_status_t;
 
+/* Card setup, see setup.h. */
+typedef enum {
+    SETUP_WAITING,
+    SETUP_CONNECTED,
+    SETUP_FORMATTING,
+    SETUP_COMPARING,
+    SETUP_WRITING,
+    SETUP_CHECKING,
+    SETUP_PROBLEM,
+    SETUP_DONE,
+} setup_step_t;
+
+typedef struct {
+    setup_step_t step;
+    /* Name of the file, without its directory and cut off at the screen's width. */
+    char file[SCREEN_COLUMNS + 1];
+    uint32_t bytes_done;
+    uint32_t bytes_total;
+    const char *problem;
+} setup_status_t;
+
 typedef struct {
     char text[SCREEN_COLUMNS + 1];
     uint16_t color;
@@ -67,6 +88,8 @@ typedef struct {
 
 void screen_compose(const screen_status_t *status, screen_t *screen);
 led_color_t screen_led(const screen_status_t *status);
+void screen_compose_setup(const setup_status_t *status, const char *firmware, screen_t *screen);
+led_color_t screen_setup_led(const setup_status_t *status);
 
 /* The picture on a display of any size: enlarged by a whole number and centred. */
 typedef struct {

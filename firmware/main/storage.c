@@ -1,14 +1,10 @@
 #include "storage.h"
 
-#include "driver/gpio.h"
-#include "driver/sdmmc_host.h"
-#include "driver/sdspi_host.h"
-#include "driver/spi_master.h"
+#include "card.h"
 #include "ff.h"
 #include "diskio_sdmmc.h"
 #include "esp_attr.h"
 #include "esp_log.h"
-#include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -25,8 +21,6 @@
 
 #define IMAGE_NAME_SIZE 33
 #define NO_FILE (-1)
-/* The display has SPI2. */
-#define SPI_HOST_SD SPI3_HOST
 #define NVS_NAMESPACE "storage"
 #define NVS_BOOT_IMAGE "boot_image"
 
@@ -87,40 +81,6 @@ static bool recall_boot_image(char name[IMAGE_NAME_SIZE])
 
 static const char *show_file(const char *name);
 
-static esp_err_t mount_sdmmc(const board_sd_t *sd, const esp_vfs_fat_mount_config_t *mount)
-{
-    const sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
-    slot.width = sd->d1 == BOARD_NO_PIN ? 1 : 4;
-    slot.clk = sd->clk;
-    slot.cmd = sd->cmd;
-    slot.d0 = sd->d0;
-    slot.d1 = sd->d1;
-    slot.d2 = sd->d2;
-    slot.d3 = sd->d3;
-    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
-    return esp_vfs_fat_sdmmc_mount(STORAGE_ROOT, &host, &slot, mount, &card);
-}
-
-static esp_err_t mount_sdspi(const board_sd_t *sd, const esp_vfs_fat_mount_config_t *mount)
-{
-    const spi_bus_config_t bus = {
-        .mosi_io_num = sd->mosi,
-        .miso_io_num = sd->miso,
-        .sclk_io_num = sd->clk,
-        .quadwp_io_num = -1,
-        .quadhd_io_num = -1,
-    };
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI_HOST_SD, &bus, SPI_DMA_CH_AUTO));
-    ESP_ERROR_CHECK(gpio_pullup_en(sd->miso));
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-    host.slot = SPI_HOST_SD;
-    sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot.host_id = SPI_HOST_SD;
-    slot.gpio_cs = sd->cs;
-    return esp_vfs_fat_sdspi_mount(STORAGE_ROOT, &host, &slot, mount, &card);
-}
-
 void storage_init(const board_sd_t *sd)
 {
     lock = xSemaphoreCreateMutexStatic(&lock_storage);
@@ -130,8 +90,7 @@ void storage_init(const board_sd_t *sd)
     if (sd->type == SD_NONE) {
         return;
     }
-    const esp_vfs_fat_mount_config_t mount = {.format_if_mount_failed = false, .max_files = 4};
-    esp_err_t error = sd->type == SD_SPI ? mount_sdspi(sd, &mount) : mount_sdmmc(sd, &mount);
+    esp_err_t error = card_mount(sd, STORAGE_ROOT, &card);
     if (error != ESP_OK) {
         ESP_LOGW(TAG, "no usable SD card: %s", esp_err_to_name(error));
         card = NULL;

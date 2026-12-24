@@ -81,6 +81,7 @@ static const lcd_command_t START_ST7789[] = {
 
 static const board_display_t *display;
 static const board_led_t *led;
+static display_source_t source;
 static screen_area_t area;
 static esp_lcd_panel_io_handle_t lcd;
 static SemaphoreHandle_t pixels_sent;
@@ -211,17 +212,16 @@ static void draw_row(const screen_t *screen, int row)
     }
 }
 
-static void draw_changes(const screen_status_t *status)
+static void draw_changes(const screen_t *next)
 {
-    static screen_t shown, next;
+    static screen_t shown;
     static bool lit;
-    screen_compose(status, &next);
     for (int row = 0; row < SCREEN_ROWS; row++) {
-        if (!lit || memcmp(&shown.rows[row], &next.rows[row], sizeof(next.rows[row])) != 0) {
-            draw_row(&next, row);
+        if (!lit || memcmp(&shown.rows[row], &next->rows[row], sizeof(next->rows[row])) != 0) {
+            draw_row(next, row);
         }
     }
-    shown = next;
+    shown = *next;
     if (!lit && display->backlight != BOARD_NO_PIN) {
         gpio_set_level(display->backlight, display->backlight_on);
     }
@@ -285,9 +285,9 @@ static void set_ws2812(led_color_t color)
     rmt_transmit(ws2812, ws2812_encoder, frame, sizeof(frame), &once);
 }
 
-static screen_status_t read_status(void)
+void display_device_status(screen_t *screen, led_color_t *color)
 {
-    return (screen_status_t){
+    const screen_status_t status = {
         .os = device_os(),
         .layout = device_layout(),
         .firmware = device_firmware_version(),
@@ -304,28 +304,33 @@ static screen_status_t read_status(void)
         .boot_mode = storage_boot_mode(),
         .input = device_input_activity(),
     };
+    screen_compose(&status, screen);
+    *color = screen_led(&status);
 }
 
 static void display_task(void *argument)
 {
     while (true) {
-        screen_status_t status = read_status();
+        static screen_t screen;
+        led_color_t color;
+        source(&screen, &color);
         if (display->driver != DISPLAY_NONE) {
-            draw_changes(&status);
+            draw_changes(&screen);
         }
         if (led->type == LED_APA102) {
-            set_apa102(screen_led(&status));
+            set_apa102(color);
         } else if (led->type == LED_WS2812) {
-            set_ws2812(screen_led(&status));
+            set_ws2812(color);
         }
         vTaskDelay(pdMS_TO_TICKS(REFRESH_MS));
     }
 }
 
-void display_start(const board_display_t *board_display, const board_led_t *board_led)
+void display_start(const board_display_t *board_display, const board_led_t *board_led, display_source_t new_source)
 {
     display = board_display;
     led = board_led;
+    source = new_source;
     if (display->driver != DISPLAY_NONE && display->backlight != BOARD_NO_PIN) {
         set_output(display->backlight, !display->backlight_on);
     }

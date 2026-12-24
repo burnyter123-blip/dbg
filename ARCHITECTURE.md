@@ -110,6 +110,7 @@ T-Dongle-S3, which looks like this:
 - With a configuration it cannot use, the device drives none of these pins. It
   starts without display, LED and card and with BOOT as its button; USB and
   Bluetooth work, and `get_status` says what is wrong.
+- The four bytes `CARD` at offset 3072 ask for the card setup (§4.5), once.
 
 **Constraints that drive the design:**
 
@@ -166,6 +167,32 @@ layout tables either: it presses keys and moves the mouse, but refuses text.
   firmware).
 - `images/rescue.img`, a small Linux to start the PC from (see *Boot mode*), and
   `tools/`, the operator's own programs for it.
+
+### 4.5 Card setup
+
+The web flasher also fills the SD card. After flashing it leaves a request in the
+partition `board`. The device clears it before anything else, by programming
+zeros, and then starts in card setup instead of its normal operation: no
+Bluetooth, keyboard, mouse or drive, only a serial port (`303a:4012`, "rdbg card
+setup"). The screen shows every step. It ends with `finish` or with unplugging,
+and the next start is a normal one. If the request cannot be cleared, there is no
+card setup.
+
+Both sides send `u16 BE length | UTF-8 JSON`, at most 1024 bytes of JSON, with
+requests, replies and events as in §6.1:
+
+| Method | Params | Result |
+|---|---|---|
+| `info` | – | `{"firmware","board","card","size","free"}`, `card` is `none`, `unreadable` (no FAT32) or `ready`; `"board_problem"` as in `get_status` |
+| `format` | – | `{}`; one MBR partition, FAT32, label `RDBG`, for cards from 64 MB |
+| `hash` | `{"path"}` | `{"size","sha256"}`, or `{"size":null}` without such a file |
+| `write` | `{"path","size","sha256"}` | `{}`, then the browser sends `size` raw bytes |
+| `finish` | – | `{}`, then the device restarts |
+
+Events: `progress` (`bytes`), and after a `write` either `written` (`path`) or
+`failed` (`error`). New content goes into `rdbg-setup.tmp`, is read back, and only
+replaces the old file if its SHA-256 is right. Closing the port ends whatever
+runs and deletes that file; opening it is a fresh start.
 
 ---
 
@@ -332,7 +359,7 @@ so systems that write to their drive, such as Tails, do not run.
 
 **USB identity**: `303a:4007`, composite CDC + MSC + HID. The microSD is presented
 **read-only**, so the serviced PC cannot change it and the firmware can read it at
-the same time. Volume label `RDBG`.
+the same time. Volume label `RDBG`. Only the card setup (§4.5) writes to it.
 
 ---
 
@@ -401,6 +428,9 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   needs the button on the dongle, except for the first one. This channel can
   trigger HID, so the device must only accept control commands from a bonded,
   authenticated app.
+- **SD card:** it can only be written in the card setup, which nothing that the
+  running firmware offers on USB or Bluetooth can start. The request needs write
+  access to the flash, and whoever has that could replace the firmware anyway.
 - The operator accepts all elevation prompts; the tool never suppresses them.
 
 ---

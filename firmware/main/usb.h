@@ -4,6 +4,8 @@
 #include <stdbool.h>
 
 void usb_start(void);
+/* Only the controller, for the task that then calls tud_task_ext(). */
+void usb_start_controller(void);
 /* The bridge has bytes for the agent, or room for more from it. */
 void usb_wake(void);
 /* Reconnects to the PC if the drive has entered or left the boot mode, in which

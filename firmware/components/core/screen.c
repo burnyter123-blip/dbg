@@ -92,6 +92,79 @@ led_color_t screen_led(const screen_status_t *status)
     return status->agent_connected ? (led_color_t){0, 90, 90} : (led_color_t){30, 30, 30};
 }
 
+/* Breaks the text between words. */
+static void set_text(screen_row_t *rows, int count, uint16_t color, const char *text)
+{
+    for (int i = 0; i < count && *text != '\0'; i++) {
+        size_t length = strlen(text);
+        if (length > SCREEN_COLUMNS) {
+            length = SCREEN_COLUMNS;
+            while (length > 0 && text[length] != ' ') {
+                length--;
+            }
+            if (length == 0) {
+                length = SCREEN_COLUMNS;
+            }
+        }
+        set_row(&rows[i], color, BLACK, "%.*s", (int)length, text);
+        text += length;
+        text += *text == ' ';
+    }
+}
+
+void screen_compose_setup(const setup_status_t *status, const char *firmware, screen_t *screen)
+{
+    static const char *const FILE_STEPS[] = {
+        [SETUP_COMPARING] = "Comparing",
+        [SETUP_WRITING] = "Writing",
+        [SETUP_CHECKING] = "Checking",
+    };
+    memset(screen, 0, sizeof(*screen));
+    screen_row_t *rows = screen->rows;
+    set_row(&rows[0], BLACK, WHITE, "CARD SETUP  %s", firmware);
+    switch (status->step) {
+    case SETUP_WAITING:
+        set_row(&rows[1], YELLOW, BLACK, "Waiting for browser");
+        set_text(&rows[2], 3, GREY, "Choose this device on the website");
+        break;
+    case SETUP_CONNECTED:
+        set_row(&rows[1], GREEN, BLACK, "Browser: connected");
+        break;
+    case SETUP_FORMATTING:
+        set_row(&rows[1], WHITE, RED, "Formatting card");
+        set_row(&rows[2], WHITE, BLACK, "Do not unplug");
+        break;
+    case SETUP_COMPARING:
+    case SETUP_WRITING:
+    case SETUP_CHECKING: {
+        uint32_t total = status->bytes_total > 0 ? status->bytes_total : 1;
+        set_row(&rows[1], CYAN, BLACK, "%s", FILE_STEPS[status->step]);
+        set_row(&rows[2], WHITE, BLACK, "%s", status->file);
+        set_row(&rows[3], WHITE, BLACK, "%u %%", (unsigned)((uint64_t)status->bytes_done * 100 / total));
+        set_row(&rows[4], GREY, BLACK, "Do not unplug");
+        break;
+    }
+    case SETUP_PROBLEM:
+        set_row(&rows[1], WHITE, RED, "Problem");
+        set_text(&rows[2], 3, YELLOW, status->problem);
+        break;
+    case SETUP_DONE:
+        set_row(&rows[1], GREEN, BLACK, "Card is ready");
+        set_row(&rows[2], WHITE, BLACK, "Restarting");
+        break;
+    }
+}
+
+led_color_t screen_setup_led(const setup_status_t *status)
+{
+    switch (status->step) {
+    case SETUP_WAITING: return (led_color_t){160, 100, 0};
+    case SETUP_PROBLEM: return (led_color_t){255, 0, 0};
+    case SETUP_DONE: return (led_color_t){0, 160, 0};
+    default: return (led_color_t){0, 0, 200};
+    }
+}
+
 static bool glyph_pixel(char c, int x, int y)
 {
     return font8x8_basic[(unsigned char)c & 0x7f][y] >> x & 1;

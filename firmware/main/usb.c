@@ -5,6 +5,7 @@
 #include "esp_private/usb_phy.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "setup_port.h"
 #include "storage.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
@@ -87,12 +88,21 @@ void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
         tud_cdc_write_clear();
         tud_cdc_read_flush();
     }
+    if (usb_descriptors_mode() == USB_MODE_CARD_SETUP) {
+        setup_port_set_open(dtr);
+        return;
+    }
     bridge_set_dtr(dtr, endpoint_busy());
+}
+
+static usb_mode_t wanted_mode(void)
+{
+    return storage_boot_mode() ? USB_MODE_BOOT : USB_MODE_NORMAL;
 }
 
 void usb_apply_mode(void)
 {
-    if (storage_boot_mode() != usb_descriptors_boot_mode()) {
+    if (wanted_mode() != usb_descriptors_mode()) {
         mode_changed = true;
     }
 }
@@ -113,11 +123,11 @@ static void reconnect(void)
     tud_disconnect();
     vTaskDelay(pdMS_TO_TICKS(DISCONNECTED_MS));
     storage_reconnected();
-    usb_descriptors_set_boot_mode(storage_boot_mode());
+    usb_descriptors_set_mode(wanted_mode());
     tud_connect();
 }
 
-static void usb_task(void *argument)
+void usb_start_controller(void)
 {
     const usb_phy_config_t phy = {
         .controller = USB_PHY_CTRL_OTG,
@@ -129,6 +139,11 @@ static void usb_task(void *argument)
     ESP_ERROR_CHECK(usb_new_phy(&phy, &phy_handle));
     const tusb_rhport_init_t init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_FULL};
     ESP_ERROR_CHECK(tusb_init(0, &init) ? ESP_OK : ESP_FAIL);
+}
+
+static void usb_task(void *argument)
+{
+    usb_start_controller();
     while (true) {
         tud_task_ext(TASK_PERIOD_MS, false);
         /* A bus reset clears DTR without a callback. */
@@ -228,7 +243,7 @@ void tud_umount_cb(void)
 void usb_start(void)
 {
     usb_descriptors_init();
-    usb_descriptors_set_boot_mode(storage_boot_mode());
+    usb_descriptors_set_mode(wanted_mode());
     static StaticTask_t tcb;
     static StackType_t stack[6144];
     xTaskCreateStaticPinnedToCore(usb_task, "usb", sizeof(stack), NULL, 7, stack, &tcb, 1);
