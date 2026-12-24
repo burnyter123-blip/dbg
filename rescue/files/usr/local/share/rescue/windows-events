@@ -1,0 +1,22 @@
+disk	7	fail	The disk has a place that cannot be read. Look at Disk health and copy the data.
+disk	11	fail	The connection to a disk failed. Check its cable, or the USB drive that was plugged in.
+disk	51	care	Windows had trouble when it wrote to a disk. This is also normal for a USB drive that was unplugged.
+disk	52	fail	The disk itself says that it will fail. Copy its data now.
+disk	153	care	A disk answered too late, and Windows tried again. Check its cable and look at Disk health.
+disk	154	fail	A disk reported a fault of its hardware. Copy its data.
+disk	157	care	A disk was gone without being ejected. Check its cable, if it was not a USB drive.
+Ntfs	55	fail	The file system is damaged. Run chkdsk in Windows, after copying the data.
+Ntfs	137	care	The file system could not write its journal. Look at Disk health.
+Microsoft-Windows-Ntfs	55	fail	The file system is damaged. Run chkdsk in Windows, after copying the data.
+Microsoft-Windows-Ntfs	140	care	Windows could not write everything to a disk. Check its cable, if it was not a USB drive.
+stornvme	11	fail	The connection to an SSD failed. Update its firmware and look at Disk health.
+storahci	129	care	A disk did not answer and was started again. Check its cable and look at Disk health.
+stornvme	129	care	An SSD did not answer and was started again. Update its firmware and look at Disk health.
+iaStorA	129	care	A disk did not answer and was started again. Check its cable and look at Disk health.
+iaStorAC	129	care	A disk did not answer and was started again. Check its cable and look at Disk health.
+Microsoft-Windows-WHEA-Logger	1	fail	The hardware reported a fault that could not be corrected.
+Microsoft-Windows-WHEA-Logger	17	care	A card or slot in the PC had errors that were corrected. Often a driver or the slot of the card.
+Microsoft-Windows-WHEA-Logger	18	fail	The processor reported a fatal fault. Check the heat and the power supply, and undo overclocking.
+Microsoft-Windows-WHEA-Logger	19	care	The processor corrected a fault of its own. Undo overclocking and check the heat.
+Microsoft-Windows-WHEA-Logger	46	fail	The memory has a fault that could not be corrected. Test the modules one at a time.
+Microsoft-Windows-WHEA-Logger	47	care	The memory had a fault that was corrected. Test the modules one at a time.

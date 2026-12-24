@@ -1,0 +1,62 @@
+1	APC_INDEX_MISMATCH	A driver made a mistake. Update the drivers, first those of sound and graphics.
+A	IRQL_NOT_LESS_OR_EQUAL	A driver used memory that is not its own. Update the drivers; if it stays, test the memory.
+12	TRAP_CAUSE_UNKNOWN	Windows could not tell the cause. Test the memory and update the drivers.
+18	REFERENCE_BY_POINTER	A driver made a mistake. Update the drivers, first that of graphics.
+19	BAD_POOL_HEADER	A driver or faulty memory damaged data of Windows. Test the memory.
+1A	MEMORY_MANAGEMENT	Windows found wrong data in the memory. Test the memory modules one at a time.
+1E	KMODE_EXCEPTION_NOT_HANDLED	A driver failed. Update or remove the driver that was installed last.
+23	FAT_FILE_SYSTEM	A FAT drive has damaged file data. Check the drives, first USB sticks.
+24	NTFS_FILE_SYSTEM	The file system is damaged or the disk is failing. Look at Disk health, then run chkdsk.
+3B	SYSTEM_SERVICE_EXCEPTION	A driver failed, often that of graphics or of an antivirus program. Update them.
+3D	INTERRUPT_EXCEPTION_NOT_HANDLED	A driver failed. Update the drivers of the mainboard.
+44	MULTIPLE_IRP_COMPLETE_REQUESTS	Two drivers got in each other's way. Remove the program that was installed last.
+4E	PFN_LIST_CORRUPT	The list of the memory is damaged. Test the memory modules one at a time.
+50	PAGE_FAULT_IN_NONPAGED_AREA	Windows read memory that is not there. Test the memory, and update the antivirus program.
+51	REGISTRY_ERROR	The settings of Windows could not be read. Look at Disk health.
+74	BAD_SYSTEM_CONFIG_INFO	The settings of Windows are damaged. Repair the start of Windows with its installation drive.
+77	KERNEL_STACK_INPAGE_ERROR	Windows could not read its data from the disk. Look at Disk health and check the cable of the disk.
+7A	KERNEL_DATA_INPAGE_ERROR	Windows could not read its data from the disk. Look at Disk health and check the cable of the disk.
+7B	INACCESSIBLE_BOOT_DEVICE	Windows could not reach its own disk. Often the SATA or RAID setting of the BIOS was changed.
+7E	SYSTEM_THREAD_EXCEPTION_NOT_HANDLED	A driver failed. Update or remove the driver that was installed last.
+7F	UNEXPECTED_KERNEL_MODE_TRAP	The processor met an error. Undo overclocking, check the heat, and test the memory.
+80	NMI_HARDWARE_FAILURE	The hardware reported a fault. Test the memory and check the cards in the PC.
+8E	KERNEL_MODE_EXCEPTION_NOT_HANDLED	A driver failed. Update the drivers; if it stays, test the memory.
+9C	MACHINE_CHECK_EXCEPTION	The processor reported a hardware fault. Check the heat and the power supply.
+9F	DRIVER_POWER_STATE_FAILURE	A driver did not wake up or go to sleep. Update the drivers of network and graphics.
+A0	INTERNAL_POWER_ERROR	Sleep or hibernation failed. Update the BIOS and the graphics driver.
+A5	ACPI_BIOS_ERROR	The BIOS does not fit to Windows. Update the BIOS.
+BE	ATTEMPTED_WRITE_TO_READONLY_MEMORY	A driver wrote where it may not. Update or remove the driver that was installed last.
+C1	SPECIAL_POOL_DETECTED_MEMORY_CORRUPTION	A driver damaged data in the memory. Update the drivers.
+C2	BAD_POOL_CALLER	A driver used memory wrongly. Update the drivers, first that of the antivirus program.
+C4	DRIVER_VERIFIER_DETECTED_VIOLATION	The driver test of Windows is on and found a faulty driver. Turn it off with: verifier /reset
+C5	DRIVER_CORRUPTED_EXPOOL	A driver damaged data in the memory. Update the drivers.
+D1	DRIVER_IRQL_NOT_LESS_OR_EQUAL	A driver used memory that is not its own, often that of the network. Update it.
+DA	SYSTEM_PTE_MISUSE	A driver used memory wrongly. Update the drivers.
+E2	MANUALLY_INITIATED_CRASH	Somebody caused this crash on purpose with the keyboard.
+EA	THREAD_STUCK_IN_DEVICE_DRIVER	The graphics driver hung. Update it and check the heat of the graphics card.
+ED	UNMOUNTABLE_BOOT_VOLUME	Windows could not open its own disk. Look at Disk health, then run chkdsk.
+EF	CRITICAL_PROCESS_DIED	A part of Windows ended that it cannot do without. Look at Disk health, then repair the files of Windows.
+F4	CRITICAL_OBJECT_TERMINATION	A part of Windows ended that it cannot do without, often because the disk did not answer. Look at Disk health.
+F7	DRIVER_OVERRAN_STACK_BUFFER	A driver wrote too much. Update the drivers and look for malware.
+FC	ATTEMPTED_EXECUTE_OF_NOEXECUTE_MEMORY	A driver failed. Update the drivers; if it stays, test the memory.
+FE	BUGCODE_USB_DRIVER	Something with USB failed. Unplug USB devices and update the drivers of the mainboard.
+101	CLOCK_WATCHDOG_TIMEOUT	A core of the processor did not answer. Undo overclocking, update the BIOS, and check the heat.
+109	CRITICAL_STRUCTURE_CORRUPTION	Data of Windows was changed in the memory. Test the memory and update the drivers.
+10D	WDF_VIOLATION	A driver made a mistake. Update the drivers, first that of Bluetooth or USB.
+10E	VIDEO_MEMORY_MANAGEMENT_INTERNAL	The graphics driver failed. Install it again.
+113	VIDEO_DXGKRNL_FATAL_ERROR	The graphics system failed. Install the graphics driver again.
+116	VIDEO_TDR_FAILURE	The graphics card did not answer. Install its driver again, and check its heat and power.
+117	VIDEO_TDR_TIMEOUT_DETECTED	The graphics card did not answer in time. Install its driver again.
+119	VIDEO_SCHEDULER_INTERNAL_ERROR	The graphics card or its driver failed. Install the driver again.
+124	WHEA_UNCORRECTABLE_ERROR	The hardware reported a fault. Check the heat and the power supply, undo overclocking, and test the memory.
+133	DPC_WATCHDOG_VIOLATION	A driver took too long. Update the drivers and the firmware of the SSD.
+139	KERNEL_SECURITY_CHECK_FAILURE	Data of Windows was damaged in the memory. Update the drivers and test the memory.
+13A	KERNEL_MODE_HEAP_CORRUPTION	A driver damaged data in the memory. Update the graphics driver.
+144	BUGCODE_USB3_DRIVER	Something with USB failed. Unplug USB devices and update the drivers of the mainboard.
+154	UNEXPECTED_STORE_EXCEPTION	Windows could not read its memory file. Look at Disk health.
+15F	CONNECTED_STANDBY_WATCHDOG_TIMEOUT_LIVEDUMP	The PC did not fall asleep as it should. Update the drivers.
+19C	WIN32K_POWER_WATCHDOG_TIMEOUT	The screen did not turn on or off in time. Update the graphics driver.
+1CA	SYNTHETIC_WATCHDOG_TIMEOUT	Windows hung. Update the drivers and the BIOS.
+1D3	WINLOGON_FATAL_ERROR	The part of Windows for signing in ended. Repair the files of Windows.
+21A	STATUS_SYSTEM_PROCESS_TERMINATED	A part of Windows ended that it cannot do without. Undo the last update, or repair the files of Windows.
+221	STATUS_IMAGE_CHECKSUM_MISMATCH	A file of Windows is damaged. Look at Disk health, then repair the files of Windows.

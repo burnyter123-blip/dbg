@@ -1,0 +1,13 @@
+[Unit]
+Description=Messages of the agent as text on the first screen
+StartLimitIntervalSec=0
+
+[Service]
+Environment=TERM=linux
+ExecStartPre=-/bin/sh -c 'printf "\\033]P0111111\\033c"; cat /etc/motd'
+ExecStart=/usr/bin/tail -n 100 -F /run/rdbg.log
+Restart=always
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes

@@ -348,8 +348,14 @@ ejects the drive, and starts the agent as root. UEFI with Secure Boot and BIOS;
 none of the PC's disks is mounted or assembled. GRUB shows still pictures while
 it loads the kernel, and `splash` (in the initramfs, `rescue/splash/`) draws the
 same screen from there on, with the size of the copy in memory as its progress;
-Esc shows messages instead. Alt+F2 has a menu of tools that only read (`rescue`,
-also `rescue health` and so on for the app and Claude). It loads about 115 MB,
+Esc shows messages instead. Then `interface` (`rescue/interface/`, on Alt+F1)
+takes over: checks of the PC, copying files (`rescue-files`, `rescue/copy/`),
+crashes of Windows, and the repair of a boot loader (`rescue-repair`), the only
+tool that writes to a disk of the PC, after a question. It shares its drawing
+code with `splash` (`rescue/drawing/`) and shows what the agent writes to
+`/run/rdbg.log`; without a frame buffer that log is shown as text. Alt+F2 has a
+menu of tools that only read (`rescue`, also `rescue health` and so on for the
+app and Claude). It loads about 115 MB,
 two minutes at the 1 MB/s that USB full speed allows; a USB hub shared with
 other slow devices can take 40 % off that. The firmware reads the card one piece
 ahead, because the card and the cable would otherwise wait for each other. A

@@ -2,7 +2,7 @@
 
 If the PC does not start any more, it can start a small Debian Linux from the dongle. The agent runs in it with all rights, so you can use the terminal, the files and Claude as usual.
 
-It is loaded into memory and does not touch the disks of the PC until you work on them.
+It is loaded into memory. It only reads the disks of the PC until you decide otherwise.
 
 It is on the SD card if “With the rescue system” was ticked when the card was filled. If not, [add it with the flasher](/guide/getting-started#update).
 
@@ -23,6 +23,20 @@ It is on the SD card if “With the rescue system” was ticked when the card wa
 
 The dongle stays in this mode when the PC cuts its power during the restart.
 
+## On the screen of the PC
+
+The rescue system checks the PC by itself and says what it found, for example “Disk 2 is failing” or “No cable”. Choose a line to see more. You can use the keyboard (arrows, Enter, Esc, Tab) or a mouse. The line at the bottom shows what is done through the dongle, and “Activity” shows all of it.
+
+**Rescue files** copies folders of the PC to a USB disk or a network share. The disk of the PC is only read. Files that cannot be read are left out and listed. The files go into a new folder called “Rescued files”.
+
+**Windows crashes** shows the last crashes, sudden shutdowns and hardware errors of Windows, and what they usually mean.
+
+**Repair Linux** installs the boot loader of a Linux again if the PC does not start it any more. It works with Debian, Ubuntu, Fedora, Arch, openSUSE and systems made from them, if they use GRUB. It first shows what it will do and asks you. It is the only one of these tools that writes to the disk of the PC. If the disk is failing, copy the files first. With UEFI, Fedora may need a network cable.
+
+Encrypted volumes are shown as locked. Their files cannot be read here.
+
+Alt+F2 opens the checks as a text menu, Alt+F3 a command line, and Alt+F1 goes back.
+
 ## Which PCs it starts on
 
 We have tested the start in virtual machines:
@@ -38,6 +52,7 @@ It has these limits:
 - **Some PCs only trust Microsoft.** If Secure Boot is set to “Microsoft only”, allow “Microsoft 3rd Party UEFI CA” in the BIOS.
 - **There is no Wi-Fi.** Use a network cable if you need the network.
 - **The memory test needs Secure Boot to be off.**
+- **Repair Linux does not handle LVM, RAID or encrypted systems.** It then changes nothing and says so.
 
 ::: warning BitLocker
 If you change something about Secure Boot, Windows can ask for the recovery key of BitLocker at its next start. Have the key ready before you change it.

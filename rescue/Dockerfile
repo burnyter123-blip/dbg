@@ -1,36 +1,43 @@
 # The rescue system, see build.sh.
 
-FROM debian:trixie-slim AS splash
+FROM debian:trixie-slim AS programs
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev python3-pil
+COPY drawing/ /drawing/
 COPY splash/ /splash/
+COPY interface/ /interface/
+COPY copy/ /copy/
 COPY boot/theme.txt /boot-files/
 COPY --from=brand logo/logo-paper.png /brand/logo/
-COPY --from=fonts Geist.ttf /fonts/
-RUN mkdir /pictures && cd /splash \
-    && python3 pictures.py header pictures.h && python3 pictures.py boot /pictures \
-    && gcc -static -Os -Wall -Werror -s splash.c -o /usr/local/bin/splash
+COPY --from=fonts Geist.ttf GeistMono.ttf Lucide.ttf /fonts/
+RUN mkdir /pictures && cd /drawing && python3 pictures.py boot /pictures \
+    && python3 pictures.py splash /splash/pictures.h && python3 pictures.py interface /interface/pictures.h \
+    && build="gcc -static -O2 -Wall -Werror -s -I/drawing" \
+    && $build /splash/splash.c drawing.c -lm -o /usr/local/bin/splash \
+    && $build /interface/*.c drawing.c -lm -o /usr/local/bin/interface \
+    && $build /copy/copy.c -o /usr/local/bin/rescue-copy
 
 FROM debian:trixie-slim AS system
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         initramfs-tools zstd
 COPY files/etc/initramfs-tools/ /etc/initramfs-tools/
-COPY --from=splash /usr/local/bin/splash /usr/local/bin/splash
+COPY --from=programs /usr/local/bin/splash /usr/local/bin/splash
 RUN apt-get install -y --no-install-recommends \
         linux-image-amd64 live-boot live-boot-initramfs-tools rsync \
         systemd-sysv dbus udev kmod kbd login \
         dhcpcd iproute2 iputils-ping curl ca-certificates openssh-client cifs-utils nfs-common firmware-linux-free \
         fdisk gdisk parted dosfstools exfatprogs e2fsprogs btrfs-progs xfsprogs ntfs-3g f2fs-tools \
         lvm2 mdadm cryptsetup-bin dislocker \
-        testdisk gddrescue partclone smartmontools nvme-cli hdparm sdparm wimtools chntpw \
+        testdisk gddrescue partclone smartmontools nvme-cli hdparm sdparm wimtools chntpw libevtx-utils \
         efibootmgr dmidecode pciutils usbutils lshw memtester eject \
         nano less file tree htop pv xz-utils bzip2 unzip 7zip tmux procps psmisc \
     && apt-get clean
 COPY files/ /
 COPY --from=agent rdbg /usr/local/bin/rdbg
+COPY --from=programs /usr/local/bin/interface /usr/local/bin/rescue-copy /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
-    && systemctl enable rdbg.service release-dongle.service splash-end.service getty@tty2.service \
+    && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service getty@tty2.service \
     && systemctl mask getty@tty1.service systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer \
         mdcheck_start.timer mdcheck_continue.timer mdmonitor-oneshot.timer e2scrub_all.timer e2scrub_reap.service xfs_scrub_all.timer fstrim.timer \
         dpkg-db-backup.timer nvmf-autoconnect.service \
@@ -70,7 +77,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         squashfs-tools dosfstools mtools fdisk shim-signed grub-efi-amd64-signed grub-pc-bin grub-common \
         memtest86+ console-setup xkb-data
 COPY boot/ /boot-files/
-COPY --from=splash /pictures/ /pictures/
+COPY --from=programs /pictures/ /pictures/
 COPY make_image.sh /
 COPY --from=system / /system
 RUN sh /make_image.sh

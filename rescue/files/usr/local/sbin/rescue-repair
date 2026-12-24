@@ -1,0 +1,311 @@
+#!/bin/bash
+# Installs the boot loader of a Linux on this PC again, with the tools of that
+# Linux and the way its distribution documents. The only tool of the rescue
+# system that writes to a disk of this PC, and only with "run". What it does not
+# know for sure it leaves alone and says so.
+. /usr/local/lib/rescue.sh
+
+place=/run/rescue-linux
+log=/run/rescue-repair.log
+bios_boot=21686148-6449-6e6f-744e-656564454649
+
+usage() {
+    cat <<'END'
+rescue-repair find           the Linux systems on unlocked volumes
+rescue-repair plan DEVICE    what would be done; changes nothing
+rescue-repair run DEVICE     does it
+END
+}
+
+refuse() { printf 'refused\t%s\n' "$1"; exit 1; }
+step() { printf 'step\t%s\n' "$1"; }
+
+# Where the root directory lies in a mounted volume. Btrfs has it in a
+# subvolume, which some systems name and others make the default one.
+root_in() {
+    for part in "" root @ @rootfs; do
+        [ -e "$1/$part/usr/lib/os-release" ] && [ -d "$1/$part/etc" ] && echo "$part" && return
+    done
+    return 1
+}
+
+os_value() { sed -n "s/^$2=//p" "$1/usr/lib/os-release" | tr -d "\"'" | head -1; }
+
+family_of() {
+    case " $(os_value "$1" ID) $(os_value "$1" ID_LIKE) " in
+        *" debian "* | *" ubuntu "*) echo debian ;;
+        *" fedora "* | *" rhel "*) echo fedora ;;
+        *" arch "*) echo arch ;;
+        *" suse "* | *" opensuse "*) echo suse ;;
+    esac
+}
+
+find_systems() {
+    volumes | while IFS=$'\t' read -r device number size system label state; do
+        case $system in ext[234] | btrfs | xfs | f2fs) ;; *) continue ;; esac
+        if folder=$(open_volume "$device"); then
+            if inner=$(root_in "$folder"); then
+                printf 'system\t%s\t%s\t%s\n' "$device" "$(os_value "$folder/$inner" PRETTY_NAME)" "disk $number, ${device##*/}, $size"
+            fi
+            close_volume "$device"
+        fi
+    done
+    volumes | awk -F'\t' '$6 == "locked" || $4 ~ /LVM2_member|linux_raid_member/ {
+        name = $1; sub(/.*\//, "", name)
+        print "note\t" name " is " ($6 == "locked" ? "locked" : "part of LVM or a RAID") ", so it was not looked into."}'
+}
+
+# The device that a line of fstab means, among the disks of this PC. A name such
+# as /dev/sda1 can mean another one tomorrow, so it does not count.
+device_of() {
+    case $1 in
+        UUID=*) field=UUID ;;
+        PARTUUID=*) field=PARTUUID ;;
+        LABEL=*) field=LABEL ;;
+        PARTLABEL=*) field=PARTLABEL ;;
+        /dev/disk/by-*) readlink -e "$1"; return ;;
+        *) return 1 ;;
+    esac
+    wanted=$(tr -d '"' <<<"${1#*=}")
+    found=$(for disk in $(disks); do lsblk -nrpo "NAME,$field" "$disk"; done | awk -v wanted="$wanted" 'tolower($2) == tolower(wanted) {print $1}')
+    [ "$(grep -c . <<<"$found")" = 1 ] && echo "$found"
+}
+
+# The volumes the boot loader needs, one per line: where, device, options.
+needed_volumes() {
+    awk '$1 !~ /^#/ && $2 ~ /^\/(boot|efi|usr|var)(\/|$)/ && $3 !~ /swap|tmpfs|none|nfs|cifs/ {print $2, $1, $4}' "$1/etc/fstab" | sort |
+        while read -r where name options; do
+            device=$(device_of "$name") ||
+                refuse "The volume for $where is missing or locked. Nothing was changed."
+            printf '%s\t%s\t%s\n' "$where" "$device" "$(grep -o 'subvol=[^,]*' <<<"$options")"
+        done
+}
+
+disk_of() { lsblk -nsrpo NAME,TYPE "$1" | awk '$2 == "disk" {print $1; exit}'; }
+partition_number() { cat "/sys/class/block/${1##*/}/partition"; }
+secure_boot() { [ "$(od -An -j4 -N1 -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ')" = 1 ]; }
+has() { [ -e "$root/$1" ]; }
+
+check_bios() {
+    firmware=bios
+    has usr/lib/grub/i386-pc || has usr/share/grub2/i386-pc ||
+        refuse "This Linux has no GRUB for BIOS. If it starts with UEFI, choose the entry with UEFI in the boot menu of the PC, and start the rescue system from there."
+    if [ "$(lsblk -dno PTTYPE "$disk")" = gpt ] && ! lsblk -nro PARTTYPE "$disk" | grep -qix $bios_boot; then
+        refuse "The disk has no place for a boot loader of BIOS PCs. If this Linux starts with UEFI, start the rescue system with UEFI too."
+    fi
+}
+
+check_uefi() {
+    firmware=uefi
+    efi=$(awk -F'\t' '$1 ~ /^(\/efi|\/boot|\/boot\/efi)$/ {print $1, $2}' <<<"$needed" | while read -r where device; do
+        [ "$(lsblk -dno FSTYPE "$device")" = vfat ] && echo "$where $device" && break
+    done)
+    [ -n "$efi" ] || refuse "Its list of volumes (fstab) has no EFI partition. If this Linux starts by BIOS, start the rescue system without UEFI."
+    efi_device=${efi#* } efi=${efi% *}
+    has usr/lib/grub/x86_64-efi || has usr/share/grub2/x86_64-efi || [ "$family" = fedora ] || refuse "This Linux has no GRUB for UEFI. Nothing was changed."
+}
+
+# Sets what is known about the Linux on a volume, or refuses.
+inspect() {
+    device=$1
+    [ -b "$device" ] || refuse "There is no volume $device."
+    [ "$(uname -m)" = x86_64 ] || refuse "This works only on 64-bit PCs."
+    folder=$(open_volume "$device") || refuse "This volume cannot be read. Its file system may be damaged."
+    trap 'close_volume "$device"' EXIT
+    inner=$(root_in "$folder") || refuse "There is no Linux on this volume."
+    root=$folder/$inner
+    name=$(os_value "$root" PRETTY_NAME)
+    family=$(family_of "$root")
+    disk=$(disk_of "$device")
+    [ -n "$family" ] || refuse "$name is not one of the systems this tool knows: Debian, Ubuntu, Fedora, Arch, openSUSE and those made from them. Nothing was changed."
+    [ "$(lsblk -dno TYPE "$device")" = part ] || refuse "This Linux is on LVM or a RAID, which this tool does not handle. Nothing was changed."
+    has etc/fstab || refuse "This Linux has no list of volumes (fstab). Nothing was changed."
+    for part in $(disks); do lsblk -nro FSTYPE "$part"; done | grep -qx swsuspend &&
+        refuse "A Linux on this PC is asleep (hibernated). A change now could damage its files. Nothing was changed."
+    needed=$(needed_volumes "$root") || { grep ^refused <<<"$needed"; exit 1; }
+    if [ -d /sys/firmware/efi ]; then check_uefi; else check_bios; fi
+    choose_tools
+}
+
+choose_tools() {
+    case $family in
+        debian) install=grub-install config=/boot/grub/grub.cfg ;;
+        arch) install=grub-install config=/boot/grub/grub.cfg ;;
+        *) install=grub2-install config=/boot/grub2/grub.cfg ;;
+    esac
+    if ! has "usr/sbin/$install" && ! has "usr/bin/$install"; then
+        [ "$family $firmware" = "fedora uefi" ] || refuse "$name does not use GRUB, or its tools are missing. Nothing was changed."
+    fi
+    if [ "$firmware" = uefi ]; then
+        case $family in
+            debian)
+                secure_boot && ! has usr/lib/shim/shimx64.efi.signed &&
+                    refuse "Secure Boot is on, and this Linux has no signed boot loader. Turn off Secure Boot in the BIOS first."
+                ;;
+            arch) secure_boot && refuse "Secure Boot is on, and the GRUB of $name is not signed for it. Turn off Secure Boot in the BIOS first." ;;
+        esac
+    fi
+    if [ "$family" = suse ]; then
+        loader=$(sed -n 's/^LOADER_TYPE=//p' "$root/etc/sysconfig/bootloader" | tr -d '"')
+        case $loader in
+            grub2 | grub2-efi) ;;
+            *) refuse "This openSUSE uses the boot loader ${loader:-that it does not name}, which this tool does not handle. Nothing was changed." ;;
+        esac
+    fi
+}
+
+tell_disk() { echo "$(disk_name "$1"), ${1##*/}"; }
+
+show_plan() {
+    printf 'name\t%s\n' "$name"
+    if [ "$firmware" = bios ]; then
+        step "Write GRUB to the start of the disk $(tell_disk "$disk")"
+        printf 'warning\t%s\n' "Whatever starts from this disk now is replaced by the menu of $name."
+    else
+        case $family in
+            fedora) step "Check the signed boot files of $name, and install them again if they are damaged" ;;
+            *) step "Write GRUB to the EFI partition ${efi_device##*/} on the disk $(tell_disk "$(disk_of "$efi_device")")" ;;
+        esac
+        step "Put $name first in the start list of the PC"
+    fi
+    step "Write the menu of GRUB again"
+}
+
+# The Linux with everything its tools expect, writable.
+mount_system() {
+    mkdir -p $place
+    set -e
+    mount ${inner:+-o "subvol=$inner"} "$device" $place
+    while IFS=$'\t' read -r where volume options; do
+        [ -z "$where" ] || mount ${options:+-o "$options"} "$volume" "$place$where"
+    done <<<"$needed"
+    mount -t proc proc $place/proc
+    mount --rbind /sys $place/sys
+    mount --make-rslave $place/sys
+    mount --rbind /dev $place/dev
+    mount --make-rslave $place/dev
+    mount -t tmpfs tmpfs $place/run
+    mount -t tmpfs tmpfs $place/tmp
+    set +e
+    # So that its package manager finds the network.
+    mkdir -p $place/run/systemd/resolve $place/run/NetworkManager $place/run/udev
+    mount --bind /run/udev $place/run/udev
+    for file in systemd/resolve/stub-resolv.conf systemd/resolve/resolv.conf NetworkManager/resolv.conf; do cp /etc/resolv.conf "$place/run/$file"; done
+    [ -L $place/etc/resolv.conf ] || [ ! -e $place/etc/resolv.conf ] || mount --bind /etc/resolv.conf $place/etc/resolv.conf
+}
+
+# In the Linux itself. The log tells what its tools said.
+inside() {
+    echo "# $*" >>$log
+    chroot $place /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 "$@" >>$log 2>&1
+}
+
+stop_with() {
+    printf 'failed\t%s\n' "$1"
+    grep -v '^#' $log | tail -6 | sed 's/^/line\t/'
+    exit 1
+}
+
+install_debian() {
+    if [ "$firmware" = bios ]; then
+        inside grub-install --target=i386-pc "$disk"
+        return
+    fi
+    # Some PCs only find the boot loader under the name for removable drives.
+    # Whether it goes there as well is a setting of the package.
+    extra=
+    grep -s -A3 '^Name: grub2/force_efi_extra_removable' $place/var/cache/debconf/config.dat | grep -qx 'Value: true' && extra=--force-extra-removable
+    inside grub-install --target=x86_64-efi $extra
+}
+
+install_arch() {
+    if [ "$firmware" = bios ]; then
+        inside grub-install --target=i386-pc "$disk"
+        return
+    fi
+    old=$(find "$place$efi/EFI" -mindepth 2 -maxdepth 2 -iname grubx64.efi 2>/dev/null | grep -v -i /boot/ | head -1)
+    old=${old%/*}
+    [ -z "$old" ] && old=GRUB
+    inside grub-install --target=x86_64-efi --efi-directory="$efi" --bootloader-id="${old##*/}"
+}
+
+install_suse() {
+    if [ "$firmware" = bios ]; then inside grub2-install --target=i386-pc "$disk"; else inside update-bootloader --reinit; fi
+}
+
+# The signed files of Fedora come from its packages; grub2-install would put
+# unsigned ones in their place.
+fedora_files_are_good() {
+    changed=$(chroot $place rpm -V shim-x64 grub2-efi-x64 2>&1) || true
+    printf '%s\n' "$changed" >>$log
+    ! grep -E '^(missing|..5)|not installed|error' <<<"$changed" | grep -v 'grub.cfg\|grubenv' | grep -q .
+}
+
+install_fedora() {
+    if [ "$firmware" = bios ]; then
+        inside grub2-install --target=i386-pc "$disk"
+        return
+    fi
+    if ! fedora_files_are_good; then
+        ip route show default | grep -q . || stop_with "The boot files of $name are damaged and must be loaded from the internet. Connect a network cable and try again. Nothing was changed."
+        step "Loading the signed boot files of $name"
+        inside dnf -y reinstall shim-x64 grub2-efi-x64 grub2-common ||
+            stop_with "The boot files of $name could not be loaded from the internet. Look at Network and try again."
+    fi
+    shim=$(chroot $place rpm -ql shim-x64 | grep -m1 '^/boot/efi/EFI/.*/shimx64.efi$') || return
+    if [ ! -s "$place${shim%/*}/grub.cfg" ]; then
+        [ -x $place/usr/bin/gen_grub_cfgstub ] || return
+        inside gen_grub_cfgstub /boot/grub2 "${shim%/*}" || return
+    fi
+    add_start_entry "${name%% *}" "$(sed 's|^/boot/efi||; s|/|\\|g' <<<"$shim")"
+}
+
+add_start_entry() {
+    part=$(lsblk -dno PARTUUID "$efi_device")
+    old=$(efibootmgr -v | grep -i -F "$part" | grep -i -F "$2" | sed -n 's/^Boot\([0-9A-F]\{4\}\).*/\1/p')
+    for number in $old; do efibootmgr -q -b "$number" -B; done
+    echo "# efibootmgr --create $1 $2" >>$log
+    efibootmgr -q --create --disk "$(disk_of "$efi_device")" --part "$(partition_number "$efi_device")" --label "$1" --loader "$2" >>$log 2>&1
+}
+
+write_menu() {
+    case $family in
+        debian) inside update-grub ;;
+        arch) inside grub-mkconfig -o $config ;;
+        *) inside grub2-mkconfig -o $config ;;
+    esac || return
+    # Without SELinux here, new files miss the labels that Fedora wants.
+    labels=/etc/selinux/targeted/contexts/files/file_contexts
+    [ ! -e "$place$labels" ] || [ ! -x $place/usr/sbin/setfiles ] || inside setfiles -F $labels /boot
+    grep -q -E 'menuentry|blscfg' "$place$config"
+}
+
+run() {
+    exec 9>/run/rescue-repair.lock
+    flock -n 9 || refuse "Another repair is still running. Wait for its end."
+    echo "# $name on $device, $firmware" >$log
+    close_volume "$device"
+    trap 'umount -R $place 2>/dev/null; sync' EXIT
+    # Half a repair is worse than waiting for its end.
+    trap '' TERM INT HUP PIPE
+    findmnt -n "$device" >/dev/null && refuse "This volume is in use. Unmount it first."
+    step "Opening $name"
+    (mount_system) 2>>$log || stop_with "The volumes of $name cannot be opened to write. Look at Disk health. Nothing was changed."
+    [ -n "$(find $place/boot -maxdepth 1 -name 'vmlinuz*' | head -1)" ] || [ -d $place/boot/loader/entries ] ||
+        stop_with "$name has no kernel in /boot, so a boot loader does not help. Install its kernel package first. Nothing was changed."
+    step "Installing GRUB"
+    "install_$family" || stop_with "GRUB could not be installed."
+    step "Writing the menu of GRUB"
+    write_menu || stop_with "GRUB was installed, but its menu could not be written."
+    step "Saving everything"
+    umount -R $place || stop_with "The volumes of $name are still busy. Switch off the PC only after a minute."
+    printf 'ready\t%s\n' "$name"
+}
+
+mkdir -p /run/rescue
+case ${1-} in
+    find) find_systems ;;
+    plan) inspect "$2"; show_plan ;;
+    run) inspect "$2"; run ;;
+    *) usage ;;
+esac

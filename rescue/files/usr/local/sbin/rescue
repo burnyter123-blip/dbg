@@ -1,23 +1,11 @@
 #!/bin/bash
 # The tools of the rescue system. Without a word it shows a menu; with one, such
 # as "rescue disks", it prints the answer, for the app and for Claude.
-# All of them only look: none writes to a disk of this PC.
+# All of them only look: none writes to a disk of this PC. "rescue fields disks"
+# prints it for programs, see emit in rescue.sh.
+. /usr/local/lib/rescue.sh
 
-bold=$'\e[1;37m' dim=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' plain=$'\e[0m'
-[ -t 1 ] || bold='' dim='' good='' warn='' bad='' plain=''
-
-row() { [ -n "${2// /}" ] && printf '  %s%-15s%s %s\n' "$dim" "$1" "$plain" "$2"; }
-title() { printf '\n%s%s%s\n' "$bold" "$1" "$plain"; }
-okay() { row "$1" "$good$2$plain"; }
-fail() { row "$1" "$bad$2$plain"; }
-care() { row "$1" "$warn$2$plain"; }
 dmi() { cat "/sys/class/dmi/id/$1" 2>/dev/null; }
-# The disks of this PC, without the dongle and what lives in memory.
-disks() {
-    lsblk -dnpo NAME,TYPE,TRAN,SIZE | awk '$2 == "disk" && $NF != "0B" && $1 !~ /zram|loop/ {print $1}' | while read -r disk; do
-        udevadm info --query=property "$disk" | grep -qx ID_VENDOR_ID=303a || echo "$disk"
-    done
-}
 
 pc() {
     title "This PC"
@@ -26,10 +14,11 @@ pc() {
     row Board "$(dmi board_vendor) $(dmi board_name)"
     row Firmware "$(dmi bios_vendor) $(dmi bios_version), $(dmi bios_date)"
     row Processor "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo), $(nproc) threads"
-    row Memory "$(awk '/MemTotal/ {printf "%.1f GB usable", $2 / 1048576}' /proc/meminfo)"
+    size=$(awk '/MemTotal/ {printf "%.1f GB", $2 / 1048576}' /proc/meminfo)
+    row Memory "$size usable"
     dmidecode -t memory 2>/dev/null | awk -F': ' '
         /^Memory Device$/ {size = ""} /^\tSize:/ {size = $2} /^\tLocator:/ {place = $2} /^\tType:/ {type = $2}
-        /^\tSpeed:/ && size ~ /[0-9]/ {printf "  %-15s %s: %s %s, %s\n", "", place, size, type, $2}'
+        /^\tSpeed:/ && size ~ /[0-9]/ {printf "row\t\t%s: %s %s, %s\n", place, size, type, $2}' | emit_all
     if [ -d /sys/firmware/efi ]; then
         case $(od -An -j4 -N1 -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null) in
             *1) row Start "UEFI, Secure Boot on" ;;
@@ -45,6 +34,7 @@ pc() {
             [ "${new:-0}" -gt 0 ] && row Battery "$(cat "$battery/capacity")% charged, holds $((full * 100 / new))% of when it was new"
         done
     done
+    hot=
     for sensor in /sys/class/hwmon/hwmon*; do
         heat=$(cat "$sensor"/temp1_input 2>/dev/null) || continue
         name=$(cat "$sensor/name")
@@ -53,58 +43,88 @@ pc() {
             nvme | drivetemp) name="Disk" ;;
             *) continue ;;
         esac
-        if [ "$heat" -gt 85000 ]; then care "$name heat" "$((heat / 1000)) C, very hot"; else row "$name heat" "$((heat / 1000)) C"; fi
+        if [ "$heat" -gt 85000 ]; then care "$name heat" "$((heat / 1000)) C, very hot"; hot=$name; else row "$name heat" "$((heat / 1000)) C"; fi
     done
+    if [ -n "$hot" ]; then
+        summary care "$hot is very hot" "Clean the fan and the vents."
+    else
+        summary row "$(dmi sys_vendor) $(dmi product_name), $size"
+    fi
+}
+
+# The numbers of a disk that say something, from the text of smartctl.
+health_numbers() {
+    awk '
+        function tell(name, value, wrong) {print (wrong ? "fail" : "row") "\t" name "\t" value}
+        $2 == "Reallocated_Sector_Ct" {tell("Replaced", $10 " bad places replaced", $10 > 0)}
+        $2 == "Current_Pending_Sector" {tell("Unreadable", $10 " places cannot be read", $10 > 0)}
+        $2 == "Offline_Uncorrectable" && $10 > 0 {tell("Lost", $10 " places are lost", 1)}
+        $2 == "UDMA_CRC_Error_Count" && $10 > 0 {tell("Cable", $10 " transfer errors, check the cable", 1)}
+        $2 == "Power_On_Hours" {split($10, part, /[^0-9]/); tell("Running for", part[1] " hours", 0)}
+        /^Power On Hours:/ {gsub(/[^0-9]/, ""); tell("Running for", $0 " hours", 0)}
+        /^Percentage Used:/ {gsub(/[^0-9]/, ""); tell("Worn", $0 "%", $0 > 90)}
+        /^Available Spare:/ {gsub(/[^0-9]/, ""); spare = $0}
+        /^Available Spare Threshold:/ {gsub(/[^0-9]/, ""); tell("Spare left", spare "%", spare + 0 < $0 + 0)}
+        /^Media and Data Integrity Errors:/ {gsub(/[^0-9]/, ""); tell("Data errors", $0, $0 > 0)}'
 }
 
 health() {
     title "Disk health"
+    number=0 failing='' wrong='' healthy=0
     for disk in $(disks); do
+        number=$((number + 1))
         text=$(smartctl -iHA "$disk" 2>/dev/null)
-        name=$(awk -F': +' '/^(Device Model|Model Number|Product):/ {print $2; exit}' <<<"$text")
-        printf '\n  %s%s%s  %s\n' "$bold" "$disk" "$plain" "${name:-$(lsblk -dno MODEL "$disk")} ($(lsblk -dno SIZE "$disk" | tr -d ' '))"
+        emit part "Disk $number" "$(disk_name "$disk"), ${disk##*/}"
         case $text in
-            *"result: PASSED"* | *"Health Status: OK"*) okay Verdict "The disk says it is healthy" ;;
-            *"result: FAILED"*) fail Verdict "THE DISK IS FAILING. Copy its data before anything else." ;;
+            *"result: PASSED"* | *"Health Status: OK"*) okay Verdict "The disk says it is healthy"; healthy=$((healthy + 1)) ;;
+            *"result: FAILED"*) fail Verdict "THE DISK IS FAILING. Copy its data before anything else."; failing=${failing:-$number} ;;
             *) row Verdict "This disk does not tell its health" && continue ;;
         esac
-        awk -v good="$good" -v bad="$bad" -v dim="$dim" -v plain="$plain" '
-            function line(name, value, wrong) {
-                printf "  %s%-15s%s %s%s%s\n", dim, name, plain, wrong ? bad : "", value, plain
-            }
-            $2 == "Reallocated_Sector_Ct" {line("Replaced", $10 " bad places replaced", $10 > 0)}
-            $2 == "Current_Pending_Sector" {line("Unreadable", $10 " places cannot be read", $10 > 0)}
-            $2 == "Offline_Uncorrectable" && $10 > 0 {line("Lost", $10 " places are lost", 1)}
-            $2 == "UDMA_CRC_Error_Count" && $10 > 0 {line("Cable", $10 " transfer errors, check the cable", 1)}
-            $2 == "Power_On_Hours" {split($10, part, /[^0-9]/); line("Running for", part[1] " hours", 0)}
-            /^Power On Hours:/ {gsub(/[^0-9]/, ""); line("Running for", $0 " hours", 0)}
-            /^Percentage Used:/ {gsub(/[^0-9]/, ""); line("Worn", $0 "%", $0 > 90)}
-            /^Available Spare:/ {gsub(/[^0-9]/, ""); spare = $0}
-            /^Available Spare Threshold:/ {gsub(/[^0-9]/, ""); line("Spare left", spare "%", spare + 0 < $0 + 0)}
-            /^Media and Data Integrity Errors:/ {gsub(/[^0-9]/, ""); line("Data errors", $0, $0 > 0)}
-        ' <<<"$text"
+        numbers=$(health_numbers <<<"$text")
+        [ -z "$numbers" ] || emit_all <<<"$numbers"
+        [ -n "$wrong" ] || wrong=$(awk -F'\t' -v disk="$number" '$1 == "fail" {print "Disk " disk ": " $3; exit}' <<<"$numbers")
     done
+    if [ "$number" = 0 ]; then
+        row Disks "none found"
+        summary fail "No disk found" "Check the cable of the disk and the settings of the BIOS."
+    elif [ -n "$failing" ]; then
+        summary fail "Disk $failing is failing" "Copy its data before anything else."
+    elif [ -n "$wrong" ]; then
+        summary care "$wrong" "Copy its data, and look at Disk health."
+    elif [ "$healthy" = "$number" ]; then
+        summary good "$([ "$number" = 1 ] && echo "The disk is healthy" || echo "All disks are healthy")"
+    else
+        summary row "$healthy of $number disks tell that they are healthy"
+    fi
 }
 
-volumes() {
+show_disks() {
     title "Disks and what is on them"
-    for disk in $(disks); do
-        printf '\n  %s%s%s  %s %s\n' "$bold" "$disk" "$plain" "$(lsblk -dno SIZE "$disk" | tr -d ' ')" "$(lsblk -dno MODEL "$disk")"
-        lsblk -nrpo NAME,TYPE,SIZE,FSTYPE,LABEL "$disk" | while read -r part type size system label; do
-            [ "$type" = disk ] && [ -z "$system" ] && continue
-            case $system in
-                BitLocker) system="BitLocker, locked (needs the recovery key)" ;;
-                crypto_LUKS) system="LUKS, locked (needs the password)" ;;
-                '') system="nothing known" ;;
-            esac
-            row "${part##*/}" "$(printf '%-8s %s  %b' "$size" "$system" "$label")"
+    last=0 count=0 locked=0
+    list=$(disks)
+    while IFS=$'\t' read -r device number size system label state; do
+        while [ "$last" -lt "$number" ]; do
+            last=$((last + 1))
+            disk=$(sed -n "${last}p" <<<"$list")
+            emit part "Disk $last" "$(disk_name "$disk"), ${disk##*/}"
         done
-    done
-    printf '\n  %sTo look into one without changing it: mount -o ro /dev/... /mnt%s\n' "$dim" "$plain"
+        count=$((count + 1))
+        [ "$state" = locked ] && locked=$((locked + 1))
+        [ "$label" = - ] && label=
+        row "${device##*/}" "$(system_name "$system"), $size${label:+, $label}"
+    done < <(volumes)
+    [ -n "${RESCUE_FIELDS-}" ] || emit hint "To look into one without changing it: mount -o ro /dev/... /mnt"
+    disks=$(grep -c . <<<"$list")
+    summary row "$disks $([ "$disks" = 1 ] && echo disk || echo disks), $count $([ "$count" = 1 ] && echo volume || echo volumes)$([ "$locked" = 0 ] || echo ", $locked locked")"
 }
+
+has_cable() { grep -qs 1 /sys/class/net/e*/carrier; }
 
 network() {
     title "Network"
+    # Just after the start of the PC, a card needs some seconds to see its cable.
+    while ! has_cable && [ "$(cut -d. -f1 /proc/uptime)" -lt 40 ]; do sleep 1; done
+    connected=
     for card in /sys/class/net/*; do
         name=${card##*/}
         [ -e "$card/device" ] || continue
@@ -113,40 +133,76 @@ network() {
             speed=$(cat "$card/speed" 2>/dev/null)
             [ "${speed:-0}" -gt 0 ] && speed=", $speed Mbit/s" || speed=
             okay "$name" "cable connected$speed ($driver)"
+            connected=1
         else
             fail "$name" "no cable ($driver)"
         fi
         address=$(ip -4 -o addr show "$name" | awk '{print $4; exit}')
         [ -n "$address" ] && row "" "address $address"
     done
-    gateway=$(ip route show default | awk '{print $3; exit}')
-    [ -n "$gateway" ] || { fail Router "none. Without a cable there is no network here: Wi-Fi is not included."; return; }
+    if [ -z "$connected" ]; then
+        fail Router "none. Without a cable there is no network here: Wi-Fi is not included."
+        summary care "No cable" "There is no network without one. Wi-Fi is not included."
+        return
+    fi
+    # The router gives an address some seconds after the cable is connected.
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        gateway=$(ip route show default | awk '{print $3; exit}')
+        [ -z "$gateway" ] || break
+        sleep 1
+    done
+    if [ -z "$gateway" ]; then
+        fail Router "none. The cable is connected, but nothing gave this PC an address."
+        summary care "Cable connected, but no address" "Restart the router, or try another socket."
+        return
+    fi
     if ping -c 2 -W 1 -q "$gateway" >/dev/null 2>&1; then okay Router "$gateway answers"; else care Router "$gateway does not answer to ping"; fi
+    internet=1
     if timeout 4 bash -c ': </dev/tcp/1.1.1.1/443' 2>/dev/null || timeout 4 bash -c ': </dev/tcp/9.9.9.9/443' 2>/dev/null; then
         okay Internet "reachable"
     else
         fail Internet "not reachable"
+        internet=
     fi
-    if getent hosts debian.org >/dev/null; then okay Names "DNS works"; else fail Names "DNS does not work ($(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf))"; fi
+    if getent hosts debian.org >/dev/null; then
+        okay Names "DNS works"
+        names=1
+    else
+        fail Names "DNS does not work ($(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf))"
+        names=
+    fi
+    if [ -z "$internet" ]; then
+        summary care "Connected, but no internet" "Check the router."
+    elif [ -z "$names" ]; then
+        summary care "Internet works, but not its names (DNS)" "Check the DNS server of the router."
+    else
+        summary good "Connected, the internet works"
+    fi
 }
 
 speed() {
     title "Disk speed (reads for a few seconds, writes nothing)"
+    results=() number=0
     for disk in $(disks); do
-        result=$(timeout 20 hdparm -t --direct "$disk" 2>/dev/null | awk -F= '/=/ {print $2}')
-        row "${disk##*/}" "${result:- cannot be measured}   $(lsblk -dno MODEL "$disk")"
+        number=$((number + 1))
+        result=$(timeout 20 hdparm -t --direct "$disk" 2>/dev/null | awk -F= '/=/ {split($2, speed, " "); printf "%.0f %s/s", speed[1], substr(speed[2], 1, 2)}')
+        row "Disk $number" "${result:-cannot be measured}   $(disk_name "$disk"), ${disk##*/}"
+        [ -n "$result" ] && results+=("$result")
     done
+    summary row "$(printf '%s, ' "${results[@]}" | sed 's/, $//')"
 }
 
 memory() {
     free=$(awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo)
     size=${1:-$((free < 1024 ? free : 1024))}
     title "Memory, a quick test of $size MB"
-    printf '  %sThe full test is in the start menu of the dongle. Ctrl+C stops.%s\n\n' "$dim" "$plain"
+    emit hint "The full test is in the start menu of the dongle."
     if memtester "${size}M" 1 >/tmp/memtester 2>&1; then
         okay Result "no errors in the part that was tested"
+        summary good "No errors in $size MB"
     elif grep -q FAILURE /tmp/memtester; then
         fail Result "THE MEMORY IS FAULTY. Test the modules one at a time."
+        summary fail "The memory is faulty" "Test the modules one at a time."
     else
         row Result "stopped"
     fi
@@ -154,16 +210,36 @@ memory() {
 
 starts() {
     title "What this PC starts"
-    [ -d /sys/firmware/efi ] || { row Entries "Only UEFI keeps a list, and this PC was started by its BIOS."; return; }
-    efibootmgr 2>/dev/null | sed -E 's/\t.*//; s/^/  /'
+    if [ ! -d /sys/firmware/efi ]; then
+        row Entries "Only UEFI keeps a list, and this PC was started by its BIOS."
+        summary row "Started by its BIOS, which has no list"
+        return
+    fi
+    entries=$(efibootmgr 2>/dev/null | sed -E 's/\t.*//')
+    while read -r line; do emit line "$line"; done <<<"$entries"
+    # The first one that is not the drive or the network this system came from.
+    first=$(sed -n 's/^BootOrder: //p' <<<"$entries" | tr , '\n' | while read -r number; do
+        sed -n "s/^Boot$number\* *//p" <<<"$entries"
+    done | grep -v -i -E 'usb|rdbg|pxe|http|shell|firmware|setup|uiapp' | head -1)
+    if [ -n "$first" ]; then summary row "First: $first"; else summary care "No system is in the start list" "The PC may not find what it should start."; fi
 }
 
 messages() {
     title "Problems the hardware reported"
-    dmesg --level=emerg,alert,crit,err --color=never | tail -"${1:-25}" | sed 's/^/  /' | grep . || okay Result "none"
+    lines=$(dmesg --level=emerg,alert,crit,err --color=never | tail -"${1:-25}")
+    if [ -z "$lines" ]; then
+        okay Result "none"
+        summary good "None"
+        return
+    fi
+    while IFS= read -r line; do emit line "$line"; done <<<"$lines"
+    summary row "$(grep -c . <<<"$lines") from the hardware"
 }
 
-report() { pc; health; volumes; network; starts; messages; }
+crashes() {
+    . /usr/local/lib/windows-crashes.sh
+    show_crashes
+}
 
 usage() {
     cat <<'END'
@@ -176,21 +252,26 @@ rescue speed      how fast the disks read
 rescue memory     quick memory test, optionally the size in MB
 rescue starts     UEFI start entries
 rescue messages   errors the kernel saw
+rescue crashes    why Windows crashed: stop codes, disk and hardware errors
 rescue report     all but the slow ones
 END
 }
 
+if [ "${1-}" = fields ]; then
+    export RESCUE_FIELDS=1
+    shift
+fi
 case ${1-} in
-    pc | health | network | speed | memory | starts | messages | report) "$@"; exit ;;
-    disks) volumes; exit ;;
+    pc | health | network | speed | memory | starts | messages | crashes | report) "$@"; exit ;;
+    disks) show_disks; exit ;;
     '') ;;
     *) usage; [ "$1" = help ]; exit ;;
 esac
 
-names=("This PC" "Disk health" "Disks" "Network" "Disk speed" "Memory" "Start entries" "Messages" "Command line" "Restart" "Switch off")
+names=("This PC" "Disk health" "Disks" "Network" "Disk speed" "Memory" "Start entries" "Messages" "Windows crashes" "Command line" "Restart" "Switch off")
 hints=("model, memory, battery, heat" "is a disk failing" "partitions, file systems, encryption" "cable, address, internet"
-    "how fast the disks read" "quick test, about a minute" "what the PC starts" "errors of the hardware" "a shell as root" "" "")
-actions=(pc health volumes network speed memory starts messages)
+    "how fast the disks read" "quick test, some minutes" "what the PC starts" "errors of the hardware" "why Windows crashed" "a shell as root" "" "")
+actions=(pc health show_disks network speed memory starts messages crashes)
 chosen=0
 
 trap : INT
@@ -199,14 +280,14 @@ trap : INT
 while true; do
     printf '\e[H\e[2J\e[?25l\n   %srdbg%s  Rescue system\n   %sNothing here writes to a disk of this PC.%s\n\n' "$bold" "$plain" "$dim" "$plain"
     for i in "${!names[@]}"; do
-        [ "$i" = 8 ] && echo
+        [ "$i" = 9 ] && echo
         if [ "$i" = "$chosen" ]; then
             printf '  \e[7m %-16s %-38s \e[0m\n' "${names[i]}" "${hints[i]}"
         else
             printf '   %-16s %s%s%s\n' "${names[i]}" "$dim" "${hints[i]}" "$plain"
         fi
     done
-    printf '\n   %sArrows and Enter.  Alt+F1 shows what is done through the dongle.%s\n' "$dim" "$plain"
+    printf '\n   %sArrows and Enter.  Alt+F1 goes to the interface.%s\n' "$dim" "$plain"
     IFS= read -rsn1 key || exit
     [ "$key" = $'\e' ] && { read -rsn2 -t .1 more; key+=$more; }
     case $key in
@@ -215,11 +296,11 @@ while true; do
         '' | ' ')
             printf '\e[H\e[2J\e[?25h'
             case $chosen in
-                8) echo "exit goes back to the menu."; bash -l ;;
-                9 | 10)
+                9) echo "exit goes back to the menu."; bash -l ;;
+                10 | 11)
                     printf '\n   %s now? Enter does it, any other key goes back. ' "${names[chosen]}"
                     IFS= read -rsn1 key
-                    [ -z "$key" ] && { [ "$chosen" = 9 ] && reboot || poweroff; sleep 30; }
+                    [ -z "$key" ] && { [ "$chosen" = 10 ] && reboot || poweroff; sleep 30; }
                     ;;
                 *) "${actions[chosen]}" 2>&1 | less -RFX --prompt=" Arrows scroll, q goes back "
                     printf '\n   %sAny key goes back.%s' "$dim" "$plain"

@@ -1,7 +1,7 @@
 [Unit]
 Description=End the loading screen
 After=release-dongle.service
-Before=rdbg.service
+Before=interface.service
 
 [Service]
 Type=oneshot
