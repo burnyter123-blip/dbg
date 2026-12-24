@@ -236,7 +236,9 @@ static const struct ble_gatt_svc_def SERVICES[] = {
 
 size_t ble_max_payload(void)
 {
-    uint16_t mtu = ble_att_mtu(current_connection);
+    uint16_t connection = current_connection;
+    /* The uplink task already asks before the stack is initialized. */
+    uint16_t mtu = connection != BLE_HS_CONN_HANDLE_NONE ? ble_att_mtu(connection) : 0;
     if (mtu < BLE_ATT_MTU_DFLT) {
         mtu = BLE_ATT_MTU_DFLT;
     }
