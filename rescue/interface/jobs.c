@@ -11,21 +11,38 @@
 #define JOBS 24
 static struct job *jobs[JOBS];
 
-static void run_child(char *const *command, int output)
+static void run_child(char *const *command, int input, int output)
 {
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
     setpgid(0, 0);
     int nothing = open("/dev/null", O_RDWR);
-    dup2(nothing, 0);
+    dup2(input >= 0 ? input : nothing, 0);
     dup2(output, 1);
     dup2(nothing, 2);
     execvp(command[0], command);
     _exit(127);
 }
 
+/* A pipe that already holds the input and then ends. */
+static int pipe_with(const char *input)
+{
+    int ends[2];
+    if (input == NULL || pipe2(ends, O_CLOEXEC)) {
+        return -1;
+    }
+    ssize_t written = write(ends[1], input, strlen(input));
+    close(ends[1]);
+    return written < 0 ? -1 : ends[0];
+}
+
 void start_job(struct job *job, char *const *command)
+{
+    start_job_with(job, command, NULL);
+}
+
+void start_job_with(struct job *job, char *const *command, const char *input)
 {
     int ends[2], place = 0;
     clear_job(job);
@@ -36,10 +53,14 @@ void start_job(struct job *job, char *const *command)
         job->failed = true;
         return;
     }
+    int given = pipe_with(input);
     job->started = seconds();
     job->process = fork();
     if (job->process == 0) {
-        run_child(command, ends[1]);
+        run_child(command, given, ends[1]);
+    }
+    if (given >= 0) {
+        close(given);
     }
     close(ends[1]);
     if (job->process < 0) {

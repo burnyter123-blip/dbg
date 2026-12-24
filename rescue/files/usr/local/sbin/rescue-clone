@@ -191,13 +191,13 @@ is_closed() {
 # The used parts of a partition, as lines of start and length.
 used_parts() {
     local device=$1 start=$2 size=$3 system=$4
-    rm -f "$work/used"
+    local used=$work/used-${device##*/}
     case $system in
         ntfs | ext[234] | btrfs | xfs | vfat | exfat)
             if ! is_closed "$device" "$system"; then
                 echo "$device" >>"$work/open"
-            elif "partclone.${system/vfat/fat}" -D -q -F -L "$work/partclone.log" -s "$device" -O "$work/used" --offset_domain="$start" >/dev/null 2>&1; then
-                grep '+ *$' "$work/used"
+            elif "partclone.${system/vfat/fat}" -D -q -F -L "$used.log" -s "$device" -O "$used" --offset_domain="$start" >/dev/null 2>&1; then
+                grep '+ *$' "$used"
                 # The boot sectors at both ends belong to no file.
                 echo "$start $((size < head ? size : head))"
                 echo "$((size < head ? start : start + size - head)) $head"
@@ -218,9 +218,11 @@ parts_to_copy() {
     echo "0 $head"
     while IFS=$'\t' read -r device number start bytes type system; do
         [ "$start" -gt "$at" ] && echo "$at $((start - at))"
-        used_parts "$device" "$start" "$bytes" "$system"
+        used_parts "$device" "$start" "$bytes" "$system" >"$work/ranges-$number" &
         at=$((start + bytes))
     done <"$work/parts"
+    wait
+    cat "$work"/ranges-*
     [ "$at" -lt "$size" ] && echo "$at $((size - at))"
 }
 
@@ -367,7 +369,7 @@ tell_target() {
         return
     fi
     tell part "Target now" "$(short_name "$target_disk"), $(disk_detail "$target_disk")" hard-drive
-    show_map "$target_disk"
+    (show_map "$target_disk")
     tell part "Target afterwards" "" hard-drive
     tell map "$(disk_name "$target_disk")" "$room"
     pieces_afterwards
@@ -726,6 +728,7 @@ clone_to_disk() {
     compare
     # All is there: from here on it is brought to its end.
     trap '' TERM INT
+    tell final
     step "Finishing"
     write_head
     fit_to_target
@@ -751,6 +754,7 @@ clone_to_image() {
     flush
     compare
     trap '' TERM INT
+    tell final
     mv -n "$file" "$name" 2>/dev/null && [ ! -e "$file" ] || failed "The image cannot get its name. There may be a file with this name by now."
     sync -f "${name%/*}"
     [ -z "$target_volume" ] || umount $target || { tell warning "The target is still busy. Wait a minute before you unplug it."; }

@@ -24,6 +24,8 @@ struct job {
     void (*take)(const char *line);
 };
 void start_job(struct job *job, char *const *command);
+/* The input is not seen by others, as an argument is. */
+void start_job_with(struct job *job, char *const *command, const char *input);
 /* Splits a line into its fields and keeps it. */
 void add_record(struct job *job, const char *line);
 /* Ends the program and everything it has started. */
@@ -131,6 +133,13 @@ int draw_fact(const char *name, const char *value, uint32_t color, int y);
 int draw_button(enum zone in, const char *words, bool main, int x, int y, action *act, int argument);
 int button_width(const char *words);
 void draw_progress(double part, int y);
+/* Bytes as people read them, 1000 or 1024 to the next unit. */
+const char *size_words(double bytes, int thousand, char *words, size_t size);
+/* The records of a kind as a list with numbers; of a job, with ticks for what is done. */
+int draw_steps(const struct job *job, const char *kind, bool plan, int y);
+void draw_box(int x, int y, bool on, bool inherited);
+/* The first item is chosen again. */
+void to_top(void);
 /* The picture for a name of Lucide. */
 const struct picture *find_picture(const char *name);
 
@@ -148,7 +157,7 @@ void close_displays(void);
 bool displays_move(void);
 
 /* pages.c */
-enum page { PAGE_START, PAGE_CHECK, PAGE_FILES, PAGE_REPAIR, PAGE_ACTIVITY };
+enum page { PAGE_START, PAGE_CHECK, PAGE_FILES, PAGE_CLONE, PAGE_REPAIR, PAGE_ACTIVITY };
 void disks_changed(void);
 void network_changed(void);
 void draw_everything(bool with_logo);
@@ -169,7 +178,37 @@ bool on_page(enum page page);
 /* What changes by itself, such as a time, is on the page. */
 bool page_moves(void);
 
-/* files.c and repair.c: the tools with several steps. */
+/* places.c: folders to look into, and network shares. */
+struct folder {
+    char top[512], path[4096];
+    /* The folder that was left, to choose its line again. */
+    char left[256];
+    struct job listing;
+    const struct record **entries;
+    int count;
+};
+void open_folder(struct folder *folder, const char *top);
+void enter_folder(struct folder *folder, const char *name);
+/* False if it is the first one. */
+bool leave_folder(struct folder *folder);
+/* Sorts what has been read. */
+void folder_ended(struct folder *folder);
+/* A line of a folder; the box is left out if it is NULL. */
+enum tick { NO_BOX, NOT_TICKED, TICKED, TICKED_ABOVE };
+int draw_file(const struct record *entry, enum tick tick, action *act, int number, int y);
+/* Words instead of the lines while there are none; false if there are some. */
+bool draw_folder_state(const struct folder *folder, int y);
+/* The shares that are open, for every page. */
+extern struct job shares;
+void list_shares(void);
+int draw_shares(action *choose, action *open_new, int y);
+void draw_share_form(int y);
+void begin_share_form(void);
+/* True once, when the share of the form is open. */
+bool share_opened(void);
+int draw_field(const char *name, char *text, size_t size, bool hidden, int y);
+
+/* files.c, clone.c and repair.c: the tools with several steps. */
 void open_files(void);
 void draw_files(void);
 bool files_back(void);
@@ -178,6 +217,13 @@ void files_ended(void);
 void files_disks_changed(void);
 /* How much is copied, or NULL if nothing is. */
 const char *copy_state(void);
+void open_clone(void);
+void draw_clone(void);
+bool clone_back(void);
+void clone_ended(void);
+void clone_disks_changed(void);
+/* How much is cloned, or NULL if nothing is. */
+const char *clone_state(void);
 void open_repair(void);
 void draw_repair(void);
 bool repair_back(void);

@@ -6,7 +6,7 @@
 
 bold=$'\e[1;37m' dim=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' plain=$'\e[0m'
 # Tests set these.
-state=${RESCUE_STATE:-/run/rescue} shared=${RESCUE_SHARED:-/usr/local/share/rescue} sys=${RESCUE_SYS:-/sys}
+run=${RESCUE_STATE:-/run/rescue} shared=${RESCUE_SHARED:-/usr/local/share/rescue} sys=${RESCUE_SYS:-/sys}
 [ -t 1 ] || bold='' dim='' good='' warn='' bad='' plain=''
 
 # One line for a program: a kind and its fields with tabs in between. In them \
@@ -100,8 +100,8 @@ emit_all() {
 # What a check says about one area of the PC, for the score, see score.sh:
 # judge AREA COST STATE TEXT ADVICE
 judge() {
-    mkdir -p "$state/score"
-    printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "${5-}" >"$state/score/$1.new" && mv "$state/score/$1.new" "$state/score/$1"
+    mkdir -p "$run/score"
+    printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "${5-}" >"$run/score/$1.new" && mv "$run/score/$1.new" "$run/score/$1"
 }
 
 # The dongle, or another USB drive that this system was started from.
@@ -165,7 +165,7 @@ show_volume_groups() {
 # not get in the way of someone who has opened it.
 used_part() {
     local place
-    place=$(timeout -k 2 15 bash -c '. "$0"; volume_places=$1 open_volume "$2"' "${BASH_SOURCE[0]}" "$state/used" "$1") || return
+    place=$(timeout -k 2 15 bash -c '. "$0"; volume_places=$1 open_volume "$2"' "${BASH_SOURCE[0]}" "$run/used" "$1") || return
     [ -n "$place" ] || return
     df --output=pcent "$place" 2>/dev/null | tr -dc 0-9
     umount "$place" 2>/dev/null
@@ -174,7 +174,7 @@ used_part() {
 # Mounts a volume to read it and tells where. The kernel cannot write to it,
 # because it only gets a read-only loop device, and no journal is replayed.
 open_volume() {
-    place=${volume_places:-$state}/${1##*/}
+    place=${volume_places:-$run}/${1##*/}
     if mountpoint -q "$place"; then echo "$place"; return; fi
     mkdir -p "$place"
     device=$(losetup --find --show --read-only "$1") || return

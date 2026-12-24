@@ -52,6 +52,7 @@ const struct picture *find_picture(const char *name)
         {"usb", {ICON_USB_1, ICON_USB_2}}, {"gauge", {ICON_GAUGE_1, ICON_GAUGE_2}},
         {"thermometer", {ICON_HEAT_1, ICON_HEAT_2}}, {"heart-pulse", {ICON_HEALTH_1, ICON_HEALTH_2}},
         {"down", {ICON_DOWN_1, ICON_DOWN_2}}, {"unknown", {ICON_UNKNOWN_1, ICON_UNKNOWN_2}},
+        {"copy", {ICON_CLONE_1, ICON_CLONE_2}},
     };
     for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++) {
         if (!strcmp(name, known[i].name)) {
@@ -436,4 +437,58 @@ void draw_progress(double part, int y)
     int rows = UNIT(6);
     fill_round(view.left, y, view.columns, rows, rows / 2.0, TRACK);
     fill_round(view.left, y, fmax(view.columns * fmin(part, 1), rows), rows, rows / 2.0, INK);
+}
+
+void draw_box(int x, int y, bool on, bool inherited)
+{
+    int size = UNIT(17);
+    if (on) {
+        fill_round(x, y, size, size, UNIT(5), inherited ? FAINT : INK);
+        draw_scaled(look.tick, x + UNIT(2), y + UNIT(2), size - 2 * UNIT(2), PAGE);
+    } else {
+        draw_ring(x, y, size, size, UNIT(5), 1.5 * scale, FAINT);
+    }
+}
+
+int draw_steps(const struct job *job, const char *kind, bool plan, int y)
+{
+    int last = -1, number = 0;
+    for (int i = 0; i < job->count; i++) {
+        last = is_kind(&job->records[i], kind) ? i : last;
+    }
+    for (int i = 0; i <= last; i++) {
+        char words[16];
+        const struct record *record = &job->records[i];
+        if (!is_kind(record, kind)) {
+            continue;
+        }
+        bool now = !plan && i == last && !find_record(job, "ready");
+        snprintf(words, sizeof(words), "%d", ++number);
+        if (plan || now) {
+            draw_text(words, look.text, view.left + UNIT(4), y, FAINT);
+        } else {
+            draw_picture(look.fine, view.left, y + UNIT(2), GOOD);
+        }
+        y = draw_wrapped(record->field[1], look.text, view.left + UNIT(32), y, view.columns - UNIT(32), INK) + UNIT(8);
+    }
+    return y;
+}
+
+const char *size_words(double bytes, int thousand, char *words, size_t size)
+{
+    const char *units[] = {"bytes", "KB", "MB", "GB", "TB"};
+    int unit = 0;
+    while (bytes >= thousand - .5 && unit < 4) {
+        bytes /= thousand;
+        unit++;
+    }
+    snprintf(words, size, unit > 0 && bytes < 10 ? "%.1f %s" : "%.0f %s", bytes, units[unit]);
+    return words;
+}
+
+void to_top(void)
+{
+    view.scroll = 0;
+    zone = ZONE_PAGE;
+    focus[ZONE_PAGE] = 0;
 }

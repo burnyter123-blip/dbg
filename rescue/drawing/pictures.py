@@ -26,7 +26,7 @@ ICONS = {"house": 0xe0f5, "folder": 0xe0d7, "file": 0xe0c0, "windows": 0xe4ff, "
          "terminal": 0xe20a, "restart": 0xe145, "right": 0xe06f, "left": 0xe048, "tick": 0xe06c, "alert": 0xe077,
          "fine": 0xe226, "wait": 0xe10a, "down": 0xe06d, "unknown": 0xe4b0, "disk": 0xe0ed, "cpu": 0xe0a9, "memory": 0xe445,
          "board": 0xe403, "battery": 0xe057, "monitor": 0xe11d, "network": 0xe125, "usb": 0xe356, "gauge": 0xe1bf,
-         "heat": 0xe186, "health": 0xe36e}
+         "heat": 0xe186, "health": 0xe36e, "clone": 0xe09e}
 # How far the bar is when the kernel, and then the initramfs, have been loaded.
 STEPS = (0, 11, 20)
 MODES = ((1920, 1080), (1280, 1024), (1280, 800), (1280, 720), (1024, 768), (800, 600))

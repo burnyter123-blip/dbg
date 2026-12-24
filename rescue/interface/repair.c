@@ -30,13 +30,6 @@ void open_repair(void)
     }
 }
 
-static void to_top(void)
-{
-    view.scroll = 0;
-    zone = ZONE_PAGE;
-    focus[ZONE_PAGE] = 0;
-}
-
 static void show_plan(int number)
 {
     snprintf(device, sizeof(device), "%s", finding.records[number].field[1]);
@@ -95,30 +88,6 @@ static void draw_find(int y)
     view.end = y + UNIT(20);
 }
 
-static int draw_steps(const struct job *job, bool plan, int y)
-{
-    int last = -1, number = 0;
-    for (int i = 0; i < job->count; i++) {
-        last = is_kind(&job->records[i], "step") ? i : last;
-    }
-    for (int i = 0; i <= last; i++) {
-        char words[16];
-        const struct record *record = &job->records[i];
-        if (!is_kind(record, "step")) {
-            continue;
-        }
-        bool now = !plan && i == last && !find_record(job, "ready");
-        snprintf(words, sizeof(words), "%d", ++number);
-        if (plan || now) {
-            draw_text(words, look.text, view.left + UNIT(4), y, FAINT);
-        } else {
-            draw_picture(look.fine, view.left, y + UNIT(2), GOOD);
-        }
-        y = draw_wrapped(record->field[1], look.text, view.left + UNIT(32), y, view.columns - UNIT(32), INK) + UNIT(8);
-    }
-    return y;
-}
-
 static void draw_plan(int y)
 {
     const struct record *refused = find_record(&planning, "refused"), *warning = find_record(&planning, "warning");
@@ -131,7 +100,7 @@ static void draw_plan(int y)
         return;
     }
     y = draw_heading(name, "This is what will be done:", y);
-    y = draw_steps(&planning, true, y);
+    y = draw_steps(&planning, "step", true, y);
     if (warning) {
         y = draw_paragraph(warning->field[1], look.text, y + UNIT(8), WARN);
     }
@@ -151,7 +120,7 @@ static void draw_run(int y)
     } else {
         y = draw_heading("The repair did not work", failed ? failed->field[1] : "It ended without a reason.", y);
     }
-    y = draw_steps(job, false, y);
+    y = draw_steps(job, "step", false, y);
     for (int i = 0; i < job->count; i++) {
         if (is_kind(&job->records[i], "line")) {
             y = draw_paragraph(job->records[i].field[1], look.mono, y + UNIT(3), MUTE);

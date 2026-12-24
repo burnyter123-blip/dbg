@@ -300,6 +300,7 @@ static void run(void)
         if (read_jobs()) {
             tell_start_error();
             files_ended();
+            clone_ended();
             repair_ended();
             changed = true;
         }

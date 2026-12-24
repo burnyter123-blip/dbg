@@ -32,7 +32,7 @@ show_score() {
     title "Health of this PC"
     local segments='' number=100 worst=-1 known=0 all=0 text='' advice='' missing='' disks=unknown overall
     while IFS=$'\t' read -r area name size module; do
-        IFS=$'\t' read -r cost found words todo 2>/dev/null <"$state/score/$area" || cost=0 found=unknown words= todo=
+        IFS=$'\t' read -r cost found words todo 2>/dev/null <"$run/score/$area" || cost=0 found=unknown words= todo=
         # A PC without a battery has no such area.
         [ "$found" = none ] && continue
         all=$((all + 1))

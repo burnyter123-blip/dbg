@@ -32,6 +32,7 @@ void disks_changed(void)
     restart_module(module_named("health"));
     restart_module(module_named("disks"));
     files_disks_changed();
+    clone_disks_changed();
 }
 
 void network_changed(void)
@@ -246,7 +247,8 @@ static void open_place(int place)
 
 static enum page page_of(const struct module *module)
 {
-    return is_check(module) ? PAGE_CHECK : !strcmp(module->kind, "files") ? PAGE_FILES : PAGE_REPAIR;
+    return is_check(module) ? PAGE_CHECK : !strcmp(module->kind, "files") ? PAGE_FILES :
+        !strcmp(module->kind, "clone") ? PAGE_CLONE : PAGE_REPAIR;
 }
 
 static void open_module(int number)
@@ -266,7 +268,7 @@ static int draw_module_places(int y)
         enum page page = page_of(module);
         if (!on_start(module) && strcmp(module->kind, "score")) {
             y = draw_place(find_picture(module->icon), module->words,
-                           page == PAGE_FILES ? copy_state() : module->now.running ? "Runs" : NULL,
+                           page == PAGE_FILES ? copy_state() : page == PAGE_CLONE ? clone_state() : module->now.running ? "Runs" : NULL,
                            page_now == page && (page != PAGE_CHECK || check_now == i), y, open_module, i);
         }
     }
@@ -342,14 +344,15 @@ static void close_it(int unused)
 static void draw_dialog(void)
 {
     int columns = UNIT(440), inner = columns - UNIT(56), x = (width - columns) / 2;
-    int rows = UNIT(150) + UNIT(22) * (text_width(dialog.details, look.text) / inner), y = (height - rows) / 2;
+    int question_rows = (text_width(dialog.question, look.large) / inner + 1) * (look.large->height + UNIT(2));
+    int rows = UNIT(126) + question_rows + UNIT(22) * (text_width(dialog.details, look.text) / inner), y = (height - rows) / 2;
     for (int i = 0; i < width * height; i++) {
         page[i] = (page[i] >> 1 & 0x7f7f7f) + 0x040404;
     }
     fill_round(x, y, columns, rows, UNIT(14), 0x1c1c1c);
     draw_ring(x, y, columns, rows, UNIT(14), scale, TRACK);
-    draw_text_within(dialog.question, look.large, x + UNIT(28), y + UNIT(24), inner, INK);
-    draw_wrapped(dialog.details, look.text, x + UNIT(28), y + UNIT(56), inner, MUTE);
+    int below = draw_wrapped(dialog.question, look.large, x + UNIT(28), y + UNIT(24), inner, INK) + UNIT(8);
+    draw_wrapped(dialog.details, look.text, x + UNIT(28), below, inner, MUTE);
     const char *no = dialog.yes ? "Cancel" : "Close";
     int right = x + columns - UNIT(24), at = y + rows - UNIT(54);
     int yes_at = dialog.yes ? right - button_width(dialog.yes) : right;
@@ -368,13 +371,35 @@ static void lay_out(void)
     view.bottom = height - UNIT(40);
 }
 
+/* The tools that write to a disk run one at a time. The one that runs, if the
+ * page is that of another one. */
+static const struct module *running_instead(void)
+{
+    for (int i = 0; i < module_count; i++) {
+        if (!is_check(&modules[i]) && modules[i].now.running && page_of(&modules[i]) != page_now) {
+            return &modules[i];
+        }
+    }
+    return NULL;
+}
+
 static void draw_page(void)
 {
     clip(view.top, view.bottom);
+    const struct module *other = page_now == PAGE_FILES || page_now == PAGE_CLONE || page_now == PAGE_REPAIR ? running_instead() : NULL;
+    if (other) {
+        char words[200];
+        snprintf(words, sizeof(words), "%s is running. Wait for its end.", other->words);
+        view.end = draw_heading("Not now", words, view.top + UNIT(28));
+        draw_header("", NULL, NULL, false, NULL, 0);
+        clip(0, height);
+        return;
+    }
     switch (page_now) {
     case PAGE_START: draw_start(); break;
     case PAGE_CHECK: draw_check(); break;
     case PAGE_FILES: draw_files(); break;
+    case PAGE_CLONE: draw_clone(); break;
     case PAGE_REPAIR: draw_repair(); break;
     case PAGE_ACTIVITY: draw_activity(); draw_header("Activity", NULL, NULL, false, NULL, 0); break;
     }
@@ -422,6 +447,8 @@ void open_page(int next)
     focus[ZONE_HEADER] = 0;
     if (next == PAGE_FILES) {
         open_files();
+    } else if (next == PAGE_CLONE) {
+        open_clone();
     } else if (next == PAGE_REPAIR) {
         open_repair();
     }
@@ -431,7 +458,7 @@ void go_back(void)
 {
     if (dialog.question) {
         close_dialog();
-    } else if ((page_now == PAGE_FILES && files_back()) || (page_now == PAGE_REPAIR && repair_back())) {
+    } else if ((page_now == PAGE_FILES && files_back()) || (page_now == PAGE_CLONE && clone_back()) || (page_now == PAGE_REPAIR && repair_back())) {
         return;
     } else if (page_now != PAGE_START) {
         open_page(PAGE_START);
@@ -460,7 +487,7 @@ void close_dialog(void)
 
 const char *busy_with(void)
 {
-    return repair_runs() ? "Linux is being repaired" : copy_state() ? "Files are being copied" : NULL;
+    return repair_runs() ? "Linux is being repaired" : copy_state() ? "Files are being copied" : clone_state() ? "A disk is being cloned" : NULL;
 }
 
 bool page_moves(void)
