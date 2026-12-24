@@ -11,8 +11,8 @@ typedef struct {
 static const named_key_t MODIFIERS[] = {
     {"ctrl", KEY_MODIFIER_CTRL}, {"shift", KEY_MODIFIER_SHIFT}, {"alt", KEY_MODIFIER_ALT},
     {"gui", KEY_MODIFIER_GUI},   {"win", KEY_MODIFIER_GUI},     {"super", KEY_MODIFIER_GUI},
-    {"rctrl", 0x10},             {"rshift", 0x20},              {"altgr", 0x40},
-    {"ralt", 0x40},              {"rgui", 0x80},
+    {"rctrl", 0x10},             {"rshift", 0x20},              {"altgr", KEY_MODIFIER_ALTGR},
+    {"rgui", 0x80},              {"ralt", KEY_MODIFIER_ALTGR},
 };
 
 static const named_key_t KEYS[] = {

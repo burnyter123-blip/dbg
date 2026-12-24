@@ -18,12 +18,12 @@ void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor[8], uint8_t product[16], uin
 bool tud_msc_test_unit_ready_cb(uint8_t lun)
 {
     switch (storage_test_ready()) {
-    case STORAGE_READY:
+    case MEDIUM_READY:
         return true;
-    case STORAGE_CHANGED:
+    case MEDIUM_CHANGED:
         tud_msc_set_sense(lun, SCSI_SENSE_UNIT_ATTENTION, SENSE_MEDIUM_CHANGED, 0);
         return false;
-    case STORAGE_ABSENT:
+    case MEDIUM_ABSENT:
         break;
     }
     tud_msc_set_sense(lun, SCSI_SENSE_NOT_READY, SENSE_MEDIUM_NOT_PRESENT, 0);

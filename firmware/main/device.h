@@ -1,7 +1,11 @@
 #pragma once
 
+#include "board.h"
 #include "control.h"
 #include "screen.h"
+
+/* Before device_operations() is used. */
+void device_set_board(const board_t *board);
 
 /* The control methods as the hardware carries them out. */
 control_operations_t device_operations(void);

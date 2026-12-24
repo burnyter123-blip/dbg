@@ -14,7 +14,8 @@ const INTRODUCTION_TIMEOUT: Duration = Duration::from_secs(10);
 /// Told to the caller of a tool when there is no client.
 const NO_AGENT: &str = "The rdbg agent is not running on the client, or not connected through \
     the USB device yet. Fire the start payload for the client's OS (list_payloads, \
-    fire_payload) or start rdbg from the device's drive by hand with `rdbg --serial`.";
+    fire_payload) or start it from the device's drive by hand: `rdbg.exe`, on Linux \
+    `sh rdbg.sh`.";
 
 #[derive(Default)]
 pub struct Hub {

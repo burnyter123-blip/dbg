@@ -90,9 +90,9 @@ static int check_all_characters(keyboard_layout_t layout, const char *xkb_layout
 {
     int found = 0;
     for (uint32_t character = 1; character <= 0xffff; character++) {
-        keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+        keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
-        if (bootstrap_character(character, layout, strokes, &count) != NULL) {
+        if (layout_character(character, layout, strokes, &count) != NULL) {
             continue;
         }
         found++;
@@ -118,10 +118,10 @@ static void check_has(keyboard_layout_t layout, const char *text)
 {
     while (*text != '\0') {
         uint32_t character;
-        keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+        keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
         CHECK(utf8_next(&text, &character));
-        const char *error = bootstrap_character(character, layout, strokes, &count);
+        const char *error = layout_character(character, layout, strokes, &count);
         CHECK_TEXT(error != NULL ? error : "", "");
     }
 }
@@ -200,7 +200,7 @@ static void test_payloads(void)
 int main(void)
 {
     context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-    bootstrap_init(CARD);
+    layout_init(CARD);
     RUN(test_german);
     RUN(test_us);
     RUN(test_payloads);

@@ -97,19 +97,29 @@ static bool glyph_pixel(char c, int x, int y)
     return font8x8_basic[(unsigned char)c & 0x7f][y] >> x & 1;
 }
 
-static bool row_pixel(const screen_row_t *row, size_t length, int x, int y)
+screen_area_t screen_fit(int display_width, int display_height)
 {
-    size_t column = (size_t)x / GLYPH_WIDTH;
-    return column < length && glyph_pixel(row->text[column], x % GLYPH_WIDTH, y / (SCREEN_ROW_HEIGHT / 8));
+    int across = display_width / SCREEN_WIDTH, down = display_height / SCREEN_HEIGHT;
+    int scale = across < down ? across : down;
+    int width = SCREEN_WIDTH * scale, height = SCREEN_HEIGHT * scale;
+    return (screen_area_t){.scale = scale,
+                           .x = (display_width - width) / 2,
+                           .y = (display_height - height) / 2,
+                           .width = width,
+                           .height = height};
 }
 
-void screen_draw_row(const screen_t *screen, int row, uint8_t pixels[SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2])
+void screen_draw_line(const screen_t *screen, int scale, int line, uint8_t *pixels)
 {
-    const screen_row_t *content = &screen->rows[row];
-    size_t length = strlen(content->text);
-    for (int y = 0; y < SCREEN_ROW_HEIGHT; y++) {
-        for (int x = 0; x < SCREEN_WIDTH; x++) {
-            uint16_t color = row_pixel(content, length, x, y) ? content->color : content->background;
+    int y = line / scale;
+    const screen_row_t *row = &screen->rows[y / SCREEN_ROW_HEIGHT];
+    int glyph_y = y % SCREEN_ROW_HEIGHT / (SCREEN_ROW_HEIGHT / 8);
+    size_t length = strlen(row->text);
+    for (int x = 0; x < SCREEN_WIDTH; x++) {
+        size_t column = (size_t)x / GLYPH_WIDTH;
+        bool lit = column < length && glyph_pixel(row->text[column], x % GLYPH_WIDTH, glyph_y);
+        uint16_t color = lit ? row->color : row->background;
+        for (int i = 0; i < scale; i++) {
             *pixels++ = (uint8_t)(color >> 8);
             *pixels++ = (uint8_t)color;
         }

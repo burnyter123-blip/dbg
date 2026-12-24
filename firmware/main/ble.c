@@ -1,12 +1,12 @@
 #include "ble.h"
 
 #include "button.h"
+#include "clock.h"
 #include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_mac.h"
-#include "esp_timer.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "link.h"
@@ -37,12 +37,10 @@ struct os_mbuf *ble_hs_mbuf_l2cap_pkt(void);
 
 void ble_store_config_init(void);
 
-#define PREFERRED_MTU 517
 #define NOTIFICATION_OVERHEAD 3
 /* Fills two radio packets of 251 bytes, with 7 bytes of headers. */
 #define BEST_PAYLOAD 495
 #define SECURING_TIMEOUT_MS 30000
-#define PIN_BUTTON 0
 #define BUTTON_POLL_MS 50
 #define PAIRING_WINDOW_MS 60000
 #define FORGOTTEN_VISIBLE_MS 5000
@@ -66,6 +64,7 @@ static uint16_t data_out_handle_value;
 static char device_name[10];
 static uint8_t own_address_type;
 static struct ble_npl_callout securing_timeout;
+static int button_pin;
 static struct ble_npl_callout button_poll;
 static ble_npl_time_t button_pressed_at;
 static ble_npl_time_t button_window;
@@ -158,8 +157,8 @@ static void on_button_poll(struct ble_npl_event *event)
 {
     static button_t button;
     static uint32_t forgotten_at;
-    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-    switch (button_update(&button, gpio_get_level(PIN_BUTTON) == 0, now)) {
+    uint32_t now = now_ms();
+    switch (button_update(&button, gpio_get_level(button_pin) == 0, now)) {
     case BUTTON_PRESSED:
         button_pressed_at = ble_npl_time_get();
         button_window = ble_npl_time_ms_to_ticks32(PAIRING_WINDOW_MS);
@@ -426,14 +425,15 @@ static void host_task(void *argument)
     nimble_port_freertos_deinit();
 }
 
-void ble_start(void)
+void ble_start(int button_gpio)
 {
     uint8_t mac[6];
     ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_BT));
     snprintf(device_name, sizeof(device_name), "rdbg-%02X%02X", mac[4], mac[5]);
 
+    button_pin = button_gpio;
     const gpio_config_t button = {
-        .pin_bit_mask = 1ULL << PIN_BUTTON,
+        .pin_bit_mask = 1ULL << button_pin,
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
     };
@@ -462,6 +462,5 @@ void ble_start(void)
     ESP_ERROR_CHECK(ble_gatts_count_cfg(SERVICES));
     ESP_ERROR_CHECK(ble_gatts_add_svcs(SERVICES));
     ESP_ERROR_CHECK(ble_svc_gap_device_name_set(device_name));
-    ESP_ERROR_CHECK(ble_att_set_preferred_mtu(PREFERRED_MTU));
     nimble_port_freertos_init(host_task);
 }

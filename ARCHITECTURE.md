@@ -5,10 +5,6 @@ commands, manage shell sessions, read/write files, and drive raw keyboard/mouse
 input) from a phone or laptop app, without configuring any network on the
 serviced machine.
 
-It replaces the existing `rdbg` tool's slow setup (a USB-Ethernet LAN link with
-hand-assigned IP addresses that takes ~20 minutes to bring up). You plug in one
-small device instead.
-
 ---
 
 ## 1. Purpose and authorized use
@@ -34,7 +30,8 @@ remote-support software.
 
 **Out of scope by design** (do not build): covert or persistent implants,
 anything to gain access without authorization, detection/EDR/antivirus evasion,
-anti-forensic behavior, hiding from the user, or data exfiltration. The
+anti-forensic behavior, hiding from the user, credential harvesting, or data
+exfiltration. The
 no-footprint property is a convenience for the operator, never a stealth
 feature.
 
@@ -52,28 +49,31 @@ feature.
 │                │◄─USB-CDC─┤  DATA PLANE         │◄──BLE───►│   └─ embedded AI /       │
 │                │   data   │  (dumb byte pipe)   │   data   │      external Claude     │
 └────────────────┘          └────────────────────┘   pipe   └──────────────────────────┘
-        ▲ reused rdbg agent        ▲ never parses the data stream       ▲ the controller
+        ▲ does the work            ▲ never parses the data stream       ▲ the controller
 ```
 
-- **Agent** (serviced PC): the reused `rdbg` agent — the thing that actually
-  does the work. Runs from the device's virtual drive, exits on unplug.
+- **Agent** (serviced PC): runs commands, shells and file operations, and sees
+  the screen. Starts from the device's virtual drive, exits on unplug.
 - **Device** (ESP32-S3 dongle): a USB composite device plus BLE. A **dumb pipe**
   for the agent's data stream; **smart** only for HID / mass-storage / bootstrap.
 - **App** (operator's phone/laptop): the controller. Holds the UI, the MCP tool
-  server, and (optionally) an embedded AI.
+  server, and an embedded AI.
 
 ---
 
 ## 3. Hardware
 
-**LILYGO T-Dongle-S3** (purchased). A USB Type-A stick with a translucent case.
+Any ESP32-S3 board with native USB and at least 4 MB of flash. Display, LED and
+card slot are optional; what is missing without a card is in §4.4. The board it
+is made for is the **LILYGO T-Dongle-S3**, a USB Type-A stick with a translucent
+case:
 
 | Spec | Value |
 |---|---|
 | SoC | ESP32-S3 (Xtensa LX7 dual-core, Wi-Fi b/g/n + Bluetooth 5 LE) |
 | Flash | 16 MB (Quad-SPI) |
 | SRAM | 512 KB |
-| PSRAM | **None** (the base model) |
+| PSRAM | **None** |
 | USB | **Type-A plug on the S3's native USB-OTG** (TinyUSB) — plugs straight into the serviced PC |
 | Display | 0.96" ST7735 SPI color LCD, 160×80 |
 | LED | APA102 RGB ×1 |
@@ -83,20 +83,41 @@ feature.
 Key pins: SDMMC D0 GPIO14, D1 GPIO17, D2 GPIO21, D3 GPIO18, CLK GPIO12, CMD
 GPIO16; RGB DIN GPIO40 / CLK GPIO39; Button GPIO0. Native USB on GPIO19/20.
 
+**Board configuration.** One binary runs on all boards. The web flasher writes a
+JSON text (at most 2048 bytes, filled up with 0xFF) into the flash partition
+`board` (data, subtype 0x40, 0x190000, 4 KB). Erased flash stands for the
+T-Dongle-S3, which looks like this:
+
+```json
+{"name": "LILYGO T-Dongle-S3", "button": 0,
+ "display": {"driver": "st7735", "width": 160, "height": 80, "offset_x": 1, "offset_y": 26,
+             "swap_xy": true, "mirror_x": false, "mirror_y": true, "bgr": true, "invert": true,
+             "clock_mhz": 40, "mosi": 3, "clk": 5, "cs": 4, "dc": 2, "reset": 1,
+             "backlight": 38, "backlight_on": 0},
+ "led": {"type": "apa102", "data": 40, "clock": 39},
+ "sd": {"type": "sdmmc", "clk": 12, "cmd": 16, "d0": 14, "d1": 17, "d2": 21, "d3": 18}}
+```
+
+- `display`, `led` and `sd` may be `null`. All other keys are required, unknown
+  ones are refused.
+- `display.driver` is `st7735` or `st7789`, 160×80 to 320×320 pixels as seen after
+  the rotation. The picture is always 160×80, enlarged by a whole number and
+  centred. `cs`, `reset` and `backlight` may be -1.
+- `led.type` is `apa102`, or `ws2812` without `clock`.
+- `sd.type` is `sdmmc` (`d1` to `d3` all -1: one data line), or `spi` with `clk`,
+  `mosi`, `miso` and `cs`.
+- Allowed are GPIO 0–18, 21 and 33–48, each once. 19 and 20 are USB, 26–32 the flash.
+- With a configuration it cannot use, the device drives none of these pins. It
+  starts without display, LED and card and with BOOT as its button; USB and
+  Bluetooth work, and `get_status` says what is wrong.
+
 **Constraints that drive the design:**
 
-- **No PSRAM + 512 KB SRAM** → the device must **stream, never buffer large
-  payloads**, and must **not** host heavy logic (no MCP server, no big session
-  buffers on the MCU).
+- **512 KB SRAM, and no PSRAM on many boards** → the device must **stream, never
+  buffer large payloads**, and must **not** host heavy logic (no MCP server, no
+  big session buffers on the MCU).
 - **USB Full-Speed only (~1 MB/s ceiling)** on the serviced-PC link.
-- Flashing uses the native USB (hold BOOT while plugging into the dev machine).
-  This is a dev-time concern only; at runtime the device presents the TinyUSB
-  composite.
-
-> The classic ESP32 the operator first tried uses a CH340 UART bridge and has
-> **no USB device peripheral** — it cannot do this. S2 lacks Bluetooth; C3's USB
-> is a fixed serial/JTAG. **ESP32-S3 is required.** A future second unit should
-> be a **T-Dongle-S3 Plus** (8 MB PSRAM) for headroom.
+- Flashing uses the native USB: hold BOOT while plugging it in.
 
 ---
 
@@ -106,8 +127,8 @@ GPIO16; RGB DIN GPIO40 / CLK GPIO39; Button GPIO0. Native USB on GPIO19/20.
 
 Forwards bytes between the **USB-CDC** interface (to the agent) and a **BLE
 characteristic** (to the app). It never parses or interprets this stream. The
-agent and the app run the existing `rdbg` encrypted protocol **end-to-end
-through the device**, so the device only ever sees ciphertext and holds no keys.
+agent and the app run an encrypted protocol **end-to-end through the device**,
+so the device only ever sees ciphertext and holds no keys.
 
 ### 4.2 Control / bootstrap plane — smart, local firmware
 
@@ -120,20 +141,21 @@ The small amount of genuine on-device intelligence:
   - **Live HID injection**: the app sends "type / move / click"; the device
     emits HID reports. Useful on machines with broken keyboard/mouse.
 - **Mass storage (MSC)** — a virtual drive backed by the microSD, holding the
-  agent binaries (and later a rescue image). Lets the agent run with no download.
+  agent binaries, or a rescue system to start the PC from. Lets the agent run
+  with no download.
 - **OS mode** (Windows / Linux) and **keyboard layout** (DE default, US
   alternate) — selects which start command and scancode table to use.
 - **LCD + RGB LED** — status: mode, agent connected, BLE link, activity.
 
 ### 4.3 BLE channels
 
-Two logical channels, multiplexed (two GATT characteristics, or a one-byte
-channel tag):
-
-1. **Control channel** — request/response + events (the "simple API", §6).
+1. **Control channel** — request/response + events (§6).
 2. **Data channel** — the opaque, end-to-end-encrypted agent↔app byte pipe.
 
 ### 4.4 microSD layout (editable without reflashing)
+
+On a board without a card slot the PC sees an empty drive. The device then has no
+layout tables either: it presses keys and moves the mouse, but refuses text.
 
 - Agent binaries: `rdbg.exe` (Windows) and `rdbg-linux.com` (Linux, static).
   Linux desktops mount FAT drives so that only `.exe`, `.com` and `.bat` files
@@ -147,25 +169,16 @@ channel tag):
 
 ---
 
-## 5. The agent (serviced PC) — reused from rdbg
+## 5. The agent (serviced PC)
 
-Reuse the existing `rdbg` agent almost entirely: command exec, PTY shell
-sessions, filesystem operations, system info, elevation detection, process-tree
-kill, the Windows agent window. This is the hard, tested, cross-platform part and
-its job does not change.
+Runs commands and shells in a PTY, reads and writes files, reports system
+information and whether it has administrator rights, and stops whole process
+trees. On Windows it has a window, on Linux it uses its terminal; both show what
+is done on the PC.
 
-**Changes:**
-
-- Make the connection transport **generic over any byte stream** (`AsyncRead +
-  AsyncWrite`). The `rdbg-proto` Noise handshake and framing are already
-  transport-agnostic, so this is small.
-- Add a **serial transport**: enumerate serial ports, pick the device by USB
-  **VID/PID** (Espressif `303a:xxxx`), open the CDC port, run the existing serve
-  loop over it. No address typing, no discovery.
-- **Delete** UDP discovery (there is no network).
-
-The agent keeps speaking `rdbg-proto` `Request`/`Response`. The MCP translation
-happens in the app, not the agent (see §7).
+It finds the device by its USB id, opens the serial port, and serves the
+`rdbg-proto` messages (`Request` / `Response`) in Noise-encrypted frames over it.
+MCP exists only in the app (§7).
 
 ### 5.1 The screen
 
@@ -200,35 +213,34 @@ The agent can take screenshots, send a live view and place the pointer.
 
 ---
 
-## 6. The simple API (app ↔ device control channel)
+## 6. The control channel (app ↔ device)
 
-The app drives everything through this. (The button only allows pairing and forgets paired devices.)
+The app drives everything through this. The button only allows pairing and
+forgets paired devices.
 
 | Call | Purpose |
 |---|---|
-| `get_status` | OS mode, agent connected?, mounted MSC image, firmware version |
+| `get_status` | OS mode, layout, agent connected?, drive image, firmware version, SD card present?, board |
 | `set_mode(os)` | Windows / Linux |
 | `set_layout(layout)` | DE / US |
 | `fire_payload(steps)` | type keystrokes that the app sends, via HID |
 | `inject_hid(keys \| mouse)` | live keyboard/mouse during a session |
 | `set_msc_image(agent \| rescue \| …)` | choose which virtual drive to present |
-| **events** | `agent_connected` / `agent_disconnected`, `mode_changed` |
-
-Plus the **data channel**: an opaque byte pipe carrying the encrypted agent↔app
-stream. The device does not look inside it.
+| **events** | `agent_connected` / `agent_disconnected`, `mode_changed`, `data_limit` |
 
 ### 6.1 BLE wire format (firmware and app must match this)
 
 GATT service `7d1a0001-5c3e-4b8a-9f21-64b7e0d5a310`, advertised as `rdbg-XXXX`
-(last two bytes of the MAC). Every characteristic requires an encrypted
-link to a **paired** (bonded) device: LE Secure Connections, without a code. The
-dongle accepts a new device only while it knows none, and for 60 seconds after
-its button (GPIO0) was pressed; the LCD then shows "Pair:" before its name. At any
-other time it refuses to pair. Holding the button for 10 seconds, with a countdown
-on the LCD, disconnects the app and forgets all paired devices, for example
-after a phone was lost. The next device to connect can then pair. Without a code, an attacker within range who is
-active at the very moment of pairing could get in between; later connections
-are protected by the keys of that pairing.
+(last two bytes of the MAC). Every characteristic requires an encrypted link to
+a **paired** (bonded) device: LE Secure Connections, without a code. The dongle
+accepts a new device only while it knows none, and for 60 seconds after its
+button was pressed; the LCD then shows "Pair:" before its name. At any
+other time it refuses to pair. Holding the button for 10 seconds, with a
+countdown on the LCD, disconnects the app and forgets all paired devices, for
+example after a phone was lost. The next device to connect can then pair.
+Without a code, an attacker within range who is active at the very moment of
+pairing could get in between; later connections are protected by the keys of
+that pairing.
 
 | Characteristic | UUID (same tail) | Properties | Content |
 |---|---|---|---|
@@ -260,14 +272,15 @@ split over as many writes / notifications as the MTU needs, in both directions.
 
 | Method | Params | Result |
 |---|---|---|
-| `get_status` | – | `{"os","layout","agent_connected","msc_image","firmware","sd_present"}` |
+| `get_status` | – | `{"os","layout","agent_connected","msc_image","firmware","sd_present","board"}`, and `"board_problem"` if the board configuration cannot be used (§3) |
 | `set_mode` | `{"os":"windows"\|"linux"}` | `{}` |
 | `set_layout` | `{"layout":"de"\|"us"}` | `{}` |
 | `fire_payload` | `{"steps":[…]}`, 1 to 32 of `{"keys":["win","r"]}`, `{"text":"…"}`, `{"delay":500}` | `{}` once typed |
 | `inject_hid` | one of `{"text":"…"}`, `{"keys":["ctrl","alt","delete"]}` (a chord), `{"mouse":{"dx","dy","wheel","buttons"}}`, `{"pointer":{"x","y","wheel","buttons"}}` | `{}` |
 | `set_msc_image` | `{"image":"agent"\|"none"\|name}` | `{}` |
 
-Events: `agent_connected`, `agent_disconnected`, `mode_changed` (`os`, `layout`).
+Events: `agent_connected`, `agent_disconnected`, `mode_changed` (`os`, `layout`),
+`data_limit` (see above).
 `agent_connected` means the agent has the CDC port open (DTR set).
 
 Details both sides rely on:
@@ -292,28 +305,30 @@ Details both sides rely on:
 **Link reset.** A serial line does not tell the agent that the app came or went.
 Whenever the app subscribes to *data out* or goes away, the device empties its
 buffers and, while DTR is set, sends zero bytes to the agent until DTR drops (at
-most 65537, in paced bursts, so a reset can take a few seconds). A zero length or a zero-filled frame fails decryption, so the agent
-ends its session, reopens the port after a second and starts a new handshake.
-While no app is subscribed, bytes from the agent are discarded. Buffers are also
-emptied whenever DTR changes. A leftover packet can cause one extra
-`agent_disconnected` / `agent_connected` pair.
+most 65537, in paced bursts, so a reset can take a few seconds). A zero length
+or a zero-filled frame fails decryption, so the agent ends its session, reopens
+the port after a second and starts a new handshake. While no app is subscribed,
+bytes from the agent are discarded. Buffers are also emptied whenever DTR
+changes. A leftover packet can cause one extra `agent_disconnected` /
+`agent_connected` pair.
 
 **Boot mode.** With a named image the device reconnects as `303a:4008`, only a
-drive and a keyboard, which is what a BIOS can handle. The image is remembered in
-NVS, because many PCs cut the power when they restart. The mode ends when the PC
-ejects the drive or the app sets `agent`: the device reconnects as usual.
+drive and a keyboard, which is what a BIOS can handle. The image is remembered
+in NVS, because many PCs cut the power when they restart. The mode ends when the
+PC ejects the drive or the app sets `agent`: the device reconnects as usual.
 `rescue.img` (built by `rescue/build.sh`) is a Debian that loads into memory,
 ejects the drive, and starts the agent as root. UEFI with Secure Boot and BIOS;
-none of the PC's disks is mounted or assembled. GRUB shows still pictures while it
-loads the kernel, and `splash` (in the initramfs, `rescue/splash/`) draws the same
-screen from there on, with the size of the copy in memory as its progress; Esc
-shows messages instead. Alt+F2 has a menu of tools that only read (`rescue`, also
-`rescue health` and so on for the app and Claude). It loads about 115 MB, two minutes
-at the 1 MB/s that USB full speed allows; a USB hub shared with other slow devices
-can take 40 % off that. The firmware reads the card one piece ahead, because the
-card and the cable would otherwise wait for each other. A piece must stay below
-8 KiB: the USB controller counts at most 127 packets per transfer and hangs beyond. Images are read-only and smaller than 4 GiB (FAT32), so systems that
-write to their drive, such as Tails, do not run.
+none of the PC's disks is mounted or assembled. GRUB shows still pictures while
+it loads the kernel, and `splash` (in the initramfs, `rescue/splash/`) draws the
+same screen from there on, with the size of the copy in memory as its progress;
+Esc shows messages instead. Alt+F2 has a menu of tools that only read (`rescue`,
+also `rescue health` and so on for the app and Claude). It loads about 115 MB,
+two minutes at the 1 MB/s that USB full speed allows; a USB hub shared with
+other slow devices can take 40 % off that. The firmware reads the card one piece
+ahead, because the card and the cable would otherwise wait for each other. A
+piece must stay below 8 KiB: the USB controller counts at most 127 packets per
+transfer and hangs beyond. Images are read-only and smaller than 4 GiB (FAT32),
+so systems that write to their drive, such as Tails, do not run.
 
 **USB identity**: `303a:4007`, composite CDC + MSC + HID. The microSD is presented
 **read-only**, so the serviced PC cannot change it and the firmware can read it at
@@ -321,43 +336,31 @@ the same time. Volume label `RDBG`.
 
 ---
 
-## 7. The app (controller) — where MCP lives
+## 7. The app (controller)
 
-Cross-platform app (tentatively **Flutter**, Linux + Android). Layering:
+Flutter, for Linux and Android. Its core is the Rust library `rdbg-app-core`.
 
 ```
-          ┌───────────────── App (Linux & Android) ──────────────────┐
- embedded │  AI SDK ──► MCP SERVER (the single tool layer) ──► internal│──BLE──► Device ──► Agent
- AI       │                 ▲                                   API    │
-          │  (Linux only)   └── localhost HTTP ◄── external Claude Code │
-          └───────────────────────────────────────────────────────────┘
+          ┌──────────────── App (Linux & Android) ────────────────┐
+ embedded │  Claude ────► TOOLS (one definition) ──► core ─────────│──BLE──► Device ──► Agent
+ AI       │                 ▲                                     │
+          │  (Linux only)   └── MCP over HTTP ◄── Claude Code     │
+          └───────────────────────────────────────────────────────┘
 ```
 
-- **MCP server = the one place tools are defined.** It sits on the app's
-  internal API (control + data pipe). It is a *component inside the app*, not a
-  service you host.
-- **Transport differs per platform, the server does not:**
-  - **Linux**: exposed **in-process** (for the embedded AI) **and** over
-    **localhost HTTP** (so external Claude Code connects by URL —
-    `claude mcp add --transport http …`). No stdio process spawned by Claude
-    Code → the old auto-start / multi-instance problem is gone.
-  - **Android**: **in-process only** (for the embedded AI via an AI SDK). It does
-    not bind an HTTP port — nothing external dials into a phone.
-- Tools are defined **once** and consumed by the embedded AI (both platforms)
-  and external Claude (Linux). No duplicate tool schemas.
-- This **replaces** the old `rdbg-hub` stdio MCP server entirely.
+- **The core is the one place tools are defined**, for the embedded AI and for
+  external clients.
+- **Embedded AI**: the app calls the Messages API over HTTP from Dart and runs the
+  tools in-process.
+- **MCP server** (Linux only): on localhost, for Claude Code
+  (`claude mcp add --transport http …`). On Android nothing listens on a port.
 
-> Flutter caveat (deferred): the official AI SDKs are TS/Python, not Dart, so the
-> on-device AI is likely "call the Messages API over HTTP from Dart + run the
-> tool-use loop against the in-process MCP server," rather than a drop-in SDK.
-
-### 7.1 MCP tool surface (initial)
+### 7.1 Tools
 
 From the agent: `run_command`; `session_open/send/read/close`;
 `file_read/write/edit/list/stat/delete/mkdir/move`; `upload/download`; client
-status. Optionally expose device-control as tools too: `inject_hid`,
-`fire_payload`, `set_mode` — so an AI can drive a machine with broken input or
-sit in a boot menu.
+status. From the device: `inject_hid`, `fire_payload`, `set_mode` and others, so an
+AI can drive a machine with broken input or sit in a boot menu.
 
 `screenshot` and `pointer` let the AI see the screen and click in it. The core
 refuses both, for the embedded AI and external Claude alike, until the operator
@@ -370,15 +373,16 @@ last screenshot. Elevation prompts stay with the human at the machine.
 ## 8. Bootstrap sequences
 
 The start commands are part of the app (`rdbg-app-core/payloads`). The operator
-picks one and the app sends its steps with `fire_payload`. The device types, via HID (scancodes mapped through the selected layout — **DE default**):
+picks one and the app sends its steps with `fire_payload`. The device types, via
+HID (scancodes mapped through the selected layout — **DE default**):
 
 - **Windows**: `Win+R` → a one-liner (in a visible window) that locates the
   removable drive by volume label and runs `rdbg.exe` from it. With `--admin`
   the agent asks for administrator rights first; UAC is accepted by the
   operator/owner. If they decline, it runs without these rights.
 - **Linux (GNOME / KDE / Cinnamon)**: `Alt+F2` run dialog → a command that finds
-  the auto-mounted drive and execs `rdbg`. Other desktops use selectable payload
-  profiles. (No headless/TTY targets in scope — desktop auto-mount is assumed.)
+  the auto-mounted drive and execs `rdbg`. It needs a desktop that
+  mounts the drive by itself.
 
 The agent then auto-detects the CDC port by VID/PID and connects over the data
 pipe. On unplug, the drive and serial port vanish and the agent exits.
@@ -391,11 +395,12 @@ short and the layout tables (DE default, US alternate) live on the SD card.
 
 ## 9. Security model
 
-- **Data pipe (app ↔ agent):** the existing `rdbg` Noise encryption runs
-  **end-to-end** through the device. The device sees only ciphertext.
-- **Control channel (app ↔ device):** secured by **BLE bonding**; a new
-  device needs the button on the dongle, except for the first one. This channel can trigger HID, so the device must only accept control
-  commands from a bonded, authenticated app.
+- **Data pipe (app ↔ agent):** Noise encryption runs **end-to-end** through
+  the device. The device sees only ciphertext.
+- **Control channel (app ↔ device):** secured by **BLE bonding**; a new device
+  needs the button on the dongle, except for the first one. This channel can
+  trigger HID, so the device must only accept control commands from a bonded,
+  authenticated app.
 - The operator accepts all elevation prompts; the tool never suppresses them.
 
 ---
@@ -403,46 +408,8 @@ short and the layout tables (DE default, US alternate) live on the SD card.
 ## 10. Performance expectations
 
 - Serviced-PC link (USB-CDC, Full-Speed): **~1 MB/s ceiling**.
-- BLE: **~100–200 Kbps**, up to ~1 Mbps tuned (2M PHY / DLE).
+- BLE: 25 to 60 KB/s, see §6.1.
 - Live view at 100 Kbps: 7–9 pictures per second. A whole 1280 x 720 screen is
   legible about 5 seconds after it stops moving, a screenshot takes as long.
-- Great for shells, control, and small files. **Large transfers are slow** —
-  and that's fine: for big files the operator uses a USB stick or a direct
-  download on the serviced machine. Do **not** over-invest in bulk transfer
-  over BLE.
-
----
-
-## 11. Future / out of current scope
-
-- **Wi-Fi STA fast lane**: when a usable network is present, the device joins it
-  as a station (not an AP) and serves the data pipe over the LAN for higher
-  throughput. (A Wi-Fi **AP** is rejected: joining it steals the operator's
-  Wi-Fi, and the laptop running Claude Code needs its internet.)
-- **Physical button** use-cases (deferred).
-- **PSRAM board** (T-Dongle-S3 Plus) for headroom.
-
----
-
-## 12. Roadmap
-
-- **Phase 0 — software, no hardware.** Make the agent transport generic; add a
-  serial mode; prove agent↔controller over a local PTY/pipe.
-- **Phase 1 — device firmware.** USB composite (HID + MSC + CDC) + BLE; dumb data
-  pipe + control channel; prove agent↔BLE↔app.
-- **Phase 2 — bootstrap.** HID payloads (Win+R, Alt+F2) from the app; MSC serving the
-  agent; `fire_payload` from the app; DE layout; LCD status.
-- **Phase 3 — the app.** Flutter UI + internal API + MCP server (Linux HTTP +
-  in-process; Android in-process) + embedded AI; live HID.
-- **Later** — Wi-Fi STA fast lane, button, PSRAM board.
-
-## 13. What we reuse from rdbg
-
-- `rdbg-proto` messages + Noise + framing — reused as-is (end-to-end over the
-  pipe).
-- Agent exec / PTY / fs / sysinfo / elevation / process-tree kill — reused; only
-  the transport changes.
-- `rdbg-hub`: only its library is left. The program (stdio MCP, TCP listener,
-  download page, autonet) is **replaced**:
-  the tool surface moves into the app's MCP server; the device replaces the
-  listener and download page.
+- Good for shells, control, and small files. For files of more than one or two MB
+  a USB stick or a download on the serviced machine is faster.

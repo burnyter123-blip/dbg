@@ -67,5 +67,14 @@ typedef struct {
 
 void screen_compose(const screen_status_t *status, screen_t *screen);
 led_color_t screen_led(const screen_status_t *status);
-/* Pixels of one row, RGB565 with the high byte first, as the LCD wants them. */
-void screen_draw_row(const screen_t *screen, int row, uint8_t pixels[SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2]);
+
+/* The picture on a display of any size: enlarged by a whole number and centred. */
+typedef struct {
+    int scale;
+    int x, y, width, height;
+} screen_area_t;
+
+screen_area_t screen_fit(int display_width, int display_height);
+/* Pixels of one line of the enlarged picture, RGB565 with the high byte first,
+ * as the LCD wants them. */
+void screen_draw_line(const screen_t *screen, int scale, int line, uint8_t *pixels);

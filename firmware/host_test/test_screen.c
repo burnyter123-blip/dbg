@@ -14,10 +14,10 @@ static const char *image_directory;
 
 static void compose(const char *name)
 {
-    static uint8_t pixels[SCREEN_ROWS][SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2];
+    static uint8_t pixels[SCREEN_HEIGHT][SCREEN_WIDTH * 2];
     screen_compose(&status, &screen);
-    for (int row = 0; row < SCREEN_ROWS; row++) {
-        screen_draw_row(&screen, row, pixels[row]);
+    for (int line = 0; line < SCREEN_HEIGHT; line++) {
+        screen_draw_line(&screen, 1, line, pixels[line]);
     }
     if (image_directory == NULL) {
         return;
@@ -114,6 +114,39 @@ static void test_card_problems(void)
     CHECK_TEXT(screen.rows[3].text, "Drive: no SD card");
 }
 
+static void check_area(int display_width, int display_height, screen_area_t expected)
+{
+    screen_area_t area = screen_fit(display_width, display_height);
+    CHECK(area.scale == expected.scale && area.x == expected.x && area.y == expected.y);
+    CHECK(area.width == expected.width && area.height == expected.height);
+}
+
+static void test_fits_every_display(void)
+{
+    check_area(160, 80, (screen_area_t){.scale = 1, .x = 0, .y = 0, .width = 160, .height = 80});
+    check_area(161, 128, (screen_area_t){.scale = 1, .x = 0, .y = 24, .width = 160, .height = 80});
+    check_area(240, 240, (screen_area_t){.scale = 1, .x = 40, .y = 80, .width = 160, .height = 80});
+    check_area(320, 159, (screen_area_t){.scale = 1, .x = 80, .y = 39, .width = 160, .height = 80});
+    check_area(320, 170, (screen_area_t){.scale = 2, .x = 0, .y = 5, .width = 320, .height = 160});
+    check_area(320, 320, (screen_area_t){.scale = 2, .x = 0, .y = 80, .width = 320, .height = 160});
+}
+
+static void test_enlarged(void)
+{
+    screen_compose(&status, &screen);
+    uint8_t small[SCREEN_WIDTH * 2], large[SCREEN_WIDTH * 2 * 2];
+    int lit = 0;
+    for (int line = 0; line < SCREEN_HEIGHT * 2; line++) {
+        screen_draw_line(&screen, 1, line / 2, small);
+        screen_draw_line(&screen, 2, line, large);
+        for (int x = 0; x < SCREEN_WIDTH * 2; x++) {
+            CHECK(memcmp(&large[x * 2], &small[x / 2 * 2], 2) == 0);
+            lit += large[x * 2] != 0;
+        }
+    }
+    CHECK(lit > 0);
+}
+
 int main(int argc, char **argv)
 {
     image_directory = argc > 1 ? argv[1] : NULL;
@@ -123,4 +156,6 @@ int main(int argc, char **argv)
     RUN(test_forgetting);
     RUN(test_input_is_always_visible);
     RUN(test_card_problems);
+    RUN(test_fits_every_display);
+    RUN(test_enlarged);
 }

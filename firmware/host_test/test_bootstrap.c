@@ -154,9 +154,9 @@ static void test_longest(void)
 
 static const char *character_error(uint32_t character, keyboard_layout_t layout)
 {
-    keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+    keystroke_t strokes[LAYOUT_MAX_STROKES];
     size_t count;
-    const char *error = bootstrap_character(character, layout, strokes, &count);
+    const char *error = layout_character(character, layout, strokes, &count);
     return error != NULL ? error : "ok";
 }
 
@@ -179,14 +179,14 @@ static void test_layout_files(void)
     };
     for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
         write_file("layouts/de.txt", CASES[i].file);
-        bootstrap_init(card);
+        layout_init(card);
         CHECK_TEXT(character_error('a', LAYOUT_DE), CASES[i].error);
         /* A damaged table is not used in part. */
         CHECK_TEXT(character_error('a', LAYOUT_DE), CASES[i].error);
         CHECK_TEXT(character_error('a', LAYOUT_US), "ok");
     }
     remove_file("layouts/de.txt");
-    bootstrap_init(card);
+    layout_init(card);
     CHECK_TEXT(character_error('a', LAYOUT_DE), "keyboard layout de: it is not on the SD card");
 }
 
@@ -210,7 +210,7 @@ static void test_damaged_payloads(void)
 
 static void test_no_card(void)
 {
-    bootstrap_init(NULL);
+    layout_init(NULL);
     CHECK_TEXT(character_error('a', LAYOUT_DE), "there is no SD card with keyboard layouts");
 }
 
@@ -222,27 +222,10 @@ static void remove_card(void)
     }
 }
 
-/* Prints the reports of a payload for the card's layouts: test_bootstrap FILE LAYOUT */
-static int print_payload(char **arguments)
+int main(void)
 {
-    static char request[4097];
-    FILE *file = fopen(arguments[0], "r");
-    CHECK(file != NULL);
-    request[fread(request, 1, sizeof(request) - 1, file)] = '\0';
-    fclose(file);
-    bootstrap_init(CARD);
-    const char *result = fire(request, strcmp(arguments[1], "de") == 0 ? LAYOUT_DE : LAYOUT_US);
-    puts(strcmp(result, "ok") == 0 ? typed : result);
-    return strcmp(result, "ok") != 0;
-}
-
-int main(int count, char **arguments)
-{
-    if (count == 3) {
-        return print_payload(arguments + 1);
-    }
     create_card();
-    bootstrap_init(card);
+    layout_init(card);
     RUN(test_fire);
     RUN(test_stops_at_failure);
     RUN(test_refused);

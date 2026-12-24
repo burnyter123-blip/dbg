@@ -1,10 +1,9 @@
 #include "bridge.h"
 
 #include "ble.h"
+#include "clock.h"
 #include "control.h"
 #include "device.h"
-#include "esp_check.h"
-#include "esp_timer.h"
 #include "frame.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -48,11 +47,6 @@ static void take(void)
 static void give(void)
 {
     xSemaphoreGive(lock);
-}
-
-static uint32_t now_ms(void)
-{
-    return (uint32_t)(esp_timer_get_time() / 1000);
 }
 
 static bool may_write_control(void)

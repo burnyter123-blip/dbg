@@ -1,8 +1,6 @@
 #include "bootstrap.h"
 
-#include "layout.h"
 #include "utf8.h"
-#include <stdio.h>
 
 #define USAGE_ENTER 0x28
 #define ADMINISTRATOR (KEY_MODIFIER_CTRL | KEY_MODIFIER_SHIFT)
@@ -22,22 +20,11 @@ typedef struct {
     };
 } action_t;
 
-void bootstrap_init(const char *sd_root)
-{
-    layout_init(sd_root);
-}
-
-const char *bootstrap_character(uint32_t character, keyboard_layout_t layout,
-                                keystroke_t strokes[BOOTSTRAP_MAX_STROKES], size_t *count)
-{
-    return layout_character(character, layout, strokes, count);
-}
-
 static const char *check_text(const char *text, keyboard_layout_t layout)
 {
     while (*text != '\0') {
         uint32_t character;
-        keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+        keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
         if (!utf8_next(&text, &character)) {
             return "text is not valid UTF-8";
@@ -141,7 +128,7 @@ static const char *type_text(const char *text, keyboard_layout_t layout, const b
 {
     while (*text != '\0') {
         uint32_t character;
-        keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+        keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
         /* check_text() has seen every character, so neither call can fail. */
         utf8_next(&text, &character);

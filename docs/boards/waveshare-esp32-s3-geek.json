@@ -1,0 +1,46 @@
+{
+  "order": 2,
+  "vendor": "Waveshare",
+  "tested": false,
+  "summary": "A stick with a closed case and a larger display. The button is on the outside, so it is easy to press while it is plugged in.",
+  "facts": {
+    "Plug": "USB-A",
+    "Display": "1.14 inch, 240 x 135",
+    "Flash": "16 MB",
+    "PSRAM": "2 MB",
+    "LED": "None",
+    "Case": "White plastic"
+  },
+  "notes": [
+    "The display shows the same 160 x 80 picture at its normal size, with a black border.",
+    "There is no LED. The display shows the state."
+  ],
+  "flashing": "Hold BOOT on the side of the case while you plug it in.",
+  "links": [
+    { "label": "Waveshare", "url": "https://www.waveshare.com/esp32-s3-geek.htm", "kind": "shop" },
+    { "label": "Amazon.com", "url": "https://www.amazon.com/dp/B0CSYY1679", "kind": "product" },
+    { "label": "Amazon.de", "url": "https://www.amazon.de/dp/B0CSYY1679", "kind": "product" }
+  ],
+  "picture": {
+    "file": "waveshare-esp32-s3-geek.webp",
+    "alt": "The Waveshare ESP32-S3-GEEK: a white USB stick with a coloured label, three small connectors and a BOOT button on its side",
+    "source": "https://github.com/waveshareteam/ESP32-S3-GEEK/blob/main/docs/images/esp32-s3-geek.jpg",
+    "licence": "Apache-2.0, Waveshare"
+  },
+  "sources": [
+    { "for": "All pins, USB on GPIO 19/20, backlight level", "url": "https://files.waveshare.com/wiki/ESP32-S3-GEEK/ESP32-S3-GEEK-Schematic1.pdf" },
+    { "for": "Display offsets, orientation, colour order and inversion", "url": "https://github.com/waveshareteam/ESP32-S3-GEEK/blob/main/examples/micropython/LCD/lcd_example.py" },
+    { "for": "Button", "url": "https://github.com/waveshareteam/ESP32-S3-GEEK/blob/main/examples/arduino/examples/05_LCD_Button/05_LCD_Button.ino" }
+  ],
+  "board": {
+    "name": "Waveshare ESP32-S3-GEEK",
+    "button": 0,
+    "display": {
+      "driver": "st7789", "width": 240, "height": 135, "offset_x": 40, "offset_y": 53,
+      "swap_xy": true, "mirror_x": true, "mirror_y": false, "bgr": false, "invert": true, "clock_mhz": 40,
+      "mosi": 11, "clk": 12, "cs": 10, "dc": 8, "reset": 9, "backlight": 7, "backlight_on": 1
+    },
+    "led": null,
+    "sd": { "type": "sdmmc", "clk": 36, "cmd": 35, "d0": 37, "d1": 33, "d2": 38, "d3": 34 }
+  }
+}

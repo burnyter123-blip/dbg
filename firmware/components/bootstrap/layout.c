@@ -7,11 +7,10 @@
 
 #define FILE_SIZE 3072
 #define MAX_ENTRIES 160
-#define MODIFIER_ALTGR 0x40
 
 typedef struct {
     uint32_t character;
-    keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+    keystroke_t strokes[LAYOUT_MAX_STROKES];
 } entry_t;
 
 /* The same on every layout. */
@@ -78,7 +77,7 @@ static bool read_stroke(const char **text, keystroke_t *stroke)
         stroke->modifiers |= KEY_MODIFIER_SHIFT;
     }
     if (skip(text, "altgr+")) {
-        stroke->modifiers |= MODIFIER_ALTGR;
+        stroke->modifiers |= KEY_MODIFIER_ALTGR;
     }
     return read_hex_digit(text, &stroke->usage) && read_hex_digit(text, &stroke->usage) && prints(stroke->usage);
 }
@@ -89,7 +88,7 @@ static bool read_entry(const char *line, entry_t *entry)
     if (!utf8_next(&line, &entry->character) || entry->character <= ' ') {
         return false;
     }
-    for (size_t i = 0; i < BOOTSTRAP_MAX_STROKES; i++) {
+    for (size_t i = 0; i < LAYOUT_MAX_STROKES; i++) {
         if (!skip(&line, " ") || !read_stroke(&line, &entry->strokes[i])) {
             return false;
         }
@@ -168,8 +167,8 @@ static const char *missing(uint32_t character, keyboard_layout_t layout)
     return text;
 }
 
-const char *layout_character(uint32_t character, keyboard_layout_t layout,
-                             keystroke_t strokes[BOOTSTRAP_MAX_STROKES], size_t *count)
+const char *layout_character(uint32_t character, keyboard_layout_t layout, keystroke_t strokes[LAYOUT_MAX_STROKES],
+                             size_t *count)
 {
     if (!loaded || loaded_layout != layout) {
         const char *error = load(layout);

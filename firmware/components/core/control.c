@@ -25,13 +25,19 @@ static const char *get_status(control_t *control, int params, json_writer_t *res
 {
     (void)params;
     control_status_t status;
-    control->operations.get_status(control->operations.context, &status);
+    control->operations.get_status(&status);
     json_write(result, "{\"os\":\"%s\",\"layout\":\"%s\",\"agent_connected\":%s,\"msc_image\":", os_name(status.os),
                layout_name(status.layout), status.agent_connected ? "true" : "false");
     json_write_string(result, status.msc_image);
     json_write(result, ",\"firmware\":");
     json_write_string(result, status.firmware);
-    json_write(result, ",\"sd_present\":%s}", status.sd_present ? "true" : "false");
+    json_write(result, ",\"sd_present\":%s,\"board\":", status.sd_present ? "true" : "false");
+    json_write_string(result, status.board);
+    if (status.board_problem[0] != '\0') {
+        json_write(result, ",\"board_problem\":");
+        json_write_string(result, status.board_problem);
+    }
+    json_write(result, "}");
     return NULL;
 }
 
@@ -41,7 +47,7 @@ static const char *set_mode(control_t *control, int params, json_writer_t *resul
     const char *name = string_param(control, params, "os");
     for (os_mode_t os = OS_WINDOWS; name != NULL && os <= OS_LINUX; os++) {
         if (strcmp(name, os_name(os)) == 0) {
-            control->operations.set_mode(control->operations.context, os);
+            control->operations.set_mode(os);
             return NULL;
         }
     }
@@ -54,7 +60,7 @@ static const char *set_layout(control_t *control, int params, json_writer_t *res
     const char *name = string_param(control, params, "layout");
     for (keyboard_layout_t layout = LAYOUT_DE; name != NULL && layout <= LAYOUT_US; layout++) {
         if (strcmp(name, layout_name(layout)) == 0) {
-            control->operations.set_layout(control->operations.context, layout);
+            control->operations.set_layout(layout);
             return NULL;
         }
     }
@@ -64,8 +70,7 @@ static const char *set_layout(control_t *control, int params, json_writer_t *res
 static const char *fire_payload(control_t *control, int params, json_writer_t *result)
 {
     (void)result;
-    return control->operations.fire_payload(control->operations.context, &control->json,
-                                            json_member(&control->json, params, "steps"));
+    return control->operations.fire_payload(&control->json, json_member(&control->json, params, "steps"));
 }
 
 static const char *inject_text(control_t *control, int token)
@@ -74,7 +79,7 @@ static const char *inject_text(control_t *control, int token)
     if (text == NULL) {
         return "text must be a string";
     }
-    return control->operations.type_text(control->operations.context, text);
+    return control->operations.type_text(text);
 }
 
 static const char *inject_keys(control_t *control, int token)
@@ -83,7 +88,7 @@ static const char *inject_keys(control_t *control, int token)
         return "keys must be a list of key names";
     }
     control_status_t status;
-    control->operations.get_status(control->operations.context, &status);
+    control->operations.get_status(&status);
     key_chord_t chord = {0};
     for (int i = 0; i < control->json.tokens[token].size; i++) {
         const char *name = json_string(&control->json, json_element(&control->json, token, i));
@@ -95,7 +100,7 @@ static const char *inject_keys(control_t *control, int token)
             return error;
         }
     }
-    return control->operations.press_keys(control->operations.context, &chord);
+    return control->operations.press_keys(&chord);
 }
 
 static bool optional_integer(control_t *control, int object, const char *name, long minimum, long maximum, long *value)
@@ -117,7 +122,7 @@ static const char *inject_mouse(control_t *control, int token)
     }
     mouse_input_t input = {
         .dx = (int16_t)dx, .dy = (int16_t)dy, .wheel = (int8_t)wheel, .buttons = (uint8_t)buttons};
-    return control->operations.move_mouse(control->operations.context, &input);
+    return control->operations.move_mouse(&input);
 }
 
 static const char *inject_pointer(control_t *control, int token)
@@ -132,7 +137,7 @@ static const char *inject_pointer(control_t *control, int token)
     }
     pointer_input_t input = {
         .x = (uint16_t)x, .y = (uint16_t)y, .wheel = (int8_t)wheel, .buttons = (uint8_t)buttons};
-    return control->operations.move_pointer(control->operations.context, &input);
+    return control->operations.move_pointer(&input);
 }
 
 static const char *inject_hid(control_t *control, int params, json_writer_t *result)
@@ -161,7 +166,7 @@ static const char *set_msc_image(control_t *control, int params, json_writer_t *
     if (image == NULL) {
         return "image must be a string";
     }
-    return control->operations.set_msc_image(control->operations.context, image);
+    return control->operations.set_msc_image(image);
 }
 
 static const struct {

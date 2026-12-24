@@ -1,0 +1,46 @@
+{
+  "order": 3,
+  "vendor": "Waveshare",
+  "tested": false,
+  "summary": "The largest display of the three, readable from a distance. An open board without a case, with BOOT and RESET buttons.",
+  "facts": {
+    "Plug": "USB-A",
+    "Display": "1.47 inch, 320 x 172",
+    "Flash": "16 MB",
+    "PSRAM": "8 MB",
+    "LED": "WS2812",
+    "Case": "None"
+  },
+  "notes": [
+    "The display shows the 160 x 80 picture at twice its size.",
+    "Take the version without letters after the number. The 1.47B, the touch version and the ESP32-C6 version are other boards."
+  ],
+  "flashing": "Hold BOOT while you plug it in. If it is already plugged in, hold BOOT, press RESET, then release BOOT.",
+  "links": [
+    { "label": "Waveshare", "url": "https://www.waveshare.com/esp32-s3-lcd-1.47.htm", "kind": "shop" },
+    { "label": "Amazon.com", "url": "https://www.amazon.com/dp/B0DFTCC1FT", "kind": "product" },
+    { "label": "Amazon.de", "url": "https://www.amazon.de/dp/B0DFTCC1FT", "kind": "product" }
+  ],
+  "picture": {
+    "file": "waveshare-esp32-s3-lcd-1.47.webp",
+    "alt": "The Waveshare ESP32-S3-LCD-1.47: a USB-A plug on a board that is covered by a display with rounded corners, with a button on each side",
+    "source": "https://github.com/waveshareteam/ESP32-S3-LCD-1.47/blob/main/docs/images/esp32-s3-lcd-1.47.jpg",
+    "licence": "Apache-2.0, Waveshare"
+  },
+  "sources": [
+    { "for": "All pins, USB on GPIO 19/20, backlight level, LED type", "url": "https://files.waveshare.com/wiki/ESP32-S3-LCD-1.47/ESP32-S3-LCD-1.47_schematic_diagram.pdf" },
+    { "for": "Pin table", "url": "https://docs.waveshare.com/ESP32-S3-LCD-1.47" },
+    { "for": "Display offsets, orientation, colour order and inversion", "url": "https://github.com/waveshareteam/ESP32-S3-LCD-1.47/blob/main/examples/arduino/examples/01_lcd_image/Display_ST7789.cpp" }
+  ],
+  "board": {
+    "name": "Waveshare ESP32-S3-LCD-1.47",
+    "button": 0,
+    "display": {
+      "driver": "st7789", "width": 320, "height": 172, "offset_x": 0, "offset_y": 34,
+      "swap_xy": true, "mirror_x": true, "mirror_y": false, "bgr": false, "invert": true, "clock_mhz": 40,
+      "mosi": 45, "clk": 40, "cs": 42, "dc": 41, "reset": 39, "backlight": 48, "backlight_on": 1
+    },
+    "led": { "type": "ws2812", "data": 38 },
+    "sd": { "type": "sdmmc", "clk": 14, "cmd": 15, "d0": 16, "d1": 18, "d2": 17, "d3": 21 }
+  }
+}

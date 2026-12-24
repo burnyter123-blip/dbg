@@ -2,15 +2,14 @@
 
 #include "bootstrap.h"
 #include "bridge.h"
+#include "clock.h"
 #include "esp_app_desc.h"
-#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "storage.h"
 #include "usb.h"
 #include "utf8.h"
 #include <stdatomic.h>
-#include <string.h>
 
 #define KEY_HOLD_MS 10
 #define CHORD_HOLD_MS 30
@@ -20,17 +19,13 @@
 
 static const char *const APP_GONE = "the app disconnected";
 
+static const board_t *board;
 static _Atomic os_mode_t current_os = OS_WINDOWS;
 static _Atomic keyboard_layout_t current_layout = LAYOUT_DE;
 static _Atomic input_activity_t activity;
 static _Atomic bool activity_running;
 static _Atomic uint32_t activity_ended_at;
 static pointing_t pointing = {.send_mouse = usb_mouse_report, .send_pointer = usb_pointer_report};
-
-static uint32_t now_ms(void)
-{
-    return (uint32_t)(esp_timer_get_time() / 1000);
-}
 
 static void begin_activity(input_activity_t kind)
 {
@@ -74,7 +69,7 @@ static void queue_mode_changed(void)
     bridge_queue_event(json);
 }
 
-static void set_mode(void *context, os_mode_t os)
+static void set_mode(os_mode_t os)
 {
     if (os != current_os) {
         current_os = os;
@@ -82,7 +77,7 @@ static void set_mode(void *context, os_mode_t os)
     }
 }
 
-static void set_layout(void *context, keyboard_layout_t layout)
+static void set_layout(keyboard_layout_t layout)
 {
     if (layout != current_layout) {
         current_layout = layout;
@@ -90,7 +85,7 @@ static void set_layout(void *context, keyboard_layout_t layout)
     }
 }
 
-static void get_status(void *context, control_status_t *status)
+static void get_status(control_status_t *status)
 {
     *status = (control_status_t){
         .os = current_os,
@@ -99,6 +94,8 @@ static void get_status(void *context, control_status_t *status)
         .sd_present = storage_present(),
         .msc_image = storage_image(),
         .firmware = device_firmware_version(),
+        .board = board->name,
+        .board_problem = board->problem,
     };
 }
 
@@ -141,7 +138,7 @@ static const char *check_caps_lock(void)
     return usb_keyboard_leds() & LED_CAPS_LOCK ? "Caps Lock is on at the PC; send the key capslock first" : NULL;
 }
 
-static const char *fire_payload(void *context, json_t *json, int steps)
+static const char *fire_payload(json_t *json, int steps)
 {
     static const bootstrap_keyboard_t keyboard = {.press = press_stroke, .wait = wait_while_alive};
     const char *error = check_caps_lock();
@@ -162,9 +159,9 @@ static const char *each_character(const char *text, bool type)
         if (!utf8_next(&text, &character)) {
             return "text is not valid UTF-8";
         }
-        keystroke_t strokes[BOOTSTRAP_MAX_STROKES];
+        keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
-        const char *error = bootstrap_character(character, current_layout, strokes, &count);
+        const char *error = layout_character(character, current_layout, strokes, &count);
         for (size_t i = 0; type && error == NULL && i < count; i++) {
             error = press_stroke(strokes[i]);
         }
@@ -175,7 +172,7 @@ static const char *each_character(const char *text, bool type)
     return NULL;
 }
 
-static const char *type_text(void *context, const char *text)
+static const char *type_text(const char *text)
 {
     const char *error = check_caps_lock();
     if (error == NULL) {
@@ -190,7 +187,7 @@ static const char *type_text(void *context, const char *text)
     return error;
 }
 
-static const char *press_keys(void *context, const key_chord_t *chord)
+static const char *press_keys(const key_chord_t *chord)
 {
     begin_activity(INPUT_KEYS);
     const char *error = NULL;
@@ -208,7 +205,7 @@ static const char *press_keys(void *context, const key_chord_t *chord)
     return error;
 }
 
-static const char *move_mouse(void *context, const mouse_input_t *input)
+static const char *move_mouse(const mouse_input_t *input)
 {
     begin_activity(INPUT_MOUSE);
     const char *error = pointing_move_mouse(&pointing, input);
@@ -216,7 +213,7 @@ static const char *move_mouse(void *context, const mouse_input_t *input)
     return error;
 }
 
-static const char *move_pointer(void *context, const pointer_input_t *input)
+static const char *move_pointer(const pointer_input_t *input)
 {
     begin_activity(INPUT_MOUSE);
     const char *error = pointing_move_pointer(&pointing, input);
@@ -224,7 +221,7 @@ static const char *move_pointer(void *context, const pointer_input_t *input)
     return error;
 }
 
-static const char *set_msc_image(void *context, const char *name)
+static const char *set_msc_image(const char *name)
 {
     const char *error = storage_set_image(name);
     usb_apply_mode();
@@ -237,6 +234,11 @@ void device_release_inputs(void)
         pointing_release(&pointing);
         end_activity();
     }
+}
+
+void device_set_board(const board_t *new_board)
+{
+    board = new_board;
 }
 
 control_operations_t device_operations(void)

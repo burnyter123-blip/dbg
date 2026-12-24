@@ -1,0 +1,46 @@
+{
+  "order": 1,
+  "vendor": "LILYGO",
+  "tested": true,
+  "summary": "The dongle this project is developed on. A small stick in a clear case, with an LED next to the display.",
+  "facts": {
+    "Plug": "USB-A",
+    "Display": "0.96 inch, 160 x 80",
+    "Flash": "16 MB",
+    "PSRAM": "None",
+    "LED": "APA102",
+    "Case": "Clear plastic"
+  },
+  "notes": [
+    "Buy the version with the display. The same name is also sold without one.",
+    "The card slot is inside the USB plug. Put the card in before you plug the dongle in."
+  ],
+  "flashing": "Hold BOOT while you plug it in. It is the only button, on the side without the display.",
+  "links": [
+    { "label": "LILYGO", "url": "https://lilygo.cc/products/t-dongle-s3", "kind": "shop" },
+    { "label": "Amazon.com", "url": "https://www.amazon.com/s?k=LILYGO+T-Dongle-S3+with+LCD", "kind": "search" },
+    { "label": "Amazon.de", "url": "https://www.amazon.de/dp/B0GMQGHKT9", "kind": "product" }
+  ],
+  "picture": {
+    "file": "lilygo-t-dongle-s3.webp",
+    "alt": "Two sides of the LILYGO T-Dongle-S3: a USB stick in a clear case, with a narrow colour display on one side and the button on the other",
+    "source": "https://github.com/Xinyuan-LilyGO/T-Dongle-S3/blob/main/images/product/png/T-Dongle-S3-2.png",
+    "licence": "MIT, Shenzhen Xin Yuan Electronic Technology Co., Ltd"
+  },
+  "sources": [
+    { "for": "Display, SD card, LED and button pins", "url": "https://github.com/Xinyuan-LilyGO/T-Dongle-S3/blob/main/examples/factory_screen/factory_screen.ino" },
+    { "for": "Display offsets, orientation, colour order and inversion", "url": "https://github.com/Xinyuan-LilyGO/T-Dongle-S3/blob/main/examples/lcd/lcd.ino" },
+    { "for": "USB, flash and pin table", "url": "https://wiki.lilygo.cc/products/t-dongle-series/t-dongle-s3/" }
+  ],
+  "board": {
+    "name": "LILYGO T-Dongle-S3",
+    "button": 0,
+    "display": {
+      "driver": "st7735", "width": 160, "height": 80, "offset_x": 1, "offset_y": 26,
+      "swap_xy": true, "mirror_x": false, "mirror_y": true, "bgr": true, "invert": true, "clock_mhz": 40,
+      "mosi": 3, "clk": 5, "cs": 4, "dc": 2, "reset": 1, "backlight": 38, "backlight_on": 0
+    },
+    "led": { "type": "apa102", "data": 40, "clock": 39 },
+    "sd": { "type": "sdmmc", "clk": 12, "cmd": 16, "d0": 14, "d1": 17, "d2": 21, "d3": 18 }
+  }
+}

@@ -3,7 +3,7 @@
 #include "bridge.h"
 #include "screen.h"
 
-void ble_start(void);
+void ble_start(int button_gpio);
 
 /* "rdbg-XXXX", and what the screen shows about the link. */
 const char *ble_device_name(void);

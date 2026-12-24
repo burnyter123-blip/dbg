@@ -3,6 +3,7 @@
 
 static char calls[512];
 static const char *failure;
+static const char *board_problem = "";
 static keyboard_layout_t current_layout = LAYOUT_DE;
 
 static void record(const char *text)
@@ -10,51 +11,47 @@ static void record(const char *text)
     strncat(calls, text, sizeof(calls) - strlen(calls) - 1);
 }
 
-static void get_status(void *context, control_status_t *status)
+static void get_status(control_status_t *status)
 {
-    (void)context;
     *status = (control_status_t){.os = OS_LINUX,
                                  .layout = current_layout,
                                  .agent_connected = true,
                                  .sd_present = false,
                                  .msc_image = "agent",
-                                 .firmware = "0.1.0"};
+                                 .firmware = "0.1.0",
+                                 .board = "LILYGO T-Dongle-S3",
+                                 .board_problem = board_problem};
 }
 
-static void set_mode(void *context, os_mode_t os)
+static void set_mode(os_mode_t os)
 {
-    (void)context;
     record("mode ");
     record(os_name(os));
 }
 
-static void set_layout(void *context, keyboard_layout_t layout)
+static void set_layout(keyboard_layout_t layout)
 {
-    (void)context;
     record("layout ");
     record(layout_name(layout));
 }
 
-static const char *fire_payload(void *context, json_t *json, int steps)
+static const char *fire_payload(json_t *json, int steps)
 {
-    (void)context;
     char text[32];
     snprintf(text, sizeof(text), "fire %d", steps == JSON_NONE ? -1 : json->tokens[steps].size);
     record(text);
     return failure;
 }
 
-static const char *type_text(void *context, const char *text)
+static const char *type_text(const char *text)
 {
-    (void)context;
     record("type ");
     record(text);
     return failure;
 }
 
-static const char *press_keys(void *context, const key_chord_t *chord)
+static const char *press_keys(const key_chord_t *chord)
 {
-    (void)context;
     char text[64];
     snprintf(text, sizeof(text), "keys %02x %02x %02x %02x", chord->modifiers, chord->usages[0], chord->usages[1],
              chord->usages[2]);
@@ -62,27 +59,24 @@ static const char *press_keys(void *context, const key_chord_t *chord)
     return failure;
 }
 
-static const char *move_mouse(void *context, const mouse_input_t *input)
+static const char *move_mouse(const mouse_input_t *input)
 {
-    (void)context;
     char text[64];
     snprintf(text, sizeof(text), "mouse %d %d %d %d", input->dx, input->dy, input->wheel, input->buttons);
     record(text);
     return failure;
 }
 
-static const char *move_pointer(void *context, const pointer_input_t *input)
+static const char *move_pointer(const pointer_input_t *input)
 {
-    (void)context;
     char text[64];
     snprintf(text, sizeof(text), "pointer %u %u %d %d", input->x, input->y, input->wheel, input->buttons);
     record(text);
     return failure;
 }
 
-static const char *set_msc_image(void *context, const char *name)
+static const char *set_msc_image(const char *name)
 {
-    (void)context;
     record("image ");
     record(name);
     return failure;
@@ -116,7 +110,13 @@ static void test_requests(void)
 {
     expect("{\"id\":1,\"method\":\"get_status\"}", "",
            "{\"id\":1,\"result\":{\"os\":\"linux\",\"layout\":\"de\",\"agent_connected\":true,"
-           "\"msc_image\":\"agent\",\"firmware\":\"0.1.0\",\"sd_present\":false}}");
+           "\"msc_image\":\"agent\",\"firmware\":\"0.1.0\",\"sd_present\":false,\"board\":\"LILYGO T-Dongle-S3\"}}");
+    board_problem = "led.type must be \"apa102\" or \"ws2812\"";
+    expect("{\"id\":1,\"method\":\"get_status\"}", "",
+           "{\"id\":1,\"result\":{\"os\":\"linux\",\"layout\":\"de\",\"agent_connected\":true,"
+           "\"msc_image\":\"agent\",\"firmware\":\"0.1.0\",\"sd_present\":false,\"board\":\"LILYGO T-Dongle-S3\","
+           "\"board_problem\":\"led.type must be \\\"apa102\\\" or \\\"ws2812\\\"\"}}");
+    board_problem = "";
     expect("{\"params\":{\"os\":\"windows\"},\"method\":\"set_mode\",\"id\":2}", "mode windows", "{\"id\":2,\"result\":{}}");
     expect("{\"id\":3,\"method\":\"set_layout\",\"params\":{\"layout\":\"us\"}}", "layout us", "{\"id\":3,\"result\":{}}");
     expect("{\"id\":4,\"method\":\"fire_payload\",\"params\":{\"steps\":[{\"delay\":1},{\"text\":\"a\"}]}}", "fire 2",

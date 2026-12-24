@@ -15,21 +15,23 @@ typedef struct {
     bool sd_present;
     const char *msc_image;
     const char *firmware;
+    const char *board;
+    /* Empty, or why the board's configuration cannot be used. */
+    const char *board_problem;
 } control_status_t;
 
 /* Functions that can fail return NULL on success, or the error text. */
 typedef struct {
-    void *context;
-    void (*get_status)(void *context, control_status_t *status);
-    void (*set_mode)(void *context, os_mode_t os);
-    void (*set_layout)(void *context, keyboard_layout_t layout);
+    void (*get_status)(control_status_t *status);
+    void (*set_mode)(os_mode_t os);
+    void (*set_layout)(keyboard_layout_t layout);
     /* `steps` is the token of the list, or JSON_NONE. */
-    const char *(*fire_payload)(void *context, json_t *json, int steps);
-    const char *(*type_text)(void *context, const char *text);
-    const char *(*press_keys)(void *context, const key_chord_t *chord);
-    const char *(*move_mouse)(void *context, const mouse_input_t *input);
-    const char *(*move_pointer)(void *context, const pointer_input_t *input);
-    const char *(*set_msc_image)(void *context, const char *name);
+    const char *(*fire_payload)(json_t *json, int steps);
+    const char *(*type_text)(const char *text);
+    const char *(*press_keys)(const key_chord_t *chord);
+    const char *(*move_mouse)(const mouse_input_t *input);
+    const char *(*move_pointer)(const pointer_input_t *input);
+    const char *(*set_msc_image)(const char *name);
 } control_operations_t;
 
 typedef struct {
