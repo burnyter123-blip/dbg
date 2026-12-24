@@ -1,6 +1,10 @@
 //! Pictures of the screen, single or live, and the place of the pointer.
 
 #[cfg(unix)]
+mod helper;
+#[cfg(unix)]
+mod root;
+#[cfg(unix)]
 mod wayland;
 #[cfg(windows)]
 mod windows;
@@ -34,6 +38,11 @@ enum Grab {
 
 /// A way to see the screens of this desktop.
 trait Capture {
+    /// Get everything that a picture needs, even if the person at the PC has to
+    /// be asked for it.
+    fn prepare(&mut self) -> Result<(), String> {
+        Ok(())
+    }
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String>;
     /// `fresh` asks for the pixels even if they are the same as last time.
     fn grab(&mut self, screen: &ScreenInfo, area: Area, fresh: bool) -> Result<Grab, String>;
@@ -41,16 +50,17 @@ trait Capture {
     fn move_pointer(&mut self, screen: &ScreenInfo, x: u32, y: u32) -> Result<Response, String>;
 }
 
-/// Look at the desktop. `may_ask` allows a question to the person at the PC.
-fn open(may_ask: bool) -> Result<Box<dyn Capture>, String> {
+/// Look at the desktop, without a question to the person at the PC.
+fn open() -> Result<Box<dyn Capture>, String> {
     #[cfg(windows)]
     {
-        let _ = may_ask;
         Ok(Box::new(windows::Desktop::open()))
     }
     #[cfg(unix)]
-    if wayland::is_running() {
-        Ok(Box::new(wayland::Desktop::open(may_ask)?))
+    if root::is_needed() {
+        Ok(Box::new(root::Desktop::open()?))
+    } else if wayland::is_running() {
+        Ok(Box::new(wayland::Desktop::default()))
     } else {
         Ok(Box::new(x11::Desktop::open()?))
     }
@@ -232,9 +242,13 @@ impl Worker {
 
     fn capture(&mut self, may_ask: bool) -> Result<&mut Box<dyn Capture>, String> {
         if self.capture.is_none() {
-            self.capture = Some(open(may_ask)?);
+            self.capture = Some(open()?);
         }
-        Ok(self.capture.as_mut().expect("just opened"))
+        let capture = self.capture.as_mut().expect("just opened");
+        if may_ask {
+            capture.prepare()?;
+        }
+        Ok(capture)
     }
 
     fn end_view(&mut self) {
@@ -337,4 +351,61 @@ fn visible(screen: &ScreenInfo, area: Option<Area>) -> Result<Area, String> {
         return Err(format!("the area does not fit on the screen of {width} x {height}"));
     }
     Ok(area)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Like a Wayland desktop, whose screen is unknown until somebody chose it.
+    struct Undecided(u32);
+
+    impl Capture for Undecided {
+        fn prepare(&mut self) -> Result<(), String> {
+            self.0 = 64;
+            Ok(())
+        }
+
+        fn screens(&mut self) -> Result<Vec<ScreenInfo>, String> {
+            let size = Size { width: self.0, height: self.0 };
+            Ok(vec![ScreenInfo { index: 0, name: String::new(), x: 0, y: 0, size, primary: true }])
+        }
+
+        fn grab(&mut self, _: &ScreenInfo, _: Area, _: bool) -> Result<Grab, String> {
+            Ok(Grab::Same)
+        }
+
+        fn pointer(&mut self, _: &ScreenInfo) -> Option<(u32, u32)> {
+            None
+        }
+
+        fn move_pointer(&mut self, _: &ScreenInfo, _: u32, _: u32) -> Result<Response, String> {
+            Ok(Response::Ok)
+        }
+    }
+
+    #[test]
+    fn asks_for_the_screen_after_it_was_listed() {
+        let mut worker = Worker {
+            commands: std_mpsc::channel().1,
+            tx: mpsc::channel(1).0,
+            ui: std::sync::Arc::new(|_| {}),
+            capture: Some(Box::new(Undecided(0))),
+            view: None,
+            screenshot: Vec::new(),
+        };
+        let listed = worker.handle(Request::ScreenList);
+        assert!(matches!(&listed, Ok(Response::Screens(screens)) if screens[0].size.width == 0), "{listed:?}");
+        let started = worker.handle(Request::ScreenStart {
+            view: 1,
+            screen: 0,
+            area: None,
+            limit: Size { width: 32, height: 32 },
+            frames_per_second: 15,
+        });
+        assert!(
+            matches!(&started, Ok(Response::ScreenStarted(picture)) if picture.size.width == 32),
+            "{started:?}"
+        );
+    }
 }

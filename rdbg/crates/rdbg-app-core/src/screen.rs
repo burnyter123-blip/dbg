@@ -102,7 +102,8 @@ pub(crate) fn definitions() -> [Value; 2] {
                 seconds on the slow link, so do not take one after every step, and prefer \
                 commands for what they can tell you. For small text, look at a part of it with \
                 `area`. On Linux with Wayland, the human at the machine first has to allow it in a \
-                dialog. UAC prompts and the lock screen cannot be seen.",
+                dialog, unless the agent runs as root. UAC prompts and the lock screen of Windows \
+                cannot be seen.",
             "inputSchema": {"type": "object", "properties": {
                 "screen": {"type": "integer", "minimum": 0, "description":
                     "Number of the screen, 0 is the main one. The result lists all."},

@@ -5,13 +5,14 @@ use std::process::ExitCode;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::desktop;
 use crate::events::{Event, Inbox, watch_input};
 use crate::pipewire::PipeWire;
 use crate::portal;
 use crate::protocol::{self, Frame};
+use crate::root;
 use crate::screen::ScreenStream;
 
 const FORMAT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -26,7 +27,12 @@ pub fn main() -> ExitCode {
         .expect("stdout is not open");
     let mut output = BufWriter::new(File::from(output));
 
-    let Err(error) = run(&mut output) else {
+    let result = match std::env::args().nth(1).as_deref() {
+        None => run(&mut output),
+        Some("--root") => root::run(&mut output),
+        Some(other) => Err(anyhow!("unknown option {other}")),
+    };
+    let Err(error) = result else {
         return ExitCode::SUCCESS;
     };
     let text = describe(&error);

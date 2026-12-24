@@ -260,8 +260,8 @@ class _StartPageState extends State<StartPage> {
               ? 'If Windows asks for administrator rights, the person at the '
                     'PC confirms the prompt.'
               : 'If the PC asks for administrator rights, the person there '
-                    'confirms the prompt. On a Wayland desktop, the live '
-                    'screen only works without these rights.',
+                    'confirms the prompt. On a Wayland desktop, the screen '
+                    'can then be seen without asking there again.',
           textAlign: TextAlign.center,
           style: small,
         ),

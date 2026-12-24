@@ -28,7 +28,7 @@ Needs the Rust targets `x86_64-pc-windows-gnu` and `x86_64-unknown-linux-musl`
 |---|---|
 | `rdbg.exe` | Windows client (10 or newer, 64-bit). Single file, no installation. |
 | `rdbg` | Linux client (x86-64). Fully static, runs on any distribution. |
-| `rdbg-wayland` | Linux client with a Wayland desktop, next to `rdbg`. Lets it see the screen, after the desktop has asked the user. |
+| `rdbg-wayland` | Linux client with a Wayland desktop, next to `rdbg`. Lets it see the screen: as root directly, otherwise after the desktop has asked the user. |
 | `rdbg-hub` | Your laptop. Started by Claude Code as an MCP server. Contains the two agents for its download page. |
 
 ## Setup on the laptop (once)

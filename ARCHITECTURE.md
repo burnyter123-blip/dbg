@@ -185,7 +185,13 @@ The agent can take screenshots, send a live view and place the pointer.
 - **Linux, Wayland**: `rdbg-wayland` asks through the desktop portal. The desktop
   shows its own dialog, in which the person at the PC allows it and picks the
   screen. The answer holds until the agent disconnects, and the desktop shows for
-  that long that the screen is shared. An agent that runs as root cannot ask.
+  that long that the screen is shared.
+- **Linux, Wayland, as root**: `rdbg-wayland --root` reads the images that the
+  kernel puts on the monitors (DRM/KMS), as Sunshine does. The graphics card
+  joins the desktop, videos and the cursor into one picture; without a real
+  driver the processor does it. This needs no dialog, shows all monitors, and
+  works with every desktop and on the login screen. Whoever is at the PC agreed
+  by starting the agent as root, and its window says when somebody is watching.
 - **Clicking**: the agent places the pointer, the device's USB mouse presses the
   button. Programs cannot tell it from a normal mouse, and it works in windows
   with administrator rights. On Wayland no program may place the pointer, so the

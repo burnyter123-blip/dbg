@@ -32,8 +32,8 @@ impl Desktop {
             .reply()
             .map_err(failed)?;
         if xwayland.present {
-            return Err("this desktop uses Wayland, where only a program of the logged-in user \
-                may ask to see the screen; start rdbg without administrator rights"
+            return Err("this desktop uses Wayland, so its screen can only be seen \
+                with administrator rights or by rdbg started from within the desktop"
                 .to_string());
         }
         let setup = connection.setup();
