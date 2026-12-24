@@ -59,7 +59,8 @@ jobs:
 
       # On GitHub, use actions/upload-artifact instead. Its present versions do not work on Forgejo,
       # and GitHub does not have this one.
-      - uses: forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
+      # The full address, because runners look for actions on github.com.
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
           name: website
           path: docs/.vitepress/dist
