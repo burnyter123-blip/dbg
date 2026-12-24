@@ -11,7 +11,7 @@ mod windows;
 #[cfg(unix)]
 mod x11;
 
-use crate::{UiEvent, UiSink};
+use crate::{Kind, UiEvent, UiSink};
 use rdbg_proto::{AgentMsg, Area, Picture, Request, Response, ScreenInfo, ScreenUpdate, Size};
 use rdbg_screen::{Encoder, Pace, Pixels, encode_jpeg, fit, scale};
 use std::sync::mpsc as std_mpsc;
@@ -181,7 +181,7 @@ impl Worker {
                     size.height as usize,
                     SCREENSHOT_QUALITY,
                 )?;
-                (self.ui)(UiEvent::Log(format!("screenshot of {}", screen.name)));
+                (self.ui)(UiEvent::Log(Kind::Read, format!("screenshot of {}", screen.name)));
                 Ok(Response::Screenshot {
                     picture: Picture { screen, area, size },
                     length: self.screenshot.len() as u32,

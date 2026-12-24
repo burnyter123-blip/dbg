@@ -2,7 +2,7 @@
 
 use crate::screen::Screen;
 use crate::session::Sessions;
-use crate::{UiEvent, UiSink};
+use crate::{Kind, UiEvent, UiSink};
 use anyhow::{Context, Result, bail};
 use rdbg_proto::stall::StallReader;
 use rdbg_proto::{AgentMsg, DEAD_AFTER_SECS, HubMsg, Request, Response, secure};
@@ -16,6 +16,16 @@ use tokio::sync::{mpsc, oneshot};
 /// minutes of command output when the link is slow.
 const SEND_QUEUE: usize = 16;
 
+/// The other end did not answer, or not to the end.
+#[derive(Debug)]
+pub struct NoHandshake;
+
+impl std::fmt::Display for NoHandshake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("nobody answered")
+    }
+}
+
 struct Conn {
     tx: mpsc::Sender<AgentMsg>,
     /// Running commands by request id; sending or dropping the sender kills.
@@ -25,14 +35,15 @@ struct Conn {
     ui: UiSink,
 }
 
-/// `addr` names the other end for the user: a network address or a port path.
+/// `addr` names the other end for the user: the path of the port.
 pub async fn serve<S>(mut stream: S, addr: String, ui: &UiSink) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let hs = tokio::time::timeout(Duration::from_secs(10), secure::handshake(&mut stream, true))
         .await
-        .context("handshake timed out")??;
+        .context(NoHandshake)?
+        .context(NoHandshake)?;
     let (r, w) = tokio::io::split(stream);
     let mut reader = hs.reader(StallReader::new(r, Duration::from_secs(DEAD_AFTER_SECS)));
     let mut writer = hs.writer(w);
@@ -57,7 +68,7 @@ where
     });
     let result = async {
         loop {
-            let msg = reader.recv::<HubMsg>().await.context("lost the laptop")?;
+            let msg = reader.recv::<HubMsg>().await.context("lost the connection")?;
             match msg {
                 HubMsg::Hello { hostname, version } => {
                     if version != rdbg_proto::PROTOCOL_VERSION {
@@ -100,7 +111,7 @@ async fn reply(conn: &Conn, id: u64, body: Result<Response, String>) {
 }
 
 async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
-    let log = |line: String| (conn.ui)(UiEvent::Log(line));
+    let log = |kind: Kind, line: String| (conn.ui)(UiEvent::Log(kind, line));
     match body {
         Request::Exec {
             shell,
@@ -108,7 +119,7 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             cwd,
             timeout_ms,
         } => {
-            log(format!("> {}", first_line(&command)));
+            log(Kind::Command, format!("> {}", first_line(&command)));
             let (kill_tx, kill_rx) = oneshot::channel();
             conn.execs.lock().unwrap().insert(id, kill_tx);
             let conn = conn.clone();
@@ -124,12 +135,14 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
                 )
                 .await;
                 conn.execs.lock().unwrap().remove(&id);
-                (conn.ui)(UiEvent::Log(match &result {
-                    Ok(Response::ExecExit { timed_out: true, .. }) => "  timed out".to_string(),
-                    Ok(Response::ExecExit { code: Some(c), .. }) => format!("  exit {c}"),
-                    Ok(_) => "  killed".to_string(),
-                    Err(e) => format!("  failed: {e}"),
-                }));
+                let (kind, line) = match &result {
+                    Ok(Response::ExecExit { timed_out: true, .. }) => (Kind::Failed, "  timed out".to_string()),
+                    Ok(Response::ExecExit { code: Some(0), .. }) => (Kind::Done, "  exit 0".to_string()),
+                    Ok(Response::ExecExit { code: Some(c), .. }) => (Kind::Failed, format!("  exit {c}")),
+                    Ok(_) => (Kind::Failed, "  killed".to_string()),
+                    Err(e) => (Kind::Failed, format!("  failed: {e}")),
+                };
+                (conn.ui)(UiEvent::Log(kind, line));
                 reply(&conn, id, result).await;
             });
         }
@@ -149,14 +162,14 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
                 .sessions
                 .open(&shell, cwd.as_deref(), cols, rows, conn.tx.clone());
             if let Ok(session) = &result {
-                log(format!("shell session {session} opened"));
+                log(Kind::Command, format!("shell session {session} opened"));
             }
             reply(conn, id, result.map(|session| Response::SessionOpened { session })).await;
         }
         Request::SessionWrite { session, data } => {
             let text = String::from_utf8_lossy(&data);
             if !text.trim().is_empty() {
-                log(format!("[{session}]> {}", first_line(text.trim())));
+                log(Kind::Command, format!("[{session}]> {}", first_line(text.trim())));
             }
             let result = conn.sessions.write(session, data);
             reply(conn, id, result.map(|_| Response::Ok)).await;
@@ -166,7 +179,7 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
         Request::SessionClose { session } => {
-            log(format!("shell session {session} closed"));
+            log(Kind::Command, format!("shell session {session} closed"));
             let result = conn.sessions.close(session);
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
@@ -178,12 +191,12 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
         | Request::PointerMove { .. }) => conn.screen.request(id, request),
         fs_request => {
             match &fs_request {
-                Request::FsRead { path, offset: 0, .. } => log(format!("read {path}")),
-                Request::FsWrite { path, append: true, .. } => log(format!("append {path}")),
-                Request::FsWrite { path, truncate: true, .. } => log(format!("write {path}")),
-                Request::FsRemove { path, .. } => log(format!("delete {path}")),
-                Request::FsMkdir { path } => log(format!("mkdir {path}")),
-                Request::FsRename { from, to } => log(format!("move {from} -> {to}")),
+                Request::FsRead { path, offset: 0, .. } => log(Kind::Read, format!("read {path}")),
+                Request::FsWrite { path, append: true, .. } => log(Kind::Write, format!("append {path}")),
+                Request::FsWrite { path, truncate: true, .. } => log(Kind::Write, format!("write {path}")),
+                Request::FsRemove { path, .. } => log(Kind::Delete, format!("delete {path}")),
+                Request::FsMkdir { path } => log(Kind::Write, format!("mkdir {path}")),
+                Request::FsRename { from, to } => log(Kind::Write, format!("move {from} -> {to}")),
                 _ => {}
             }
             let conn = conn.clone();

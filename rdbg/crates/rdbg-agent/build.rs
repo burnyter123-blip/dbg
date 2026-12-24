@@ -4,7 +4,7 @@ fn main() {
     if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
         embed_manifest::embed_manifest(
             embed_manifest::new_manifest("Rdbg.Agent")
-                .dpi_awareness(embed_manifest::manifest::DpiAwareness::System),
+                .dpi_awareness(embed_manifest::manifest::DpiAwareness::PerMonitorV2),
         )
         .expect("embed manifest");
         // Made by brand/build.py.

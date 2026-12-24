@@ -51,7 +51,7 @@ pub fn handle(req: Request) -> Result<Response, String> {
             let mut f = fs::File::open(expand(&path)).map_err(|e| with_path(&path, e))?;
             let size = f.metadata().map_err(|e| with_path(&path, e))?.len();
             f.seek(SeekFrom::Start(offset)).map_err(|e| with_path(&path, e))?;
-            let len = (len as usize).min(4 * FILE_CHUNK);
+            let len = (len as usize).min(64 * FILE_CHUNK);
             let mut data = Vec::with_capacity(len);
             f.take(len as u64)
                 .read_to_end(&mut data)

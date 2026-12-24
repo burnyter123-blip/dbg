@@ -6,13 +6,9 @@ mod gui;
 use rdbg_agent::serial::SerialTarget;
 use rdbg_agent::{UiEvent, UiSink};
 use std::sync::Arc;
-use tokio::sync::watch;
 
 pub struct Args {
-    pub address: Option<String>,
-    pub port: u16,
-    /// Use the USB device's serial port instead of the network.
-    pub serial: Option<SerialTarget>,
+    pub serial: SerialTarget,
     pub headless: bool,
     /// Ask for administrator rights first (Windows).
     pub admin: bool,
@@ -20,9 +16,7 @@ pub struct Args {
 
 fn parse_args() -> Args {
     let mut args = Args {
-        address: None,
-        port: rdbg_proto::PORT,
-        serial: None,
+        serial: SerialTarget::Detect,
         headless: !cfg!(windows),
         admin: false,
     };
@@ -32,16 +26,11 @@ fn parse_args() -> Args {
             "--headless" => args.headless = true,
             #[cfg(windows)]
             "--admin" => args.admin = true,
-            "--port" => {
-                if let Some(p) = it.next().and_then(|p| p.parse().ok()) {
-                    args.port = p;
-                }
-            }
             "--serial" => {
-                args.serial = Some(match it.next_if(|next| !next.starts_with('-')) {
+                args.serial = match it.next_if(|next| !next.starts_with('-')) {
                     Some(path) => SerialTarget::Path(path),
                     None => SerialTarget::Detect,
-                });
+                };
             }
             // Administrator rights are requested through programs that do not
             // pass these variables on.
@@ -56,29 +45,25 @@ fn parse_args() -> Args {
             "-h" | "--help" => {
                 println!(
                     "rdbg {} - remote debug agent\n\n\
-                     Usage: rdbg [ADDRESS[:PORT]] [--port N] [--headless]\n       \
-                     rdbg --serial [PATH] [--headless]\n\n\
-                     Without ADDRESS the laptop is found automatically on every network\n\
-                     this machine is connected to.\n\n\
-                     --serial connects through the plugged-in USB device instead of the\n\
-                     network. Without PATH (such as /dev/ttyACM0 or COM3) the device is\n\
-                     found by its USB id. rdbg quits when the device is unplugged.\n\n\
+                     Usage: rdbg [--serial [PATH]] [--headless]\n\n\
+                     Connects through the plugged-in USB device, which is found by its USB\n\
+                     id. --serial PATH (such as /dev/ttyACM0 or COM3) names its port.\n\
+                     rdbg quits when the device is unplugged.\n\n\
                      --admin (Windows) asks for administrator rights first.",
                     env!("CARGO_PKG_VERSION")
                 );
                 std::process::exit(0);
             }
-            other if !other.starts_with('-') => args.address = Some(other.to_string()),
             other => eprintln!("ignoring unknown option {other}"),
         }
     }
     args
 }
 
-fn console_sink(searching: &'static str) -> UiSink {
-    Arc::new(move |event| match event {
-        UiEvent::Searching => eprintln!("{searching}"),
-        UiEvent::Connecting(to) => eprintln!("Connecting to {to} ..."),
+fn console_sink() -> UiSink {
+    Arc::new(|event| match event {
+        UiEvent::Searching => eprintln!("Waiting for the USB device ..."),
+        UiEvent::Connecting(to) => eprintln!("Found the device on {to}. Waiting for the app ..."),
         UiEvent::Connected {
             hub,
             addr,
@@ -87,7 +72,7 @@ fn console_sink(searching: &'static str) -> UiSink {
         UiEvent::Disconnected(why) => eprintln!("Disconnected: {why}"),
         UiEvent::Watched(true) => eprintln!("The screen is being watched."),
         UiEvent::Watched(false) => eprintln!("The screen is no longer watched."),
-        UiEvent::Log(line) => eprintln!("{line}"),
+        UiEvent::Log(_, line) => eprintln!("{line}"),
     })
 }
 
@@ -100,22 +85,8 @@ pub fn run_console(args: Args) {
     );
     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
     runtime.block_on(async {
-        let agent = async {
-            match args.serial {
-                Some(target) => {
-                    let sink = console_sink("Waiting for the USB device ...");
-                    rdbg_agent::serial::run(target, sink).await;
-                }
-                None => {
-                    // The sender must stay alive: a closed channel would end discovery.
-                    let (_manual_tx, manual_rx) = watch::channel(args.address);
-                    let sink = console_sink("Searching for the laptop (rdbg-hub) ...");
-                    rdbg_agent::run(args.port, manual_rx, sink).await;
-                }
-            }
-        };
         tokio::select! {
-            _ = agent => {}
+            _ = rdbg_agent::serial::run(args.serial, console_sink()) => {}
             _ = tokio::signal::ctrl_c() => eprintln!("Quit."),
         }
     });

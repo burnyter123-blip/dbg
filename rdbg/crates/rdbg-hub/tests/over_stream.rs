@@ -1,9 +1,8 @@
-//! Drives an agent over plain byte streams instead of TCP: an in-process pipe,
+//! Drives an agent over the kinds of byte streams there are: an in-process pipe,
 //! and a pseudo terminal that stands in for the USB device's serial port.
 #![cfg(unix)]
 
 use rdbg_agent::serial::{self, SerialTarget};
-use rdbg_hub::client::Peer;
 use rdbg_hub::{Hub, tools};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -57,9 +56,9 @@ async fn exercise(hub: &Arc<Hub>) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn over_a_pipe() {
-    let hub = Hub::offline();
+    let hub = Arc::new(Hub::default());
     let (hub_end, agent_end) = tokio::io::duplex(PIPE_CAPACITY);
-    let serving = tokio::spawn(hub.clone().serve(hub_end, Peer::Stream("pipe".into())));
+    let serving = tokio::spawn(hub.clone().serve(hub_end, "pipe".into()));
     let agent = tokio::spawn(async move {
         rdbg_agent::conn::serve(agent_end, "pipe".into(), &(Arc::new(|_| {}) as _)).await
     });
@@ -123,8 +122,7 @@ async fn attach(hub: &Arc<Hub>, mut device: FakeDevice) -> JoinHandle<FakeDevice
     let forwarding = tokio::spawn(async move {
         loop {
             let (hub_end, device_end) = tokio::io::duplex(PIPE_CAPACITY);
-            let peer = Peer::Stream("device".into());
-            let serve = tokio::spawn(serving.clone().serve(hub_end, peer));
+            let serve = tokio::spawn(serving.clone().serve(hub_end, "device".into()));
             device.forward(device_end).await;
             // An error before the agent said hello is a failed attempt.
             if serve.await.unwrap().unwrap_err().to_string() == "closed by the hub" {
@@ -146,7 +144,7 @@ async fn over_a_serial_port() {
     // The agent is up first and its handshake waits in the device.
     tokio::time::sleep(Duration::from_secs(1)).await;
 
-    let hub = Hub::offline();
+    let hub = Arc::new(Hub::default());
     let forwarding = attach(&hub, device).await;
     exercise(&hub).await;
 

@@ -3,7 +3,7 @@
 use crate::Hub;
 use crate::client::{Client, SessionOutput};
 use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex, readable_errors};
-use rdbg_proto::{Request, Response};
+use rdbg_proto::{FILE_CHUNK, Request, Response};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -195,15 +195,6 @@ pub fn definitions() -> Value {
     ])
 }
 
-pub const INSTRUCTIONS: &str = "rdbg gives you a shell and file access on a client machine that \
-a technician sits in front of. The client runs the rdbg agent, which connected to this laptop \
-over a local network. Start with list_clients to see the machine, its OS and whether the agent \
-has administrator rights. Use run_command for single commands, session_* when state must \
-persist or a program is interactive, file_* for text files and upload/download for whole \
-files. The client may have no internet access. If a task needs administrator rights and the \
-agent does not have them, ask the user to click 'Restart as administrator' in the rdbg window \
-(Windows) or to start rdbg with sudo (Linux).";
-
 // ---- argument helpers ----
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -316,35 +307,12 @@ pub async fn call(hub: &Arc<Hub>, name: &str, args: &Value) -> Result<String, St
 }
 
 async fn list_clients(hub: &Arc<Hub>, args: &Value) -> Result<String, String> {
-    if hub.listen_error.is_some() {
-        return hub.pick(None).map(|_| String::new());
-    }
     if let Some(wait) = opt_u64(args, "wait_s") {
         hub.wait_for_client(Duration::from_secs(wait.min(120))).await;
     }
     let clients = hub.clients();
-    let net_status = hub.net_status.lock().unwrap().clone();
-    let mut net_note = if net_status.is_empty() { String::new() } else { format!("\n{net_status}") };
-    if clients.is_empty() && hub.is_offline() {
-        return hub.pick(None).map(|_| String::new());
-    }
-    let urls = crate::web::urls(hub.port);
-    if clients.is_empty() && crate::web::has_agents() && !urls.is_empty() {
-        net_note.push_str(&format!(
-            "\nIf rdbg is not on the client yet, it can be downloaded there in a browser from \
-             this laptop: {} (use the address on the network both machines share).",
-            urls.join(" or ")
-        ));
-    }
     if clients.is_empty() {
-        return Ok(format!(
-            "No client connected. The hub is listening on port {} (TCP and UDP). Start rdbg on \
-             the client machine; it finds this laptop automatically when both are on the same \
-             network (hotspot, LAN cable, USB network adapter). If it does not, type this \
-             laptop's IP address into the rdbg window and check that the laptop's firewall \
-             allows port {}.{net_note}",
-            hub.port, hub.port
-        ));
+        return hub.pick(None).map(|_| String::new());
     }
     let mut out = String::new();
     for c in clients {
@@ -369,7 +337,6 @@ async fn list_clients(hub: &Arc<Hub>, args: &Value) -> Result<String, String> {
             out.push_str(&format!("  Open shell sessions: {sessions:?}\n"));
         }
     }
-    out.push_str(net_note.trim_start());
     Ok(out)
 }
 
@@ -493,7 +460,7 @@ async fn file_read(client: &Arc<Client>, args: &Value) -> Result<String, String>
     let mut data = Vec::new();
     let mut eof = false;
     while !eof && data.len() < len {
-        let wanted = client.peer.file_chunk().min(len - data.len());
+        let wanted = FILE_CHUNK.min(len - data.len());
         let (chunk, end) = read_chunk(client, path, offset + data.len() as u64, wanted).await?;
         eof = end || chunk.is_empty();
         data.extend_from_slice(&chunk);
@@ -521,7 +488,7 @@ async fn write_all(
     append: bool,
 ) -> Result<(), String> {
     let mut offset = 0u64;
-    let mut chunks = data.chunks(client.peer.file_chunk());
+    let mut chunks = data.chunks(FILE_CHUNK);
     // An empty file still needs one request to create or truncate it.
     let mut chunk = chunks.next().unwrap_or(&[]);
     loop {
@@ -558,7 +525,7 @@ async fn read_all(client: &Arc<Client>, path: &str, max: usize) -> Result<Vec<u8
     let mut data = Vec::new();
     loop {
         let offset = data.len() as u64;
-        let (chunk, eof) = read_chunk(client, path, offset, client.peer.file_chunk()).await?;
+        let (chunk, eof) = read_chunk(client, path, offset, FILE_CHUNK).await?;
         data.extend_from_slice(&chunk);
         if eof || chunk.is_empty() {
             return Ok(data);
@@ -642,7 +609,7 @@ async fn upload(client: &Arc<Client>, args: &Value) -> Result<String, String> {
     let mut file = std::fs::File::open(local).map_err(|e| format!("{local}: {e}"))?;
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
-    let mut buf = vec![0u8; client.peer.file_chunk()];
+    let mut buf = vec![0u8; FILE_CHUNK];
     loop {
         let mut n = 0;
         while n < buf.len() {
@@ -696,7 +663,7 @@ async fn download(client: &Arc<Client>, args: &Value) -> Result<String, String> 
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
     loop {
-        let (data, eof) = read_chunk(client, remote, offset, client.peer.file_chunk()).await?;
+        let (data, eof) = read_chunk(client, remote, offset, FILE_CHUNK).await?;
         file.write_all(&data).map_err(|e| format!("{local}: {e}"))?;
         hasher.update(&data);
         offset += data.len() as u64;

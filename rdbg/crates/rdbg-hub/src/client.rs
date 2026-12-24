@@ -4,11 +4,10 @@ use crate::text::Capture;
 use anyhow::{Context, Result, bail};
 use rdbg_proto::secure::{FrameReader, FrameWriter};
 use rdbg_proto::{
-    AgentInfo, AgentMsg, DEVICE_FILE_CHUNK, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Request,
+    AgentInfo, AgentMsg, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Request,
     Area, Picture, Response, ScreenUpdate, Size, Stream,
 };
 use std::collections::HashMap;
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -65,46 +64,11 @@ pub struct SessionOutput {
     pub exited: Option<Option<i32>>,
 }
 
-/// Where an agent is connected.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Peer {
-    Network(SocketAddr),
-    /// Any other byte stream, named after its origin (such as a serial port).
-    Stream(String),
-}
-
-impl Peer {
-    /// Whether both lead to the same place. A new TCP connection from the same
-    /// machine uses another port number.
-    pub fn same_place(&self, other: &Peer) -> bool {
-        match (self, other) {
-            (Peer::Network(a), Peer::Network(b)) => a.ip() == b.ip(),
-            _ => self == other,
-        }
-    }
-
-    /// How much of a file to put into one message.
-    pub fn file_chunk(&self) -> usize {
-        match self {
-            Peer::Network(_) => FILE_CHUNK,
-            Peer::Stream(_) => DEVICE_FILE_CHUNK,
-        }
-    }
-}
-
-impl std::fmt::Display for Peer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Peer::Network(addr) => addr.fmt(f),
-            Peer::Stream(name) => name.fmt(f),
-        }
-    }
-}
-
 pub struct Client {
     pub name: String,
     pub info: AgentInfo,
-    pub peer: Peer,
+    /// Names the byte stream to the agent, such as a serial port.
+    pub peer: String,
     pub fingerprint: String,
     pub connected: Instant,
     tx: mpsc::Sender<HubMsg>,
@@ -125,7 +89,7 @@ impl Client {
     pub fn new<W>(
         name: String,
         info: AgentInfo,
-        peer: Peer,
+        peer: String,
         fingerprint: String,
         mut writer: FrameWriter<W>,
     ) -> Arc<Client>
@@ -377,7 +341,7 @@ impl Client {
         loop {
             let request = Request::ScreenshotRead {
                 offset: jpeg.len() as u32,
-                len: self.peer.file_chunk() as u32,
+                len: FILE_CHUNK as u32,
             };
             match self.request(request).await? {
                 Response::Data { data, eof } => {

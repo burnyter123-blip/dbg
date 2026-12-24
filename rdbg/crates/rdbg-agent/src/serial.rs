@@ -1,6 +1,6 @@
 //! Serial transport: reach the hub through the USB device's CDC port.
 
-use crate::{UiEvent, UiSink, conn};
+use crate::{Kind, UiEvent, UiSink, conn};
 use anyhow::{Context, Result, bail};
 use std::time::Duration;
 use tokio_serial::{SerialPortBuilderExt, SerialPortType, SerialStream};
@@ -24,11 +24,12 @@ pub enum SerialTarget {
 /// Returns once a port that was in use is gone: the device was unplugged.
 pub async fn run(target: SerialTarget, ui: UiSink) {
     let mut opened: Option<String> = None;
+    let mut waiting = false;
     loop {
         let path = match &opened {
             Some(path) if is_present(path) => path.clone(),
             Some(path) => {
-                ui(UiEvent::Log(format!("{path} was unplugged")));
+                ui(UiEvent::Log(Kind::Note, format!("{path} was unplugged")));
                 return;
             }
             None => {
@@ -39,7 +40,9 @@ pub async fn run(target: SerialTarget, ui: UiSink) {
                 }
             }
         };
-        ui(UiEvent::Connecting(path.clone()));
+        if !waiting {
+            ui(UiEvent::Connecting(path.clone()));
+        }
         let result = match open(&path) {
             Ok(stream) => {
                 opened = Some(path.clone());
@@ -47,11 +50,15 @@ pub async fn run(target: SerialTarget, ui: UiSink) {
             }
             Err(e) => Err(e),
         };
-        let reason = match result {
-            Ok(()) => "connection closed".to_string(),
-            Err(e) => format!("{e:#}"),
-        };
-        ui(UiEvent::Disconnected(reason));
+        // Nobody has connected to the device yet, which is no problem.
+        waiting = result.as_ref().is_err_and(|e| e.is::<conn::NoHandshake>());
+        if !waiting {
+            let reason = match result {
+                Ok(()) => "connection closed".to_string(),
+                Err(e) => format!("{e:#}"),
+            };
+            ui(UiEvent::Disconnected(reason));
+        }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
@@ -79,7 +86,7 @@ async fn wait_for_device(ui: &UiSink) -> String {
             Err(e) => {
                 let problem = format!("{e:#}");
                 if problem != reported {
-                    ui(UiEvent::Log(problem.clone()));
+                    ui(UiEvent::Log(Kind::Problem, problem.clone()));
                     reported = problem;
                 }
             }

@@ -9,7 +9,7 @@
 use crate::writer::Writer;
 use crate::{Outgoing, Sink};
 use rdbg_hub::Hub;
-use rdbg_hub::client::{Client, Peer};
+use rdbg_hub::client::Client;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -177,7 +177,7 @@ async fn serve(
 ) {
     let (hub_end, link_end) = tokio::io::duplex(16 * 1024);
     let (mut from_hub, mut to_hub) = tokio::io::split(link_end);
-    let mut serving = tokio::spawn(hub.clone().serve(hub_end, Peer::Stream("USB device".into())));
+    let mut serving = tokio::spawn(hub.clone().serve(hub_end, "USB device".into()));
     let inbound = async {
         while let Some(bytes) = received.recv().await {
             if to_hub.write_all(&bytes).await.is_err() {

@@ -431,6 +431,7 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   pipe).
 - Agent exec / PTY / fs / sysinfo / elevation / process-tree kill — reused; only
   the transport changes.
-- `rdbg-hub` (stdio MCP, TCP listener, download page, autonet) — **replaced**:
+- `rdbg-hub`: only its library is left. The program (stdio MCP, TCP listener,
+  download page, autonet) is **replaced**:
   the tool surface moves into the app's MCP server; the device replaces the
   listener and download page.

@@ -1,14 +1,12 @@
-//! Minimal MCP server: JSON-RPC handling shared by every transport, and the
-//! stdio transport (newline-delimited JSON-RPC 2.0).
+//! Minimal MCP server: JSON-RPC handling for whichever transport
+//! carries the messages.
 
-use crate::{Hub, tools};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 
@@ -39,20 +37,6 @@ pub trait ToolSet: Send + Sync + 'static {
     /// stop the work.
     fn call(&self, name: &str, args: &Value)
     -> impl Future<Output = Result<Output, String>> + Send;
-}
-
-impl ToolSet for Arc<Hub> {
-    fn instructions(&self) -> String {
-        tools::INSTRUCTIONS.to_string()
-    }
-
-    fn definitions(&self) -> Value {
-        tools::definitions()
-    }
-
-    async fn call(&self, name: &str, args: &Value) -> Result<Output, String> {
-        tools::call(self, name, args).await.map(Output::from)
-    }
 }
 
 /// A connection and a request id on it. Two connections can use the same ids.
@@ -162,47 +146,4 @@ impl<T: ToolSet> Server<T> {
             }}))
         })
     }
-}
-
-/// Serve MCP on stdin/stdout until stdin closes.
-pub async fn serve_stdio(hub: Arc<Hub>) {
-    let server = Server::new(hub);
-    let (out_tx, mut out_rx) = mpsc::channel::<Value>(64);
-    let writer = tokio::spawn(async move {
-        let mut stdout = tokio::io::stdout();
-        while let Some(msg) = out_rx.recv().await {
-            let mut line = msg.to_string();
-            line.push('\n');
-            if stdout.write_all(line.as_bytes()).await.is_err() || stdout.flush().await.is_err() {
-                break;
-            }
-        }
-    });
-    let mut calls = tokio::task::JoinSet::new();
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        while calls.try_join_next().is_some() {}
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str(&line) {
-            Ok(message) => server.accept("stdio", message),
-            Err(e) => Some(Box::pin(std::future::ready(Some(parse_error(e)))) as Reply),
-        };
-        if let Some(reply) = reply {
-            let out_tx = out_tx.clone();
-            calls.spawn(async move {
-                if let Some(reply) = reply.await {
-                    let _ = out_tx.send(reply).await;
-                }
-            });
-        }
-    }
-    // Replies that are ready still go out; running tool calls get no more time.
-    drop(out_tx);
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while calls.join_next().await.is_some() {}
-        let _ = writer.await;
-    })
-    .await;
 }

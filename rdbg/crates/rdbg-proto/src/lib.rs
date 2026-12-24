@@ -1,29 +1,20 @@
-//! Wire protocol shared by the rdbg agent (client machine) and hub (laptop).
+//! Wire protocol shared by the rdbg agent (client machine) and hub (in the app).
 //!
-//! Discovery: the agent sends [`DISCOVER_MAGIC`] over UDP (IPv4 broadcast and
-//! IPv6 link-local multicast); the hub answers with [`ANNOUNCE_MAGIC`], its TCP
-//! port (u16 BE) and its hostname.
-//!
-//! Transport: the agent connects over TCP and runs a Noise NN handshake as
-//! initiator. Afterwards both sides exchange postcard-encoded [`HubMsg`] /
-//! [`AgentMsg`] values in encrypted frames (see [`secure`]).
+//! Transport: any byte stream, such as the one through the USB device. The agent
+//! runs a Noise NN handshake as initiator. Afterwards both sides exchange
+//! postcard-encoded [`HubMsg`] / [`AgentMsg`] values in encrypted frames (see
+//! [`secure`]).
 
 pub mod secure;
 pub mod stall;
 
 use serde::{Deserialize, Serialize};
 
-/// Default TCP and UDP port of the hub.
-pub const PORT: u16 = 47600;
 pub const PROTOCOL_VERSION: u32 = 2;
-pub const DISCOVER_MAGIC: &[u8] = b"RDBG1?";
-pub const ANNOUNCE_MAGIC: &[u8] = b"RDBG1!";
 
-/// Chunk size used for file transfers over the network.
-pub const FILE_CHUNK: usize = 256 * 1024;
-/// Chunk size used for file transfers through the USB device. Its Bluetooth
+/// Chunk size used for file transfers. The USB device's Bluetooth
 /// link carries about 12 KB/s and every other message waits for the chunk.
-pub const DEVICE_FILE_CHUNK: usize = 16 * 1024;
+pub const FILE_CHUNK: usize = 16 * 1024;
 /// Largest piece of command or shell output in one message, for the same reason.
 pub const OUTPUT_CHUNK: usize = 4 * 1024;
 
@@ -31,22 +22,6 @@ pub const OUTPUT_CHUNK: usize = 4 * 1024;
 pub const PING_INTERVAL_SECS: u64 = 5;
 /// A side that hears nothing for this long considers the link dead.
 pub const DEAD_AFTER_SECS: u64 = 20;
-
-pub fn encode_announce(tcp_port: u16, hostname: &str) -> Vec<u8> {
-    let mut v = ANNOUNCE_MAGIC.to_vec();
-    v.extend_from_slice(&tcp_port.to_be_bytes());
-    v.extend_from_slice(hostname.as_bytes());
-    v
-}
-
-pub fn decode_announce(buf: &[u8]) -> Option<(u16, String)> {
-    let rest = buf.strip_prefix(ANNOUNCE_MAGIC)?;
-    if rest.len() < 2 {
-        return None;
-    }
-    let port = u16::from_be_bytes([rest[0], rest[1]]);
-    Some((port, String::from_utf8_lossy(&rest[2..]).into_owned()))
-}
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct AgentInfo {
@@ -277,13 +252,6 @@ pub fn hostname() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn announce_roundtrip() {
-        let b = encode_announce(1234, "laptop");
-        assert_eq!(decode_announce(&b), Some((1234, "laptop".to_string())));
-        assert_eq!(decode_announce(b"nope"), None);
-    }
 
     #[test]
     fn message_roundtrip() {

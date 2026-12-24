@@ -75,7 +75,7 @@ pub struct Core {
 impl Core {
     /// Must be called inside a tokio runtime.
     pub fn new(sink: Sink) -> Arc<Core> {
-        let hub = Hub::offline();
+        let hub = Arc::new(Hub::default());
         let turn = writer::Turn::default();
         let data = Writer::new(Channel::Data, sink.clone(), turn.clone());
         Arc::new(Core {
