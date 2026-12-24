@@ -16,6 +16,7 @@ import 'first_page.dart';
 import 'input_page.dart';
 import 'navigation.dart';
 import 'rescue_check_page.dart';
+import 'rescue_clone_page.dart';
 import 'rescue_files_page.dart';
 import 'rescue_repair_page.dart';
 import 'scope.dart';
@@ -257,6 +258,7 @@ class _ShellState extends State<Shell>
     AppPage.settings => const SettingsPage(),
     AppPage.rescueCheck => const RescueCheckPage(),
     AppPage.rescueFiles => const RescueFilesPage(),
+    AppPage.rescueClone => const RescueClonePage(),
     AppPage.rescueRepair => const RescueRepairPage(),
   };
 

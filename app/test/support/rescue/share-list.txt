@@ -1,0 +1,1 @@
+share	//nas.local/backup	/run/rescue-shares/1	5.0 GB free	open

@@ -1,0 +1,7 @@
+job	clone	running	5	3
+out	clone	3	step	Looking at both disks
+out	clone	3	step	Copying
+out	clone	3	total	1062494208
+out	clone	3	done	135458000	50638000	18	0
+alive
+out	clone	3	done	220364000	54921375	15	0

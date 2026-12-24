@@ -46,7 +46,17 @@ extension RescueRecords on Iterable<RescueRecord> {
   RescueRecord? newest(String kind) => of(kind).lastOrNull;
 }
 
-enum RescueKind { score, check, page, files, repair }
+enum RescueKind {
+  score,
+  check,
+  page,
+  files,
+  clone,
+  repair;
+
+  /// They write to a disk, so the PC runs only one of them at a time.
+  bool get writes => this == files || this == clone || this == repair;
+}
 
 /// A tool that the rescue system offers, as it describes itself.
 @immutable
@@ -272,6 +282,11 @@ class Rescue extends ChangeNotifier {
 
   RescueJob? job(RescueModule module) => _jobs[module.id];
 
+  /// The copy, clone or repair that runs.
+  RescueModule? get writing => modules
+      .where((module) => module.kind.writes && isRunning(module))
+      .firstOrNull;
+
   bool isRunning(RescueModule module) => job(module)?.isRunning ?? false;
 
   /// Stays until the next run has ended.
@@ -473,6 +488,15 @@ class Rescue extends ChangeNotifier {
   ]) => _tellJobs(['start', module.id, ...arguments]);
 
   Future<void> stop(RescueModule module) => _tellJobs(['stop', module.id]);
+
+  /// Opens a network share on the PC. [password] is in no command, and neither
+  /// the activity nor Claude see it.
+  Future<void> openShare(String address, String user, String password) =>
+      _backend.call('share_open', {
+        'address': address,
+        'user': user,
+        'password': password,
+      });
 
   Future<void> _tellJobs(List<String> words) async {
     final (:records, :code) = await run(

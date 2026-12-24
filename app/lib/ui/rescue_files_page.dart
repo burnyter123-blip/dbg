@@ -9,6 +9,7 @@ import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
 import 'rescue_parts.dart';
+import 'rescue_shares.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -56,15 +57,13 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   RescueModule get _module => _rescue.ofKind(RescueKind.files)!;
 
   /// Goes to [step] and asks the PC with [command] what to show there.
-  Future<void> _ask(_Step step, List<String> command) async {
+  Future<void> _ask(_Step step, String command) async {
     final request = ++_request;
     _step = step;
     _records = null;
     _problem = null;
     try {
-      final (:records, code: _) = await _rescue.run(
-        command.map(Rescue.quote).join(' '),
-      );
+      final (:records, code: _) = await _rescue.run(command);
       if (!mounted || request != _request) return;
       setState(() {
         _records = records;
@@ -78,16 +77,22 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
 
   void _showVolumes() {
     _chosen.clear();
-    unawaited(_ask(_Step.volumes, const ['rescue-files', 'volumes']));
+    unawaited(_ask(_Step.volumes, 'rescue-files volumes'));
   }
 
   void _showFolder(String folder) {
     _folder = folder;
-    unawaited(_ask(_Step.folders, ['rescue-copy', '--list', folder]));
+    unawaited(
+      _ask(_Step.folders, 'rescue-copy --list ${Rescue.quote(folder)}'),
+    );
   }
 
-  void _showTargets() =>
-      unawaited(_ask(_Step.targets, ['rescue-files', 'targets', _volume![0]]));
+  void _showTargets() => unawaited(
+    _ask(
+      _Step.targets,
+      'rescue-files targets ${Rescue.quote(_volume![0])}; rescue-share list',
+    ),
+  );
 
   Future<void> _openVolume(RescueRecord volume) async {
     final all = _records;
@@ -155,21 +160,9 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   }
 
   Future<void> _askShare() async {
-    final address = await askText(
-      context,
-      title: 'Network share',
-      note:
-          'Write it as //server/share, or as server:/folder for NFS. If the '
-          'share needs a password, start the copy on the screen of the PC: '
-          'the app does not send passwords.',
-      action: 'Go on',
-      initial: '//',
-      keyboard: TextInputType.url,
-    );
+    final address = await openShare(context);
     if (address == null || !mounted) return;
-    if (!RegExp(r'^(//[^/\s]+/.+|[^/:\s]+:/.*)$').hasMatch(address)) {
-      return showMessage(context, 'Write it as //server/share.');
-    }
+    setState(_showTargets);
     await _copyTo(address, address);
   }
 
@@ -220,37 +213,6 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
     );
   }
 
-  Widget _busy(String text) => Inset(
-    top: 20,
-    child: Row(
-      children: [
-        const Busy(),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: context.text.bodyLarge)),
-      ],
-    ),
-  );
-
-  Widget _quiet(String text) => Inset(
-    top: 20,
-    child: Text(
-      text,
-      style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
-    ),
-  );
-
-  Widget _again(VoidCallback onPressed) => Inset(
-    top: 20,
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Pill(
-        icon: Lucide.refreshCw,
-        label: 'Look again',
-        onPressed: () => setState(onPressed),
-      ),
-    ),
-  );
-
   List<Widget> _volumes(RescueModule module) {
     final volumes = _records?.of('volume').toList();
     final readable = [...?volumes?.where((volume) => volume[3] == 'readable')];
@@ -260,9 +222,9 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
       if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 12),
       if (volumes == null && _problem == null)
-        _busy('Looking at the volumes')
+        const BusyLine('Looking at the volumes')
       else if (volumes != null && readable.isEmpty)
-        _quiet('No volume can be read here.'),
+        const QuietLine('No volume can be read here.'),
       for (final volume in readable)
         LineButton(
           icon: Lucide.hardDrive,
@@ -278,7 +240,8 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
           isMuted: true,
           trailing: null,
         ),
-      if (volumes != null || _problem != null) _again(_showVolumes),
+      if (volumes != null || _problem != null)
+        LookAgain(onPressed: () => setState(_showVolumes)),
     ];
   }
 
@@ -302,9 +265,9 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
       if (_problem case final problem?)
         Inset(top: 12, child: Note(problem))
       else if (_records == null)
-        _busy('Reading the folder')
+        const BusyLine('Reading the folder')
       else if (entries.isEmpty)
-        _quiet('This folder is empty.'),
+        const QuietLine('This folder is empty.'),
       for (final entry in entries) _entry(entry),
     ];
   }
@@ -318,8 +281,8 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
       title: entry[0].replaceAll(RegExp(r'\s'), ' '),
       subtitle: isFolder ? null : formatDiskSize(entry.number(1)),
       isSelected: choice != null,
-      end: _Tick(
-        name: entry[0],
+      end: TickBox(
+        label: 'Copy ${entry[0]}',
         isOn: choice != null,
         // With the folder around it, it cannot be left out.
         onTap: choice != null && choice != path ? null : () => _toggle(path),
@@ -343,8 +306,10 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
       ),
       if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 12),
-      if (_records == null && _problem == null) _busy('Looking for USB disks'),
-      if (targets != null && targets.isEmpty) _quiet('There is no USB disk.'),
+      if (_records == null && _problem == null)
+        const BusyLine('Looking for USB disks'),
+      if (targets != null && targets.isEmpty)
+        const QuietLine('There is no USB disk.'),
       for (final target in targets ?? const <RescueRecord>[])
         LineButton(
           icon: Lucide.usb,
@@ -352,11 +317,10 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
           subtitle: target[2],
           onTap: () => _copyTo(target[0], target[1]),
         ),
-      LineButton(
-        icon: Lucide.network,
-        title: 'Network share',
-        subtitle: 'A folder of another PC or a NAS',
-        onTap: _askShare,
+      ...shareLines(
+        _records,
+        onShare: (share) => _copyTo(share[0], share[0]),
+        onOpen: _askShare,
       ),
       LineButton(
         icon: Lucide.arrowLeft,
@@ -364,36 +328,10 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
         trailing: null,
         onTap: () => setState(() => _showFolder(_folder)),
       ),
-      if (_records != null || _problem != null) _again(_showTargets),
+      if (_records != null || _problem != null)
+        LookAgain(onPressed: () => setState(_showTargets)),
     ];
   }
-}
-
-/// The box of a file. Large enough for a finger, next to a line that opens.
-class _Tick extends StatelessWidget {
-  const _Tick({required this.name, required this.isOn, required this.onTap});
-
-  final String name;
-  final bool isOn;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      checked: isOn,
-      label: 'Copy $name',
-      child: IconButton(
-        onPressed: onTap,
-        icon: Icon(
-          isOn ? Lucide.squareCheck : Lucide.square,
-          size: context.isTouch ? 22 : 18,
-          color: onTap == null || !isOn
-              ? context.palette.faint
-              : context.palette.ink,
-        ),
-      ),
-    ),
-  );
 }
 
 /// A copy that runs, and then its result.
@@ -428,12 +366,7 @@ class _Copy extends StatelessWidget {
     final left = part > 0.01 && took >= 5 ? took / part - took : null;
     return [
       '${formatDiskSize(done)} of ${formatDiskSize(total)}',
-      if (left != null)
-        left < 60
-            ? 'less than a minute left'
-            : left < 5400
-            ? 'about ${(left / 60).round()} min left'
-            : 'about ${(left / 3600).toStringAsFixed(1)} hours left',
+      if (left != null) timeLeft(left),
     ].join(', ');
   }
 
@@ -471,7 +404,6 @@ class _Copy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final part = copiedPart(job);
     final total = job.records.newest('total')?.number(0) ?? 0;
     final isSaving =
@@ -489,19 +421,7 @@ class _Copy extends StatelessWidget {
       children: [
         PageIntro(title: title, text: text),
         if (job.isRunning) ...[
-          Inset(
-            top: 24,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: isSaving ? 1 : part ?? 0,
-                minHeight: 6,
-                color: palette.main,
-                backgroundColor: palette.fill,
-                semanticsLabel: 'Copied',
-              ),
-            ),
-          ),
+          CopyBar(isSaving ? 1 : part ?? 0),
           Inset(
             top: 10,
             child: Text(

@@ -111,6 +111,10 @@ String describeArguments(Map<String, Object?> arguments) => [
       words: now('Typing the password again', 'Typed the password again'),
       object: '',
     ),
+    'share_open' => (
+      words: now('Opening the share', 'Opened the share'),
+      object: text('address'),
+    ),
     'type_steps' => (
       words: now('Typing an action', 'Typed an action'),
       object: '',

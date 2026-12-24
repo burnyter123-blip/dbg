@@ -128,6 +128,8 @@ system_name() {
         ntfs) echo NTFS ;;
         BitLocker) echo "BitLocker, locked" ;;
         crypto_LUKS) echo "LUKS, locked" ;;
+        LVM2_member) echo LVM ;;
+        linux_raid_member) echo RAID ;;
         -) echo "nothing known" ;;
         *) echo "$1" ;;
     esac

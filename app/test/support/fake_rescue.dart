@@ -58,10 +58,13 @@ class FakeRescue {
             .where((entry) => command.startsWith(entry.key))
             .map((entry) => entry.value)
             .firstOrNull ??
-        _usual(command);
+        _usualOfAll(command);
     _send(stream, lines);
     return code;
   }
+
+  static (List<String>, int) _usualOfAll(String commands) =>
+      ([for (final command in commands.split('; ')) ..._usual(command).$1], 0);
 
   static (List<String>, int) _usual(String command) =>
       switch (command.split(' ').take(2).join(' ')) {
@@ -70,6 +73,19 @@ class FakeRescue {
         'rescue-files open' => (rescueSample('files-open'), 0),
         'rescue-files targets' => (rescueSample('files-targets'), 0),
         'rescue-copy --list' => (rescueSample('copy-list'), 0),
+        'rescue-share list' => (rescueSample('share-list'), 0),
+        'rescue-clone sources' => (rescueSample('clone-sources'), 0),
+        'rescue-clone targets' => (rescueSample('clone-targets'), 0),
+        'rescue-clone plan' => (
+          rescueSample(
+            command.contains('.img')
+                ? 'clone-plan-image'
+                : command.contains('keep-size')
+                ? 'clone-plan-options'
+                : 'clone-plan',
+          ),
+          0,
+        ),
         'rescue-repair find' => (rescueSample('repair-find'), 0),
         'rescue-repair plan' => (rescueSample('repair-plan-uefi'), 0),
         'rescue-job start' => (rescueSample('start-started'), 0),

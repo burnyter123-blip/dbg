@@ -11,4 +11,5 @@ module	starts	check	Start entries	What this PC starts	list-ordered	auto	Check ag
 module	messages	check	Messages	Messages of the hardware	message-square-warning	auto	Check again	Checking		The errors that the hardware reported since the start.
 module	crashes	page	Windows crashes	Why did Windows crash	grid2x2	open	Look again	Reading the log of Windows		Reads the log of Windows and explains its stop codes.
 module	files	files	Rescue files	Rescue files	folder	ask	Copy	Copying		Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read.
+module	clone	clone	Clone disk	Clone a disk	copy	ask	Clone	Cloning		Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read.
 module	repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again. This is the only tool here that writes to a disk of this PC, and it asks first.

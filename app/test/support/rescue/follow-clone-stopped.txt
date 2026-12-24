@@ -1,0 +1,8 @@
+job	clone	stopped	6	4
+out	clone	4	step	Looking at both disks
+out	clone	4	step	Copying
+out	clone	4	total	1062494208
+out	clone	4	done	217219000	52512718	16	0
+out	clone	4	error	The clone was stopped.
+out	clone	4	incomplete	QEMU HARDDISK (disk 4) is not a complete clone. It has no partition table, so no PC can start from it.
+alive

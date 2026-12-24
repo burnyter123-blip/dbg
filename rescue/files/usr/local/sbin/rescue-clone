@@ -65,9 +65,6 @@ parts_of() {
 
 # Which disks can take part.
 
-# Volumes of LVM that were only shown are put away again.
-hide_volume_groups() { vgchange -qq -an >/dev/null 2>&1; }
-
 # What a person opened to look at files does not count: only that is mounted
 # below /run/rescue, and only to be read.
 other_mounts() {
@@ -76,12 +73,14 @@ other_mounts() {
         for used in $device $loops; do findmnt -rno TARGET -S "$used"; done
     done | grep -v '^/run/rescue/'
 }
+# Rescue files shows volumes of LVM, but only to be read. Those do not count.
 is_in_use() {
-    [ -n "$(other_mounts "$1")" ] || grep -qE "^${1}(p?[0-9]+)? " /proc/swaps || lsblk -nro TYPE "$1" | grep -qvE '^(disk|part)$'
+    [ -n "$(other_mounts "$1")" ] || grep -qE "^${1}(p?[0-9]+)? " /proc/swaps || lsblk -nro TYPE,RO "$1" | grep -qvE '^(disk|part) |^lvm 1$'
 }
 put_away() {
     lsblk -nrpo NAME "$1" | while read -r device; do forget_volume "$device"; done
-    hide_volume_groups
+    lsblk -nrpo NAME,TYPE,RO "$1" | awk '$2 == "lvm" && $3 == 1 {print $1}' | sort -u | xargs -r lvchange -qq -an >/dev/null 2>&1
+    udevadm settle -t 5
 }
 
 # Why a disk cannot be the target, or nothing.
@@ -111,7 +110,6 @@ suggest_name() { tell suggest "$(short_name "$1" | tr -cd 'A-Za-z0-9 ._-') $(dat
 
 show_targets() {
     from=$1
-    hide_volume_groups
     for disk in $(disks); do
         [ "$disk" = "$(home_disk "$from")" ] && continue
         why=$(not_a_target "$disk")
@@ -458,7 +456,6 @@ inspect() {
         case $option in everything | check | keep-size) ;; *) refuse "There is no option $option." ;; esac
     done
     mkdir -p "$work"
-    hide_volume_groups
     check_target
     check_source
     make_map
@@ -609,7 +606,8 @@ compare() {
 
 clear_target() {
     put_away "$target_disk"
-    [ -z "$(not_a_target "$target_disk")" ] || refuse "The target is in use now. Nothing was changed."
+    [ -z "$(not_a_target "$target_disk")" ] && ! lsblk -nro TYPE "$target_disk" | grep -qvE '^(disk|part)$' ||
+        refuse "The target is in use now. Nothing was changed."
     wipefs -qaf "$target_disk" >/dev/null 2>&1
     dd if=/dev/zero of="$target_disk" bs=$head count=1 conv=fsync status=none 2>/dev/null || failed "The target cannot be written. Is it write-protected?"
     blockdev --rereadpt "$target_disk" 2>/dev/null

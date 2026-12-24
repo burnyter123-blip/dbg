@@ -1,0 +1,17 @@
+job	clone	ended	31	3
+out	clone	3	step	Looking at both disks
+out	clone	3	step	Copying
+out	clone	3	total	1062494208
+out	clone	3	done	1062494208	0		0
+out	clone	3	step	Writing the rest to the target
+out	clone	3	step	Comparing source and target
+out	clone	3	total	1062494208
+out	clone	3	done	1062494208	88541184	0	0
+out	clone	3	same
+out	clone	3	final
+out	clone	3	step	Finishing
+out	clone	3	step	Using the whole target
+out	clone	3	note	Windows checks the volume when it starts the first time. Let it finish.
+out	clone	3	note	The recovery partition of Windows has moved. In Windows, reagentc /info shows if it is on; reagentc /enable turns it on again.
+out	clone	3	ready	The clone is ready.
+alive

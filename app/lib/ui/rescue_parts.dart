@@ -11,6 +11,7 @@ import 'widgets.dart';
 /// The rescue system names its icons. Those of the checks are not shown.
 IconData rescueIcon(RescueModule module) => switch (module.icon) {
   'folder' => Lucide.folder,
+  'copy' => Lucide.copy,
   'grid2x2' => Lucide.grid2x2,
   'life-buoy' => Lucide.lifeBuoy,
   _ => Lucide.listChecks,
@@ -28,6 +29,7 @@ IconData? partIcon(String name) => switch (name) {
   'hard-drive' => Lucide.hardDrive,
   'thermometer' => Lucide.thermometer,
   'gauge' => Lucide.gauge,
+  'file' => Lucide.file,
   _ => null,
 };
 
@@ -37,6 +39,7 @@ extension RescuePages on RescueModule {
     RescueKind.check ||
     RescueKind.page => AppPage.rescueCheck,
     RescueKind.files => AppPage.rescueFiles,
+    RescueKind.clone => AppPage.rescueClone,
     RescueKind.repair => AppPage.rescueRepair,
   };
 
@@ -49,17 +52,135 @@ extension RescuePages on RescueModule {
 String? rescueProgress(Rescue rescue, RescueModule module) {
   final job = rescue.job(module);
   if (job == null || !job.isRunning) return null;
-  if (module.kind != RescueKind.files) return 'Runs';
+  if (module.kind == RescueKind.repair) return 'Runs';
   final part = copiedPart(job);
   return part == null ? 'Runs' : '${(part * 100).floor()}%';
 }
 
-/// From 0 to 1. Null while the files are being counted.
+/// From 0 to 1. Null as long as the size is not known.
 double? copiedPart(RescueJob job) {
   final total = job.records.newest('total')?.number(0);
   if (total == null) return null;
-  final done = job.records.newest('done')?.number(0) ?? 0;
-  return total == 0 ? 0 : (done / total).clamp(0, 1);
+  // A clone that is compared begins again with a new total.
+  final last = job.records.lastWhere(
+    (record) => record.kind == 'total' || record.kind == 'done',
+  );
+  if (last.kind == 'total') return 0;
+  return total == 0 ? 1 : (last.number(0) / total).clamp(0, 1).toDouble();
+}
+
+/// Shows how far a copy or a clone is.
+class CopyBar extends StatelessWidget {
+  const CopyBar(this.part, {super.key});
+
+  final double part;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 24,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: LinearProgressIndicator(
+        value: part,
+        minHeight: 6,
+        color: context.palette.main,
+        backgroundColor: context.palette.fill,
+        semanticsLabel: 'Copied',
+      ),
+    ),
+  );
+}
+
+String timeLeft(num seconds) => seconds < 60
+    ? 'less than a minute left'
+    : seconds < 5400
+    ? 'about ${(seconds / 60).round()} min left'
+    : 'about ${(seconds / 3600).toStringAsFixed(1)} hours left';
+
+/// The PC is asked for something.
+class BusyLine extends StatelessWidget {
+  const BusyLine(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 20,
+    child: Row(
+      children: [
+        const Busy(),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: context.text.bodyLarge)),
+      ],
+    ),
+  );
+}
+
+/// In place of a list that is empty.
+class QuietLine extends StatelessWidget {
+  const QuietLine(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 20,
+    child: Text(
+      text,
+      style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
+    ),
+  );
+}
+
+class LookAgain extends StatelessWidget {
+  const LookAgain({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 20,
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Pill(
+        icon: Lucide.refreshCw,
+        label: 'Look again',
+        onPressed: onPressed,
+      ),
+    ),
+  );
+}
+
+/// The box of a line. Large enough for a finger.
+class TickBox extends StatelessWidget {
+  const TickBox({
+    super.key,
+    required this.label,
+    required this.isOn,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isOn;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      checked: isOn,
+      label: label,
+      child: IconButton(
+        onPressed: onTap,
+        icon: Icon(
+          isOn ? Lucide.squareCheck : Lucide.square,
+          size: context.isTouch ? 22 : 18,
+          color: onTap == null || !isOn
+              ? context.palette.faint
+              : context.palette.ink,
+        ),
+      ),
+    ),
+  );
 }
 
 /// The state of a check: what it found, that it runs, or that it never did.
@@ -112,6 +233,12 @@ class RescueFrame extends StatelessWidget {
   final Widget? bottom;
   final WidgetBuilder builder;
 
+  static const _writingPages = {
+    AppPage.rescueFiles,
+    AppPage.rescueClone,
+    AppPage.rescueRepair,
+  };
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -133,6 +260,22 @@ class RescueFrame extends StatelessWidget {
                 onPressed: state.rescue.look,
                 child: const FitText('Try again'),
               ),
+          ],
+        ),
+      );
+    }
+    final other = state.rescue.writing;
+    if (other != null && _writingPages.contains(page) && other.page != page) {
+      return PageFrame(
+        page: page,
+        child: Missing(
+          title: 'Not now',
+          text: '${other.name} is running. Wait for its end.',
+          actions: [
+            FilledButton(
+              onPressed: () => context.pages.jump(other.page),
+              child: FitText('Show ${other.name}'),
+            ),
           ],
         ),
       );

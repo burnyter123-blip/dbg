@@ -180,7 +180,7 @@ void main() {
     final rescue = state.rescue;
     await until(() => rescue.isReady && !rescue.isLooking);
     expect(rescue.worst!.isBad, true);
-    expect(rescue.tools, hasLength(3));
+    expect(rescue.tools, hasLength(4));
 
     final files = rescue.ofKind(RescueKind.files)!;
     final (:records, code: _) = await rescue.run('rescue-files targets x');
@@ -198,6 +198,43 @@ void main() {
     expect(rescue.job(files)!.records.newest('finished'), isNotNull);
     expect(state.running, isEmpty);
     expect(state.activity.where((entry) => entry.isWatching), hasLength(1));
+  });
+
+  test('a disk is cloned to a share through the device', () async {
+    await connect();
+    await core.operate('set_msc_image', {'image': 'rescue'});
+    final rescue = state.rescue;
+    await until(() => rescue.isReady && !rescue.isLooking);
+    await expectLater(
+      rescue.openShare('//nas/backup', 'maria', 'wrong'),
+      throwsA(isA<BackendException>()),
+    );
+    await rescue.openShare('//nas/backup', 'maria', 'Hunter-2');
+    final (records: shares, code: _) = await rescue.run('rescue-share list');
+    expect(shares.newest('share')![0], '//nas/backup');
+    expect(
+      state.activity.map((entry) => '${entry.arguments}').join(),
+      isNot(contains('Hunter')),
+    );
+
+    final clone = rescue.ofKind(RescueKind.clone)!;
+    final (records: plan, code: _) = await rescue.run(
+      'rescue-clone plan /dev/nvme0n1 /dev/sdc',
+    );
+    await rescue.start(clone, [
+      '/dev/nvme0n1',
+      '/dev/sdc',
+      plan.newest('agree')![0],
+    ]);
+    await until(() => rescue.writing == clone);
+    await expectLater(
+      rescue.start(rescue.ofKind(RescueKind.repair)!, ['/dev/nvme0n1p3']),
+      throwsA(isA<BackendException>()),
+    );
+    await rescue.stop(clone);
+    await until(() => rescue.job(clone)?.state == 'stopped');
+    expect(rescue.job(clone)!.records.newest('incomplete'), isNotNull);
+    expect(rescue.writing, isNull);
   });
 
   test('the MCP server follows the settings', () async {

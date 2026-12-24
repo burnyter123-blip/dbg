@@ -99,7 +99,7 @@ class RescueChecks extends StatelessWidget {
   }
 }
 
-/// Ends the rescue system. Not while it copies or repairs.
+/// Ends the rescue system. Not while it writes to a disk.
 class RescueEnd extends StatelessWidget {
   const RescueEnd({super.key});
 
@@ -119,12 +119,12 @@ class RescueEnd extends StatelessWidget {
   }
 
   static String? _busyWith(AppState state) {
-    for (final module in state.rescue.tools) {
-      if (!state.rescue.isRunning(module)) continue;
-      if (module.kind == RescueKind.repair) return 'Not during a repair';
-      if (module.kind == RescueKind.files) return 'Not during a copy';
-    }
-    return null;
+    return switch (state.rescue.writing?.kind) {
+      RescueKind.files => 'Not during a copy',
+      RescueKind.clone => 'Not while a disk is cloned',
+      RescueKind.repair => 'Not during a repair',
+      _ => null,
+    };
   }
 
   @override

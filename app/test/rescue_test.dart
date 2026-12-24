@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdbg_app/app_state.dart';
+import 'package:rdbg_app/core/backend.dart';
 import 'package:rdbg_app/link/device_link.dart';
 import 'package:rdbg_app/main.dart';
 import 'package:rdbg_app/rescue/rescue.dart';
@@ -126,7 +127,7 @@ void main() {
       ].where(RescueModule.isKnown).map(RescueModule.new);
       expect(records.map((module) => module.id), [
         'score', 'pc', 'hardware', 'health', 'disks', 'network', 'speed', //
-        'memory', 'starts', 'messages', 'crashes', 'files', 'repair',
+        'memory', 'starts', 'messages', 'crashes', 'files', 'clone', 'repair',
       ]);
       expect(records.last.kind, RescueKind.repair);
       expect(records.first.kind, RescueKind.score);
@@ -535,24 +536,57 @@ void main() {
       expect(find.text('This folder cannot be read.'), findsOneWidget);
     });
 
-    testWidgets('a share gets no password from here', (tester) async {
+    testWidgets('an open share is a target', (tester) async {
       await start(tester);
       await openFolders(tester);
       await tapOn(tester, find.bySemanticsLabel('Copy Users'));
       await tap(tester, 'Copy 1 item');
+      expect(pc.commands.last, contains('rescue-share list'));
+      await tap(tester, '//nas.local/backup');
+      await tap(tester, 'Copy');
+      expect(
+        pc.commands.last,
+        'rescue-job start files /dev/sda2 //nas.local/backup '
+        '/run/rescue/sda2/Users',
+      );
+    });
+
+    testWidgets('the password of a share is in no command', (tester) async {
+      await start(tester);
+      backend.answers['share_open'] = (_) =>
+          throw const BackendException('Type them again.');
+      await openFolders(tester);
+      await tapOn(tester, find.bySemanticsLabel('Copy Users'));
+      await tap(tester, 'Copy 1 item');
       await tap(tester, 'Network share');
-      expect(find.textContaining('does not send passwords'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).last, 'nas');
-      await tap(tester, 'Go on');
+      Future<void> fill(int field, String text) =>
+          tester.enterText(find.byType(TextField).at(field), text);
+      await fill(0, 'nas');
+      await tap(tester, 'Open');
       expect(find.text('Write it as //server/share.'), findsOneWidget);
-      await tap(tester, 'Network share');
-      await tester.enterText(find.byType(TextField).last, '//nas/a b');
-      await tap(tester, 'Go on');
+      expect(backend.sent('share_open'), isEmpty);
+      await fill(0, '//nas/a b');
+      await fill(1, 'maria');
+      await fill(2, 'Hunter-2');
+      await tap(tester, 'Open');
+      expect(find.text('Type them again.'), findsOneWidget);
+      final password = tester.widget<TextField>(find.byType(TextField).at(2));
+      expect(password.controller!.text, isEmpty);
+      expect(password.obscureText, true);
+      backend.answers['share_open'] = (_) => null;
+      await fill(2, 'Hunter-2');
+      await tap(tester, 'Open');
+      expect(backend.sent('share_open').last, {
+        'address': '//nas/a b',
+        'user': 'maria',
+        'password': 'Hunter-2',
+      });
       await tap(tester, 'Copy');
       expect(
         pc.commands.last,
         "rescue-job start files /dev/sda2 '//nas/a b' /run/rescue/sda2/Users",
       );
+      expect(pc.commands.join(), isNot(contains('Hunter')));
     });
 
     testWidgets('goes on while the link is lost', (tester) async {
@@ -619,6 +653,220 @@ void main() {
         expect(find.textContaining(words), findsOneWidget);
       });
     }
+  });
+
+  group('cloning a disk', () {
+    Future<void> openPlan(WidgetTester tester) async {
+      await tap(tester, 'Clone disk');
+      await tap(tester, 'QEMU NVMe Ctrl');
+      await tap(tester, 'QEMU HARDDISK');
+    }
+
+    Iterable<String> clones() =>
+        pc.started.where((command) => command.contains('clone'));
+
+    testWidgets('goes from the source to the question', (tester) async {
+      await start(tester);
+      await tap(tester, 'Clone disk');
+      await tapOn(tester, find.textContaining('serial number pc'));
+      expect(pc.commands.last, 'rescue-clone targets /dev/nvme0n1');
+      await tapOn(tester, find.textContaining('serial number big'));
+      expect(pc.commands.last, 'rescue-clone plan /dev/nvme0n1 /dev/sdb');
+      expect(
+        find.text('Everything on QEMU HARDDISK (disk 4) will be lost.'),
+        findsOneWidget,
+      );
+      for (final part in ['Source', 'Target now', 'Target afterwards']) {
+        expect(find.text(part), findsOneWidget);
+      }
+      expect(find.textContaining('serial number big'), findsOneWidget);
+      expect(find.textContaining('same ids as the original'), findsOneWidget);
+
+      await tap(tester, 'Clone');
+      expect(find.text('Overwrite QEMU HARDDISK (disk 4)?'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      expect(clones(), isEmpty);
+      await tap(tester, 'Clone');
+      await tap(tester, 'Overwrite');
+      expect(
+        pc.commands.last,
+        'rescue-job start clone /dev/nvme0n1 /dev/sdb 0b9e13c8faba7d6f',
+      );
+    });
+
+    testWidgets('each option makes a new plan', (tester) async {
+      await start(tester);
+      await openPlan(tester);
+      final first = pc.commands.last;
+      await tap(tester, 'Compare afterwards');
+      expect(pc.commands.last, '$first check');
+      await tap(tester, 'Use the whole target');
+      expect(pc.commands.last, '$first check keep-size');
+      expect(find.textContaining('This part stays free.'), findsOneWidget);
+      await tap(tester, 'Copy every sector');
+      await tap(tester, 'Clone');
+      await tap(tester, 'Overwrite');
+      // The word of the newest plan, and what it was asked with.
+      expect(
+        clones().single,
+        endsWith('e6320404502b90b3 check keep-size everything'),
+      );
+    });
+
+    testWidgets('an image goes to a share under a name', (tester) async {
+      await start(tester);
+      await tap(tester, 'Clone disk');
+      await tapOn(tester, find.textContaining('serial number pc'));
+      await tap(tester, 'Image file');
+      expect(find.text('STICK'), findsOneWidget);
+      await tap(tester, '//nas.local/backup');
+      expect(pc.commands.last, 'rescue-copy --list /run/rescue-shares/1');
+      await tap(tester, 'Users');
+      await tap(tester, 'Put the image here');
+      expect(find.text('QEMU NVMe Ctrl 2026-12-24.img'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'my/office');
+      await tap(tester, 'Go on');
+      expect(
+        pc.commands.last,
+        'rescue-clone plan /dev/nvme0n1 '
+        '/run/rescue-shares/1/Users/my-office.img',
+      );
+      await tap(tester, 'Clone');
+      expect(find.text('Write the image office.img?'), findsOneWidget);
+      await tap(tester, 'Write');
+      expect(clones(), hasLength(1));
+    });
+
+    testWidgets('an image is found on a volume', (tester) async {
+      await start(tester);
+      await tap(tester, 'Clone disk');
+      await tap(tester, 'Image file');
+      pc.answers['rescue-files open'] = (rescueSample('files-open-failed'), 1);
+      await tap(tester, 'Windows');
+      expect(find.textContaining('testdisk'), findsOneWidget);
+      pc.answers.clear();
+      await tap(tester, 'Windows');
+      await tap(tester, 'pagefile.sys');
+      expect(
+        pc.commands.last,
+        'rescue-clone targets /run/rescue/sda2/pagefile.sys',
+      );
+      // An image goes to a disk only.
+      expect(find.text('Image file'), findsNothing);
+    });
+
+    testWidgets('a plan that is refused has no button', (tester) async {
+      await start(tester);
+      pc.answers['rescue-clone plan'] = (rescueSample('clone-plan-refused'), 1);
+      await openPlan(tester);
+      expect(find.textContaining('1.8 GB too small'), findsOneWidget);
+      expect(find.text('Clone'), findsNothing);
+      await tap(tester, 'Another target');
+      expect(find.text('Where to?'), findsOneWidget);
+    });
+
+    testWidgets('a failing source is told at once', (tester) async {
+      await start(tester);
+      pc.answers['rescue-clone sources'] = (
+        [
+          ...rescueSample('clone-sources'),
+          'note\tQEMU NVMe Ctrl (disk 1) is failing. Clone it before anything '
+              'else.',
+        ],
+        0,
+      );
+      await tap(tester, 'Clone disk');
+      expect(find.textContaining('is failing'), findsOneWidget);
+    });
+
+    testWidgets('shows how far it is and stops after a question', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-clone-running'),
+      );
+      expect(find.textContaining(', 20%'), findsOneWidget);
+      expect(find.text('Not while a disk is cloned'), findsWidgets);
+      await tap(tester, 'Repair Linux');
+      expect(find.text('Clone disk is running. Wait for its end.'), findsOne);
+      await tap(tester, 'Show Clone disk');
+      expect(
+        find.text(
+          '210 MB of 1013 MB, 52 MB per second, less than a minute left',
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, 'Stop');
+      await tap(tester, 'Cancel');
+      expect(pc.commands, isNot(contains('rescue-job stop clone')));
+      await tap(tester, 'Stop');
+      await tap(tester, 'Stop');
+      expect(pc.commands.last, 'rescue-job stop clone');
+
+      pc.tell(const [
+        'out\tclone\t3\tdone\t1062494208\t52000000\t0\t0',
+        'out\tclone\t3\tfinal',
+        'out\tclone\t3\tstep\tFinishing',
+      ]);
+      await settle(tester);
+      expect(find.text('Stop'), findsNothing);
+      expect(find.textContaining('Do not switch off'), findsOneWidget);
+    });
+
+    testWidgets('the comparison begins again at zero', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = [
+          ...rescueSample('follow-clone-running'),
+          'out\tclone\t3\tdone\t1062494208\t52000000\t0\t0',
+          'out\tclone\t3\tstep\tComparing source and target',
+          'out\tclone\t3\ttotal\t1062494208',
+        ],
+      );
+      expect(find.textContaining(', 0%'), findsOneWidget);
+    });
+
+    for (final (sample, title, words) in [
+      ('ready', 'The clone is ready.', 'reagentc /enable'),
+      ('stopped', 'The clone is not complete', 'has no partition table'),
+      ('refused', 'Nothing was cloned', 'Make a new plan.'),
+    ]) {
+      testWidgets('tells the end: $sample', (tester) async {
+        await start(
+          tester,
+          prepare: (pc) => pc.state = rescueSample('follow-clone-$sample'),
+        );
+        await tap(tester, 'Clone disk');
+        expect(find.text(title), findsOneWidget);
+        expect(find.textContaining(words), findsOneWidget);
+        await tap(tester, 'Done');
+        expect(pc.commands.last, 'rescue-clone sources');
+      });
+    }
+
+    testWidgets('counts what could not be read', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = [
+          ...rescueSample('follow-clone-ready'),
+          'out\tclone\t3\tbad\tWindows\t2\t8192',
+        ],
+      );
+      await tap(tester, 'Clone disk');
+      expect(find.text('8 KB in 2 places'), findsOneWidget);
+    });
+
+    testWidgets('has room for large text', (tester) async {
+      await start(tester, textScale: 2);
+      await openPlan(tester);
+      await tap(tester, 'Clone');
+      await tap(tester, 'Cancel');
+      await tap(tester, 'Another target');
+      await tap(tester, 'Image file');
+      await tap(tester, 'Network share');
+      expect(find.byType(TextField), findsNWidgets(3));
+    });
   });
 
   group('repairing Linux', () {

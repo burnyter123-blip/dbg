@@ -97,17 +97,6 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
     },
   );
 
-  Widget _busy(String text) => Inset(
-    top: 20,
-    child: Row(
-      children: [
-        const Busy(),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: context.text.bodyLarge)),
-      ],
-    ),
-  );
-
   List<Widget> _systems(RescueModule module) {
     final systems = _records?.of('system').toList();
     return [
@@ -115,17 +104,9 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
       if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 12),
       if (systems == null && _problem == null)
-        _busy('Looking for Linux systems')
+        const BusyLine('Looking for Linux systems')
       else if (systems != null && systems.isEmpty)
-        Inset(
-          top: 20,
-          child: Text(
-            'No Linux was found on this PC.',
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
-          ),
-        ),
+        const QuietLine('No Linux was found on this PC.'),
       for (final system in systems ?? const <RescueRecord>[])
         LineButton(
           icon: Lucide.hardDrive,
@@ -136,17 +117,7 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
       for (final note in _records?.of('note') ?? const <RescueRecord>[])
         Inset(top: 14, child: Text(note[0], style: context.text.bodySmall)),
       if (systems != null || _problem != null)
-        Inset(
-          top: 20,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              icon: Lucide.refreshCw,
-              label: 'Look again',
-              onPressed: () => setState(_find),
-            ),
-          ),
-        ),
+        LookAgain(onPressed: () => setState(_find)),
     ];
   }
 
@@ -161,7 +132,10 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
       ),
     );
     if (records == null && _problem == null) {
-      return [PageIntro(title: system[1]), _busy('Looking at how it starts')];
+      return [
+        PageIntro(title: system[1]),
+        const BusyLine('Looking at how it starts'),
+      ];
     }
     final refused = records?.newest('refused');
     if (refused != null || steps.isEmpty) {
@@ -220,7 +194,7 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
                 semanticLabel: 'Failed',
               ),
       ),
-      if (job.isRunning && steps.isEmpty) _busy(module.busy),
+      if (job.isRunning && steps.isEmpty) BusyLine(module.busy),
       if (records.newest('line') != null) const Heading('What its tools wrote'),
       for (final line in records.of('line')) ConsoleLine(line[0]),
       if (!job.isRunning)
