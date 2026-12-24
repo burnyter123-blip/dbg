@@ -63,7 +63,7 @@ struct module *module_of(const char *kind)
 
 bool is_check(const struct module *module)
 {
-    return !strcmp(module->kind, "check") || !strcmp(module->kind, "page");
+    return !strcmp(module->kind, "check") || !strcmp(module->kind, "page") || !strcmp(module->kind, "score");
 }
 
 bool starts_by(const struct module *module, const char *start)

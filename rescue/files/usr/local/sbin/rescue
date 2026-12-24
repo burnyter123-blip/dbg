@@ -3,149 +3,270 @@
 # as "rescue disks", it prints the answer, for the app and for Claude.
 # All of them only look: none writes to a disk of this PC. "rescue fields disks"
 # prints it for programs, see emit in rescue.sh.
-. /usr/local/lib/rescue.sh
+lib=${RESCUE_LIB:-/usr/local/lib}
+. "$lib/rescue.sh"
+. "$lib/score.sh"
 
-module_list=/usr/local/share/rescue/modules
+module_list=$shared/modules
 
-dmi() { cat "/sys/class/dmi/id/$1" 2>/dev/null; }
+dmi() { cat "$sys/class/dmi/id/$1" 2>/dev/null; }
+
+# How the PC starts, in start_mode.
+start_words() {
+    start_mode=BIOS
+    [ -d "$sys/firmware/efi" ] || return
+    case $(od -An -j4 -N1 -tu1 "$sys"/firmware/efi/efivars/SecureBoot-* 2>/dev/null) in
+        *1) start_mode="UEFI, Secure Boot on" ;;
+        *) start_mode="UEFI, Secure Boot off" ;;
+    esac
+}
+
+# Of a battery: charge, held in percent of when it was new, held_state, and
+# capacity in words. A battery that does not tell it is as good as none.
+battery_values() {
+    local kind unit full new
+    [ -d "$1" ] || return
+    for kind in energy charge; do
+        full=$(cat "$1/${kind}_full" 2>/dev/null) new=$(cat "$1/${kind}_full_design" 2>/dev/null)
+        [ "${new:-0}" -gt 0 ] && [ "${full:-0}" -gt 0 ] && break
+    done
+    [ "${new:-0}" -gt 0 ] && [ "${full:-0}" -gt 0 ] || return
+    [ $kind = energy ] && unit=Wh || unit=Ah
+    charge=$(cat "$1/capacity" 2>/dev/null) held=$((full * 100 / new))
+    [ $held -gt 100 ] && held=100
+    # 80 % is where makers call a battery used up.
+    if [ $held -lt 50 ]; then held_state=fail; elif [ $held -lt 80 ]; then held_state=care; else held_state=good; fi
+    capacity=$(awk -v full="$full" -v new="$new" -v unit=$unit 'BEGIN {printf "%.1f of %.1f %s.", full / 1e6, new / 1e6, unit}')
+}
+
+show_batteries() {
+    local battery count=0
+    for battery in "$sys"/class/power_supply/BAT*; do
+        battery_values "$battery" || continue
+        count=$((count + 1))
+        emit meter Battery "holds $held% of when it was new" "$held" $held_state "$capacity $(case $held_state in
+            good) echo "That is a good battery." ;;
+            care) echo "It is used up by the usual measure of 80%, and does not last long." ;;
+            fail) echo "It should be replaced." ;;
+        esac)"
+        emit meter Charge "$charge%" "$charge" "" "$(sed 's/.*/\L&/; s/^./\u&/' "$battery/status" 2>/dev/null)."
+        case $held_state in
+            good) judge battery 0 good "Holds $held% of when it was new" ;;
+            care) judge battery 5 care "The battery holds only $held%" "Replace it if the PC has to run without its charger." ;;
+            fail) judge battery 15 fail "The battery holds only $held%" "Replace the battery." ;;
+        esac
+    done
+    [ $count -gt 0 ] || judge battery 0 none -
+}
+
+# NAME, heat and limit in C of what has a sensor.
+heats() {
+    local sensor name heat limit usual
+    for sensor in "$sys"/class/hwmon/hwmon*; do
+        heat=$(cat "$sensor/temp1_input" 2>/dev/null) || continue
+        case $(cat "$sensor/name") in
+            coretemp | k10temp | zenpower) name=Processor file=temp1_crit usual=95 ;;
+            nvme) name=$(cat "$sensor/device/model" 2>/dev/null) file=temp1_max usual=70 ;;
+            drivetemp) name=$(cat "$sensor/device/model" 2>/dev/null) file=temp1_max usual=60 ;;
+            *) continue ;;
+        esac
+        limit=$(($(cat "$sensor/$file" 2>/dev/null || echo 0) / 1000))
+        [ $limit -ge 45 ] && [ $limit -le 110 ] || limit=$usual
+        name=$(sed 's/ *$//' <<<"${name:-Disk}")
+        printf '%s\t%s\t%s\n' "$name" $((heat / 1000)) "$limit"
+    done
+}
+
+show_heats() {
+    local cost=0 found=good count=0 words= todo=
+    while IFS=$'\t' read -r name heat limit; do
+        count=$((count + 1)) level=good meaning="Fine. Its limit is $limit °C."
+        if [ "$heat" -ge "$limit" ]; then
+            level=fail meaning="At its limit of $limit °C. It slows itself down, and may switch off." points=25
+        elif [ "$heat" -ge $((limit * 85 / 100)) ]; then
+            level=care meaning="Very hot for a PC that does nothing. Its limit is $limit °C." points=15
+        fi
+        emit meter "$name" "$heat °C" $((heat * 100 / limit)) $level "$meaning"
+        if [ $level != good ] && [ $points -gt $cost ]; then
+            cost=$points found=$level words="$name is very hot, $heat °C" todo="Clean the fan and the vents."
+        fi
+    done < <(heats)
+    if [ $count = 0 ]; then
+        row Heat "This PC has no sensors that can be read here."
+        judge heat 0 unknown "No sensors that can be read here"
+    else
+        judge heat $cost $found "${words:-Nothing is too hot}" "$todo"
+    fi
+    hot=$words hot_state=$found
+}
 
 check_pc() {
     title "This PC"
-    row Model "$(dmi sys_vendor) $(dmi product_name)"
-    row Serial "$(dmi product_serial)"
-    row Board "$(dmi board_vendor) $(dmi board_name)"
-    row Firmware "$(dmi bios_vendor) $(dmi bios_version), $(dmi bios_date)"
-    row Processor "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo), $(nproc) threads"
+    model="$(dmi sys_vendor) $(dmi product_name)"
     size=$(awk '/MemTotal/ {printf "%.1f GB", $2 / 1048576}' /proc/meminfo)
+    row Model "$model"
+    row Serial "$(dmi product_serial)"
+    row Processor "$(awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); print $2; exit}' /proc/cpuinfo), $(nproc) threads"
     row Memory "$size usable"
-    dmidecode -t memory 2>/dev/null | awk -F': ' '
-        /^Memory Device$/ {size = ""} /^\tSize:/ {size = $2} /^\tLocator:/ {place = $2} /^\tType:/ {type = $2}
-        /^\tSpeed:/ && size ~ /[0-9]/ {printf "row\t\t%s: %s %s, %s\n", place, size, type, $2}' | emit_all
-    if [ -d /sys/firmware/efi ]; then
-        case $(od -An -j4 -N1 -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null) in
-            *1) row Start "UEFI, Secure Boot on" ;;
-            *) row Start "UEFI, Secure Boot off" ;;
-        esac
-    else
-        row Start "BIOS"
-    fi
-    for battery in /sys/class/power_supply/BAT*; do
-        [ -d "$battery" ] || continue
-        for kind in energy charge; do
-            full=$(cat "$battery/${kind}_full" 2>/dev/null) new=$(cat "$battery/${kind}_full_design" 2>/dev/null)
-            [ "${new:-0}" -gt 0 ] && row Battery "$(cat "$battery/capacity")% charged, holds $((full * 100 / new))% of when it was new"
-        done
-    done
-    hot=
-    for sensor in /sys/class/hwmon/hwmon*; do
-        heat=$(cat "$sensor"/temp1_input 2>/dev/null) || continue
-        name=$(cat "$sensor/name")
-        case $name in
-            coretemp | k10temp | zenpower) name="Processor" ;;
-            nvme | drivetemp) name="Disk" ;;
-            *) continue ;;
-        esac
-        if [ "$heat" -gt 85000 ]; then care "$name heat" "$((heat / 1000)) C, very hot"; hot=$name; else row "$name heat" "$((heat / 1000)) C"; fi
-    done
+    start_words
+    row Start "$start_mode"
+    # The sensor in SATA disks has a driver that nothing asks for.
+    modprobe drivetemp 2>/dev/null
+    emit part Heat "" thermometer
+    show_heats
+    if compgen -G "$sys/class/power_supply/BAT*" >/dev/null; then emit part Battery "" battery-medium; fi
+    show_batteries
     if [ -n "$hot" ]; then
-        summary care "$hot is very hot" "Clean the fan and the vents."
+        summary $hot_state "$hot" "Clean the fan and the vents."
     else
-        summary row "$(dmi sys_vendor) $(dmi product_name), $size"
+        summary row "$model, $size"
     fi
 }
 
-# The numbers of a disk that say something, from the text of smartctl.
-health_numbers() {
-    awk '
-        function tell(name, value, wrong) {print (wrong ? "fail" : "row") "\t" name "\t" value}
-        $2 == "Reallocated_Sector_Ct" {tell("Replaced", $10 " bad places replaced", $10 > 0)}
-        $2 == "Current_Pending_Sector" {tell("Unreadable", $10 " places cannot be read", $10 > 0)}
-        $2 == "Offline_Uncorrectable" && $10 > 0 {tell("Lost", $10 " places are lost", 1)}
-        $2 == "UDMA_CRC_Error_Count" && $10 > 0 {tell("Cable", $10 " transfer errors, check the cable", 1)}
-        $2 == "Power_On_Hours" {split($10, part, /[^0-9]/); tell("Running for", part[1] " hours", 0)}
-        /^Power On Hours:/ {gsub(/[^0-9]/, ""); tell("Running for", $0 " hours", 0)}
-        /^Percentage Used:/ {gsub(/[^0-9]/, ""); tell("Worn", $0 "%", $0 > 90)}
-        /^Available Spare:/ {gsub(/[^0-9]/, ""); spare = $0}
-        /^Available Spare Threshold:/ {gsub(/[^0-9]/, ""); tell("Spare left", spare "%", spare + 0 < $0 + 0)}
-        /^Media and Data Integrity Errors:/ {gsub(/[^0-9]/, ""); tell("Data errors", $0, $0 > 0)}'
+check_hardware() {
+    . "$lib/hardware.sh"
+    show_hardware
+}
+
+# What a disk says, in the form that disk-health.awk reads.
+smart_values() {
+    local values
+    values=$(smartctl --json=g -iHA "$1" 2>/dev/null)
+    case $values in
+        *smart_status.passed* | *smart_attributes* | *nvme_smart_health*) ;;
+        *)
+            # Some USB cases pass it on only when asked in this way.
+            [ "$(lsblk -dno TRAN "$1")" = usb ] && values=$(smartctl --json=g -d sat -iHA "$1" 2>/dev/null)
+            ;;
+    esac
+    printf '%s\n' "$values"
 }
 
 check_health() {
     title "Disk health"
-    number=0 failing='' wrong='' healthy=0
+    local number=0 healthy=0 cost=-1 found='' words='' todo=''
     for disk in $(disks); do
         number=$((number + 1))
-        text=$(smartctl -iHA "$disk" 2>/dev/null)
-        emit part "Disk $number" "$(disk_name "$disk"), ${disk##*/}"
-        case $text in
-            *"result: PASSED"* | *"Health Status: OK"*) okay Verdict "The disk says it is healthy"; healthy=$((healthy + 1)) ;;
-            *"result: FAILED"*) fail Verdict "THE DISK IS FAILING. Copy its data before anything else."; failing=${failing:-$number} ;;
-            *) row Verdict "This disk does not tell its health" && continue ;;
-        esac
-        numbers=$(health_numbers <<<"$text")
-        [ -z "$numbers" ] || emit_all <<<"$numbers"
-        [ -n "$wrong" ] || wrong=$(awk -F'\t' -v disk="$number" '$1 == "fail" {print "Disk " disk ": " $3; exit}' <<<"$numbers")
+        emit part "Disk $number" "$(disk_name "$disk"), ${disk##*/}" hard-drive
+        results=$(smart_values "$disk" | awk -f "$shared/disk-health.awk")
+        grep -v ^verdict <<<"$results" | emit_all
+        IFS=$'\t' read -r _ points level finding advice < <(grep ^verdict <<<"$results" | sed 's/\t\t/\t-\t/')
+        [ "$level" = good ] && healthy=$((healthy + 1))
+        if [ "$level" = unknown ]; then points=0; [ $cost -gt 0 ] || { found=unknown words=$finding todo=; }; fi
+        [ "$points" -gt 0 ] && [ "$points" -gt $cost ] && cost=$points found=$level words="Disk $number $finding" todo=$advice
     done
-    if [ "$number" = 0 ]; then
+    if [ $number = 0 ]; then
         row Disks "none found"
+        judge disks 60 fail "No disk found" "Check the cable of the disk and the settings of the BIOS."
         summary fail "No disk found" "Check the cable of the disk and the settings of the BIOS."
-    elif [ -n "$failing" ]; then
-        summary fail "Disk $failing is failing" "Copy its data before anything else."
-    elif [ -n "$wrong" ]; then
-        summary care "$wrong" "Copy its data, and look at Disk health."
-    elif [ "$healthy" = "$number" ]; then
-        summary good "$([ "$number" = 1 ] && echo "The disk is healthy" || echo "All disks are healthy")"
+    elif [ $cost -gt 0 ]; then
+        judge disks $cost "$found" "$words" "$todo"
+        summary "$found" "$words" "$todo"
+    elif [ -z "$found" ]; then
+        words=$([ $number = 1 ] && echo "The disk is healthy" || echo "All disks are healthy")
+        judge disks 0 good "$words"
+        summary good "$words"
+    elif [ $healthy = 0 ]; then
+        judge disks 0 unknown "$([ $number = 1 ] && echo "The disk does" || echo "The disks do") not tell its health"
+        summary row "$([ $number = 1 ] && echo "The disk does not tell its health" || echo "The disks do not tell their health")"
     else
-        summary row "$healthy of $number disks tell that they are healthy"
+        judge disks 0 good "$healthy of $number disks say that they are healthy"
+        summary row "$healthy of $number disks say that they are healthy"
     fi
+}
+
+# The partitions of a disk in their order, and the gaps between them: NAME, BYTES,
+# KIND, FILE SYSTEM, LABEL, what it is for.
+partitions() {
+    lsblk -bnrpo NAME,TYPE,START,SIZE,FSTYPE,LABEL,PARTTYPENAME "$1" | sort -s -t' ' -k3,3n | awk -F'[ ]' -v total="$2" '
+        function gap(from, to) {if (to - from > total / 200 && to - from > 100000000) print "-\t" to - from "\tfree\t-\t-"}
+        function kind_of(files, type) {
+            if (files ~ /BitLocker|crypto_LUKS/) return "locked"
+            if (type ~ /EFI|BIOS|reserved|recovery|boot/) return "boot"
+            if (files == "ntfs") return "windows"
+            if (files ~ /^(ext[234]|xfs|btrfs|f2fs|swap|LVM2_member|linux_raid_member)$/) return "linux"
+            return files == "" ? "other" : "data"
+        }
+        function use_of(type) {return type ~ /EFI|BIOS boot/ ? "starts the PC" : type ~ /reserved/ ? "reserved by Windows" : type ~ /recovery/ ? "repairs Windows" : ""}
+        $2 == "disk" {whole = $5 == "" ? "" : $1 "\t" $4 "\t" kind_of($5, "") "\t" $5 "\t" ($6 == "" ? "-" : $6); next}
+        # The frame of old partition tables around other partitions.
+        $2 == "part" && $4 > 2048 && !seen[$1]++ {
+            parts++; begin = $3 * 512
+            gap(end, begin); if (begin + $4 > end) end = begin + $4
+            print $1 "\t" $4 "\t" kind_of($5, $7) "\t" ($5 == "" ? "-" : $5) "\t" ($6 == "" ? "-" : $6) "\t" use_of($7)
+        }
+        END {if (parts) gap(end, total); else if (whole != "") print whole; else print "-\t" total "\tfree\t-\t-"}'
+}
+bytes_words() { numfmt --to=iec --format=%.1f "$1" | sed -E 's/\.0//; s/([KMGT])$/ \1B/'; }
+
+show_map() {
+    local disk=$1 total readable=1
+    total=$(lsblk -bdno SIZE "$disk" | tr -d ' ')
+    # Reading more than needed can be the end of a disk that fails.
+    if smartctl --json=g -H "$disk" 2>/dev/null | grep -q 'smart_status.passed = false'; then readable=; fi
+    emit map "$(disk_name "$disk")" "$total"
+    while IFS=$'\t' read -r device size kind system label use; do
+        [ "$label" = - ] && label= || label=$(printf '%b' "$label" | tr -d '[:cntrl:]')
+        used=
+        case $system in ext[234] | xfs | btrfs | f2fs | ntfs | vfat | exfat | hfsplus) [ -z "$readable" ] || used=$(used_part "$device") ;; esac
+        if [ $kind = free ]; then words="Free, $(bytes_words "$size")"; else words="$(system_name "$system"), $(bytes_words "$size")"; fi
+        [ -z "$use" ] || { [ "$system" = - ] && words="${use^}, $(bytes_words "$size")" || words+=", $use"; }
+        case $kind in windows | linux | data | locked) volumes=$((volumes + 1)) ;; esac
+        [ $kind = locked ] && locked=$((locked + 1))
+        [ "$device" = - ] && device=
+        emit piece "${device##*/}" "$size" "$kind" "$words" "$used" "$label"
+    done < <(partitions "$disk" "$total")
+    [ -n "$readable" ] || emit hint "This disk is failing. How full its volumes are was not read, to spare it."
 }
 
 check_disks() {
     title "Disks and what is on them"
-    last=0 count=0 locked=0
-    list=$(disks)
-    while IFS=$'\t' read -r device number size system label state; do
-        while [ "$last" -lt "$number" ]; do
-            last=$((last + 1))
-            disk=$(sed -n "${last}p" <<<"$list")
-            emit part "Disk $last" "$(disk_name "$disk"), ${disk##*/}"
-        done
+    count=0 volumes=0 locked=0
+    for disk in $(disks); do
         count=$((count + 1))
-        [ "$state" = locked ] && locked=$((locked + 1))
-        [ "$label" = - ] && label=
-        row "${device##*/}" "$(system_name "$system"), $size${label:+, $label}"
-    done < <(volumes)
+        emit part "Disk $count" "$(disk_name "$disk"), ${disk##*/}" hard-drive
+        show_map "$disk"
+        lsblk -nrpo NAME,TYPE,SIZE,FSTYPE,LABEL "$disk" | awk -F'[ ]' '$2 != "disk" && $2 != "part" && !seen[$1]++ {
+            sub(/.*\//, "", $1); print "row\t" $1 "\t" ($4 == "" ? "nothing known" : $4) ", " $3 "B, inside of another volume"}' | emit_all
+    done
     [ -n "${RESCUE_FIELDS-}" ] || emit hint "To look into one without changing it: mount -o ro /dev/... /mnt"
-    disks=$(grep -c . <<<"$list")
-    summary row "$disks $([ "$disks" = 1 ] && echo disk || echo disks), $count $([ "$count" = 1 ] && echo volume || echo volumes)$([ "$locked" = 0 ] || echo ", $locked locked")"
+    summary row "$count $([ $count = 1 ] && echo disk || echo disks), $volumes $([ $volumes = 1 ] && echo volume || echo volumes)$([ $locked = 0 ] || echo ", $locked locked")"
 }
 
 has_cable() { grep -qs 1 /sys/class/net/e*/carrier; }
+
+# The way to the internet stops at the first thing that does not work.
+network_ends() { judge network "$1" "$2" "$3" "${4-}"; summary "$5" "$3" "${4-}"; }
 
 check_network() {
     title "Network"
     # Just after the start of the PC, a card needs some seconds to see its cable.
     while ! has_cable && [ "$(cut -d. -f1 /proc/uptime)" -lt 40 ]; do sleep 1; done
-    connected=
-    for card in /sys/class/net/*; do
-        name=${card##*/}
-        [ -e "$card/device" ] || continue
-        driver=$(basename "$(readlink "$card/device/driver")")
-        if [ "$(cat "$card/carrier" 2>/dev/null)" = 1 ]; then
-            speed=$(cat "$card/speed" 2>/dev/null)
-            [ "${speed:-0}" -gt 0 ] && speed=", $speed Mbit/s" || speed=
-            okay "$name" "cable connected$speed ($driver)"
-            connected=1
-        else
-            fail "$name" "no cable ($driver)"
-        fi
-        address=$(ip -4 -o addr show "$name" | awk '{print $4; exit}')
-        [ -n "$address" ] && row "" "address $address"
+    # The card with a cable, or else the first one.
+    card='' speed='' connected=''
+    for path in "$sys"/class/net/*; do
+        [ -e "$path/device" ] || continue
+        [ -n "$card" ] || card=${path##*/}
+        if [ "$(cat "$path/carrier" 2>/dev/null)" = 1 ]; then card=${path##*/} connected=1; break; fi
     done
-    if [ -z "$connected" ]; then
-        fail Router "none. Without a cable there is no network here: Wi-Fi is not included."
-        summary care "No cable" "There is no network without one. Wi-Fi is not included."
+    if [ -z "$card" ]; then
+        emit hop Cable fail "This PC has no network card that works here"
+        network_ends 0 unknown "No network card that works here" "Wi-Fi is not included. A USB adapter for a cable works." row
         return
+    fi
+    if [ -z "$connected" ]; then
+        emit hop Cable fail "No cable in $card"
+        for name in Address Router Internet Names; do emit hop $name unknown ""; done
+        emit hint "Wi-Fi is not included in this system."
+        network_ends 0 unknown "No cable" "There is no network without one. Wi-Fi is not included." care
+        return
+    fi
+    speed=$(cat "$sys/class/net/$card/speed" 2>/dev/null)
+    [ "${speed:-0}" -gt 0 ] && speed=", $speed Mbit/s" || speed=
+    if [ "$speed" = ", 10 Mbit/s" ] || [ "$speed" = ", 100 Mbit/s" ]; then
+        emit hop Cable care "Connected to $card$speed. Slow for a PC of today: try another cable"
+    else
+        emit hop Cable good "Connected to $card$speed"
     fi
     # The router gives an address some seconds after the cable is connected.
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -153,95 +274,214 @@ check_network() {
         [ -z "$gateway" ] || break
         sleep 1
     done
+    address=$(ip -4 -o addr show "$card" | awk '{print $4; exit}')
     if [ -z "$gateway" ]; then
-        fail Router "none. The cable is connected, but nothing gave this PC an address."
-        summary care "Cable connected, but no address" "Restart the router, or try another socket."
+        emit hop Address fail "Nothing gave this PC an address"
+        for name in Router Internet Names; do emit hop $name unknown ""; done
+        network_ends 5 care "Cable connected, but no address" "Restart the router, or try another socket." care
         return
     fi
-    if ping -c 2 -W 1 -q "$gateway" >/dev/null 2>&1; then okay Router "$gateway answers"; else care Router "$gateway does not answer to ping"; fi
-    internet=1
+    emit hop Address good "${address:-none for IPv4}"
+    if ping -c 2 -W 1 -q "$gateway" >/dev/null 2>&1; then emit hop Router good "$gateway answers"; else emit hop Router care "$gateway does not answer to ping, which some routers never do"; fi
+    internet=1 names=1
     if timeout 4 bash -c ': </dev/tcp/1.1.1.1/443' 2>/dev/null || timeout 4 bash -c ': </dev/tcp/9.9.9.9/443' 2>/dev/null; then
-        okay Internet "reachable"
+        emit hop Internet good "Reachable"
     else
-        fail Internet "not reachable"
+        emit hop Internet fail "Not reachable"
         internet=
     fi
     if getent hosts debian.org >/dev/null; then
-        okay Names "DNS works"
-        names=1
+        emit hop Names good "Names of websites are found (DNS)"
     else
-        fail Names "DNS does not work ($(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf))"
+        emit hop Names "$([ -n "$internet" ] && echo fail || echo unknown)" "$([ -n "$internet" ] && echo "Not found. DNS server: $(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)")"
         names=
     fi
     if [ -z "$internet" ]; then
-        summary care "Connected, but no internet" "Check the router."
+        network_ends 5 care "Connected, but no internet" "Check the router." care
     elif [ -z "$names" ]; then
-        summary care "Internet works, but not its names (DNS)" "Check the DNS server of the router."
+        network_ends 5 care "Internet works, but not its names (DNS)" "Check the DNS server of the router." care
     else
-        summary good "Connected, the internet works"
+        network_ends 0 good "Connected, the internet works" "" good
     fi
+}
+
+# What disks of a kind usually reach, in MB/s: SATA ends at about 550, a hard disk
+# at 100 to 250, and NVMe over PCIe 3.0 at about 3500. Far below means slower than
+# any healthy one that is still in use.
+usual_speed() {
+    case $1 in
+        hdd) usual=150 slow=40 kind_words="hard disk" ;;
+        ssd) usual=550 slow=120 kind_words="SATA SSD" ;;
+        nvme) usual=3500 slow=500 kind_words="NVMe SSD" ;;
+        usb) usual='' slow=0 kind_words="disk on USB" ;;
+    esac
 }
 
 check_speed() {
     title "Disk speed (reads for a few seconds, writes nothing)"
-    results=() number=0
+    local number=0 most=3500 cost=0 words='' results=() lines=()
     for disk in $(disks); do
         number=$((number + 1))
-        result=$(timeout 20 hdparm -t --direct "$disk" 2>/dev/null | awk -F= '/=/ {split($2, speed, " "); printf "%.0f %s/s", speed[1], substr(speed[2], 1, 2)}')
-        row "Disk $number" "${result:-cannot be measured}   $(disk_name "$disk"), ${disk##*/}"
-        [ -n "$result" ] && results+=("$result")
+        speed=$(timeout 20 hdparm -t --direct "$disk" 2>/dev/null | awk -F= '/=/ {split($2, part, " "); printf "%.0f", part[1] * (part[2] ~ /^GB/ ? 1000 : part[2] ~ /^kB/ ? .001 : 1)}')
+        case $(lsblk -dno TRAN,ROTA "$disk" | tr -s ' ') in
+            nvme*) kind=nvme ;; usb*) kind=usb ;; *1) kind=hdd ;; *) kind=ssd ;;
+        esac
+        usual_speed $kind
+        level=good meaning="Normal for a $kind_words."
+        [ $kind = nvme ] && meaning="Normal for an $kind_words."
+        [ $kind = usb ] && level='' meaning="Behind USB, the socket and the cable decide the speed."
+        if [ -z "$speed" ]; then
+            level=unknown meaning="It cannot be measured."
+        elif [ "$speed" -lt $slow ]; then
+            level=care meaning="Far too slow for a $kind_words."
+            cost=10 words=${words:-Disk $number is far too slow}
+        fi
+        [ "${speed:-0}" -gt $most ] && most=$speed
+        [ -n "$speed" ] && results+=("$speed MB/s")
+        lines+=("Disk $number, $(disk_name "$disk")	${speed:-0}	$level	$meaning")
     done
-    summary row "$(printf '%s, ' "${results[@]}" | sed 's/, $//')"
+    for line in "${lines[@]}"; do
+        IFS=$'\t' read -r name speed level meaning <<<"${line/		/	-	}"
+        emit meter "$name" "$speed MB/s" $((speed * 100 / most)) "${level#-}" "$meaning"
+    done
+    emit part "To compare" "" gauge
+    for kind in hdd ssd nvme; do
+        usual_speed $kind
+        emit scale "A usual $kind_words" "$usual MB/s" $((usual * 100 / most))
+    done
+    if [ $number = 0 ] || [ ${#results[@]} = 0 ]; then
+        judge speed 0 unknown "No disk that can be measured"
+        summary row "No disk that can be measured"
+    elif [ $cost -gt 0 ]; then
+        judge speed $cost care "$words" "Look at Disk health."
+        summary care "$words" "Look at Disk health."
+    else
+        judge speed 0 good "Normal"
+        summary good "$(printf '%s, ' "${results[@]}" | sed 's/, $//')"
+    fi
 }
+
+# memtester has this many tests in a round; it writes ok behind each.
+memory_tests=18
 
 check_memory() {
     free=$(awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo)
-    size=${1:-$((free < 1024 ? free : 1024))}
+    size=${1:-$((free < 1024 ? free : 1024))} done=-1
     title "Memory, a quick test of $size MB"
-    emit hint "The full test is in the start menu of the dongle."
-    if memtester "${size}M" 1 >/tmp/memtester 2>&1; then
-        okay Result "no errors in the part that was tested"
+    log=/tmp/memtester
+    memtester "${size}M" 1 >"$log" 2>&1 &
+    while kill -0 $! 2>/dev/null; do
+        now=$(grep -c -a -E ': .*(ok|FAILURE)' "$log")
+        [ "$now" -gt "$memory_tests" ] && now=$memory_tests
+        [ "$now" = "$done" ] || emit progress $((now * 100 / memory_tests)) "$now of $memory_tests tests"
+        done=$now
+        sleep .5
+    done
+    if wait $!; then
+        emit meter Result "no errors" 100 good "Tested were $size MB. The full test of all memory is in the start menu of the dongle."
+        judge memory 0 good "No errors in $size MB"
         summary good "No errors in $size MB"
-    elif grep -q FAILURE /tmp/memtester; then
-        fail Result "THE MEMORY IS FAULTY. Test the modules one at a time."
+    elif grep -q FAILURE "$log"; then
+        emit meter Result "the memory is faulty" 100 fail "Take out all modules but one, and test them one at a time."
+        judge memory 80 fail "The memory is faulty" "Test the modules one at a time."
         summary fail "The memory is faulty" "Test the modules one at a time."
     else
         row Result "stopped"
     fi
 }
 
+# The entries of the start list in their order: number, what it is, name.
+start_entries() {
+    efibootmgr 2>/dev/null | sed -E 's/\t.*//' | awk '
+        /^BootCurrent: / {current = $2}
+        /^BootOrder: / {count = split($2, order, ",")}
+        /^Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]/ {number = substr($0, 5, 4); off[number] = substr($0, 9, 1) != "*"; name = substr($0, 10); sub(/^ +/, "", name); names[number] = name}
+        END {
+            for (i = 1; i <= count; i++) if (order[i] in names) {
+                kind = off[order[i]] ? "off" : "on"
+                # What the PC adds by itself, or where this system came from.
+                if (tolower(names[order[i]]) ~ /usb|rdbg|pxe|http|network|shell|firmware|setup|uiapp|cd\/dvd|misc device/) kind = kind == "on" ? "aside" : "off"
+                print ++place "\t" kind "\t" (order[i] == current) "\t" names[order[i]]
+            }
+        }'
+}
+
 check_starts() {
     title "What this PC starts"
-    if [ ! -d /sys/firmware/efi ]; then
+    if [ ! -d "$sys/firmware/efi" ]; then
         row Entries "Only UEFI keeps a list, and this PC was started by its BIOS."
+        judge start 0 unknown "Started by its BIOS, which has no list"
         summary row "Started by its BIOS, which has no list"
         return
     fi
-    entries=$(efibootmgr 2>/dev/null | sed -E 's/\t.*//')
-    while read -r line; do emit line "$line"; done <<<"$entries"
-    # The first one that is not the drive or the network this system came from.
-    first=$(sed -n 's/^BootOrder: //p' <<<"$entries" | tr , '\n' | while read -r number; do
-        sed -n "s/^Boot$number\* *//p" <<<"$entries"
-    done | grep -v -i -E 'usb|rdbg|pxe|http|shell|firmware|setup|uiapp' | head -1)
-    if [ -n "$first" ]; then summary row "First: $first"; else summary care "No system is in the start list" "The PC may not find what it should start."; fi
+    first=
+    while IFS=$'\t' read -r number kind current name; do
+        words= level=
+        [ "$kind" = on ] && [ -z "$first" ] && first=$name level=good words="Starts when the dongle is unplugged"
+        [ "$kind" = off ] && level=unknown words="Switched off"
+        [ "$current" = 1 ] && words="Started this system"
+        emit entry "$number" "$name" "$level" "$words"
+    done < <(start_entries)
+    if [ -n "$first" ]; then
+        judge start 0 good "First: $first"
+        summary row "First: $first"
+    else
+        emit hint "Many PCs start Windows also without an entry."
+        judge start 10 care "No system is in the start list" "The PC may not find what it should start."
+        summary care "No system is in the start list" "The PC may not find what it should start."
+    fi
+}
+
+# Puts every line into its group and prints the groups, the worst first.
+message_groups() {
+    awk -v known="$shared/kernel-messages" '
+        BEGIN {
+            while ((getline line < known) > 0) if (line !~ /^#/) {
+                count = split(line, part, "\t")
+                if (count > 4) {groups++; pattern[groups] = part[1]; name[groups] = part[2]; state[groups] = part[3]; cost[groups] = part[4]; meaning[groups] = part[5]}
+            }
+            groups++; pattern[groups] = "."; name[groups] = "Other"; state[groups] = "row"; cost[groups] = 0
+            meaning[groups] = "Mostly harmless. The text helps to search the web for it."
+        }
+        {for (i = 1; i <= groups; i++) if ($0 ~ pattern[i]) {times[i]++; gsub(/\t/, " "); lines[i] = lines[i] "raw\t" $0 "\t\n"; break}}
+        END {
+            for (i = 1; i <= groups; i++) if (times[i]) {
+                print "group\t" name[i] "\t" times[i] "\t" state[i] "\t" meaning[i]
+                print "more\tShow " (times[i] == 1 ? "the message" : "the messages")
+                printf "%s", lines[i]
+                if (cost[i] > most) {most = cost[i]; worst = i}
+            }
+            print "verdict\t" most + 0 "\t" (most ? state[worst] : "good") "\t" name[worst] "\t" meaning[worst]
+        }'
 }
 
 check_messages() {
     title "Problems the hardware reported"
-    lines=$(dmesg --level=emerg,alert,crit,err --color=never | tail -"${1:-25}")
+    lines=$(dmesg --level=emerg,alert,crit,err --color=never | tail -"${1:-200}")
     if [ -z "$lines" ]; then
-        okay Result "none"
+        emit good Result "Nothing since the start of this system"
+        judge messages 0 good "None"
         summary good "None"
         return
     fi
-    while IFS= read -r line; do emit line "$line"; done <<<"$lines"
-    summary row "$(grep -c . <<<"$lines") from the hardware"
+    results=$(message_groups <<<"$lines")
+    grep -v ^verdict <<<"$results" | emit_all
+    IFS=$'\t' read -r _ cost level name meaning < <(grep ^verdict <<<"$results")
+    if [ "$cost" -gt 0 ]; then
+        judge messages "$cost" "$level" "Reported: ${name,,}" "$meaning"
+        summary "$level" "Reported: ${name,,}" "$meaning"
+    else
+        judge messages 0 good "Nothing that matters"
+        summary row "$(grep -c . <<<"$lines"), none that matters"
+    fi
 }
 
 check_crashes() {
-    . /usr/local/lib/windows-crashes.sh
+    . "$lib/windows-crashes.sh"
     show_crashes
 }
+
+check_score() { show_score; }
 
 modules() {
     printf 'version\t1\n'
@@ -250,13 +490,14 @@ modules() {
 
 # The ID, NAME, START and the first sentence of ABOUT of what is a check.
 checks() {
-    awk -F'\t' '$2 == "check" || $2 == "page" {sub(/\. .*|\.$/, "", $10); print $1 "\t" $3 "\t" $6 "\t" $10}' $module_list
+    awk -F'\t' '$2 == "check" || $2 == "page" || $2 == "score" {sub(/\. .*|\.$/, "", $10); print $1 "\t" $3 "\t" $6 "\t" $10}' $module_list
 }
 
 report() {
     while IFS=$'\t' read -r word _ start _; do
         [ "$start" != auto ] || "check_$word"
     done < <(checks)
+    check_score
 }
 
 usage() {
@@ -276,6 +517,7 @@ case ${1-} in
     *)
         if checks | cut -f1 | grep -qxF -e "$1"; then
             "check_$1" "${@:2}"
+            [ "$1" = score ] || update_score
             exit 0
         fi
         usage
@@ -320,7 +562,7 @@ while true; do
                     IFS= read -rsn1 key
                     [ -z "$key" ] && { [ "$chosen" = $((last + 1)) ] && reboot || poweroff; sleep 30; }
                     ;;
-                *) "check_${words[chosen]}" 2>&1 | less -RFX --prompt=" Arrows scroll, q goes back "
+                *) { "check_${words[chosen]}"; [ "${words[chosen]}" = score ] || update_score; } 2>&1 | less -RFX --prompt=" Arrows scroll, q goes back "
                     printf '\n   %sAny key goes back.%s' "$dim" "$plain"
                     read -rsn1 ;;
             esac

@@ -1,7 +1,7 @@
 # Why Windows crashed, for "rescue crashes". Reads the System event log and the
 # first page of the crash files, and explains the usual causes.
 
-known=/usr/local/share/rescue
+known=$shared
 
 # One line for each event that matters: seconds, source, number, stop code.
 log_events() {
@@ -35,8 +35,8 @@ dump_event() {
     printf '%s\tdump\t0\t%s\n' "$((time / 10000000 - 11644473600))" "$code"
 }
 
-# From all events to one line for each cause: kind, how often, the last time,
-# the first and the second key to look it up with.
+# From all events to a line of time, the newest first: kind, how often it came in
+# a row, the last and the first time, and two keys to look it up with.
 group_events() {
     sort -n | awk -F'\t' -v known="$known/windows-events" '
         function hex(text,   sum, i) {
@@ -45,9 +45,7 @@ group_events() {
             for (i = 1; i <= length(text); i++) sum = sum * 16 + index("0123456789abcdef", substr(text, i, 1)) - 1
             return sum
         }
-        function count(kind, first, second, time,   key) {
-            key = kind "\t" first "\t" second; times[key]++; last[key] = time
-        }
+        function count(kind, first, second, time) {print time "\t" kind "\t" first "\t" second}
         function crash(code, time) {count("crash", sprintf("%X", code), "-", time); crashed[code] = time; stopped = time}
         BEGIN {while ((getline row < known) > 0) {split(row, part, "\t"); wanted[part[1], part[2]] = 1}}
         {event[NR] = $0}
@@ -68,35 +66,43 @@ group_events() {
                 }
                 if (at[2] == "dump" && (at[1] - crashed[at[4] + 0]) ^ 2 > 86400 ^ 2) crash(at[4] + 0, at[1])
             }
-            for (key in times) {split(key, part, "\t"); print part[1] "\t" times[key] "\t" last[key] "\t" part[2] "\t" part[3]}
-        }' | sort -t "$(printf '\t')" -k3,3nr
+        }' | sort -nr | awk -F'\t' '
+        function tell() {if (often) print kind "\t" often "\t" last "\t" begin "\t" first "\t" second}
+        $2 == kind && $3 == first && $4 == second {often++; begin = $1; next}
+        {tell(); often = 1; last = begin = $1; kind = $2; first = $3; second = $4}
+        END {tell()}'
 }
 
-how_often() { [ "$1" = 1 ] && echo "once" || echo "$1 times"; }
-when() { [ "$1" = 1 ] && echo "once, on $(day "$2")" || echo "$1 times, last on $(day "$2")"; }
-day() { date -u -d "@$1" '+%-d %b %Y, %H:%M'; }
-
-tell_crash() {
-    IFS=$'\t' read -r _ name words < <(grep "^$3"$'\t' "$known/stop-codes")
-    emit part "Stop code 0x$3" "${name:-not a common one}"
-    fail Crashed "$(when "$1" "$2")"
-    row Meaning "${words:-Search the web for \"stop code 0x$3\".}"
+day() { date -u -d "@$1" "+%-d %b %Y${2-}"; }
+how_often() {
+    [ "$1" = 1 ] && { day "$2" ", %H:%M" | sed 's/.*, /at /'; return; }
+    echo "$1 times$([ "$(day "$2")" = "$(day "$3")" ] || echo " since $(day "$3")")"
 }
 
+# The meaning only where a cause comes for the first time.
 tell_events() {
-    while IFS=$'\t' read -r _ often last code _; do tell_crash "$often" "$last" "$code"; done < <(grep ^crash <<<"$1")
-    while IFS=$'\t' read -r _ often last _; do
-        emit part "Switched off without warning" ""
-        care Happened "$(when "$often" "$last")"
-        row Meaning "The PC lost its power, or it hung and was switched off by hand."
-    done < <(grep ^power <<<"$1")
-    while IFS=$'\t' read -r _ often last source number; do
-        IFS=$'\t' read -r _ _ kind words < <(grep "^$source"$'\t'"$number"$'\t' "$known/windows-events")
-        case $source in *WHEA*) what=Hardware ;; *) what=Disk ;; esac
-        emit part "$what" "${source#Microsoft-Windows-}, event $number"
-        emit "$kind" Reported "$(when "$often" "$last")"
-        row Meaning "$words"
-    done < <(grep ^error <<<"$1")
+    local -A told=()
+    local most=40
+    while IFS=$'\t' read -r kind often last begin first second; do
+        [ $((most--)) -gt 0 ] || { emit hint "Older ones are left out."; break; }
+        level=fail
+        case $kind in
+            crash)
+                IFS=$'\t' read -r _ name words < <(grep "^$first"$'\t' "$known/stop-codes")
+                title="Crash 0x$first${name:+ $name}"
+                words=${words:-Search the web for \"stop code 0x$first\".} ;;
+            power)
+                level=care title="Switched off without warning"
+                words="The PC lost its power, or it hung and was switched off by hand." ;;
+            error)
+                IFS=$'\t' read -r _ _ level words < <(grep "^$first"$'\t'"$second"$'\t' "$known/windows-events")
+                case $first in *WHEA*) title="Fault of the hardware" ;; *) title="Problem with a disk" ;; esac
+                title+=" (${first#Microsoft-Windows-} $second)" ;;
+        esac
+        [ -z "${told[$kind $first $second]-}" ] || words=
+        told[$kind $first $second]=1
+        emit event "$(day "$last")" "$level" "$title" "$(how_often "$often" "$last" "$begin")" "$words"
+    done <<<"$1"
 }
 
 show_windows() {
@@ -111,7 +117,7 @@ show_windows() {
     else
         tell_events "$events"
         emit hint "The times are in UTC."
-        summary "$([ "$crashes" = 0 ] && echo row || echo fail)" "$([ "$crashes" = 0 ] && echo "No crashes, but other problems" || echo "Crashed $(how_often "$crashes")")"
+        summary "$([ "$crashes" = 0 ] && echo row || echo fail)" "$([ "$crashes" = 0 ] && echo "No crashes, but other problems" || echo "Crashed $([ "$crashes" = 1 ] && echo once || echo "$crashes times")")"
     fi
 }
 

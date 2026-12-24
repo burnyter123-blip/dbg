@@ -20,10 +20,13 @@ LETTERS = ASCII + [chr(code) for code in (*range(0xa0, 0x180), *range(0x400, 0x4
 # Name, font, size, weight, letters.
 SPLASH_FACES = (("large", FONT, 18, 450, ASCII), ("small", FONT, 14, 450, ASCII))
 INTERFACE_FACES = (*SPLASH_FACES[:1], ("small", FONT, 14, 450, LETTERS), ("text", FONT, 15, 500, LETTERS),
-                   ("heading", FONT, 26, 600, LETTERS), ("mono", "/fonts/GeistMono.ttf", 13, 450, LETTERS))
+                   ("heading", FONT, 26, 600, LETTERS), ("mono", "/fonts/GeistMono.ttf", 13, 450, LETTERS),
+                   ("number", "/fonts/GeistMono.ttf", 40, 500, "-0123456789"))
 ICONS = {"house": 0xe0f5, "folder": 0xe0d7, "file": 0xe0c0, "windows": 0xe4ff, "repair": 0xe101, "activity": 0xe1f5,
          "terminal": 0xe20a, "restart": 0xe145, "right": 0xe06f, "left": 0xe048, "tick": 0xe06c, "alert": 0xe077,
-         "fine": 0xe226, "wait": 0xe10a}
+         "fine": 0xe226, "wait": 0xe10a, "down": 0xe06d, "unknown": 0xe4b0, "disk": 0xe0ed, "cpu": 0xe0a9, "memory": 0xe445,
+         "board": 0xe403, "battery": 0xe057, "monitor": 0xe11d, "network": 0xe125, "usb": 0xe356, "gauge": 0xe1bf,
+         "heat": 0xe186, "health": 0xe36e}
 # How far the bar is when the kernel, and then the initramfs, have been loaded.
 STEPS = (0, 11, 20)
 MODES = ((1920, 1080), (1280, 1024), (1280, 800), (1280, 720), (1024, 768), (800, 600))

@@ -1,0 +1,11 @@
+# What the kernel says about the hardware: a pattern of awk, NAME, STATE, COST for
+# the score, MEANING. The first that fits counts. The costs are told in score.sh.
+Machine [Cc]heck|mce: .*(error|Error)|EDAC .*(CE|UE)	Processor or memory	fail	20	The processor or the memory reported a fault. Test the memory, and check heat and power supply.
+I/O error, dev|[Mm]edium [Ee]rror|failed command: (READ|WRITE)|exception Emask|UNC|nvme.*(timeout|controller is down)	Disk	care	10	A disk did not answer or could not read. Look at Disk health and check its cable.
+ata[0-9.]*:? .*(link|SRST|COMRESET|softreset|hardreset|limiting)	Cable of a disk	care	10	The connection to a disk is bad. Check its data cable and its power cable.
+EXT4-fs error|XFS .*[Cc]orrupt|BTRFS.*(error|corrupt)|NTFS.*error	File system	care	10	A file system is damaged. Copy the data first, then let its own system repair it.
+AER:|PCIe Bus Error	Card or slot	care	5	A card in the PC had errors on its way to the processor. Often harmless; check that it sits well.
+thermal|[Tt]emperature above	Heat	care	10	The PC got too hot. Clean the fan and the vents.
+usb .*(error|not accepting|unable to enumerate|cannot enable)	USB device	row	0	A USB device does not answer. Try it in another socket.
+ACPI|BIOS|firmware bug|Firmware Bug	BIOS	row	0	Small mistakes in the BIOS. Nearly every PC has some; they do no harm.
+firmware|Direct firmware load	Driver	row	0	The rescue system does not have a file for a device. Your own system has it.

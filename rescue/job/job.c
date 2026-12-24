@@ -84,7 +84,7 @@ static const struct module *find_module(const char *name)
 
 static bool is_check(const struct module *module)
 {
-    return !strcmp(module->kind, "check") || !strcmp(module->kind, "page");
+    return !strcmp(module->kind, "check") || !strcmp(module->kind, "page") || !strcmp(module->kind, "score");
 }
 
 static const char *place(const char *name, const char *file)

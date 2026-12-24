@@ -166,6 +166,27 @@ void draw_ring(double x, double y, double columns, double rows, double radius, d
     }
 }
 
+void draw_arc(double x, double y, double radius, double line, double from, double to, uint32_t color)
+{
+    double outer = radius + line / 2 + 1, inner = radius - line / 2 - 1;
+    double start_x = x + radius * sin(from * 2 * M_PI), start_y = y - radius * cos(from * 2 * M_PI);
+    double end_x = x + radius * sin(to * 2 * M_PI), end_y = y - radius * cos(to * 2 * M_PI);
+    for (int row = floor(y - outer); row <= y + outer; row++) {
+        for (int column = floor(x - outer); column <= x + outer; column++) {
+            double across = column + .5 - x, down = row + .5 - y, away = hypot(across, down);
+            if (away < inner || away > outer) {
+                continue;
+            }
+            double turn = atan2(across, -down) / (2 * M_PI);
+            turn += turn < 0;
+            bool within = (turn >= from && turn <= to) || (turn + 1 >= from && turn + 1 <= to);
+            double distance = within ? fabs(away - radius) : fmin(hypot(column + .5 - start_x, row + .5 - start_y),
+                                                                 hypot(column + .5 - end_x, row + .5 - end_y));
+            blend(column, row, color, 255 * fmin(fmax(line / 2 + .5 - distance, 0), 1));
+        }
+    }
+}
+
 void draw_picture(const struct picture *picture, int x, int y, uint32_t color)
 {
     for (int i = 0; i < picture->width * picture->height; i++) {

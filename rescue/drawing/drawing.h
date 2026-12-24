@@ -16,6 +16,9 @@
 #define GOOD 0x4cc38a
 #define WARN 0xf0b65a
 #define BAD 0xff8a80
+/* The kinds of partitions; checked against the page and for colour blindness. */
+#define WINDOWS 0x338ced
+#define LINUX 0xe24d8b
 
 struct letter {
     uint16_t code;
@@ -50,6 +53,9 @@ void blend(int x, int y, uint32_t color, int alpha);
 void fill(int x, int y, int columns, int rows, uint32_t color);
 void fill_round(double x, double y, double columns, double rows, double radius, uint32_t color);
 void draw_ring(double x, double y, double columns, double rows, double radius, double line, uint32_t color);
+/* A part of a circle with round ends, clockwise in turns: 0 is at the top, .25 at
+ * the right. The radius goes to the middle of the line. */
+void draw_arc(double x, double y, double radius, double line, double from, double to, uint32_t color);
 void draw_picture(const struct picture *picture, int x, int y, uint32_t color);
 /* The picture in another size. */
 void draw_scaled(const struct picture *picture, double x, double y, double columns, uint32_t color);
