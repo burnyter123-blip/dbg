@@ -3,8 +3,7 @@
 # volume is only read. "rescue-files" alone tells how to use it; the interface
 # on the first screen and the app read its lines, see also copy.c.
 . /usr/local/lib/rescue.sh
-
-target=/run/rescue-target
+. /usr/local/lib/rescue-targets.sh
 
 usage() {
     cat <<'END'
@@ -12,21 +11,9 @@ rescue-files volumes                   what can be read here
 rescue-files open DEVICE               mounts it read-only and tells where
 rescue-files targets DEVICE            USB volumes that can take the files
 rescue-files copy DEVICE TARGET PATH...
-    TARGET is a USB volume such as /dev/sdb1, or a share: //server/share or
-    server:/path. For a share with a sign-in set RESCUE_USER and
-    RESCUE_PASSWORD. The files go into a new folder, "Rescued files".
+    TARGET is a USB volume such as /dev/sdb1, or the address of a share that is
+    open, see rescue-share. The files go into a new folder, "Rescued files".
 END
-}
-
-refuse() { tell error "$1"; exit 1; }
-
-disk_of() { lsblk -nsrpo NAME,TYPE "$1" 2>/dev/null | awk '$2 == "disk" {print $1; exit}'; }
-
-# Volumes as lines: volume, device, name, what it is, state.
-tell_volume() {
-    name=$5
-    [ "$name" = - ] && name=${1##*/}
-    tell volume "$1" "$name" "$(system_name "$4"), $3, disk $2" "$6"
 }
 
 show_volumes() {
@@ -37,78 +24,35 @@ show_volumes() {
     done
 }
 
-# A volume may be written to only if it is on a USB disk, not on the dongle, and
-# not on the disk that is being rescued.
-may_be_target() {
-    disk=$(disk_of "$1")
-    [ -n "$disk" ] && [ "$disk" != "$(disk_of "$2")" ] && ! is_dongle "$disk" &&
-        [ "$(lsblk -dno TRAN "$disk")" = usb ] && [ "$(lsblk -dno RO "$1" | tr -d ' ')" = 0 ]
-}
-
-show_targets() {
-    volumes | while IFS=$'\t' read -r device number size system label state; do
-        [ "$state" = readable ] && may_be_target "$device" "$1" &&
-            tell_volume "$device" "$number" "$size" "$system" "$label" "$state"
-    done
-}
-
-mount_share() {
-    case $1 in
-        //*/*)
-            touch /run/rescue-share && chmod 600 /run/rescue-share
-            printf 'username=%s\npassword=%s\n' "${RESCUE_USER:-guest}" "${RESCUE_PASSWORD-}" >/run/rescue-share
-            mount -t cifs -o credentials=/run/rescue-share,iocharset=utf8 "$1" $target
-            status=$?
-            rm -f /run/rescue-share
-            return $status
-            ;;
-        *:/*) mount -t nfs -o soft,timeo=100 "$1" $target ;;
-        /dev/*) refuse "The disk is gone. Plug it in again." ;;
-        *) refuse "Write the share as //server/share." ;;
-    esac
-}
-
-mount_target() {
-    case $(lsblk -dno FSTYPE "$1") in
-        vfat) mount -o rw,utf8 "$1" $target ;;
-        exfat) mount -o rw,iocharset=utf8 "$1" $target ;;
-        ntfs) mount -t ntfs-3g "$1" $target ;;
-        *) mount "$1" $target ;;
-    esac
-}
-
 new_folder() {
-    number=1 folder="$target/Rescued files"
+    number=1 folder="$1/Rescued files"
     while ! mkdir "$folder" 2>/dev/null; do
         [ -e "$folder" ] || return 1
         number=$((number + 1))
-        folder="$target/Rescued files $number"
+        folder="$1/Rescued files $number"
     done
 }
 
 copy() {
-    source=$1 to=$2
+    source=$1 to=$2 place=$target
     shift 2
-    mkdir -p $target
-    mountpoint -q $target && refuse "Another copy is running. Wait for its end."
     # Stopped by the interface, it still lets go of the target.
     trap : TERM INT PIPE
-    trap 'umount $target 2>/dev/null' EXIT
     if [ -b "$to" ]; then
-        may_be_target "$to" "$source" || refuse "This disk cannot be the target. Choose a USB disk, but not the dongle or the disk with the files."
-        findmnt -n "$to" >/dev/null && refuse "This disk is in use. Unmount it first."
-        mount_target "$to" 2>/run/rescue/mount-error || refuse "The disk cannot be opened. If it comes from Windows, eject it there first."
+        take_target "$to" "$source"
+        trap 'umount $target 2>/dev/null' EXIT
     else
-        mount_share "$to" 2>/run/rescue/mount-error || refuse "The share cannot be opened. Check the cable, the address, and the name and password."
+        case $to in /dev/*) refuse "The disk is gone. Plug it in again." ;; esac
+        place=$(share_place "$to") || refuse "This share is not open. Open it first."
     fi
-    new_folder || refuse "The target cannot be written. Is it write-protected?"
+    new_folder "$place" || refuse "The target cannot be written. Is it write-protected?"
     tell folder "${folder##*/}" "$to"
     rescue-copy "$folder" "$@"
     status=$?
     # Left empty if there was no room.
     rmdir "$folder" 2>/dev/null
     tell writing
-    umount $target || refuse "The target is still busy. Wait a minute before you unplug it."
+    [ ! -b "$to" ] || umount $target || refuse "The target is still busy. Wait a minute before you unplug it."
     [ "$status" = 0 ] && tell ready
     exit $status
 }
@@ -124,7 +68,7 @@ case ${1-} in
             refuse "This volume cannot be read. Its file system may be damaged; testdisk on the command line can look for files."
         fi
         ;;
-    targets) show_targets "$2" ;;
+    targets) show_target_volumes "$2" ;;
     copy) shift; [ $# -ge 3 ] || { usage; exit 1; }; copy "$@" ;;
     *) usage ;;
 esac

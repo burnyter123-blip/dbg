@@ -7,6 +7,7 @@ COPY splash/ /splash/
 COPY interface/ /interface/
 COPY copy/ /copy/
 COPY job/ /job/
+COPY blocks/ /blocks/
 COPY boot/theme.txt /boot-files/
 COPY --from=brand logo/logo-paper.png /brand/logo/
 COPY --from=fonts Geist.ttf GeistMono.ttf Lucide.ttf /fonts/
@@ -16,7 +17,8 @@ RUN mkdir /pictures && cd /drawing && python3 pictures.py boot /pictures \
     && $build /splash/splash.c drawing.c -lm -o /usr/local/bin/splash \
     && $build /interface/*.c drawing.c -lm -o /usr/local/bin/interface \
     && $build /copy/copy.c -o /usr/local/bin/rescue-copy \
-    && $build /job/job.c -o /usr/local/bin/rescue-job
+    && $build /job/job.c -o /usr/local/bin/rescue-job \
+    && $build /blocks/blocks.c -o /usr/local/bin/rescue-blocks
 
 FROM debian:trixie-slim AS system
 ENV DEBIAN_FRONTEND=noninteractive
@@ -36,7 +38,7 @@ RUN apt-get install -y --no-install-recommends \
     && apt-get clean
 COPY files/ /
 COPY --from=agent rdbg /usr/local/bin/rdbg
-COPY --from=programs /usr/local/bin/interface /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/
+COPY --from=programs /usr/local/bin/interface /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
     && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service getty@tty2.service \

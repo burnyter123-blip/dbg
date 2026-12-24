@@ -1,0 +1,762 @@
+#!/bin/bash
+# Copies a whole disk to another one, to a raw image, or an image to a disk. The
+# source is only read. "rescue-clone" alone tells how to use it; the interface on
+# the first screen and the app read its lines.
+#
+# ddrescue does all copying, with a map of what is to be copied: the used parts
+# of the file systems that partclone knows, and everything else exactly. The
+# first piece of a target disk, with its partition table, is written last, so
+# that a target that is not complete does not look like one that is.
+. /usr/local/lib/rescue.sh
+. /usr/local/lib/rescue-targets.sh
+
+work=/run/rescue-clone
+head=$((1 << 20))
+recovery=de94bba4-06d1-4d40-a16a-bfd50179d6ac
+largest_recovery=$((4 << 30))
+
+usage() {
+    cat <<'END'
+rescue-clone sources                   the disks that can be read
+rescue-clone targets SOURCE            the disks and USB volumes that can be written
+rescue-clone plan SOURCE TARGET [OPTION...]
+                                       what would be done; changes nothing
+rescue-clone run SOURCE TARGET AGREED [OPTION...]
+                                       does it, if AGREED is the word of the plan
+    SOURCE and TARGET are a disk such as /dev/sda, or the path of a raw image. For
+    images, open the place first: "rescue-files open DEVICE" for a USB volume,
+    "rescue-share open" for a network share, and take the path below it.
+    OPTION is everything (every sector, also the unused ones), check (compare
+    afterwards) or keep-size (volumes do not grow on a larger disk).
+END
+}
+
+step() { tell step "$1"; }
+has_option() { [[ " $options " = *" $1 "* ]]; }
+amount() { size_words "$(numfmt --to=iec --format=%.1f "$1" | sed 's/\.0//')"; }
+value_of() { lsblk -bdno "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
+
+# Disks as people know them.
+
+disk_number() { disks | grep -nxF "$1" | cut -d: -f1; }
+short_name() {
+    name=$(value_of "$1" MODEL)
+    echo "${name:-Disk $(disk_number "$1")}"
+}
+# Two disks can be of the same model.
+clear_name() { echo "$(short_name "$1") (disk $(disk_number "$1"))"; }
+disk_detail() {
+    connection=$(value_of "$1" TRAN) serial=$(value_of "$1" SERIAL)
+    echo "$(amount "$(value_of "$1" SIZE)"), disk $(disk_number "$1")$([ "$connection" = usb ] && echo " on USB")${serial:+, serial number $serial}"
+}
+tell_parts() {
+    partitions "$1" | while IFS=$'\t' read -r device number start size type system; do
+        label=$(value_of "$device" LABEL)
+        kind=$(system_name "${system:--}")
+        [ "$type" = "$recovery" ] && kind="Windows recovery"
+        tell part "${label:-${device##*/}}" "$kind, $(amount "$size")"
+    done
+}
+tell_disk() {
+    tell "$1" "$2" "$(short_name "$2")" "$(disk_detail "$2")"
+    tell_parts "$2"
+}
+
+# The partitions of a disk in their order: device, number, first byte, bytes, type
+# and file system. The frame around logical partitions is not one.
+partitions() {
+    lsblk -nrbpo NAME,TYPE,START,SIZE,PARTTYPE,FSTYPE "$1" | awk '
+        $2 == "part" && $5 !~ /^0x(5|f|85)$/ {
+            number = $1; sub(/.*[^0-9]/, "", number)
+            print $1 "\t" number "\t" $3 * 512 "\t" $4 "\t" $5 "\t" $6}' OFMT=%.0f CONVFMT=%.0f | sort -t$'\t' -n -k3
+}
+
+# Which disks can take part.
+
+# Volumes of LVM that were only shown are put away again.
+hide_volume_groups() { vgchange -qq -an >/dev/null 2>&1; }
+
+# What a person opened to look at files does not count: only that is mounted
+# below /run/rescue, and only to be read.
+other_mounts() {
+    lsblk -nrpo NAME "$1" | while read -r device; do
+        loops=$(losetup -nO NAME -j "$device")
+        for used in $device $loops; do findmnt -rno TARGET -S "$used"; done
+    done | grep -v '^/run/rescue/'
+}
+is_in_use() {
+    [ -n "$(other_mounts "$1")" ] || grep -qE "^${1}(p?[0-9]+)? " /proc/swaps || lsblk -nro TYPE "$1" | grep -qvE '^(disk|part)$'
+}
+put_away() {
+    lsblk -nrpo NAME "$1" | while read -r device; do forget_volume "$device"; done
+    hide_volume_groups
+}
+
+# Why a disk cannot be the target, or nothing.
+not_a_target() {
+    if [ "$(value_of "$1" RO)" != 0 ]; then
+        echo "$(clear_name "$1") is write-protected."
+    elif is_in_use "$1"; then
+        echo "$(clear_name "$1") is in use: a volume of it is mounted, or it belongs to LVM or a RAID that is active."
+    fi
+}
+
+is_failing() {
+    text=$(smartctl -HA "$1" 2>/dev/null)
+    grep -q 'result: FAILED' <<<"$text" || awk '
+        $2 ~ /^(Current_Pending_Sector|Offline_Uncorrectable)$/ && $10 > 0 {bad = 1}
+        /^Media and Data Integrity Errors:/ && $NF != "0" {bad = 1}
+        END {exit !bad}' <<<"$text"
+}
+
+show_sources() {
+    for disk in $(disks); do
+        tell_disk disk "$disk"
+        is_failing "$disk" && tell note "$(clear_name "$disk") reports faults. Clone it before anything else."
+    done
+}
+
+# A new file name: the model of the disk and the date.
+suggest_name() { tell suggest "$(short_name "$1" | tr -cd 'A-Za-z0-9 ._-') $(date +%F).img"; }
+
+show_targets() {
+    from=$1
+    hide_volume_groups
+    for disk in $(disks); do
+        [ "$disk" = "$(home_disk "$from")" ] && continue
+        why=$(not_a_target "$disk")
+        if [ -n "$why" ]; then tell note "$why"; else tell_disk disk "$disk"; fi
+    done
+    [ -b "$from" ] || return 0
+    suggest_name "$from"
+    show_target_volumes "$from" | while IFS= read -r line; do
+        IFS=$'\t' read -r _ device name _ <<<"$line"
+        if [ "$(value_of "$device" FSTYPE)" = vfat ] && [ "$(value_of "$from" SIZE)" -ge $((4 << 30)) ]; then
+            tell note "$name is formatted as FAT, which takes no files over 4 GB. For an image, format it as exFAT or NTFS, or choose another place."
+        else
+            echo "$line"
+        fi
+    done
+}
+
+# The disk that a source lies on, for an image too, or nothing for a share.
+home_disk() {
+    if [ -b "$1" ]; then echo "$1"; else disk_of "$(image_device "$1")"; fi
+}
+# The volume below whose place an image lies.
+image_device() {
+    [[ $1 = /run/rescue/*/* ]] || return
+    place=${1#/run/rescue/}
+    volumes | cut -f1 | grep "/${place%%/*}$" | head -1
+}
+is_on_share() { [[ $1 = $shares/*/* ]] && mountpoint -q "$shares/$(cut -d/ -f4 <<<"$1")"; }
+
+# The source: a disk, or an image that appears as one.
+
+check_source() {
+    [[ $source = /dev/* ]] || { check_image; return; }
+    disks | grep -qxF "$source" || refuse "The source is gone. Plug it in again."
+    [ -z "$(other_mounts "$source")" ] || refuse "The source is in use. Unmount its volumes first."
+    disk=$source
+}
+
+check_image() {
+    [ -f "$source" ] || refuse "The image is gone. Open its disk or share again."
+    [[ $source = *.incomplete ]] && refuse "This image is not complete, so it cannot be used."
+    [ "$(stat -c %s "$source")" -gt 0 ] && [ $(($(stat -c %s "$source") % 512)) = 0 ] || refuse_image
+    disk=$(losetup --find --show --read-only --partscan --sector-size "$(image_sector)" "$source") || refuse "The image cannot be read."
+    trap end_source EXIT
+    udevadm settle -t 10
+    [ -n "$(value_of "$disk" PTTYPE)$(value_of "$disk" FSTYPE)" ] || refuse_image
+}
+refuse_image() { refuse "This file is not a raw image of a disk. An image that is packed or belongs to a virtual machine has to be converted first."; }
+image_sector() { [ "$(dd if="$source" bs=1 skip=4096 count=8 status=none | tr -d '\0')" = "EFI PART" ] && echo 4096 || echo 512; }
+end_source() { [[ $disk = /dev/loop* ]] && losetup --detach "$disk" 2>/dev/null; }
+
+# What is to be copied.
+
+# Whether Windows has closed a volume: its journal is empty and it is not asleep.
+is_closed_ntfs() {
+    ntfscat -i 2 "$1" 2>/dev/null | head -c 8192 >"$work/journal"
+    for page in 0 4096; do
+        [ "$(dd if="$work/journal" bs=1 skip=$page count=4 status=none)" = RSTR ] || continue
+        area=$((page + $(od -An -j$((page + 24)) -N2 -tu2 "$work/journal")))
+        read -r client flags < <(od -An -j$((area + 12)) -N4 -tu2 "$work/journal")
+        [ "$client" = 65535 ] || [ $((flags & 2)) != 0 ] || return 1
+    done
+    ! ntfscat "$1" hiberfil.sys 2>/dev/null | head -c 4 | grep -qi hibr
+}
+
+# Whether a file system was closed, so that what it says about its used parts
+# is true, and which program of partclone knows it.
+is_closed() {
+    case $2 in
+        ntfs) is_closed_ntfs "$1" ;;
+        ext[234]) dumpe2fs -h "$1" 2>/dev/null | grep -q 'Filesystem state: *clean$' && ! dumpe2fs -h "$1" 2>/dev/null | grep -q needs_recovery ;;
+        btrfs) btrfs inspect-internal dump-super "$1" 2>/dev/null | awk '$1 == "log_root" {log_root = $2} $1 == "num_devices" {devices = $2} END {exit !(log_root == "0" && devices == 1)}' ;;
+        xfs) xfs_logprint -t "$1" 2>/dev/null | grep -q '<CLEAN>' ;;
+    esac
+}
+
+# The used parts of a partition, as lines of start and length.
+used_parts() {
+    local device=$1 start=$2 size=$3 system=$4
+    rm -f "$work/used"
+    case $system in
+        ntfs | ext[234] | btrfs | xfs | vfat | exfat)
+            if ! is_closed "$device" "$system"; then
+                echo "$device" >>"$work/open"
+            elif "partclone.${system/vfat/fat}" -D -q -F -L "$work/partclone.log" -s "$device" -O "$work/used" --offset_domain="$start" >/dev/null 2>&1; then
+                grep '+ *$' "$work/used"
+                # The boot sectors at both ends belong to no file.
+                echo "$start $((size < head ? size : head))"
+                echo "$((size < head ? start : start + size - head)) $head"
+                return
+            fi
+            ;;
+    esac
+    echo "$start $size"
+}
+
+# All that is copied: the partitions, and what lies between them.
+parts_to_copy() {
+    local at=0
+    if has_option everything || [ ! -s "$work/parts" ]; then
+        echo "0 $size"
+        return
+    fi
+    echo "0 $head"
+    while IFS=$'\t' read -r device number start bytes type system; do
+        [ "$start" -gt "$at" ] && echo "$at $((start - at))"
+        used_parts "$device" "$start" "$bytes" "$system"
+        at=$((start + bytes))
+    done <"$work/parts"
+    [ "$at" -lt "$size" ] && echo "$at $((size - at))"
+}
+
+make_map() {
+    : >"$work/open"
+    partitions "$disk" >"$work/parts"
+    size=$(blockdev --getsize64 "$disk")
+    sector=$(blockdev --getss "$disk")
+    table=$(value_of "$disk" PTTYPE)
+    room=$size
+    [ -n "$target_disk" ] && room=$(blockdev --getsize64 "$target_disk")
+    limit=$((room < size ? room : size))
+    to_copy=$(parts_to_copy | rescue-blocks map "$limit" "$work/map") || refuse "The memory of the rescue system is full. Restart it."
+}
+
+# How the volumes fit on a target of another size.
+
+end_of_parts() { awk -F'\t' '$3 + $4 > end {end = $3 + $4} END {printf "%.0f", end}' "$work/parts"; }
+
+check_room() {
+    [ "$(blockdev --getss "$target_disk")" = "$sector" ] ||
+        refuse "The two disks count in blocks of different size, so a clone would not work on this target. Choose another disk."
+    [ "$room" -lt "$size" ] || return
+    end=$(end_of_parts)
+    [ "$end" = 0 ] && end=$size
+    # The second copy of the partition table needs a place behind them.
+    [ "$table" = gpt ] && end=$((end + 16384 + sector))
+    [ "$room" -ge "$end" ] || refuse "The target is $(amount $((end - room))) too small. The volumes of the source reach up to $(amount "$end"). Choose a larger disk."
+}
+
+# Sets which volume grows and what has to move behind it, or why none does.
+plan_growth() {
+    grow='' move='' stays=''
+    [ "$room" -gt $((size + 16 * head)) ] || return
+    { read -r last; read -r before; } < <(tac "$work/parts")
+    IFS=$'\t' read -r device number start bytes type system <<<"$last"
+    if [ "$table" = gpt ] && [ "$type" = "$recovery" ] && [ "$bytes" -le "$largest_recovery" ]; then
+        move=$number move_from=$start move_bytes=$bytes
+        IFS=$'\t' read -r device number start bytes type system <<<"$before"
+        usable=$(((room - 16384 - sector) / head * head))
+        move_to=$(((usable - move_bytes) / head * head))
+        [ "$move_to" -ge $((move_from + move_bytes)) ] || { stays="The target is only a little larger."; return; }
+    fi
+    grow=$number grow_device=$device grow_from=$start grow_bytes=$bytes grow_system=$system
+    stays=$(why_not_growing)
+    if [ -n "$stays" ]; then grow='' move=''; return; fi
+    grow_to=$((${move_to:-$(last_byte)} - start))
+}
+
+last_byte() {
+    if [ "$table" = gpt ]; then
+        echo $(((room - 16384 - sector) / head * head))
+    else
+        # MBR counts no further than this.
+        echo $(((room / sector > 4294967295 ? 4294967295 * sector : room) / head * head))
+    fi
+}
+
+why_not_growing() {
+    name=$(value_of "$grow_device" LABEL)
+    name=${name:-${grow_device##*/}}
+    case $grow_system in
+        ntfs | ext[234] | btrfs | xfs) ;;
+        BitLocker | crypto_LUKS) echo "$name is locked."; return ;;
+        '') [ -s "$work/parts" ] && echo "The last volume is of a kind that is not known." || echo "The source has no partitions."; return ;;
+        *) echo "The last volume is of the kind $(system_name "$grow_system"), which does not grow here."; return ;;
+    esac
+    [ "$table" = gpt ] || [ "$grow" -le 4 ] || echo "The last volume lies in an extended partition."
+    grep -qxF "$grow_device" "$work/open" && echo "$name was not closed by its system."
+}
+
+# The target.
+
+check_target() {
+    [ "$source" != "$target_name" ] || refuse "Source and target are the same."
+    if [[ $target_name = /dev/* ]]; then
+        target_disk=$target_name
+        disks | grep -qxF "$target_disk" || refuse "This disk cannot be the target. It is gone, or it is the dongle."
+        [ "$(home_disk "$source")" != "$target_disk" ] || refuse "The image lies on this disk, so it cannot be the target."
+        why=$(not_a_target "$target_disk")
+        [ -z "$why" ] || refuse "$why Choose another disk."
+        return
+    fi
+    [[ $source = /dev/* ]] || refuse "An image goes to a disk. To have it twice, copy its file."
+    [[ $target_name != */../* ]] && [[ $target_name = *.img ]] || refuse "Give the image a name that ends in .img."
+    is_on_share "$target_name" || check_target_volume
+    [ -d "${target_name%/*}" ] || refuse "The folder for the image is gone. Open its disk or share again."
+    [ ! -e "$target_name" ] || refuse "There is already a file with this name. Choose another name."
+}
+
+check_target_volume() {
+    target_volume=$(image_device "$target_name")
+    [ -n "$target_volume" ] || refuse "The place for the image is gone. Open its disk or share again."
+    may_be_target "$target_volume" "$source" || refuse "The image can only go to a USB disk or a network share, and not to the source."
+}
+
+# Whether the image finds room, in the volume that is open to be read.
+check_image_room() {
+    kind=$(stat -f -c %T "${target_name%/*}")
+    [ -n "$target_volume" ] && kind=$(value_of "$target_volume" FSTYPE)
+    free=$(df --output=avail -B1 "${target_name%/*}" | tail -1)
+    needed=$to_copy
+    [ "$kind" = vfat ] && [ "$size" -ge $((4 << 30)) ] &&
+        refuse "This disk is formatted as FAT, which takes no files over 4 GB. Format it as exFAT or NTFS, or choose another place."
+    [ "$kind" = exfat ] && needed=$size
+    [ "$free" -ge "$needed" ] || refuse "The image needs $(amount "$needed"), and there is only $(amount "$free") free. Choose another place."
+}
+
+# The plan.
+
+# What a person agrees to: these two disks as they are now, and these options.
+# The names in /dev do not count, because they can change places.
+identity() {
+    if [ -b "$1" ]; then
+        lsblk -bdnPo MODEL,SERIAL,WWN,SIZE,PTUUID "$1"
+    elif [ "$1" = "$source" ]; then
+        stat -c '%n %s %Y' "$1"
+    else
+        echo "$1 $(value_of "$target_volume" UUID) $(share_of "$1")"
+    fi
+}
+share_of() { is_on_share "$1" && cat "$shares/$(cut -d/ -f4 <<<"$1").address"; }
+agreed_word() { { identity "$source"; identity "$target_name"; echo "$options"; } | sha256sum | cut -c1-16; }
+
+place_words() {
+    share=$(share_of "$1")
+    device=$(image_device "$1")
+    label=$(value_of "$device" LABEL)
+    echo "on ${share:-${label:-${device##*/}}}"
+}
+
+tell_side() {
+    if [ -b "$2" ]; then
+        tell_disk "$1" "$2"
+    elif [ "$1" = source ]; then
+        tell source "$2" "${2##*/}" "raw image, $(amount "$size"), $(place_words "$2")"
+        tell_parts "$disk"
+    else
+        tell target "$2" "${2##*/}" "new raw image, $(place_words "$2")"
+    fi
+}
+
+tell_growth() {
+    [ "$room" -gt "$size" ] || return
+    local more
+    more=$(amount $((room - size)))
+    if [ -z "$grow" ]; then
+        tell do "The target is $more larger. This part stays free.${stays:+ $stays}"
+        return
+    fi
+    label=$(value_of "$grow_device" LABEL)
+    tell grow "Use the whole target" "${label:-${grow_device##*/}} grows from $(amount "$grow_bytes") to $(amount "$grow_to")"
+    if has_option keep-size; then
+        tell do "The target is $more larger. This part stays free."
+    else
+        tell do "${label:-${grow_device##*/}} grows from $(amount "$grow_bytes") to $(amount "$grow_to")."
+        [ -z "$move" ] || tell do "The recovery partition of Windows moves to the end of the target."
+    fi
+}
+
+tell_method() {
+    if has_option everything; then
+        tell do "Copies every sector: $(amount "$to_copy")."
+    else
+        tell do "Copies $(amount "$to_copy"): the used parts of the volumes, and everything else exactly."
+    fi
+    while read -r device; do
+        label=$(value_of "$device" LABEL)
+        tell do "Copies all of ${label:-${device##*/}}, because its system did not close it."
+        [ "$(value_of "$device" FSTYPE)" = ntfs ] &&
+            tell note "Windows is asleep or was switched off hard. If the PC still starts, choose Restart in Windows before you clone; the clone is then faster and can grow."
+    done <"$work/open"
+    has_option check && tell do "Compares source and target afterwards."
+}
+
+tell_plan() {
+    tell_side source "$source"
+    tell_side target "$target_name"
+    tell_method
+    [ -n "$target_disk" ] && tell_growth
+    if is_failing "$disk"; then
+        tell warning "The source reports faults. Places that cannot be read are skipped at first, tried again at the end, and counted."
+        has_option check && tell note "Comparing reads the failing disk once more. Leave it out if you can."
+    fi
+    if [ -n "$target_disk" ]; then
+        tell note "The clone has the same ids as the original. Do not start a PC with both connected."
+        cut -f6 "$work/parts" | grep -q BitLocker && tell note "In another PC, BitLocker can ask for its recovery key. Have it ready."
+        tell lost "Everything on $(clear_name "$target_disk") will be lost." "Overwrite $(clear_name "$target_disk")?"
+    else
+        [ "$free" -lt "$size" ] && tell note "The image looks as large as the disk, $(amount "$size"). If the server does not leave out empty parts, it needs that much room."
+        tell lost "" "Write the image ${target_name##*/}?"
+    fi
+    tell agree "$(agreed_word)"
+}
+
+# Sets everything the plan and the run need to know, or refuses.
+inspect() {
+    source=$1 target_name=$2 target_disk='' target_volume=''
+    shift 2
+    options="$*"
+    for option in "$@"; do
+        case $option in everything | check | keep-size) ;; *) refuse "There is no option $option." ;; esac
+    done
+    mkdir -p "$work"
+    hide_volume_groups
+    check_target
+    check_source
+    make_map
+    if [ -n "$target_disk" ]; then check_room; plan_growth; else check_image_room; fi
+}
+
+plan() {
+    work=$(mktemp -d /run/rescue-plan.XXXXXX)
+    trap 'end_source; rm -rf "$work"' EXIT
+    inspect "$@"
+    tell_plan
+}
+
+# The run.
+
+failed() {
+    tell error "$1"
+    if [ -n "$target_disk" ]; then
+        tell incomplete "$target_words is not a complete clone. It has no partition table, so no PC can start from it."
+    elif [ -e "$file" ]; then
+        tell incomplete "${file##*/} is only a part of the image. Delete it, or clone again under the same name."
+    fi
+    exit 1
+}
+stop_if_asked() {
+    [ -z "$stopping" ] || failed "The clone was stopped."
+}
+
+# Files, not names: a disk that is unplugged is not mistaken for the next one.
+are_disks_there() {
+    [ -b "$disk" ] && [ "$(blockdev --getsize64 "$disk" 2>/dev/null)" = "$size" ] || failed "The source was unplugged. Plug it in and start again."
+    if [ -n "$target_disk" ]; then
+        [ "$(blockdev --getsize64 "$output" 2>/dev/null)" = "$room" ] || failed "The target was unplugged. Plug it in and start again."
+    else
+        [ -e "$output" ] || failed "The place of the image is gone. Is it still connected?"
+    fi
+}
+
+plain_number() { numfmt --from=si "$(tr -d ' B' <<<"${1^^}" | sed 's/^\.//')" 2>/dev/null || echo 0; }
+
+# done BYTES SPEED SECONDS_LEFT BAD, from the screen that ddrescue draws.
+tell_done() { tell done "$1" "$2" "$([ "$2" -gt 0 ] && echo $((($3 - $1) / $2)))" "${4:-0}"; }
+follow_ddrescue() {
+    local line speed=0 now=0 bad=0 copied
+    while IFS= read -r line; do
+        case $line in
+            *"current rate:"*)
+                now=$(plain_number "$(sed 's/.*current rate: *//; s/\/s.*//' <<<"$line")")
+                speed=$((speed == 0 ? now : (speed * 7 + now) / 8))
+                ;;
+            *"bad-sector:"*) bad=$(plain_number "$(sed 's/.*bad-sector: *//; s/,.*//' <<<"$line")") ;;
+            *"rescued:"*"bad areas"*)
+                copied=$(plain_number "$(sed 's/.*rescued: *//; s/,.*//' <<<"$line")")
+                tell_done "$copied" "$speed" "$1" "$bad"
+                # Without the disk it would count every sector as bad.
+                [ -b "$disk" ] || pkill -P $$ -x ddrescue
+                ;;
+        esac
+    done
+}
+
+copy_all() {
+    local total=$1
+    shift
+    tell total "$total"
+    ddrescue --force -d -r1 --timeout=10m -b "$sector" -c $((piece / sector)) -m "$work/map" "$@" "$work/copied" \
+        2>"$work/messages" | follow_ddrescue "$total"
+    status=${PIPESTATUS[0]}
+    stop_if_asked
+    are_disks_there
+    [ "$status" = 0 ] || grep -qi 'too much time' "$work/messages" || failed "$(write_error)"
+    tell_done "$total" 0 "$total"
+}
+write_error() {
+    if grep -q 'No space' "$work/messages"; then
+        echo "The target is full. Choose a larger one."
+    else
+        echo "The target cannot be written. It may be damaged, or its cable."
+    fi
+}
+
+# The places that no try could read: told by volume, and empty on the target.
+tell_bad_places() {
+    awk '$1 ~ /^0x/ && $3 ~ /^[-*\/]$/ {print $1, $2}' "$work/copied" "$work/copied-head" 2>/dev/null >"$work/bad"
+    [ -s "$work/bad" ] || return
+    while read -r start length; do
+        echo "$((start)) $((length)) $(volume_at $((start)))"
+    done <"$work/bad" | awk '
+        {name = $0; sub(/^[0-9]+ [0-9]+ /, "", name); places[name]++; bytes[name] += $2}
+        END {for (name in places) print name "\t" places[name] "\t" bytes[name]}' | while IFS=$'\t' read -r name places bytes; do
+        tell bad "$name" "$places" "$bytes"
+    done
+    [ -n "$target_disk" ] && ddrescue --force -q --fill-mode='-*/' /dev/zero "$output" "$work/copied" >/dev/null 2>&1
+}
+ready() {
+    local lost
+    lost=$(while read -r _ length; do echo $((length)); done <"$work/bad" | awk '{sum += $1} END {printf "%.0f", sum}')
+    [ "$lost" = 0 ] && tell ready "The $1 is ready." || tell ready "The $1 is ready, but $(amount "$lost") of the source could not be read."
+}
+volume_at() {
+    while IFS=$'\t' read -r device number start bytes type system; do
+        if [ "$1" -ge "$start" ] && [ "$1" -lt $((start + bytes)) ]; then
+            label=$(value_of "$device" LABEL)
+            echo "${label:-${device##*/}}"
+            return
+        fi
+    done <"$work/parts"
+    echo "outside of the volumes"
+}
+
+flush() {
+    step "Writing the rest to the target"
+    sync "$output" 2>/dev/null || { are_disks_there; failed "The target cannot be written. It may be damaged, or its cable."; }
+    are_disks_there
+}
+
+follow_compare() {
+    local word value more last=0 began=$SECONDS
+    while read -r word value more; do
+        case $word in
+            compared) tell_done "$value" $((SECONDS > began ? value / (SECONDS - began) : 0)) "$1" ;;
+            differ) echo "$value $more" >"$work/differ" ;;
+            unreadable) echo "$value" >"$work/unreadable" ;;
+        esac
+    done
+}
+
+compare() {
+    has_option check || return
+    step "Comparing source and target"
+    copied=$(awk '$3 == "+" {print $2}' "$work/copied" | while read -r length; do echo $((length)); done | awk '{sum += $1} END {printf "%.0f", sum}')
+    tell total "$copied"
+    rm -f "$work/differ" "$work/unreadable"
+    rescue-blocks compare "$disk" "$output" "$work/copied" | follow_compare "$copied"
+    stop_if_asked
+    are_disks_there
+    if grep -qsxF "$disk" "$work/unreadable"; then
+        tell warning "The source could not be read a second time, so the comparison did not finish. All that could be read was copied."
+        return
+    fi
+    [ -e "$work/differ" ] || failed "The target cannot be read again. It may be damaged."
+    read -r places different <"$work/differ"
+    [ "$places" = 0 ] || failed "The target does not keep what was written: $(amount "$different") in $places places differ. Do not use it; it may be damaged."
+    tell same
+}
+
+# To a disk: first all but its beginning, and that at the end.
+
+clear_target() {
+    put_away "$target_disk"
+    [ -z "$(not_a_target "$target_disk")" ] || refuse "The target is in use now. Nothing was changed."
+    wipefs -qaf "$target_disk" >/dev/null 2>&1
+    dd if=/dev/zero of="$target_disk" bs=$head count=1 conv=fsync status=none 2>/dev/null || failed "The target cannot be written. Is it write-protected?"
+    blockdev --rereadpt "$target_disk" 2>/dev/null
+}
+
+keep_head() {
+    ddrescue --force -q -d -r1 -b "$sector" -i 0 -s $head "$disk" "$work/head" "$work/copied-head" >/dev/null 2>&1
+    truncate -s $head "$work/head"
+}
+write_head() {
+    dd if="$work/head" of="$target_disk" bs=$head conv=notrunc,fsync status=none 2>/dev/null && cmp -s -n $head "$work/head" "$target_disk" ||
+        failed "The partition table cannot be written to the target. It may be damaged."
+    read_partitions
+}
+# udev may just look at the old ones, and then the kernel refuses.
+read_partitions() {
+    for try in 1 2 3 4 5; do
+        udevadm settle -t 10
+        blockdev --rereadpt "$target_disk" 2>/dev/null && break
+        sleep 1
+    done
+    udevadm settle -t 10
+}
+
+target_partition() { lsblk -nrpo NAME,TYPE "$target_disk" | awk -v number="$1" '$2 == "part" && $1 ~ "[^0-9]" number "$" {print $1}'; }
+
+# The table of the source, with the sizes and places of the plan.
+new_table() {
+    sfdisk --dump "$disk" | awk -v grow="$grow" -v grow_size=$((${grow_to:-0} / sector)) -v move="$move" -v move_to=$((${move_to:-0} / sector)) '
+        /^(last-lba|device):/ {next}
+        /^\/dev/ {
+            number = $1; sub(/.*[^0-9]/, "", number)
+            if (grow != "" && number == grow) sub(/size= *[0-9]+/, "size=" grow_size)
+            if (move != "" && number == move) sub(/start= *[0-9]+/, "start=" move_to)
+        }
+        {print}'
+}
+write_table() {
+    new_table | sfdisk -q --force --no-reread --no-tell-kernel --wipe never --wipe-partitions never "$target_disk" >"$work/sfdisk.log" 2>&1 || return 1
+    # sfdisk leaves out the boot loader that lies in front of an MBR.
+    dd if="$work/head" of="$target_disk" bs=440 count=1 conv=notrunc,fsync status=none
+    read_partitions
+}
+
+# Copies the recovery partition to its new place, still behind the old one.
+move_recovery() {
+    dd if="$target_disk" of="$target_disk" bs=$head iflag=skip_bytes,count_bytes,fullblock oflag=seek_bytes skip="$move_from" seek="$move_to" \
+        count="$move_bytes" conv=notrunc,fsync status=none 2>/dev/null &&
+        cmp -s -n "$move_bytes" -i "$move_from:$move_to" "$target_disk" "$target_disk" || return 1
+    # Both boot sectors of NTFS say where their partition begins.
+    [ "$(dd if="$target_disk" iflag=skip_bytes,count_bytes skip=$((move_to + 3)) count=4 status=none)" = NTFS ] || return 0
+    for at in $move_to $((move_to + move_bytes - sector)); do
+        printf '%08x' $((move_to / sector)) | sed 's/\(..\)\(..\)\(..\)\(..\)/\\x\4\\x\3\\x\2\\x\1/' | xargs -0 printf '%b' |
+            dd of="$target_disk" bs=1 seek=$((at + 28)) conv=notrunc,fsync status=none
+    done
+}
+
+# With the source write-protected, because its file systems have the same ids.
+grow_mounted() {
+    mkdir -p "$work/grow"
+    blockdev --setro "$disk"
+    [ "$grow_system" = btrfs ] && btrfs device scan --forget >/dev/null 2>&1
+    mount "$@" "$new_device" "$work/grow" && [ "$(findmnt -no SOURCE "$work/grow" | sed 's/\[.*//')" = "$new_device" ] &&
+        if [ "$grow_system" = xfs ]; then xfs_growfs "$work/grow"; else btrfs filesystem resize max "$work/grow"; fi
+    status=$?
+    mountpoint -q "$work/grow" && umount "$work/grow"
+    [[ $disk = /dev/loop* ]] || blockdev --setrw "$disk"
+    return $status
+}
+grow_system() {
+    new_device=$(target_partition "$grow")
+    [ "$(value_of "$new_device" SIZE)" = "$grow_to" ] || return 1
+    case $grow_system in
+        ntfs) ntfsresize -f -f "$new_device" </dev/null ;;
+        ext[234])
+            e2fsck -fp "$new_device"
+            [ $? -le 1 ] && resize2fs "$new_device"
+            ;;
+        xfs) grow_mounted -o nouuid ;;
+        btrfs) grow_mounted ;;
+    esac >"$work/grow.log" 2>&1
+}
+
+fit_to_target() {
+    [ "$room" != "$size" ] || return
+    if has_option keep-size || [ -z "$grow" ]; then
+        # The second copy of the table belongs to the end of the disk.
+        [ "$table" != gpt ] || { grow='' move=''; write_table; } || failed "The partition table cannot be written to the target."
+        return
+    fi
+    step "Using the whole target"
+    if [ -n "$move" ] && ! move_recovery; then
+        grow='' move=''
+        tell warning "The recovery partition could not be moved, so the rest of the target stays free."
+    fi
+    write_table || failed "The partition table cannot be written to the target."
+    [ -n "$grow" ] || return
+    if ! grow_system; then
+        tell warning "The clone is complete, but its last volume did not grow. Its partition is larger already; the system on it can use the rest later."
+        return
+    fi
+    [ "$grow_system" = ntfs ] && tell note "Windows checks the volume when it starts the first time. Let it finish."
+    [ -n "$move" ] && tell note "The recovery partition of Windows has moved. In Windows, reagentc /info shows if it is on; reagentc /enable turns it on again."
+}
+
+clone_to_disk() {
+    output=$target_disk target_words=$(clear_name "$target_disk")
+    # Held open, the name of the target stays with it if it is unplugged.
+    exec 8<"$target_disk"
+    clear_target
+    step "Copying"
+    keep_head
+    copy_all $((to_copy - head)) -i $head -s $((limit - head)) "$disk" "$output"
+    tell_bad_places
+    flush
+    compare
+    # All is there: from here on it is brought to its end.
+    trap '' TERM INT
+    step "Finishing"
+    write_head
+    fit_to_target
+    sync "$target_disk"
+    ready clone
+}
+
+# To an image: under another name until it is complete.
+clone_to_image() {
+    name=$target_name
+    if [ -n "$target_volume" ]; then
+        path=${target_name#/run/rescue/*/}
+        take_target "$target_volume" "$source"
+        name=$target/$path
+        trap 'end_source; umount $target 2>/dev/null' EXIT
+    fi
+    file=$name.incomplete output=$file
+    rm -f "$file"
+    : >"$file" 2>/dev/null || refuse "The image cannot be written here. This name and password may only have the right to read."
+    step "Copying"
+    copy_all "$to_copy" --sparse --extend-outfile="$size" "$disk" "$output"
+    tell_bad_places
+    flush
+    compare
+    trap '' TERM INT
+    mv -n "$file" "$name" 2>/dev/null && [ ! -e "$file" ] || failed "The image cannot get its name. There may be a file with this name by now."
+    sync -f "${name%/*}"
+    [ -z "$target_volume" ] || umount $target || { tell warning "The target is still busy. Wait a minute before you unplug it."; }
+    ready image
+}
+
+run() {
+    agreed=$3 stopping=''
+    rm -rf "$work"
+    trap 'stopping=1' TERM INT
+    trap '' PIPE
+    step "Looking at both disks"
+    inspect "$1" "$2" "${@:4}"
+    stop_if_asked_early
+    [ "$(agreed_word)" = "$agreed" ] || refuse "The disks are not the ones of the plan any more. Nothing was changed. Make a new plan."
+    # Small pieces lose less around a place that cannot be read.
+    piece=$head
+    is_failing "$disk" && piece=$((1 << 16))
+    if [ -n "$target_disk" ]; then clone_to_disk; else clone_to_image; fi
+}
+stop_if_asked_early() { [ -z "$stopping" ] || refuse "The clone was stopped. Nothing was changed."; }
+
+mkdir -p /run/rescue
+case ${1-} in
+    sources) show_sources ;;
+    targets) show_targets "$2" ;;
+    plan) shift; [ $# -ge 2 ] || { usage; exit 1; }; plan "$@" ;;
+    run) shift; [ $# -ge 3 ] || { usage; exit 1; }; run "$@" ;;
+    *) usage ;;
+esac

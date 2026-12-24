@@ -40,7 +40,7 @@ struct state {
 };
 
 static struct module {
-    char name[32], kind[16];
+    char name[32], kind[16], words[64];
 } modules[MOST];
 static int module_count;
 
@@ -63,7 +63,7 @@ static void read_modules(void)
     FILE *file = fopen(MODULES, "re");
     while (file && module_count < MOST && fgets(line, sizeof(line), file)) {
         struct module *module = &modules[module_count];
-        if (*line != '#' && sscanf(line, "%31[a-z]\t%15[a-z]\t", module->name, module->kind) == 2) {
+        if (*line != '#' && sscanf(line, "%31[a-z]\t%15[a-z]\t%63[^\t]", module->name, module->kind, module->words) == 3) {
             module_count++;
         }
     }
@@ -160,25 +160,21 @@ static bool look_at(const char *name, struct state *state)
 
 /* start */
 
-/* The password of a share is only for the copy. */
-static void forget_password(void)
-{
-    const char *names[] = {"RESCUE_USER", "RESCUE_PASSWORD"};
-    for (int i = 0; i < 2; i++) {
-        char *value = getenv(names[i]);
-        if (value) {
-            explicit_bzero(value, strlen(value));
-            unsetenv(names[i]);
-        }
-    }
-}
-
 static char **command_of(const struct module *module, char **arguments, int count)
 {
+    const struct {
+        const char *kind, *program, *word;
+    } tools[] = {{"files", "rescue-files", "copy"}, {"repair", "rescue-repair", "run"}, {"clone", "rescue-clone", "run"}};
     char **command = calloc(count + 4, sizeof(*command));
-    bool check = is_check(module), files = !strcmp(module->kind, "files");
-    command[0] = check ? "rescue" : files ? "rescue-files" : "rescue-repair";
-    command[1] = check ? "fields" : files ? "copy" : "run";
+    bool check = is_check(module);
+    command[0] = "rescue";
+    command[1] = "fields";
+    for (int i = 0; i < 3; i++) {
+        if (!strcmp(module->kind, tools[i].kind)) {
+            command[0] = (char *)tools[i].program;
+            command[1] = (char *)tools[i].word;
+        }
+    }
     if (check) {
         command[2] = (char *)module->name;
     }
@@ -191,9 +187,23 @@ static const char *wrong_arguments(const struct module *module, char **arguments
     if (is_check(module)) {
         return count ? "A check takes no arguments." : NULL;
     }
+    if (!strcmp(module->kind, "clone")) {
+        return count < 3 ? "Say what to clone: SOURCE TARGET AGREED [OPTION...]. rescue-clone plan tells what AGREED is." : NULL;
+    }
     bool files = !strcmp(module->kind, "files");
     if ((files ? count < 3 : count != 1) || strncmp(arguments[0], "/dev/", 5)) {
         return files ? "Say what to copy: DEVICE TARGET PATH..." : "Say which Linux to repair: DEVICE";
+    }
+    return NULL;
+}
+
+/* What writes to a disk runs alone. Its name, or NULL if nothing else does. */
+static const char *other_writer(const struct module *module)
+{
+    for (int i = 0; i < module_count && !is_check(module); i++) {
+        if (&modules[i] != module && !is_check(&modules[i]) && is_locked(modules[i].name)) {
+            return modules[i].words;
+        }
     }
     return NULL;
 }
@@ -253,10 +263,11 @@ static int run(const struct module *module, char **arguments, int count)
     read_state(module->name, &state);
     int output = open(output_place(module->name, state.run), O_WRONLY | O_APPEND | O_CLOEXEC);
     int process = run_tool(command_of(module, arguments, count), output);
-    forget_password();
     int status = wait_for(process, strcmp(module->kind, "repair") != 0, &stopped);
     bool good = status == 0 && fstat(output, &written) == 0 && written.st_size > 0;
-    strcpy(state.word, stopped ? "stopped" : good ? "ended" : "failed");
+    /* A copy says itself how far it came; a clone ends well only if all is there. */
+    bool complete = good && !strcmp(module->kind, "clone");
+    strcpy(state.word, stopped && !complete ? "stopped" : good ? "ended" : "failed");
     state.ended = seconds();
     write_state(module->name, &state);
     return 0;
@@ -314,9 +325,6 @@ static int start(const struct module *module, char **arguments, int count)
     if (wrong) {
         return refuse(wrong);
     }
-    if (strcmp(module->kind, "files")) {
-        forget_password();
-    }
     make_place(module->name);
     if (!take_lock(module->name)) {
         if (!is_locked(module->name)) {
@@ -324,6 +332,12 @@ static int start(const struct module *module, char **arguments, int count)
         }
         printf("running\t%s\n", module->name);
         return 0;
+    }
+    /* Two that start at the same moment both see the other one, and neither runs. */
+    const char *other = other_writer(module);
+    if (other) {
+        printf("error\t%s is running. Wait for its end, or stop it.\n", other);
+        return 1;
     }
     if (pipe2(ends, O_CLOEXEC)) {
         return refuse("The job cannot be started. Restart the rescue system.");

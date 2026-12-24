@@ -2,7 +2,7 @@
 # gives this list to the interface and the app, which know nothing more of them.
 # A new check is a line here and a function check_ID in /usr/local/sbin/rescue.
 #
-# ID, KIND (check, page, files, repair), NAME, TITLE, ICON (a name of Lucide),
+# ID, KIND (check, page, files, clone, repair), NAME, TITLE, ICON (a name of Lucide),
 # START (auto, open, ask), BUTTON, BUSY, IDLE and ABOUT, with one tab between.
 pc	check	This PC	This PC	monitor	auto	Check again	Checking		The model, processor, memory, battery and heat of this PC.
 health	check	Disk health	Disk health	heart-pulse	auto	Check again	Checking		What the disks say about their own health.
@@ -14,4 +14,5 @@ starts	check	Start entries	What this PC starts	list-ordered	auto	Check again	Che
 messages	check	Messages	Messages of the hardware	message-square-warning	auto	Check again	Checking		The errors that the hardware reported since the start.
 crashes	page	Windows crashes	Why did Windows crash	grid2x2	open	Look again	Reading the log of Windows		Reads the log of Windows and explains its stop codes.
 files	files	Rescue files	Rescue files	folder	ask	Copy	Copying		Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read.
-repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again. This is the only tool here that writes to a disk of this PC, and it asks first.
+clone	clone	Clone disk	Clone a disk	copy	ask	Clone	Cloning		Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read.
+repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again. It writes to the disk of this PC, and it asks first.
