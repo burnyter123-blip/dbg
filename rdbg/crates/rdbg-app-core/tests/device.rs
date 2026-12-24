@@ -19,17 +19,17 @@ async fn device_tools() {
     let rig = rig(20, None);
     let status = rig.ok("get_status", json!({})).await;
     assert!(status.contains("\"os\": \"linux\""), "{status}");
-    assert!(rig.ok("list_payloads", json!({})).await.contains("windows-run"));
-
     let from = rig.position();
-    rig.ok("set_mode", json!({"os": "windows"})).await;
+    rig.core.request("choose_system", json!({"system": "windows"})).await.unwrap();
+    let found = rig.ok("list_payloads", json!({"search": "fedora kde"})).await;
+    assert!(found.contains("fedora-kde") && found.contains("\"system\": \"windows\""), "{found}");
     rig.ok("set_layout", json!({"layout": "us"})).await;
     rig.ok("set_msc_image", json!({"image": "none"})).await;
     rig.event(from, |e| {
         e["status"]["os"] == "windows" && e["status"]["layout"] == "us" && e["status"]["msc_image"] == "none"
     })
     .await;
-    assert_eq!(rig.call("set_mode", json!({"os": "beos"})).await.unwrap_err(), "bad os");
+    assert!(rig.core.request("choose_system", json!({"system": "beos"})).await.is_err());
 
     assert!(rig.call("set_msc_image", json!({"image": "other"})).await.is_err());
 
@@ -287,7 +287,7 @@ async fn caps_lock_is_reported_and_buttons_are_released() {
     rig.ok("inject_hid", json!({"keys": ["capslock"]})).await;
     let refused = rig.call("inject_hid", json!({"text": "a"})).await.unwrap_err();
     assert!(refused.contains("Caps Lock"), "{refused}");
-    let refused = rig.call("fire_payload", json!({"id": "linux-run"})).await.unwrap_err();
+    let refused = rig.call("fire_payload", json!({"system": "ubuntu"})).await.unwrap_err();
     assert!(refused.contains("Caps Lock"), "{refused}");
     rig.ok("inject_hid", json!({"keys": ["capslock"]})).await;
     rig.ok("inject_hid", json!({"text": "a"})).await;
@@ -303,8 +303,8 @@ async fn caps_lock_is_reported_and_buttons_are_released() {
 #[tokio::test(flavor = "multi_thread")]
 async fn refusals_of_the_device_reach_the_caller() {
     let rig = rig(244, None);
-    let refused = rig.call("fire_payload", json!({"id": "windows-run"})).await.unwrap_err();
-    assert_eq!(refused, "this payload is for Windows, but the device is set to Linux");
+    let refused = rig.call("fire_payload", json!({"system": "bare-linux"})).await.unwrap_err();
+    assert!(refused.contains("Only the technician"), "{refused}");
 
     let rig = rig_with(Options {
         payload: 244,
@@ -312,7 +312,7 @@ async fn refusals_of_the_device_reach_the_caller() {
         sd_card: false,
     });
     let refused = rig
-        .call("fire_payload", json!({"id": "linux-run"}))
+        .call("fire_payload", json!({"system": "ubuntu"}))
         .await
         .unwrap_err();
     assert_eq!(refused, "there is no SD card with keyboard layouts");
@@ -322,4 +322,59 @@ async fn refusals_of_the_device_reach_the_caller() {
         .unwrap_err();
     assert_eq!(refused, "there is no SD card with keyboard layouts");
     rig.ok("inject_hid", json!({"keys": ["win", "r"]})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payload_follows_the_system_and_its_desktop() {
+    let rig = rig(244, None);
+    rig.ok("fire_payload", json!({"system": "windows", "admin": false})).await;
+    assert!(rig.ok("get_status", json!({})).await.contains("\"os\": \"windows\""));
+    rig.ok("fire_payload", json!({"system": "arch", "desktop": "sway"})).await;
+    assert!(rig.ok("get_status", json!({})).await.contains("\"os\": \"linux\""));
+    let log = rig.log.lock().unwrap().concat();
+    let (windows, sway) = log.split_once(r#"{"keys":["super","enter"]}"#).unwrap();
+    assert!(windows.contains(r#"{"keys":["win","r"]}"#) && !windows.contains("--admin"), "{log}");
+    assert!(sway.contains("rdbg.sh --here --admin"), "{log}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_console_gets_the_password_and_nobody_else_sees_it() {
+    const PASSWORD: &str = "Hunter-2 \"x\"";
+    let rig = rig(20, None);
+    let from = rig.position();
+    let ask = |method: &'static str, params: serde_json::Value| rig.core.request(method, params);
+    ask("console_open", json!({"console": 6})).await.unwrap();
+    let typed = rig.log.lock().unwrap().clone();
+    assert_eq!(typed, [r#"keys ["ctrl","alt","f6"]"#, r#"keys ["ctrl","u"]"#, r#"text "yz/""#]);
+    ask("console_sign_in", json!({"user": "maria", "password": PASSWORD})).await.unwrap();
+    let typed = rig.log.lock().unwrap()[3..].to_vec();
+    let enter = r#"keys ["enter"]"#;
+    assert_eq!(typed[..5], [
+        r#"keys ["ctrl","u"]"#,
+        r#"text "maria""#,
+        enter,
+        &format!("text {}", json!(PASSWORD)),
+        enter,
+    ]);
+    assert!(typed[5].starts_with(r#"typed [{"text":"exec sh -c"#), "{typed:?}");
+    assert_eq!(typed.iter().filter(|line| *line == enter).count(), 3);
+    rig.agent(from).await;
+    // sudo asks again, and only the operator can answer.
+    ask("console_password", json!({"password": PASSWORD})).await.unwrap();
+    let typed = rig.log.lock().unwrap().clone();
+    assert_eq!(typed[typed.len() - 2..], [format!("text {}", json!(PASSWORD)), enter.to_string()]);
+
+    rig.ok("inject_hid", json!({"keys": ["capslock"]})).await;
+    let mut refusals = vec![ask("console_password", json!({"password": PASSWORD})).await.unwrap_err()];
+    assert!(refusals[0].contains("Caps Lock"), "{refusals:?}");
+    for password in ["", "Hunter-2\nreboot"] {
+        let sign_in = json!({"user": "maria", "password": password});
+        refusals.push(ask("console_sign_in", sign_in).await.unwrap_err());
+    }
+    for name in ["console_sign_in", "console_password"] {
+        assert!(rig.call(name, json!({"user": "maria", "password": "x"})).await.is_err());
+    }
+    let seen = format!("{:?} {refusals:?}", rig.events.lock().unwrap());
+    assert!(seen.contains("console_sign_in") && seen.contains("maria"), "{seen}");
+    assert!(!seen.contains("Hunter"), "{seen}");
 }

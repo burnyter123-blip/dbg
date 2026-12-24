@@ -43,6 +43,10 @@ abstract interface class PlatformServices {
   /// Where the app keeps files of its own.
   Future<Directory> dataDirectory();
 
+  /// Whether the window shows something that must not be in a screenshot or in
+  /// the list of recent apps.
+  Future<void> setSecret(bool isSecret);
+
   /// Opens a web page in the operator's browser, for signing in to Claude.
   Future<void> openUrl(Uri url);
 }
@@ -114,6 +118,9 @@ class LinuxServices implements PlatformServices {
 
   @override
   Future<Directory> dataDirectory() => getApplicationSupportDirectory();
+
+  @override
+  Future<void> setSecret(bool isSecret) async {}
 
   @override
   Future<void> openUrl(Uri url) async {

@@ -34,11 +34,15 @@ commands on this computer.** With the simulator compiled in,
 - `lib/assistant`: the Messages API and the tool loop.
 - `lib/actions`: the format of actions, DuckyScript import, and what runs them.
   The included actions are in `assets/actions`.
+- `lib/catalog.dart`: the systems a PC can run, from the core's `catalog.json`. A
+  new one is an entry there, with its sources in `read`.
 - `lib/ui`: `Shell` holds the pages: one after the other below 860 px and on
   phones, next to a list and the chat with Claude in larger windows. `frame.dart`
   is what every page has in common, `theme.dart` the colours and letters.
 - `tool/icons.py`: builds the icon font and `lib/ui/icons.dart` from Lucide. An
   icon that is not in its list is not in the app.
+- `tool/logos.py`: the same for the logos of the catalog, from Simple Icons. Their
+  licenses are in `assets/fonts/Logos-LICENSE.txt`.
 
 ## Actions
 

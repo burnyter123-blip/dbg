@@ -115,31 +115,13 @@ void main() {
     Size size, {
     bool isPhone = false,
     AppWindow? window,
+    List<String> systems = const ['windows'],
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'systems': systems});
     backend = FakeBackend({
-      'payloads': (_) => {
-        'payloads': [
-          {
-            'id': 'windows-run',
-            'name': 'Start the agent (Win+R)',
-            'os': 'windows',
-          },
-          {
-            'id': 'windows-run-admin',
-            'name': 'Start the agent as administrator (Win+R)',
-            'os': 'windows',
-          },
-          {
-            'id': 'linux-run',
-            'name': 'Start the agent (Alt+F2)',
-            'os': 'linux',
-          },
-        ],
-      },
       'list_directory': (_) => [
         {'name': 'notes.txt', 'directory': false, 'size': 2048, 'modified': 0},
         {'name': 'Documents', 'directory': true, 'size': 0, 'modified': 0},
@@ -436,12 +418,16 @@ steps:
     await tester.tap(asAdministrator);
     await tester.pumpAndSettle();
     expect(backend.sent('call_tool').last['arguments'], {
-      'id': 'windows-run-admin',
+      'system': 'windows',
+      'admin': true,
     });
     await reveal(tester, find.text('Start'));
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    expect(backend.sent('call_tool').last['arguments'], {'id': 'windows-run'});
+    expect(backend.sent('call_tool').last['arguments'], {
+      'system': 'windows',
+      'admin': false,
+    });
     expect(
       find.text('The dongle refused: Caps Lock is on at the PC'),
       findsOneWidget,
@@ -468,20 +454,11 @@ steps:
     await tester.pump();
     backend.emit({
       'event': 'device',
-      'status': {
-        ..._status,
-        'agent_connected': false,
-        'layout': 'us',
-        'os': 'linux',
-      },
+      'status': {..._status, 'agent_connected': false, 'layout': 'us'},
     });
     await tester.pumpAndSettle();
     expect(choice('US').properties.selected, true);
     expect(choice('German').properties.selected, false);
-    await reveal(tester, find.text('Start'));
-    await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
-    expect(backend.sent('call_tool').last['arguments'], {'id': 'linux-run'});
   });
 
   testWidgets('without the simulator the app does not mention it', (

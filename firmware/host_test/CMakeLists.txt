@@ -19,8 +19,8 @@ foreach(name link uplink control pointing frame screen bootstrap layout medium b
 endforeach()
 
 get_filename_component(card ${CMAKE_CURRENT_SOURCE_DIR}/../../sdcard/card ABSOLUTE)
-get_filename_component(payloads ${CMAKE_CURRENT_SOURCE_DIR}/../../rdbg/crates/rdbg-app-core/payloads ABSOLUTE)
-target_compile_definitions(test_layout PRIVATE CARD="${card}" PAYLOADS="${payloads}")
+get_filename_component(catalog ${CMAKE_CURRENT_SOURCE_DIR}/../../rdbg/crates/rdbg-app-core/catalog.json ABSOLUTE)
+target_compile_definitions(test_layout PRIVATE CARD="${card}" CATALOG="${catalog}")
 get_filename_component(boards ${CMAKE_CURRENT_SOURCE_DIR}/../../docs/boards ABSOLUTE)
 target_compile_definitions(test_board PRIVATE BOARDS="${boards}")
 # Decodes the key strokes with the keymaps of a real desktop.

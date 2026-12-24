@@ -10,6 +10,7 @@ import 'actions/runner.dart';
 import 'assistant/claude_api.dart';
 import 'assistant/claude_oauth.dart';
 import 'assistant/conversation.dart';
+import 'catalog.dart';
 import 'core/backend.dart';
 import 'link/device_link.dart';
 import 'link/simulated_link.dart';
@@ -92,14 +93,6 @@ class AgentInfo {
   };
 }
 
-class Payload {
-  const Payload(this.id, this.name, this.os);
-
-  final String id;
-  final String name;
-  final String os;
-}
-
 enum ActivityState { running, done, failed, stopped }
 
 class ActivityEntry {
@@ -151,6 +144,9 @@ class AppState extends ChangeNotifier {
   /// External clients come after the setting that limits them.
   Future<void> _startBackend() async {
     try {
+      final json = await backend.call('catalog') as Map<String, Object?>;
+      catalog = Catalog.fromJson(json);
+      notifyListeners();
       await _sendScreenAccess();
     } on BackendException catch (exception) {
       // Without the setting the core does not allow access.
@@ -251,7 +247,7 @@ class AppState extends ChangeNotifier {
   bool _closing = false;
   DeviceStatus? status;
   AgentInfo? agent;
-  List<Payload> payloads = const [];
+  Catalog? catalog;
 
   /// The last thing that went wrong with the device, until the next connection.
   String? problem;
@@ -301,7 +297,7 @@ class AppState extends ChangeNotifier {
         final hadAgent = status?.agentConnected ?? false;
         status = json == null ? null : DeviceStatus.fromJson(json);
         _watchAgent(was: hadAgent, now: status?.agentConnected ?? false);
-        if (!hadStatus && status != null) unawaited(loadPayloads());
+        if (!hadStatus && status != null) unawaited(_sendChoice());
       case 'agent':
         final json = event['agent'] as Map<String, Object?>?;
         agent = json == null ? null : AgentInfo.fromJson(json);
@@ -382,7 +378,6 @@ class AppState extends ChangeNotifier {
     _watchAgent(was: false, now: false);
     agent = null;
     screen.lost();
-    payloads = const [];
     notifyListeners();
   }
 
@@ -392,21 +387,37 @@ class AppState extends ChangeNotifier {
     await _link!.close();
   }
 
-  Future<void> loadPayloads() async {
+  /// What the operator chose from the catalog, the last one first.
+  List<PcChoice> get choices => [
+    for (final (id, desktop) in settings.systems)
+      if (catalog?.find(id) case final system?)
+        PcChoice(
+          system,
+          system.desktops.where((other) => other.id == desktop).firstOrNull,
+        ),
+  ];
+
+  /// What the PC runs, as far as the operator has said it.
+  PcChoice? get choice => choices.firstOrNull;
+
+  Future<void> choose(PcChoice choice) {
+    settings.rememberSystem(choice.system.id, choice.desktop?.id);
+    return _sendChoice();
+  }
+
+  /// The dongle shows the system, and Claude can ask for it.
+  Future<void> _sendChoice() async {
+    final choice = this.choice;
+    if (choice == null || status == null) return;
     try {
-      final result = await backend.call('payloads') as Map<String, Object?>;
-      payloads = [
-        for (final payload in (result['payloads'] as List).cast<Map>())
-          Payload(
-            payload['id'] as String,
-            payload['name'] as String,
-            payload['os'] as String,
-          ),
-      ];
+      await backend.call('choose_system', {
+        'system': choice.system.id,
+        'desktop': ?choice.desktop?.id,
+      });
     } on BackendException catch (exception) {
       problem = exception.message;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   /// Stop every running call, the assistant and external clients included.

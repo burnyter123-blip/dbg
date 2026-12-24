@@ -22,9 +22,9 @@ ICONS = """
 arrow-down arrow-left arrow-right arrow-up camera check chevron-down
 chevron-right circle-alert circle-check circle circle-stop circle-x copy
 corner-down-left delete download ellipsis file file-archive file-code file-cog
-file-image file-terminal file-text folder folder-plus history house info
+file-image file-terminal file-text folder folder-plus grid-2x2 history house info
 keyboard life-buoy link list-checks loader-circle maximize message-circle minimize monitor
-mouse-pointer-2 panel-right pencil play plug plus refresh-cw settings square
+mouse-pointer-2 panel-right pencil play plug plus refresh-cw search settings square
 square-check square-pen square-terminal trash-2 upload x zoom-out
 """.split()
 

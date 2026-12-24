@@ -146,6 +146,30 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const _maxSystems = 4;
+
+  /// What the operator chose from the catalog, the last one first: the id of
+  /// the system and, if it matters, of the desktop.
+  List<(String, String?)> get systems => [
+    for (final entry in _preferences.getStringList('systems') ?? const [])
+      switch (entry.split(' ')) {
+        [final system, final desktop] => (system, desktop),
+        final parts => (parts.first, null),
+      },
+  ];
+
+  void rememberSystem(String system, String? desktop) {
+    _preferences.setStringList(
+      'systems',
+      [
+        (system, desktop),
+        for (final entry in systems)
+          if (entry.$1 != system) entry,
+      ].take(_maxSystems).map((e) => [e.$1, ?e.$2].join(' ')).toList(),
+    );
+    notifyListeners();
+  }
+
   ScreenQuality get screenQuality => ScreenQuality.values.firstWhere(
     (quality) => quality.name == _preferences.getString('screen_quality'),
     orElse: () => ScreenQuality.smooth,

@@ -21,6 +21,8 @@ pub enum FromDevice {
     Closed,
     /// What a serviced PC would have seen, such as typed keys.
     Log(String),
+    /// Text that was typed for the operator. It can be a password.
+    Typed(String),
 }
 
 pub type DeviceSink = Arc<dyn Fn(FromDevice) + Send + Sync>;
@@ -286,13 +288,15 @@ impl Simulator {
                     log(format!("keys {}", params["keys"]));
                 }
                 Some((kind, value)) if ["text", "mouse", "pointer"].contains(&kind.as_str()) => {
-                    if kind == "text" {
+                    if let (true, Some(text)) = (kind == "text", value.as_str()) {
                         self.check_caps_lock()?;
                         if !self.options.sd_card {
                             return Err("there is no SD card with keyboard layouts".to_string());
                         }
+                        (self.sink)(FromDevice::Typed(text.to_string()));
+                    } else {
+                        log(format!("{kind} {value}"));
                     }
-                    log(format!("{kind} {value}"));
                 }
                 _ => return Err("nothing to inject".to_string()),
             },

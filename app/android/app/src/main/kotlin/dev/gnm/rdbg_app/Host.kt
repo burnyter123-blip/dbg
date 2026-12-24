@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.system.Os
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -68,6 +69,11 @@ object Host {
                 val app = Uri.fromParts("package", context.packageName, null)
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                result.success(null)
+            }
+            "setSecret" -> {
+                val secure = WindowManager.LayoutParams.FLAG_SECURE
+                activity?.window?.setFlags(if (call.arguments as Boolean) secure else 0, secure)
                 result.success(null)
             }
             "openUrl" -> {

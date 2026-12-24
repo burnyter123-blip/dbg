@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../catalog.dart';
 import '../core/backend.dart';
+import 'console_page.dart';
 import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
 import 'rescue_view.dart';
 import 'scope.dart';
+import 'systems_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -34,39 +37,28 @@ class StartPage extends StatefulWidget {
 }
 
 class _StartPageState extends State<StartPage> {
-  static const _systems = {'windows': 'Windows', 'linux': 'Linux'};
-  static const _layouts = {'de': 'German', 'us': 'US'};
-
-  /// The names that come with the dongle; others are shown as they are.
-  static final _usualName = RegExp(
-    r'^Start the agent( as administrator)?( \(.*\))?$',
-  );
-
-  String? _firing;
+  /// The button that was pressed, as administrator or not.
+  bool? _firing;
   String? _problem;
 
-  Future<void> _fire(Payload payload) async {
+  Future<void> _fire(PcChoice choice, bool asAdmin) async {
     context.thud();
     setState(() {
-      _firing = payload.id;
+      _firing = asAdmin;
       _problem = null;
     });
     try {
-      await AppScope.read(
-        context,
-      ).backend.operate('fire_payload', {'id': payload.id});
+      await AppScope.read(context).backend.operate('fire_payload', {
+        'system': choice.system.id,
+        'desktop': ?choice.desktop?.id,
+        'admin': asAdmin,
+      });
     } on BackendException catch (problem) {
       // Stays on the page: it says what to change before the next try.
       if (mounted) setState(() => _problem = problem.message);
     }
     if (mounted) setState(() => _firing = null);
   }
-
-  static String _nameOf(Payload payload) =>
-      switch (_usualName.firstMatch(payload.name)) {
-        final match? => 'Start${match[1] ?? ''}',
-        null => payload.name,
-      };
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +80,13 @@ class _StartPageState extends State<StartPage> {
                   text:
                       'The PC starts a small Linux from the dongle. Its own '
                       'disks stay untouched until you work on them.',
+                )
+              : state.choice?.system.needsSignIn ?? false
+              ? const PageIntro(
+                  title: 'Start the agent',
+                  text:
+                      'The dongle signs in on a text console of the PC and '
+                      'types a command there.',
                 )
               : const PageIntro(
                   title: 'Start the agent',
@@ -166,36 +165,77 @@ class _StartPageState extends State<StartPage> {
     AppState state,
     DeviceStatus status,
   ) {
-    var payloads = [
-      for (final payload in state.payloads)
-        if (payload.os == status.os) payload,
-    ];
-    // Most work needs these rights, so that button comes first.
-    bool isAdmin(Payload payload) => payload.id.endsWith('-admin');
-    payloads = [
-      for (final payload in payloads)
-        if (isAdmin(payload)) payload,
-      for (final payload in payloads)
-        if (!isAdmin(payload)) payload,
-    ];
-    final small = context.text.bodySmall!;
-    void set(String tool, String key, String value) =>
-        guarded(context, state.backend.operate(tool, {key: value}));
+    final choice = state.choice;
     return [
-      const Heading('System', top: 30),
-      Inset(
-        child: Segments(
-          options: _systems,
-          selected: status.os,
-          onSelected: (os) => set('set_mode', 'os', os),
+      const Heading('System of the PC', top: 30),
+      if (choice != null) ...[
+        LineButton(
+          leading: SystemLogo(choice.system),
+          title: choice.system.name,
+          subtitle: choice.detail,
+          onTap: () => context.pages.open(AppPage.systems),
         ),
+        if (choice.system.note ?? choice.desktop?.note case final note?)
+          Inset(top: 4, child: Text(note, style: context.text.bodySmall)),
+      ] else
+        Inset(
+          top: 4,
+          child: FilledButton(
+            onPressed: () => context.pages.open(AppPage.systems),
+            child: const FitText('Choose the system'),
+          ),
+        ),
+      if (choice != null) ..._buildStart(context, state, status, choice),
+      if (status.cardPresent) ...[
+        const Heading('If the system does not start', top: 34),
+        LineButton(
+          icon: Lucide.lifeBuoy,
+          title: 'Rescue mode',
+          subtitle: 'Start the PC from the dongle',
+          onTap: () => startRescueMode(context),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _buildStart(
+    BuildContext context,
+    AppState state,
+    DeviceStatus status,
+    PcChoice choice,
+  ) {
+    final small = context.text.bodySmall!;
+    const noCard = Inset(
+      bottom: 14,
+      child: Note(
+        'The dongle has no SD card. The agent and the keyboard layouts are '
+        'on it.',
       ),
+    );
+    if (choice.system.needsSignIn) {
+      return [
+        const SizedBox(height: 26),
+        if (!status.cardPresent) noCard,
+        Inset(
+          bottom: 14,
+          child: FilledButton(
+            onPressed: () => context.pages.open(AppPage.console),
+            child: const FitText('Sign in on a console'),
+          ),
+        ),
+        const DesktopKeys(),
+      ];
+    }
+    return [
       const Heading('Keyboard layout'),
       Inset(
         child: Segments(
-          options: _layouts,
+          options: keyboardLayouts,
           selected: status.layout,
-          onSelected: (layout) => set('set_layout', 'layout', layout),
+          onSelected: (layout) => guarded(
+            context,
+            state.backend.operate('set_layout', {'layout': layout}),
+          ),
         ),
       ),
       Inset(
@@ -207,24 +247,16 @@ class _StartPageState extends State<StartPage> {
           style: small,
         ),
       ),
-      if (!status.cardPresent)
-        const Inset(
-          bottom: 14,
-          child: Note(
-            'The dongle has no SD card. The agent and the keyboard layouts '
-            'are on it.',
-          ),
-        ),
-      if (payloads.isEmpty)
-        const Inset(child: Note('There is no command for this system.')),
-      for (final (index, payload) in payloads.indexed)
+      if (!status.cardPresent) noCard,
+      // Most work needs these rights, so that button comes first.
+      for (final asAdmin in [true, false])
         Inset(
-          top: index == 0 ? 0 : 10,
+          top: asAdmin ? 0 : 10,
           child: _StartButton(
-            name: _nameOf(payload),
-            isMain: index == 0,
-            isTyping: _firing == payload.id,
-            onPressed: _firing == null ? () => _fire(payload) : null,
+            name: asAdmin ? 'Start as administrator' : 'Start',
+            isMain: asAdmin,
+            isTyping: _firing == asAdmin,
+            onPressed: _firing == null ? () => _fire(choice, asAdmin) : null,
           ),
         ),
       if (_problem case final problem?)
@@ -232,7 +264,7 @@ class _StartPageState extends State<StartPage> {
       Inset(
         top: 18,
         child: Text(
-          status.os == 'windows'
+          choice.system.isWindows
               ? 'If Windows asks for administrator rights, the person at the '
                     'PC confirms the prompt.'
               : 'If the PC asks for administrator rights, the person there '
@@ -242,15 +274,6 @@ class _StartPageState extends State<StartPage> {
           style: small,
         ),
       ),
-      if (status.cardPresent) ...[
-        const Heading('If the system does not start', top: 34),
-        LineButton(
-          icon: Lucide.lifeBuoy,
-          title: 'Rescue mode',
-          subtitle: 'Start the PC from the dongle',
-          onTap: () => startRescueMode(context),
-        ),
-      ],
     ];
   }
 

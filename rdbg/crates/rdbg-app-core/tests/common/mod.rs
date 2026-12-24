@@ -44,6 +44,9 @@ pub fn rig_with(options: Options) -> Rig {
                 FromDevice::Written(id) => core.written(id, true),
                 FromDevice::Closed => panic!("the device ended the connection"),
                 FromDevice::Log(line) => device_log.lock().unwrap().push(line),
+                FromDevice::Typed(text) => {
+                    device_log.lock().unwrap().push(format!("text {}", Value::from(text)));
+                }
             }
         }),
         options,
@@ -103,7 +106,7 @@ impl Rig {
 
     pub async fn start_agent(&self) {
         let from = self.position();
-        self.ok("fire_payload", json!({"id": "linux-run"})).await;
+        self.ok("fire_payload", json!({"system": "ubuntu", "admin": false})).await;
         self.agent(from).await;
     }
 }

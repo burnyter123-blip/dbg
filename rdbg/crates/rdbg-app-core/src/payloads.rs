@@ -1,5 +1,5 @@
-//! What the device types. The app holds the payloads and sends their steps:
-//! `{"keys": ["win", "r"]}`, `{"text": "..."}` and `{"delay": 500}`.
+//! What the device types, in steps: `{"keys": ["win", "r"]}`,
+//! `{"text": "..."}` and `{"delay": 500}`.
 
 use crate::Core;
 use serde_json::{Value, json};
@@ -12,28 +12,6 @@ const MAX_DELAY_MS: u64 = 10_000;
 const MAX_REQUEST_MS: u64 = 5_000;
 const KEY_MS: u64 = 20;
 const TEXT_PIECE: usize = 200;
-
-/// These start the agent from the device's drive.
-const START: [(&str, &str); 4] = [
-    ("linux-run", include_str!("../payloads/linux-run.json")),
-    ("linux-run-admin", include_str!("../payloads/linux-run-admin.json")),
-    ("windows-run", include_str!("../payloads/windows-run.json")),
-    ("windows-run-admin", include_str!("../payloads/windows-run-admin.json")),
-];
-
-fn read(json: &str) -> Value {
-    serde_json::from_str(json).expect("payloads are tested")
-}
-
-pub fn list() -> Value {
-    START
-        .iter()
-        .map(|(id, json)| {
-            let payload = read(json);
-            json!({"id": id, "name": payload["name"], "os": payload["os"]})
-        })
-        .collect()
-}
 
 /// Splits long texts and delays, and groups the steps into requests.
 fn requests(steps: &[Value]) -> Result<Vec<Vec<Value>>, String> {
@@ -83,43 +61,11 @@ impl Core {
         }
         Ok("Typed.".to_string())
     }
-
-    pub(crate) async fn fire_start_payload(&self, id: &str) -> Result<String, String> {
-        let (_, json) = START
-            .iter()
-            .find(|(name, _)| *name == id)
-            .ok_or_else(|| format!("there is no payload `{id}`"))?;
-        let payload = read(json);
-        let status = self.refresh_status().await?;
-        if payload["os"] != status["os"] {
-            return Err(if payload["os"] == "windows" {
-                "this payload is for Windows, but the device is set to Linux".to_string()
-            } else {
-                "this payload is for Linux, but the device is set to Windows".to_string()
-            });
-        }
-        self.type_steps(&payload["steps"]).await?;
-        Ok(format!("Typed payload `{id}`. Use list_clients with wait_s to wait for the agent."))
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn start_payloads_end_with_enter() {
-        for (id, json) in START {
-            let payload = read(json);
-            assert!(id.starts_with(payload["os"].as_str().unwrap()));
-            let steps = payload["steps"].as_array().unwrap();
-            // Whatever the command brings up is answered by the person at the PC.
-            let enters = steps.iter().filter(|step| step["keys"] == json!(["enter"])).count();
-            assert_eq!((enters, &steps[steps.len() - 1]), (1, &json!({"keys": ["enter"]})));
-            // The limit of the Run window.
-            assert!(steps.iter().all(|step| step["text"].as_str().unwrap_or("").len() <= 259));
-        }
-    }
 
     #[test]
     fn long_payloads_become_several_requests() {

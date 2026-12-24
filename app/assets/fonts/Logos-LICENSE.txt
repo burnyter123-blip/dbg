@@ -1,0 +1,24 @@
+The logos come from Simple Icons 16.41.0 (https://simpleicons.org), which is
+under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+These have a license of their own. They were turned into glyphs of one colour
+and stay under it:
+
+- Debian: CC BY-SA 3.0, Software in the Public Interest, Inc.
+  https://www.debian.org/logos/
+- Devuan: CC BY-SA 4.0, the Devuan project.
+  https://git.devuan.org/devuan/documentation
+- Gentoo: CC BY-SA 2.5, the Gentoo project.
+  https://wiki.gentoo.org/wiki/Project:Artwork/Artwork
+- NixOS: CC BY 4.0, the NixOS project. https://brand.nixos.org/
+- Rocky Linux: CC BY-SA 4.0, the Rocky Linux project.
+  https://github.com/rocky-linux/branding
+- Omarchy: MIT, David Heinemeier Hansson. https://github.com/omacom/omarchy
+
+https://creativecommons.org/licenses/by-sa/2.5/
+https://creativecommons.org/licenses/by-sa/3.0/
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by/4.0/
+
+The names and logos are trademarks of their owners. They only say which system
+an entry is for.

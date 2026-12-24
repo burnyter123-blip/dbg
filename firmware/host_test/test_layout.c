@@ -1,5 +1,10 @@
+/* The app's catalog is larger than what json.h is made for. */
+#define JSMN_STATIC
+#include "json.h"
+
 #include "bootstrap.h"
 #include "check.h"
+#include "keys.h"
 #include "utf8.h"
 
 #include <xkbcommon/xkbcommon-compose.h>
@@ -25,7 +30,7 @@ static const uint8_t EVDEV_MODIFIERS[8] = {29, 42, 56, 125, 97, 54, 100, 126};
 typedef struct {
     struct xkb_state *state;
     struct xkb_compose_state *compose;
-    char text[256];
+    char text[512];
 } pc_t;
 
 static struct xkb_context *context;
@@ -175,26 +180,80 @@ static void replay(const char *payload, keyboard_layout_t layout, const char *na
     CHECK(bootstrap_fire(&json, json_member(&json, 0, "steps"), layout, &keyboard) == NULL);
 }
 
-/* What the PC receives for the payloads of the app, on both layouts. */
-static void test_payloads(void)
+static char catalog[65536];
+static jsmntok_t tokens[8192];
+
+static bool is_text(const jsmntok_t *token, const char *text)
 {
-    static const char *const NAMES[] = {"linux-run", "linux-run-admin", "windows-run", "windows-run-admin"};
-    for (size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
-        char payload[2048];
-        char german[256];
-        snprintf(payload, sizeof(payload), "%s/%s.json", PAYLOADS, NAMES[i]);
-        FILE *file = fopen(payload, "r");
-        CHECK(file != NULL);
-        payload[fread(payload, 1, sizeof(payload) - 1, file)] = '\0';
-        fclose(file);
-        replay(payload, LAYOUT_DE, "de");
-        strcpy(german, replay_pc.text);
-        free_pc(&replay_pc);
-        replay(payload, LAYOUT_US, "us");
-        CHECK_TEXT(replay_pc.text, german);
-        free_pc(&replay_pc);
-        printf("%s (%zu): %s\n", NAMES[i], strlen(german), german);
+    size_t length = strlen(text);
+    return token->type == JSMN_STRING && (size_t)(token->end - token->start) == length &&
+           memcmp(catalog + token->start, text, length) == 0;
+}
+
+/* `command` is JSON with its escapes. The app replaces {admin}. */
+static void check_command(const char *command, size_t length, const char *admin)
+{
+    static const char ADMIN[] = "{admin}";
+    char payload[2048] = "{\"steps\":[{\"text\":\"";
+    char german[512];
+    size_t end = strlen(payload);
+    for (size_t i = 0; i < length;) {
+        CHECK(end + strlen(admin) + 8 < sizeof(payload));
+        if (strncmp(command + i, ADMIN, strlen(ADMIN)) == 0) {
+            end += (size_t)sprintf(payload + end, "%s", admin);
+            i += strlen(ADMIN);
+        } else {
+            payload[end++] = command[i++];
+        }
     }
+    strcpy(payload + end, "\"}]}");
+    replay(payload, LAYOUT_DE, "de");
+    strcpy(german, replay_pc.text);
+    free_pc(&replay_pc);
+    replay(payload, LAYOUT_US, "us");
+    CHECK_TEXT(replay_pc.text, german);
+    free_pc(&replay_pc);
+    printf("(%zu) %s\n", strlen(german), german);
+}
+
+/* What the PC receives for the start commands of the app, on both layouts. */
+static void test_catalog(void)
+{
+    FILE *file = fopen(CATALOG, "r");
+    CHECK(file != NULL);
+    size_t length = fread(catalog, 1, sizeof(catalog), file);
+    fclose(file);
+    CHECK(length < sizeof(catalog));
+    jsmn_parser parser;
+    jsmn_init(&parser);
+    int count = jsmn_parse(&parser, catalog, length, tokens, sizeof(tokens) / sizeof(tokens[0]));
+    CHECK(count > 0);
+    int commands = 0;
+    int chords = 0;
+    for (int i = 0; i + 1 < count; i++) {
+        const jsmntok_t *value = &tokens[i + 1];
+        if (is_text(&tokens[i], "commands") && value->type == JSMN_OBJECT) {
+            for (int n = 0; n < value->size; n++) {
+                const jsmntok_t *command = &tokens[i + 3 + 2 * n];
+                CHECK(command->type == JSMN_STRING);
+                size_t size = (size_t)(command->end - command->start);
+                check_command(catalog + command->start, size, "");
+                check_command(catalog + command->start, size, " --admin");
+                commands++;
+            }
+        } else if (is_text(&tokens[i], "keys") && value->type == JSMN_ARRAY) {
+            key_chord_t chord = {0};
+            for (int n = 0; n < value->size; n++) {
+                char name[16];
+                snprintf(name, sizeof(name), "%.*s", value[1 + n].end - value[1 + n].start,
+                         catalog + value[1 + n].start);
+                CHECK(keys_add(&chord, name, LAYOUT_US) == NULL);
+            }
+            chords++;
+        }
+    }
+    CHECK(commands >= 4);
+    CHECK(chords >= 4);
 }
 
 int main(void)
@@ -203,6 +262,6 @@ int main(void)
     layout_init(CARD);
     RUN(test_german);
     RUN(test_us);
-    RUN(test_payloads);
+    RUN(test_catalog);
     xkb_context_unref(context);
 }

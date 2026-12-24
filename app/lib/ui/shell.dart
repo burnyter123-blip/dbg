@@ -8,6 +8,7 @@ import 'actions_page.dart';
 import 'activity_page.dart';
 import 'claude_page.dart';
 import 'connection_state.dart';
+import 'console_page.dart';
 import 'device_page.dart';
 import 'files_page.dart';
 import 'first_page.dart';
@@ -18,6 +19,7 @@ import 'screen_page.dart';
 import 'settings_page.dart';
 import 'side_list.dart';
 import 'start_page.dart';
+import 'systems_page.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
 import 'window_frame.dart';
@@ -35,6 +37,12 @@ class _ShellState extends State<Shell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver
     implements PageControl {
   static const _claudeWidth = 372.0;
+  static const _needsDongle = {
+    AppPage.start,
+    AppPage.systems,
+    AppPage.console,
+    AppPage.device,
+  };
 
   /// From the first page to the one that is shown.
   final _stack = [AppPage.first];
@@ -105,9 +113,8 @@ class _ShellState extends State<Shell>
     _session = session;
     // The operator started it and wants to use it now.
     final isObsolete =
-        hasNewAgent && _page == AppPage.start ||
-        state.phase != LinkPhase.connected &&
-            (_page == AppPage.start || _page == AppPage.device);
+        hasNewAgent && (_page == AppPage.start || _page == AppPage.systems) ||
+        state.phase != LinkPhase.connected && _needsDongle.contains(_page);
     if (isObsolete) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _show(const [AppPage.first], isLeaving: true);
@@ -237,6 +244,8 @@ class _ShellState extends State<Shell>
     AppPage.activity => const ActivityPage(),
     AppPage.device => const DevicePage(),
     AppPage.start => const StartPage(),
+    AppPage.systems => const SystemsPage(),
+    AppPage.console => ConsolePage(isVisible: _page == AppPage.console),
     AppPage.settings => const SettingsPage(),
   };
 
@@ -339,7 +348,8 @@ class _ShellState extends State<Shell>
                       children: [
                         Positioned.fill(
                           right: isBeside ? _claudeWidth : 0,
-                          child: _pages(),
+                          // Tab stays on the page, not in the list next to it.
+                          child: FocusTraversalGroup(child: _pages()),
                         ),
                         if (_isClaudeOpen)
                           Positioned(

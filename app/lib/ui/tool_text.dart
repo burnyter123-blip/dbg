@@ -19,7 +19,10 @@ String summarize(String tool, Map<String, Object?> arguments) {
     'from',
     'text',
     'id',
-    'os',
+    'system',
+    'search',
+    'user',
+    'console',
     'layout',
     'image',
     'session',
@@ -95,11 +98,23 @@ String describeArguments(Map<String, Object?> arguments) => [
       words: now('Starting the agent', 'Started the agent'),
       object: '',
     ),
+    'console_open' => (
+      words: now('Opening the console', 'Opened the console'),
+      object: text('console'),
+    ),
+    'console_clear' => (words: 'Cleared the line on the console', object: ''),
+    'console_sign_in' => (
+      words: now('Signing in on the console as', 'Signed in on the console as'),
+      object: text('user'),
+    ),
+    'console_password' => (
+      words: now('Typing the password again', 'Typed the password again'),
+      object: '',
+    ),
     'type_steps' => (
       words: now('Typing an action', 'Typed an action'),
       object: '',
     ),
-    'set_mode' => (words: 'System:', object: text('os')),
     'set_layout' => (words: 'Keyboard layout:', object: text('layout')),
     'set_msc_image' => (words: 'Drive:', object: text('image')),
     'session_open' => (
@@ -113,7 +128,10 @@ String describeArguments(Map<String, Object?> arguments) => [
     'session_read' => (words: 'Read the shell', object: ''),
     'session_close' => (words: 'Closed the shell', object: ''),
     'get_status' => (words: 'Asked for the state of the dongle', object: ''),
-    'list_payloads' => (words: 'Asked how to start the agent', object: ''),
+    'list_payloads' => (
+      words: 'Asked how to start the agent',
+      object: text('search'),
+    ),
     'list_clients' => (words: 'Asked for the PC', object: ''),
     _ => (words: tool, object: summarize(tool, arguments)),
   };

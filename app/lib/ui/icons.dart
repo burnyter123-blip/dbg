@@ -29,6 +29,7 @@ abstract final class Lucide {
   static const fileText = IconData(0xe0cc, fontFamily: 'Lucide');
   static const folder = IconData(0xe0d7, fontFamily: 'Lucide');
   static const folderPlus = IconData(0xe0d9, fontFamily: 'Lucide');
+  static const grid2x2 = IconData(0xe4ff, fontFamily: 'Lucide');
   static const history = IconData(0xe1f5, fontFamily: 'Lucide');
   static const house = IconData(0xe0f5, fontFamily: 'Lucide');
   static const info = IconData(0xe0f9, fontFamily: 'Lucide');
@@ -48,6 +49,7 @@ abstract final class Lucide {
   static const plug = IconData(0xe37f, fontFamily: 'Lucide');
   static const plus = IconData(0xe13d, fontFamily: 'Lucide');
   static const refreshCw = IconData(0xe145, fontFamily: 'Lucide');
+  static const search = IconData(0xe151, fontFamily: 'Lucide');
   static const settings = IconData(0xe154, fontFamily: 'Lucide');
   static const square = IconData(0xe167, fontFamily: 'Lucide');
   static const squareCheck = IconData(0xe559, fontFamily: 'Lucide');

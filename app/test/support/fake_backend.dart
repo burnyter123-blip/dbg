@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -13,7 +14,13 @@ typedef Answer = FutureOr<Object?> Function(Map<String, Object?> params);
 
 /// Answers requests from [answers] and records them.
 class FakeBackend implements Backend {
-  FakeBackend([Map<String, Answer>? answers]) : answers = answers ?? {};
+  FakeBackend([Map<String, Answer>? answers])
+    : answers = {'catalog': (_) => _catalog, ...?answers};
+
+  /// The real one of the core.
+  static final _catalog = jsonDecode(
+    File('../rdbg/crates/rdbg-app-core/catalog.json').readAsStringSync(),
+  );
 
   final Map<String, Answer> answers;
   final requests = <(String, Map<String, Object?>)>[];
@@ -168,6 +175,10 @@ class FakePlatform implements PlatformServices {
   Stream<void> get disconnectRequests => disconnects.stream;
 
   final openedUrls = <Uri>[];
+  bool isSecret = false;
+
+  @override
+  Future<void> setSecret(bool isSecret) async => this.isSecret = isSecret;
 
   /// Empty for every test.
   late final data = Directory.systemTemp.createTempSync('rdbg-test-');

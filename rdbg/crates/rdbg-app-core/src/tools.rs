@@ -1,6 +1,6 @@
 //! The one tool layer: the agent's tools plus the device's own.
 
-use crate::{Core, agent_tools, payloads, screen};
+use crate::{Core, agent_tools, screen};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -30,9 +30,9 @@ technician plugged into it. The technician sits in front of the machine and is a
 service it.
 
 There are two ways in. The device itself works without any software on the client: get_status, \
-list_payloads, fire_payload, inject_hid, set_mode, set_layout and set_msc_image. It is a USB \
-keyboard, mouse and drive. All other tools need the rdbg agent running on the client. Start with list_clients. If no agent is \
-connected, check get_status and offer to fire the start payload that matches the client's OS.
+list_payloads, fire_payload, inject_hid, set_layout and set_msc_image. It is a USB keyboard, mouse \
+and drive. All other tools need the rdbg agent running on the client. Start with list_clients. If \
+no agent is connected, check get_status and offer to fire the payload for the client's system.
 
 Prefer run_command and the file tools over keyboard input whenever the agent is connected. Use \
 session_* when state must persist or a program is interactive. The link carries about 25 KB per \
@@ -85,7 +85,7 @@ fn device_definitions() -> Vec<Value> {
     vec![
         tool(
             "get_status",
-            "Status of the USB device: OS mode, keyboard layout, whether the agent has the \
+            "Status of the USB device: Windows or Linux, keyboard layout, whether the agent has the \
              serial port open, which drive image is presented, firmware version, SD card.",
             true,
             json!({}),
@@ -93,25 +93,35 @@ fn device_definitions() -> Vec<Value> {
         ),
         tool(
             "list_payloads",
-            "List the start payloads (id, name, OS). A payload is a \
-             keystroke sequence that starts the rdbg agent from the device's drive.",
+            "Find how to start the rdbg agent from the device's drive on the client's system. \
+             Without `search`: what the technician chose in the app, and the ids of all systems. \
+             With it: the systems that match, with their desktops, the usual one first.",
             true,
-            json!({}),
+            json!({"search": {"type": "string", "description":
+                "Words such as a distribution or desktop: `mint`, `fedora kde`."}}),
             &[],
         ),
         tool(
             "fire_payload",
             &format!(
-                "Type a start payload on the client's keyboard. The client must be logged in with \
-                 the desktop in front. OS mode and keyboard layout must match it: with the wrong \
-                 layout the device types garbage and still presses Enter. Check both with \
-                 get_status and have the technician confirm them before the first payload. \
-                 Starting the agent as administrator opens an elevation prompt that the human \
-                 answers. {ELEVATION}"
+                "Type the command that starts the agent on the client's keyboard. The client must \
+                 be logged in with the desktop in front. System and keyboard layout must match \
+                 it: with the wrong layout the device types garbage and still presses Enter. \
+                 Check the layout with get_status and the system with list_payloads, and have the \
+                 technician confirm both before the first payload. A PC without a desktop \
+                 (`bare-linux`) is up to the technician: the app asks them to sign in there. \
+                 Starting as administrator opens an elevation prompt that the human answers. \
+                 {ELEVATION}"
             ),
             false,
-            json!({"id": {"type": "string", "description": "Id from list_payloads."}}),
-            &["id"],
+            json!({
+                "system": {"type": "string", "description": "Id from list_payloads."},
+                "desktop": {"type": "string", "description":
+                    "Id from list_payloads, if the client does not use the usual one."},
+                "admin": {"type": "boolean", "description":
+                    "With administrator rights, which is the default."},
+            }),
+            &["system"],
         ),
         tool(
             "inject_hid",
@@ -146,13 +156,6 @@ fn device_definitions() -> Vec<Value> {
                 },
             }),
             &[],
-        ),
-        tool(
-            "set_mode",
-            "Tell the device which OS the client runs. Selects the payloads it offers.",
-            false,
-            json!({"os": {"type": "string", "enum": ["windows", "linux"]}}),
-            &["os"],
         ),
         tool(
             "set_layout",
@@ -217,11 +220,8 @@ impl Core {
                 let status = self.refresh_status().await?;
                 Ok(serde_json::to_string_pretty(&status).expect("JSON value"))
             }
-            "list_payloads" => {
-                Ok(serde_json::to_string_pretty(&payloads::list()).expect("JSON value"))
-            }
-            "fire_payload" => self.fire_start_payload(text(arguments, "id")?).await,
-            "set_mode" => self.set(name, "os", arguments).await,
+            "list_payloads" => Ok(self.list_payloads(arguments)),
+            "fire_payload" => self.fire_payload(arguments).await,
             "set_layout" => self.set(name, "layout", arguments).await,
             "set_msc_image" => self.set(name, "image", arguments).await,
             "inject_hid" => self.inject_hid(arguments).await,
@@ -269,5 +269,17 @@ impl Core {
             self.inject_hid(&json!({"mouse": {"buttons": 0}})).await?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_tool_signs_in() {
+        let all = json!(definitions()).to_string();
+        assert!(all.contains("fire_payload"));
+        assert!(!all.contains("console_"));
     }
 }

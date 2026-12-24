@@ -266,6 +266,10 @@ mod simulated {
                 FromDevice::Written(id) => give(callback, KIND_SIMULATED_WRITTEN, id, Vec::new()),
                 FromDevice::Closed => give(callback, KIND_SIMULATED_CLOSED, 0, Vec::new()),
                 FromDevice::Log(line) => give(callback, KIND_SIMULATED_LOG, 0, line.into_bytes()),
+                FromDevice::Typed(text) => {
+                    let line = format!("typed {} characters", text.chars().count());
+                    give(callback, KIND_SIMULATED_LOG, 0, line.into_bytes());
+                }
             }),
             options,
         );

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdbg_app/app_state.dart';
+import 'package:rdbg_app/catalog.dart';
 import 'package:rdbg_app/core/backend.dart';
 import 'package:rdbg_app/core/native.dart';
 import 'package:rdbg_app/core/rust_core.dart';
@@ -59,20 +60,19 @@ void main() {
   Future<void> connect() async {
     final device = (await state.simulator!.scan().first).single;
     await state.connect(state.simulator!, device);
-    await until(() => state.payloads.isNotEmpty);
+    await until(() => state.status != null && state.catalog != null);
   }
 
   Future<void> startAgent() async {
     await connect();
-    await core.operate('set_mode', {'os': 'linux'});
-    await core.operate('fire_payload', {'id': 'linux-run'});
+    await core.operate('fire_payload', {'system': 'ubuntu', 'admin': false});
     await until(() => state.agent != null);
   }
 
   test('device tools change the status', () async {
     await connect();
     expect(state.isSimulated, true);
-    await core.operate('set_mode', {'os': 'linux'});
+    await state.choose(PcChoice(state.catalog!.find('debian')!, null));
     await core.operate('set_layout', {'layout': 'us'});
     await until(() => state.status!.layout == 'us');
     expect(state.status!.os, 'linux');

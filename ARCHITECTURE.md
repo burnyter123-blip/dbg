@@ -386,7 +386,7 @@ Flutter, for Linux and Android. Its core is the Rust library `rdbg-app-core`.
 
 From the agent: `run_command`; `session_open/send/read/close`;
 `file_read/write/edit/list/stat/delete/mkdir/move`; `upload/download`; client
-status. From the device: `inject_hid`, `fire_payload`, `set_mode` and others, so an
+status. From the device: `inject_hid`, `fire_payload`, `set_layout` and others, so an
 AI can drive a machine with broken input or sit in a boot menu.
 
 `screenshot` and `pointer` let the AI see the screen and click in it. The core
@@ -399,17 +399,37 @@ last screenshot. Elevation prompts stay with the human at the machine.
 
 ## 8. Bootstrap sequences
 
-The start commands are part of the app (`rdbg-app-core/payloads`). The operator
-picks one and the app sends its steps with `fire_payload`. The device types, via
-HID (scancodes mapped through the selected layout — **DE default**):
+`rdbg-app-core/catalog.json` is the one list of supported systems: Windows, the
+Linux distributions with their desktops, and a PC without a desktop. A desktop
+names the keys that open a place for a command, and which of four commands goes
+there. The app, Claude's tools and the website read this file; its `tested` fields
+say on what a start was really tried. The operator picks the system, and the app
+sends the steps to the device, whose `set_mode` follows from the choice. The device
+types, via HID (scancodes mapped through the selected layout, **DE default**):
 
 - **Windows**: `Win+R` → a one-liner (in a visible window) that locates the
   removable drive by volume label and runs `rdbg.exe` from it. With `--admin`
   the agent asks for administrator rights first; UAC is accepted by the
   operator/owner. If they decline, it runs without these rights.
-- **Linux (GNOME / KDE / Cinnamon)**: `Alt+F2` run dialog → a command that finds
-  the auto-mounted drive and execs `rdbg`. It needs a desktop that
-  mounts the drive by itself.
+- **Linux with a run dialog** (GNOME, KDE, Xfce, Cinnamon, MATE, LXQt, LXDE):
+  `Alt+F2` → a command that has udisks open the drive, unless the desktop has done
+  it, and runs `rdbg.sh`. That opens the terminal of the desktop. Everything
+  special is in one pair of single quotes, for any login shell, and variables are
+  written `${D}`, because the dialog of Xfce replaces `$D` itself.
+- **Linux with a key for the terminal** (Budgie, COSMIC, Sway and others): the
+  same command in that terminal.
+- **Bare Linux**: the operator signs in on a text console. The device presses
+  `Ctrl+Alt+F6`, which systemd keeps free for a login, and types `yz/` at the
+  prompt. The operator looks at the PC and says what it shows: this finds a wrong
+  keyboard layout and an open shell before a password is typed. Then the device
+  types user name, password and a command that mounts the drive read-only at
+  `/run/rdbg` with sudo, doas, run0 or su and runs the agent in the foreground.
+  When the agent ends, the command unmounts, removes the directory and logs out.
+  If sudo asks for the password, it is typed again only when the operator presses
+  the button for it.
+
+`rdbg.sh` needs only a POSIX shell with BusyBox tools. Where the drive is mounted
+`noexec` it says so and copies nothing.
 
 The agent then auto-detects the CDC port by VID/PID and connects over the data
 pipe. On unplug, the drive and serial port vanish and the agent exits.
@@ -432,6 +452,11 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   running firmware offers on USB or Bluetooth can start. The request needs write
   access to the flash, and whoever has that could replace the firmware anyway.
 - The operator accepts all elevation prompts; the tool never suppresses them.
+- **Password for a text console:** a request of the app's own page, not a tool, so
+  neither Claude nor an MCP client can sign in. The app keeps it in memory until
+  the agent connects, the page is left or three minutes are over. It is in no
+  setting, log, event or error, and Android leaves its page out of screenshots.
+  It does pass through the device, like everything that the device types.
 
 ---
 

@@ -25,6 +25,12 @@ enum AppPage {
 
   /// Starts the agent although one is connected.
   start('Start the agent', Lucide.plug),
+
+  /// Which system the PC runs.
+  systems('System of the PC', Lucide.monitor),
+
+  /// Signs in on a PC without a desktop, to start the agent there.
+  console('Bare Linux', Lucide.squareTerminal),
   settings('Settings', Lucide.settings);
 
   const AppPage(this.title, this.icon);
@@ -35,7 +41,7 @@ enum AppPage {
   static const tools = [actions, screen, terminal, files, input];
 
   /// Only make sense on the way from another page.
-  static const inner = {action, editor, start};
+  static const inner = {action, editor, start, systems, console};
 
   /// Otherwise the page only says what is missing.
   bool isUsefulIn(AppState state) => switch (this) {

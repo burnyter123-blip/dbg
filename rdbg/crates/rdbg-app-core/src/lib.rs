@@ -6,7 +6,9 @@
 
 mod activity;
 mod agent_tools;
+mod catalog;
 mod client;
+mod console;
 mod control;
 mod ffi;
 #[cfg(feature = "http")]
@@ -67,6 +69,8 @@ pub struct Core {
     pipe: Pipe,
     activity: Activity,
     status: Mutex<Value>,
+    /// What the operator says the PC runs: `system` and `desktop`.
+    chosen_system: Mutex<Value>,
     /// Mouse buttons the device holds down on the client.
     buttons_held: AtomicU32,
     /// Whether Claude may see the screen and use the pointer.
@@ -87,6 +91,7 @@ impl Core {
             pipe: Pipe::spawn(hub.clone(), data.clone(), sink.clone()),
             activity: Activity::new(sink.clone()),
             status: Mutex::new(Value::Null),
+            chosen_system: Mutex::new(Value::Null),
             buttons_held: AtomicU32::new(0),
             screen_access: AtomicBool::new(false),
             seen: Mutex::default(),
@@ -241,7 +246,11 @@ impl Core {
             }
             "release_mouse" => self.release_mouse().await.map(|()| Value::Null),
             "refresh_status" => self.refresh_status().await,
-            "payloads" => Ok(json!({"payloads": payloads::list()})),
+            "catalog" => Ok(catalog::all().clone()),
+            "choose_system" => self.choose_system(&params).await.map(|()| Value::Null),
+            "console_open" | "console_clear" | "console_sign_in" | "console_password" => {
+                self.console_request(method, &params).await
+            }
             // The keystrokes of an action of the operator.
             "type_steps" => {
                 let work = self.type_steps(&params["steps"]);

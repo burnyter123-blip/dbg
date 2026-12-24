@@ -70,6 +70,9 @@ class AndroidServices implements PlatformServices {
   Future<Directory> dataDirectory() => getApplicationSupportDirectory();
 
   @override
+  Future<void> setSecret(bool isSecret) => _call('setSecret', isSecret);
+
+  @override
   Future<void> openUrl(Uri url) => _call('openUrl', url.toString());
 }
 
