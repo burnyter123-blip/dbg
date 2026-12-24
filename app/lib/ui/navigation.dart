@@ -31,6 +31,11 @@ enum AppPage {
 
   /// Signs in on a PC without a desktop, to start the agent there.
   console('Bare Linux', Lucide.squareTerminal),
+
+  /// One check of the rescue system. Bears its name.
+  rescueCheck('Rescue', Lucide.lifeBuoy),
+  rescueFiles('Rescue files', Lucide.folder),
+  rescueRepair('Repair Linux', Lucide.lifeBuoy),
   settings('Settings', Lucide.settings);
 
   const AppPage(this.title, this.icon);
@@ -41,11 +46,16 @@ enum AppPage {
   static const tools = [actions, screen, terminal, files, input];
 
   /// Only make sense on the way from another page.
-  static const inner = {action, editor, start, systems, console};
+  static const inner = {action, editor, start, systems, console, ...rescue};
+
+  /// They come from the rescue system, which names them.
+  static const rescue = {rescueCheck, rescueFiles, rescueRepair};
 
   /// Otherwise the page only says what is missing.
   bool isUsefulIn(AppState state) => switch (this) {
-    screen || terminal || files => state.agent != null,
+    // The rescue system has no desktop.
+    screen => state.agent != null && !state.rescue.isReady,
+    terminal || files => state.agent != null,
     input || actions => state.phase == LinkPhase.connected,
     _ => true,
   };
@@ -57,6 +67,7 @@ enum AppPage {
       _ => 'Connect a device',
     },
     action => state.openAction?.name ?? title,
+    rescueCheck => state.rescue.open?.title ?? title,
     device when state.phase == LinkPhase.connected => state.device!.name,
     _ => title,
   };

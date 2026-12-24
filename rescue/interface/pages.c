@@ -3,26 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The checks of the script "rescue". Those that are quick run by themselves. */
-static struct check {
-    const char *word, *name, *title, *button;
-    bool quick;
-    const char *unknown;
-    struct job now, last;
-    bool again;
-} checks[] = {
-    {"pc", "This PC", "This PC", "Check again", true, ""},
-    {"health", "Disk health", "Disk health", "Check again", true, ""},
-    {"disks", "Disks", "Disks", "Check again", true, ""},
-    {"network", "Network", "Network", "Check again", true, ""},
-    {"speed", "Disk speed", "Disk speed", "Measure", false, "Not measured"},
-    {"memory", "Memory", "Memory", "Test", false, "Not tested"},
-    {"starts", "Start entries", "What this PC starts", "Check again", true, ""},
-    {"messages", "Messages", "Messages of the hardware", "Check again", true, ""},
-    {"crashes", "", "Why did Windows crash", "Look again", false, ""},
-};
-enum { CHECK_HEALTH = 1, CHECK_DISKS, CHECK_NETWORK, CHECK_SPEED, CHECK_MEMORY, CHECK_CRASHES = 8, CHECKS };
-
 static enum page page_now = PAGE_START;
 static int check_now;
 /* The log shows its end until the person scrolls up. */
@@ -37,61 +17,55 @@ static bool leaving;
 
 static void run_check(int number)
 {
-    struct check *check = &checks[number];
-    char *command[] = {"rescue", "fields", (char *)check->word, NULL};
-    if (check->now.running) {
-        check->again = true;
-    } else {
-        start_job(&check->now, command);
-    }
+    start_module(&modules[number], NULL);
 }
 
-void start_checks(void)
+static void stop_check(int number)
 {
-    for (int i = 0; i < CHECKS; i++) {
-        if (checks[i].quick) {
-            run_check(i);
-        }
-    }
+    stop_module(&modules[number]);
 }
 
 void disks_changed(void)
 {
-    run_check(CHECK_HEALTH);
-    run_check(CHECK_DISKS);
+    restart_module(module_named("health"));
+    restart_module(module_named("disks"));
     files_disks_changed();
 }
 
 void network_changed(void)
 {
-    run_check(CHECK_NETWORK);
+    restart_module(module_named("network"));
 }
 
-void checks_ended(void)
+void tell_start_error(void)
 {
-    for (int i = 0; i < CHECKS; i++) {
-        struct check *check = &checks[i];
-        if (check->now.count == 0 || check->now.running) {
-            continue;
-        }
-        clear_job(&check->last);
-        check->last = check->now;
-        check->now = (struct job){0};
-        if (check->again) {
-            check->again = false;
-            run_check(i);
-        }
+    const char *error = start_error();
+    if (error) {
+        close_dialog();
+        ask("It was not started", error, NULL, NULL, 0);
     }
 }
 
-static const struct record *summary_of(const struct check *check)
+static const struct record *summary_of(const struct module *module)
 {
-    for (int i = check->last.count - 1; i >= 0; i--) {
-        if (!strncmp(check->last.records[i].field[0], "summary-", 8)) {
-            return &check->last.records[i];
+    for (int i = module->last.count - 1; i >= 0; i--) {
+        if (!strncmp(module->last.records[i].field[0], "summary-", 8)) {
+            return &module->last.records[i];
         }
     }
     return NULL;
+}
+
+/* The checks that are lines of the start page; the others have a page. */
+static bool on_start(const struct module *module)
+{
+    return !strcmp(module->kind, "check");
+}
+
+/* It runs for the first time, or is about to. */
+static bool first_run(const struct module *module)
+{
+    return module->last.count == 0 && (module->now.running || (module->run == 0 && starts_by(module, "auto")));
 }
 
 static uint32_t color_of(const char *kind)
@@ -99,12 +73,12 @@ static uint32_t color_of(const char *kind)
     return !strcmp(kind, "fail") ? BAD : !strcmp(kind, "care") ? WARN : INK;
 }
 
-/* The worst result of the quick checks, or NULL if none is bad. */
+/* The worst result of the checks, or NULL if none is bad. */
 static const struct record *worst_summary(void)
 {
     const struct record *worst = NULL;
-    for (int i = 0; i < CHECKS; i++) {
-        const struct record *summary = *checks[i].name ? summary_of(&checks[i]) : NULL;
+    for (int i = 0; i < module_count; i++) {
+        const struct record *summary = on_start(&modules[i]) ? summary_of(&modules[i]) : NULL;
         if (summary && is_kind(summary, "summary-fail")) {
             return summary;
         }
@@ -117,8 +91,8 @@ static const struct record *worst_summary(void)
 
 static bool first_checks_run(void)
 {
-    for (int i = 0; i < CHECKS; i++) {
-        if (checks[i].quick && checks[i].last.count == 0 && checks[i].now.running) {
+    for (int i = 0; i < module_count; i++) {
+        if (starts_by(&modules[i], "auto") && first_run(&modules[i])) {
             return true;
         }
     }
@@ -127,15 +101,25 @@ static bool first_checks_run(void)
 
 static void open_check(int number)
 {
+    struct module *module = &modules[number];
     open_page(PAGE_CHECK);
     check_now = number;
-    if (number == CHECK_CRASHES && checks[number].last.count == 0) {
+    if (starts_by(module, "open") && module->run == 0) {
         run_check(number);
-    } else if (!checks[number].quick && checks[number].last.count == 0 && !checks[number].now.running) {
+    } else if (starts_by(module, "ask") && module->last.count == 0 && !module->now.running) {
         /* On its button, after the way back. */
         zone = ZONE_HEADER;
         focus[ZONE_HEADER] = 1;
     }
+}
+
+static int draw_check_line(int number, int y)
+{
+    const struct module *module = &modules[number];
+    const struct record *summary = summary_of(module);
+    uint32_t color = summary ? color_of(summary->field[0] + 8) : FAINT;
+    const char *value = summary ? summary->field[1] : first_run(module) ? module->busy : module->last.failed ? "No result" : module->idle;
+    return draw_row(module->words, value, color == INK ? MUTE : color, y, open_check, number);
 }
 
 static void draw_start(void)
@@ -149,11 +133,8 @@ static void draw_start(void)
     } else {
         y = draw_heading("No problems found", "The quick checks of this PC found nothing wrong.", y);
     }
-    for (int i = 0; i < CHECK_CRASHES; i++) {
-        const struct record *summary = summary_of(&checks[i]);
-        const char *value = checks[i].now.running && !summary ? "Checking" : summary ? summary->field[1] : checks[i].unknown;
-        uint32_t color = summary ? color_of(summary->field[0] + 8) : FAINT;
-        y = draw_row(checks[i].name, value, color == INK ? MUTE : color, y, open_check, i);
+    for (int i = 0; i < module_count; i++) {
+        y = on_start(&modules[i]) ? draw_check_line(i, y) : y;
     }
     view.end = y + UNIT(20);
 }
@@ -178,37 +159,33 @@ static int draw_record(const struct record *record, bool first, int y)
     return y;
 }
 
-static const char *check_state(const struct check *check, char *words, size_t size)
+static const char *check_state(const struct module *module, char *words, size_t size)
 {
-    if (check->now.running) {
-        const char *what = check_now == CHECK_MEMORY ? "Testing a part of the memory" : check_now == CHECK_SPEED ? "Measuring" :
-            check_now == CHECK_CRASHES ? "Reading the log of Windows" : "Checking";
-        snprintf(words, size, "%s, %d s", what, (int)(seconds() - check->now.started));
+    if (module->now.running) {
+        snprintf(words, size, "%s, %d s", module->busy, (int)(seconds() - module->now.started));
         return words;
     }
-    if (check->last.count) {
-        return NULL;
-    }
-    return check_now == CHECK_MEMORY ? "Tests up to 1 GB of the memory, which takes some minutes. The full test is in the start menu of the dongle."
-        : check_now == CHECK_SPEED ? "Reads from each disk for a few seconds. Nothing is written." : "";
+    return module->last.count ? NULL : module->last.failed ? "It ended without a result. Try it again." : module->about;
 }
 
 static void draw_check(void)
 {
-    struct check *check = &checks[check_now];
-    const struct job *job = check->last.count ? &check->last : &check->now;
+    struct module *module = &modules[check_now];
+    const struct job *job = module->last.count ? &module->last : &module->now;
+    bool quick = starts_by(module, "auto");
     int y = view.top + UNIT(24) - view.scroll;
-    char words[100];
-    const char *state = check_state(check, words, sizeof(words));
-    if (state && (!check->last.count || !check->quick)) {
+    char words[200];
+    const char *state = check_state(module, words, sizeof(words));
+    if (state && (!module->last.count || !quick)) {
         y = draw_paragraph(state, look.text, y, FAINT) + UNIT(10);
     }
     for (int i = 0; i < job->count; i++) {
         y = draw_record(&job->records[i], i <= 1, y);
     }
     view.end = y + UNIT(24);
-    draw_header(check->title, check_now == CHECK_CRASHES ? NULL : open_page, check->now.running ? NULL : check->button,
-                !check->quick && !check->last.count, run_check, check_now);
+    const char *button = !module->now.running ? module->button : quick ? NULL : "Stop";
+    draw_header(module->title, on_start(module) ? open_page : NULL, button, starts_by(module, "ask") && !module->last.count && !module->now.running,
+                module->now.running ? stop_check : run_check, check_now);
 }
 
 static void draw_activity(void)
@@ -285,11 +262,45 @@ static int draw_place(const struct picture *icon, const char *words, const char 
 
 static void open_place(int place)
 {
-    if (place == PAGE_CHECK) {
-        open_check(CHECK_CRASHES);
+    open_page(place);
+}
+
+static enum page page_of(const struct module *module)
+{
+    return is_check(module) ? PAGE_CHECK : !strcmp(module->kind, "files") ? PAGE_FILES : PAGE_REPAIR;
+}
+
+static void open_module(int number)
+{
+    if (is_check(&modules[number])) {
+        open_check(number);
     } else {
-        open_page(place);
+        open_page(page_of(&modules[number]));
     }
+}
+
+/* The modules with an entry of their own. */
+static int draw_module_places(int y)
+{
+    for (int i = 0; i < module_count; i++) {
+        const struct module *module = &modules[i];
+        enum page page = page_of(module);
+        if (!on_start(module)) {
+            y = draw_place(find_picture(module->icon), module->words,
+                           page == PAGE_FILES ? copy_state() : module->now.running ? "Runs" : NULL,
+                           page_now == page && (page != PAGE_CHECK || check_now == i), y, open_module, i);
+        }
+    }
+    return y;
+}
+
+static bool tell_busy(void)
+{
+    const char *busy = busy_with();
+    if (busy) {
+        ask(busy, repair_runs() ? "Wait for its end." : "Wait for its end, or stop it there.", NULL, NULL, 0);
+    }
+    return busy != NULL;
 }
 
 static void leave(int restart)
@@ -297,16 +308,17 @@ static void leave(int restart)
     char *command[] = {restart ? "reboot" : "poweroff", NULL};
     static struct job job;
     close_dialog();
+    /* The app may have started something after the question. */
+    if (tell_busy()) {
+        return;
+    }
     leaving = true;
     start_job(&job, command);
 }
 
 static void ask_to_leave(int restart)
 {
-    const char *busy = busy_with();
-    if (busy) {
-        ask(busy, "Wait for its end, or stop it there.", NULL, NULL, 0);
-    } else {
+    if (!tell_busy()) {
         ask(restart ? "Restart this PC?" : "Switch off this PC?", "The rescue system ends. The PC then starts from its own disk again.",
             restart ? "Restart" : "Switch off", leave, restart);
     }
@@ -314,7 +326,7 @@ static void ask_to_leave(int restart)
 
 static void draw_side(bool with_logo)
 {
-    bool crashes = page_now == PAGE_CHECK && check_now == CHECK_CRASHES;
+    bool start = page_now == PAGE_START || (page_now == PAGE_CHECK && on_start(&modules[check_now]));
     int x = UNIT(22), y = UNIT(94), low = height - UNIT(height >= 700 * scale ? 126 : 112);
     fill(0, 0, side_width(), height, SIDE);
     fill(side_width() - scale, 0, scale, height, CHOSEN);
@@ -322,10 +334,8 @@ static void draw_side(bool with_logo)
         draw_picture(look.header, x, UNIT(20), INK);
     }
     draw_link(x, UNIT(58));
-    y = draw_place(look.house, "Start", NULL, page_now == PAGE_START || (page_now == PAGE_CHECK && !crashes), y, open_place, PAGE_START);
-    y = draw_place(look.folder, "Rescue files", copy_state(), page_now == PAGE_FILES, y, open_place, PAGE_FILES);
-    y = draw_place(look.windows, "Windows crashes", NULL, crashes, y, open_place, PAGE_CHECK);
-    y = draw_place(look.repair, "Repair Linux", repair_runs() ? "Runs" : NULL, page_now == PAGE_REPAIR, y, open_place, PAGE_REPAIR);
+    y = draw_place(look.house, "Start", NULL, start, y, open_place, PAGE_START);
+    y = draw_module_places(y);
     draw_place(look.activity, "Activity", NULL, page_now == PAGE_ACTIVITY, y, open_place, PAGE_ACTIVITY);
     low = draw_place(look.terminal, "Command line", NULL, false, low, show_text_screen, 3);
     low = draw_place(look.restart, "Restart", NULL, false, low, ask_to_leave, 1);
@@ -420,7 +430,10 @@ void draw_everything(bool with_logo)
 void open_page(int next)
 {
     /* Back on the start page, the line that was opened is chosen again. */
-    int line = page_now == PAGE_CHECK && next == PAGE_START && check_now < CHECK_CRASHES ? check_now : 0;
+    int line = 0;
+    for (int i = 0; page_now == PAGE_CHECK && next == PAGE_START && i < check_now && on_start(&modules[check_now]); i++) {
+        line += on_start(&modules[i]);
+    }
     page_now = next;
     view.scroll = 0;
     at_end = true;
@@ -472,10 +485,10 @@ const char *busy_with(void)
 
 bool page_moves(void)
 {
-    return page_now == PAGE_CHECK && checks[check_now].now.running;
+    return page_now == PAGE_CHECK && modules[check_now].now.running;
 }
 
-bool on_files_page(void)
+bool on_page(enum page page)
 {
-    return page_now == PAGE_FILES && !dialog.question;
+    return page_now == page && !dialog.question;
 }

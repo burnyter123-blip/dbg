@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../rescue/rescue.dart';
 import 'connection_state.dart';
 import 'navigation.dart';
+import 'rescue_parts.dart';
 import 'scope.dart';
 import 'theme.dart';
 
@@ -34,7 +36,15 @@ class SideList extends StatelessWidget {
                 slivers: [
                   SliverList.list(
                     children: [
-                      for (final page in AppPage.tools) _PageLine(page),
+                      if (state.rescue.isReady) ...[
+                        const _Group('Rescue'),
+                        for (final module in state.rescue.tools)
+                          _RescueLine(module),
+                        const _Group('Tools'),
+                      ],
+                      for (final page in AppPage.tools)
+                        if (page != AppPage.screen || !state.rescue.isReady)
+                          _PageLine(page),
                       const SizedBox(height: 14),
                       const _PageLine(AppPage.activity),
                     ],
@@ -110,6 +120,49 @@ class _First extends StatelessWidget {
   }
 }
 
+class _Group extends StatelessWidget {
+  const _Group(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        name,
+        style: context.text.labelSmall!.copyWith(
+          fontWeight: FontWeight.w500,
+          color: context.palette.mute,
+        ),
+      ),
+    ),
+  );
+}
+
+class _RescueLine extends StatelessWidget {
+  const _RescueLine(this.module);
+
+  final RescueModule module;
+
+  @override
+  Widget build(BuildContext context) {
+    final rescue = AppScope.of(context).rescue;
+    return _Line(
+      icon: rescueIcon(module),
+      title: module.name,
+      more: rescueProgress(rescue, module),
+      color: context.palette.ink,
+      isOpen: module.isOpen(Pages.of(context).page, rescue),
+      onTap: () {
+        rescue.show(module);
+        context.pages.jump(module.page);
+      },
+    );
+  }
+}
+
 class _PageLine extends StatelessWidget {
   const _PageLine(this.page);
 
@@ -118,13 +171,45 @@ class _PageLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final palette = context.palette;
     final shown = Pages.of(context).page;
     final isOpen =
         shown == page ||
         page == AppPage.actions &&
             (shown == AppPage.action || shown == AppPage.editor);
-    final color = page.isUsefulIn(state) ? palette.ink : palette.mute;
+    return _Line(
+      icon: page.icon,
+      title: page.titleIn(state),
+      color: page.isUsefulIn(state)
+          ? context.palette.ink
+          : context.palette.mute,
+      isOpen: isOpen,
+      onTap: () => context.pages.jump(page),
+    );
+  }
+}
+
+class _Line extends StatelessWidget {
+  const _Line({
+    required this.icon,
+    required this.title,
+    required this.color,
+    required this.isOpen,
+    required this.onTap,
+    this.more,
+  });
+
+  final IconData icon;
+  final String title;
+  final Color color;
+  final bool isOpen;
+  final VoidCallback onTap;
+
+  /// At the end of the line, how far it is.
+  final String? more;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
     return Semantics(
       selected: isOpen,
       button: true,
@@ -135,7 +220,7 @@ class _PageLine extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
           onTap: () {
             context.tick();
-            context.pages.jump(page);
+            onTap();
           },
           child: Container(
             constraints: BoxConstraints(
@@ -144,11 +229,11 @@ class _PageLine extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
               children: [
-                Icon(page.icon, size: 17, color: color),
+                Icon(icon, size: 17, color: color),
                 const SizedBox(width: 11),
                 Expanded(
                   child: Text(
-                    page.titleIn(state),
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.text.titleSmall!.copyWith(
@@ -158,6 +243,13 @@ class _PageLine extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (more case final more?)
+                  Text(
+                    more,
+                    style: context.text.labelSmall!.copyWith(
+                      color: palette.mute,
+                    ),
+                  ),
               ],
             ),
           ),

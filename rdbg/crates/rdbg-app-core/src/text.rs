@@ -53,6 +53,25 @@ impl Capture {
     }
 }
 
+/// Cuts a byte stream into lines.
+#[derive(Default)]
+pub struct Lines {
+    rest: Vec<u8>,
+}
+
+impl Lines {
+    /// The lines that `data` completes.
+    pub fn push(&mut self, data: &[u8]) -> Vec<String> {
+        self.rest.extend_from_slice(data);
+        let Some(end) = self.rest.iter().rposition(|&byte| byte == b'\n') else {
+            return Vec::new();
+        };
+        let rest = self.rest.split_off(end + 1);
+        let whole = std::mem::replace(&mut self.rest, rest);
+        whole[..end].split(|&b| b == b'\n').map(|l| String::from_utf8_lossy(l).into_owned()).collect()
+    }
+}
+
 /// Turn raw terminal output into plain text: escape sequences are removed,
 /// cursor jumps become line breaks.
 pub fn clean_terminal(raw: &[u8]) -> String {

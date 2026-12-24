@@ -15,6 +15,7 @@ import 'core/backend.dart';
 import 'link/device_link.dart';
 import 'link/simulated_link.dart';
 import 'platform/platform_services.dart';
+import 'rescue/rescue.dart';
 import 'screen/remote_screen.dart';
 import 'settings.dart';
 
@@ -101,7 +102,7 @@ class ActivityEntry {
 
   final int id;
 
-  /// `operator`, `assistant` or `mcp`.
+  /// `operator`, `assistant`, `mcp` or `app`.
   final String source;
   final String tool;
   final Map<String, Object?> arguments;
@@ -109,6 +110,9 @@ class ActivityEntry {
   ActivityState state = ActivityState.running;
   String result = '';
   Duration duration = Duration.zero;
+
+  /// The app itself, which only looks at what happens on the PC.
+  bool get isWatching => source == 'app';
 }
 
 /// The state behind all pages.
@@ -126,6 +130,7 @@ class AppState extends ChangeNotifier {
     platform.disconnectRequests.listen((_) => disconnect());
     settings.addListener(notifyListeners);
     actions.addListener(notifyListeners);
+    rescue.addListener(notifyListeners);
     unawaited(_loadActions());
     backend.events.listen(_onEvent);
     simulator?.log.listen((line) {
@@ -200,6 +205,9 @@ class AppState extends ChangeNotifier {
   }
 
   late final actions = ActionLibrary(_httpClient);
+
+  /// The tools of the rescue system, while the PC runs it.
+  late final rescue = Rescue(backend);
 
   /// The one that its page shows.
   PcAction? openAction;
@@ -283,8 +291,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Iterable<ActivityEntry> get running =>
-      activity.where((entry) => entry.state == ActivityState.running);
+  /// What somebody does on the PC and can be stopped.
+  Iterable<ActivityEntry> get running => activity.where(
+    (entry) => entry.state == ActivityState.running && !entry.isWatching,
+  );
+
+  /// Ends the rescue system. The simulated one runs on this computer, which
+  /// must not be switched off.
+  Future<void> leaveRescue({required bool restart}) async {
+    if (isSimulated) {
+      throw const BackendException('The simulated PC cannot do this.');
+    }
+    await backend.operate('run_command', {
+      'command': restart ? 'reboot' : 'poweroff',
+    });
+  }
 
   void _onEvent(Map<String, Object?> event) {
     switch (event['event']) {
@@ -301,6 +322,7 @@ class AppState extends ChangeNotifier {
       case 'agent':
         final json = event['agent'] as Map<String, Object?>?;
         agent = json == null ? null : AgentInfo.fromJson(json);
+        rescue.agentChanged(agent);
         if (agent == null) screen.lost();
       case 'activity':
         _onActivity(event);
@@ -377,6 +399,7 @@ class AppState extends ChangeNotifier {
     status = null;
     _watchAgent(was: false, now: false);
     agent = null;
+    rescue.agentChanged(null);
     screen.lost();
     notifyListeners();
   }

@@ -12,6 +12,10 @@ use tokio::sync::oneshot;
 /// Longest string kept in a log entry.
 const LOG_TEXT: usize = 2000;
 
+/// The app itself, which only watches what happens on the PC. "Stop" ends what
+/// somebody does, not this.
+pub const WATCHER: &str = "app";
+
 pub struct Activity {
     sink: Sink,
     next_id: AtomicU64,
@@ -78,7 +82,7 @@ impl Activity {
     }
 
     pub fn stop_all(&self) {
-        self.running.lock().unwrap().clear();
+        self.running.lock().unwrap().retain(|_, (from, _)| from == WATCHER);
     }
 
     #[cfg(feature = "http")]

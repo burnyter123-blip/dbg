@@ -7,6 +7,7 @@ import '../app_state.dart';
 import 'connection_state.dart';
 import 'icons.dart';
 import 'navigation.dart';
+import 'rescue_parts.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -217,6 +218,20 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
       final state = AppScope.of(context);
       return Column(
         children: [
+          if (state.rescue.isReady)
+            for (final module in state.rescue.tools)
+              LineButton(
+                icon: rescueIcon(module),
+                title: module.name,
+                isSelected: module.isOpen(current, state.rescue),
+                trailing: module.isOpen(current, state.rescue)
+                    ? Lucide.check
+                    : null,
+                onTap: () {
+                  state.rescue.show(module);
+                  Navigator.pop(context, module.page);
+                },
+              ),
           for (final page in AppPage.values)
             if (!AppPage.inner.contains(page) &&
                 (page != AppPage.device ||
@@ -233,7 +248,11 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
       );
     },
   );
-  if (page == null || page == current || !context.mounted) return;
+  if (page == null ||
+      page == current && page != AppPage.rescueCheck ||
+      !context.mounted) {
+    return;
+  }
   context.tick();
   context.pages.jump(page);
 }

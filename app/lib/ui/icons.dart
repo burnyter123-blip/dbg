@@ -30,6 +30,7 @@ abstract final class Lucide {
   static const folder = IconData(0xe0d7, fontFamily: 'Lucide');
   static const folderPlus = IconData(0xe0d9, fontFamily: 'Lucide');
   static const grid2x2 = IconData(0xe4ff, fontFamily: 'Lucide');
+  static const hardDrive = IconData(0xe0ed, fontFamily: 'Lucide');
   static const history = IconData(0xe1f5, fontFamily: 'Lucide');
   static const house = IconData(0xe0f5, fontFamily: 'Lucide');
   static const info = IconData(0xe0f9, fontFamily: 'Lucide');
@@ -38,16 +39,19 @@ abstract final class Lucide {
   static const link = IconData(0xe102, fontFamily: 'Lucide');
   static const listChecks = IconData(0xe1d0, fontFamily: 'Lucide');
   static const loaderCircle = IconData(0xe10a, fontFamily: 'Lucide');
+  static const lock = IconData(0xe10b, fontFamily: 'Lucide');
   static const maximize = IconData(0xe112, fontFamily: 'Lucide');
   static const messageCircle = IconData(0xe116, fontFamily: 'Lucide');
   static const minimize = IconData(0xe11a, fontFamily: 'Lucide');
   static const monitor = IconData(0xe11d, fontFamily: 'Lucide');
   static const mousePointer2 = IconData(0xe1c3, fontFamily: 'Lucide');
+  static const network = IconData(0xe125, fontFamily: 'Lucide');
   static const panelRight = IconData(0xe431, fontFamily: 'Lucide');
   static const pencil = IconData(0xe1f9, fontFamily: 'Lucide');
   static const play = IconData(0xe13c, fontFamily: 'Lucide');
   static const plug = IconData(0xe37f, fontFamily: 'Lucide');
   static const plus = IconData(0xe13d, fontFamily: 'Lucide');
+  static const power = IconData(0xe140, fontFamily: 'Lucide');
   static const refreshCw = IconData(0xe145, fontFamily: 'Lucide');
   static const search = IconData(0xe151, fontFamily: 'Lucide');
   static const settings = IconData(0xe154, fontFamily: 'Lucide');
@@ -57,6 +61,7 @@ abstract final class Lucide {
   static const squareTerminal = IconData(0xe20a, fontFamily: 'Lucide');
   static const trash2 = IconData(0xe18e, fontFamily: 'Lucide');
   static const upload = IconData(0xe19e, fontFamily: 'Lucide');
+  static const usb = IconData(0xe356, fontFamily: 'Lucide');
   static const x = IconData(0xe1b2, fontFamily: 'Lucide');
   static const zoomOut = IconData(0xe1b7, fontFamily: 'Lucide');
 }

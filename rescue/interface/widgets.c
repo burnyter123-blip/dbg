@@ -38,6 +38,20 @@ void choose_look(void)
         &p[8], &p[9], &p[10], &p[11], &p[12], &p[13], &p[14], &p[15]};
 }
 
+const struct picture *find_picture(const char *name)
+{
+    const struct {
+        const char *name;
+        const struct picture *picture;
+    } known[] = {{"folder", look.folder}, {"grid2x2", look.windows}, {"life-buoy", look.repair}};
+    for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++) {
+        if (!strcmp(name, known[i].name)) {
+            return known[i].picture;
+        }
+    }
+    return look.file;
+}
+
 void begin_items(void)
 {
     count = 0;

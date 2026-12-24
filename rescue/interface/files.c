@@ -5,17 +5,26 @@
 #include <string.h>
 #include <strings.h>
 
-static enum { VOLUMES, BROWSE, TARGETS, SHARE, COPY } step;
-static struct job volumes, opening, listing, targets, copying;
+static enum { VOLUMES, BROWSE, TARGETS, SHARE } step;
+static struct job volumes, opening, listing, targets;
 static const struct record **entries;
 static int entry_count, chosen_volume;
 static char source[256], top[512], path[4096], target_name[256];
 static char **ticked;
 static int ticked_count;
 static char share[256], user[128], password[128];
-static bool to_share, asks_to_stop;
+static bool asks_to_stop;
+/* The copy whose end the person has seen. */
+static int seen_run;
 /* The folder that was left, to choose its line again. */
 static char left_folder[256];
+
+/* It runs, or its end was not seen yet. Either client may have started it. */
+static bool shows_copy(void)
+{
+    const struct module *module = module_of("files");
+    return module->now.running || (module->run != seen_run && (module->last.count || module->last.failed));
+}
 
 static void open_volumes(void)
 {
@@ -26,7 +35,7 @@ static void open_volumes(void)
 
 void open_files(void)
 {
-    if (step == VOLUMES) {
+    if (step == VOLUMES && !shows_copy()) {
         open_volumes();
     }
 }
@@ -80,12 +89,24 @@ static void sort_entries(void)
     *left_folder = 0;
 }
 
+static void to_top(void)
+{
+    view.scroll = 0;
+    zone = ZONE_PAGE;
+    focus[ZONE_PAGE] = 0;
+}
+
 void files_ended(void)
 {
-    if (asks_to_stop && !copying.running) {
+    static bool shown;
+    if (asks_to_stop && !module_of("files")->now.running) {
         asks_to_stop = false;
         close_dialog();
     }
+    if (shows_copy() && !shown && on_page(PAGE_FILES)) {
+        to_top();
+    }
+    shown = shows_copy();
     const struct record *place = find_record(&opening, "place");
     if (!opening.running && place) {
         snprintf(top, sizeof(top), "%s", place->field[1]);
@@ -155,33 +176,25 @@ static void show_targets(int unused)
 {
     char *command[] = {"rescue-files", "targets", source, NULL};
     step = TARGETS;
-    view.scroll = 0;
-    zone = ZONE_PAGE;
-    focus[ZONE_PAGE] = 0;
+    to_top();
     start_job(&targets, command);
 }
 
 static void copy_now(int unused)
 {
-    char **command = calloc(ticked_count + 5, sizeof(*command));
-    command[0] = "rescue-files";
-    command[1] = "copy";
-    command[2] = source;
-    to_share = step == SHARE;
-    command[3] = to_share ? share : target_name;
+    char **arguments = calloc(ticked_count + 3, sizeof(*arguments));
+    arguments[0] = source;
+    arguments[1] = step == SHARE ? share : target_name;
     for (int i = 0; i < ticked_count; i++) {
-        command[4 + i] = ticked[i];
+        arguments[2 + i] = ticked[i];
     }
     close_dialog();
     setenv("RESCUE_USER", *user ? user : "guest", 1);
     setenv("RESCUE_PASSWORD", password, 1);
-    start_job(&copying, command);
+    start_module(module_of("files"), arguments);
+    unsetenv("RESCUE_USER");
     unsetenv("RESCUE_PASSWORD");
-    free(command);
-    step = COPY;
-    view.scroll = 0;
-    zone = ZONE_PAGE;
-    focus[ZONE_PAGE] = 0;
+    free(arguments);
 }
 
 static void choose_target(int number)
@@ -212,7 +225,8 @@ static void check_share(int unused)
 static void stop_copy(int unused)
 {
     close_dialog();
-    stop_job(&copying);
+    asks_to_stop = false;
+    stop_module(module_of("files"));
 }
 
 static void ask_to_stop(int unused)
@@ -223,7 +237,7 @@ static void ask_to_stop(int unused)
 
 static void start_again(int unused)
 {
-    clear_job(&copying);
+    seen_run = module_of("files")->run;
     forget_ticks();
     view.scroll = 0;
     open_volumes();
@@ -231,7 +245,7 @@ static void start_again(int unused)
 
 static void choose_other_target(int unused)
 {
-    clear_job(&copying);
+    seen_run = module_of("files")->run;
     show_targets(0);
 }
 
@@ -249,7 +263,7 @@ static const char *size_words(double bytes, char *words, size_t size)
 
 static void draw_volumes(int y)
 {
-    y = draw_heading("Rescue files", "Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read.", y);
+    y = draw_heading(module_of("files")->title, module_of("files")->about, y);
     const struct record *error = find_record(&opening, "error");
     if (opening.running) {
         draw_paragraph("Opening the volume", look.text, y, FAINT);
@@ -371,9 +385,16 @@ static void draw_share(int y)
     view.end = y + UNIT(60);
 }
 
-static const char *copy_time(double part, char *words, size_t size)
+/* The path without the place where the volume is mounted. */
+static const char *path_in_volume(const char *full)
 {
-    double took = seconds() - copying.started, left = part > .01 ? took / part - took : -1;
+    const char *mounted = "/run/rescue/", *inner = strncmp(full, mounted, strlen(mounted)) ? NULL : strchr(full + strlen(mounted), '/');
+    return inner ? inner : full;
+}
+
+static const char *copy_time(const struct job *job, double part, char *words, size_t size)
+{
+    double took = seconds() - job->started, left = part > .01 ? took / part - took : -1;
     if (left < 0 || took < 5) {
         return "";
     }
@@ -384,20 +405,19 @@ static const char *copy_time(double part, char *words, size_t size)
     return words;
 }
 
-static int draw_skipped(int y)
+static int draw_skipped(const struct job *job, int y)
 {
     int count = 0;
-    for (int i = 0; i < copying.count; i++) {
-        const struct record *file = &copying.records[i];
+    for (int i = 0; i < job->count; i++) {
+        const struct record *file = &job->records[i];
         if (!is_kind(file, "skipped")) {
             continue;
         }
         if (count++ == 0) {
             y = draw_paragraph("Left out", look.text, y + UNIT(20), WARN) + UNIT(4);
         }
-        const char *name = file->field[1] + (strncmp(file->field[1], top, strlen(top)) ? 0 : strlen(top));
         if (y > view.top - UNIT(60) && y < view.bottom) {
-            draw_text_within(name, look.text, view.left, y, view.columns, INK);
+            draw_text_within(path_in_volume(file->field[1]), look.text, view.left, y, view.columns, INK);
             draw_text_within(file->field[2], look.small, view.left, y + UNIT(22), view.columns, FAINT);
         }
         y += UNIT(50);
@@ -405,55 +425,56 @@ static int draw_skipped(int y)
     return y;
 }
 
-static void draw_running_copy(int y)
+static void draw_running_copy(const struct job *job, int y)
 {
-    const struct record *all = find_record(&copying, "total"), *done = find_record(&copying, "done");
+    const struct record *all = find_record(job, "total"), *done = find_record(job, "done");
     double bytes = done ? atof(done->field[1]) : 0, total = all ? atof(all->field[1]) : 0;
     double part = total > 0 ? bytes / total : 0;
     char now[32], end[32], time[48], line[160];
-    if (find_record(&copying, "writing")) {
+    if (find_record(job, "writing")) {
         y = draw_heading("Saving", "The last files go to the target. Keep it plugged in.", y);
         part = 1;
     } else if (all == NULL) {
         y = draw_heading("Counting the files", "Large folders take a while.", y);
     } else {
         snprintf(line, sizeof(line), "%s of %s%s", size_words(bytes, now, sizeof(now)), size_words(total, end, sizeof(end)),
-                 copy_time(part, time, sizeof(time)));
+                 copy_time(job, part, time, sizeof(time)));
         y = draw_heading("Copying", line, y);
     }
     draw_progress(part, y);
-    const char *name = done ? done->field[3] : "";
-    name += strncmp(name, top, strlen(top)) ? 0 : strlen(top);
-    draw_text_within(name, look.small, view.left, y + UNIT(18), view.columns, FAINT);
+    draw_text_within(done ? path_in_volume(done->field[3]) : "", look.small, view.left, y + UNIT(18), view.columns, FAINT);
     draw_button(ZONE_PAGE, "Stop", false, view.left, y + UNIT(52), ask_to_stop, 0);
-    view.end = draw_skipped(y + UNIT(90)) + UNIT(20);
+    view.end = draw_skipped(job, y + UNIT(90)) + UNIT(20);
 }
 
 static void draw_copy(int y)
 {
-    if (copying.running) {
-        draw_running_copy(y);
+    const struct job *job = job_of(module_of("files"));
+    if (job->running) {
+        draw_running_copy(job, y);
         return;
     }
-    const struct record *error = find_record(&copying, "error"), *folder = find_record(&copying, "folder");
-    const struct record *finished = find_record(&copying, "finished"), *stopped = find_record(&copying, "stopped");
+    const struct record *error = find_record(job, "error"), *folder = find_record(job, "folder");
+    const struct record *finished = find_record(job, "finished"), *stopped = find_record(job, "stopped");
     const struct record *end = finished ? finished : stopped;
     char line[400], words[100];
     if (error || end == NULL) {
-        y = draw_heading("The copy did not finish", error ? error->field[1] : "It was ended before it began.", y);
+        y = draw_heading("The copy did not finish", error ? error->field[1] : "It ended in the middle. Copy the files again.", y);
     } else if (!strcmp(end->field[1], "0")) {
-        y = draw_heading("Nothing was copied", stopped ? "You stopped the copy before the first file was finished." : "None of the files could be read.", y);
+        y = draw_heading("Nothing was copied", stopped ? "The copy was stopped before the first file was finished." : "None of the files could be read.", y);
     } else {
         snprintf(words, sizeof(words), "%s file%s copied", end->field[1], strcmp(end->field[1], "1") ? "s" : "");
-        snprintf(line, sizeof(line), "%sThey are in the folder \u201c%s\u201d%s.", stopped ? "You stopped the copy. " : "",
-                 folder ? folder->field[1] : "", to_share ? " on the share" : ". You can unplug the disk now");
+        snprintf(line, sizeof(line), "%sThey are in the folder \u201c%s\u201d%s.", stopped ? "The copy was stopped. " : "",
+                 folder ? folder->field[1] : "", folder && strncmp(folder->field[2], "/dev/", 5) ? " on the share" : ". You can unplug the disk now");
         y = draw_heading(words, line, y);
     }
-    int x = draw_button(ZONE_PAGE, error ? "Other target" : "Done", true, view.left, y, error ? choose_other_target : start_again, 0);
-    if (error) {
+    /* Only for what was chosen here; the app has its own choice. */
+    bool again = error && ticked_count;
+    int x = draw_button(ZONE_PAGE, again ? "Other target" : "Done", true, view.left, y, again ? choose_other_target : start_again, 0);
+    if (again) {
         draw_button(ZONE_PAGE, "Cancel", false, x + UNIT(12), y, start_again, 0);
     }
-    view.end = draw_skipped(y + UNIT(34)) + UNIT(20);
+    view.end = draw_skipped(job, y + UNIT(34)) + UNIT(20);
 }
 
 static void back_button(int unused)
@@ -467,16 +488,20 @@ void draw_files(void)
     char title[256], button[64];
     snprintf(button, sizeof(button), "Copy %d", ticked_count);
     view.end = y;
+    if (shows_copy()) {
+        draw_copy(y);
+        draw_header(module_of("files")->words, NULL, NULL, false, NULL, 0);
+        return;
+    }
     switch (step) {
     case VOLUMES: draw_volumes(y); break;
     case BROWSE: draw_browse(y - UNIT(8)); break;
     case TARGETS: draw_targets(y); break;
     case SHARE: draw_share(y); break;
-    case COPY: draw_copy(y); break;
     }
     snprintf(title, sizeof(title), "%.60s%.180s", volumes.count > chosen_volume ? volumes.records[chosen_volume].field[2] : "",
              strlen(path + strlen(top)) > 170 ? path + strlen(path) - 170 : path + strlen(top));
-    draw_header(step == BROWSE ? title : step == VOLUMES ? "" : "Rescue files", step == VOLUMES || step == COPY ? NULL : back_button,
+    draw_header(step == BROWSE ? title : step == VOLUMES ? "" : module_of("files")->words, step == VOLUMES ? NULL : back_button,
                 step == BROWSE && ticked_count ? button : NULL, true, show_targets, 0);
 }
 
@@ -494,7 +519,9 @@ bool files_back(void)
     zone = ZONE_PAGE;
     focus[ZONE_PAGE] = 0;
     view.scroll = 0;
-    if (step == BROWSE && strcmp(path, top)) {
+    if (shows_copy()) {
+        return false;
+    } else if (step == BROWSE && strcmp(path, top)) {
         go_up();
     } else if (step == BROWSE) {
         forget_ticks();
@@ -511,7 +538,7 @@ bool files_back(void)
 
 bool files_key(enum key key)
 {
-    if (step != BROWSE || key != SPACE || zone != ZONE_PAGE || focus[ZONE_PAGE] >= entry_count) {
+    if (shows_copy() || step != BROWSE || key != SPACE || zone != ZONE_PAGE || focus[ZONE_PAGE] >= entry_count) {
         return false;
     }
     toggle(focus[ZONE_PAGE]);
@@ -520,6 +547,9 @@ bool files_key(enum key key)
 
 void files_disks_changed(void)
 {
+    if (shows_copy()) {
+        return;
+    }
     if (step == VOLUMES && volumes.count) {
         open_volumes();
     } else if (step == TARGETS) {
@@ -530,8 +560,9 @@ void files_disks_changed(void)
 const char *copy_state(void)
 {
     static char words[16];
-    const struct record *all = find_record(&copying, "total"), *done = find_record(&copying, "done");
-    if (!copying.running) {
+    const struct job *job = &module_of("files")->now;
+    const struct record *all = find_record(job, "total"), *done = find_record(job, "done");
+    if (!job->running) {
         return NULL;
     }
     double total = all ? atof(all->field[1]) : 0;

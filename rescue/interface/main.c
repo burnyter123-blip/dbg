@@ -183,7 +183,7 @@ static bool take_keys(void)
         enum key key;
         int size = parse_key(text + at, length - at, &key);
         if (key != NO_KEY) {
-            if (!on_files_page() || !files_key(key)) {
+            if (!on_page(PAGE_FILES) || !files_key(key)) {
                 press_key(key, text + at, size);
             }
             changed = true;
@@ -298,10 +298,12 @@ static void run(void)
             changed |= take_pointer();
         }
         if (read_jobs()) {
-            checks_ended();
+            tell_start_error();
             files_ended();
+            repair_ended();
             changed = true;
         }
+        follow_jobs();
         changed |= do_what_is_due();
         if (changed || page_moves()) {
             draw();
@@ -321,8 +323,8 @@ int main(void)
 {
     bool takes_over;
     open_signals();
-    if (!open_screen() || !open_console(&takes_over)) {
-        /* There is no picture here, so the text has to do; see the service. */
+    if (!read_modules() || !open_screen() || !open_console(&takes_over)) {
+        /* There is no picture or no list of modules here, so the text has to do; see the service. */
         return 3;
     }
     choose_look();
@@ -331,7 +333,7 @@ int main(void)
     devices = open_netlink(NETLINK_KOBJECT_UEVENT, UDEV_GROUP);
     network = open_netlink(NETLINK_ROUTE, RTMGRP_LINK | RTMGRP_IPV4_IFADDR | RTMGRP_IPV4_ROUTE);
     find_pointers();
-    start_checks();
+    follow_jobs();
     if (takes_over && seen) {
         take_over();
     }

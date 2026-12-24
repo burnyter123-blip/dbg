@@ -1,0 +1,6 @@
+alive
+job	memory	running	0	1
+out	memory	1	title	Memory, a quick test of 1024 MB	
+out	memory	1	hint	The full test is in the start menu of the dongle.	
+alive
+job	memory	stopped	13	1

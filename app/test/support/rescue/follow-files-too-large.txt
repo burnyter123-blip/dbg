@@ -1,0 +1,7 @@
+alive
+job	files	running	0	4
+out	files	4	folder	Rescued files	/dev/sdc1
+out	files	4	total	4831838208	1912
+out	files	4	error	This needs 4.8 GB, and the target has 1.9 GB left. Choose a larger disk or fewer folders.
+out	files	4	writing
+job	files	failed	2	4

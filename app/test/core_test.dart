@@ -9,6 +9,7 @@ import 'package:rdbg_app/core/backend.dart';
 import 'package:rdbg_app/core/native.dart';
 import 'package:rdbg_app/core/rust_core.dart';
 import 'package:rdbg_app/link/simulated_link.dart';
+import 'package:rdbg_app/rescue/rescue.dart';
 import 'package:rdbg_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -171,6 +172,32 @@ void main() {
     expect(state.agent, isNull);
     expect(state.problem, isNull);
     await startAgent();
+  });
+
+  test('files are rescued through the device', () async {
+    await connect();
+    await core.operate('set_msc_image', {'image': 'rescue'});
+    final rescue = state.rescue;
+    await until(() => rescue.isReady && !rescue.isLooking);
+    expect(rescue.worst!.isBad, true);
+    expect(rescue.tools, hasLength(3));
+
+    final files = rescue.ofKind(RescueKind.files)!;
+    final (:records, code: _) = await rescue.run('rescue-files targets x');
+    await rescue.start(files, [
+      '/dev/nvme0n1p2',
+      records.newest('volume')![0],
+      "/run/rescue/nvme0n1p2/Users/it's here",
+    ]);
+    await until(() => rescue.isRunning(files));
+    await expectLater(
+      rescue.start(files, ['a', 'b', 'c']),
+      throwsA(isA<BackendException>()),
+    );
+    await until(() => rescue.job(files)?.state == 'ended');
+    expect(rescue.job(files)!.records.newest('finished'), isNotNull);
+    expect(state.running, isEmpty);
+    expect(state.activity.where((entry) => entry.isWatching), hasLength(1));
   });
 
   test('the MCP server follows the settings', () async {

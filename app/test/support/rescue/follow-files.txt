@@ -1,0 +1,19 @@
+alive
+job	files	running	0	1
+out	files	1	folder	Rescued files	/dev/sdc1
+out	files	1	total	4831838208	1912
+out	files	1	done	536870912	212	/run/rescue/sda2/Users/Anna/Documents/Steuer 2025.pdf
+out	files	1	done	1073741824	424	/run/rescue/sda2/Users/Anna/Documents/Rechnungen/März.xlsx
+out	files	1	done	1610612736	637	/run/rescue/sda2/Users/Anna/Pictures/2024/IMG_2031.JPG
+out	files	1	done	2147483648	849	/run/rescue/sda2/Users/Anna/Pictures/2024/IMG_2077.JPG
+out	files	1	skipped	/run/rescue/sda2/Users/Anna/Pictures/2024/IMG_2078.JPG	the disk cannot read it
+out	files	1	done	2684354560	1062	/run/rescue/sda2/Users/Anna/Pictures/Übersicht\tneu.png
+out	files	1	done	3221225472	1274	/run/rescue/sda2/Users/Anna/Videos/Urlaub.mp4
+out	files	1	done	3758096384	1487	/run/rescue/sda2/Users/Anna/Videos/Urlaub.mp4
+out	files	1	done	4294967296	1699	/run/rescue/sda2/Users/Anna/Videos/Geburtstag.mp4
+out	files	1	writing
+out	files	1	done	4831838208	1910	
+out	files	1	finished	1911	1
+out	files	1	writing
+out	files	1	ready
+job	files	ended	412	1

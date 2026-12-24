@@ -1,0 +1,13 @@
+alive
+job	files	running	0	2
+out	files	2	folder	Rescued files	/dev/sdc1
+out	files	2	total	4831838208	1912
+out	files	2	done	536870912	212	/run/rescue/sda2/Users/Anna/Documents/Steuer 2025.pdf
+out	files	2	done	1073741824	424	/run/rescue/sda2/Users/Anna/Documents/Rechnungen/März.xlsx
+out	files	2	done	1610612736	637	/run/rescue/sda2/Users/Anna/Pictures/2024/IMG_2031.JPG
+out	files	2	writing
+out	files	2	done	1610612736	637	
+out	files	2	stopped	637	0
+out	files	2	writing
+out	files	2	ready
+job	files	stopped	95	2

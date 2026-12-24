@@ -6,10 +6,11 @@
 #include <stddef.h>
 
 /* jobs.c: the tools run as programs of their own and answer in lines. */
-#define FIELDS 6
+#define FIELDS 12
 struct record {
     /* Never NULL; what a line does not have is "". */
     const char *field[FIELDS];
+    char *text;
 };
 struct job {
     int process, output;
@@ -19,8 +20,12 @@ struct job {
     int count, room;
     char *partial;
     size_t length;
+    /* If there is one, it gets the lines, and none is kept. */
+    void (*take)(const char *line);
 };
 void start_job(struct job *job, char *const *command);
+/* Splits a line into its fields and keeps it. */
+void add_record(struct job *job, const char *line);
 /* Ends the program and everything it has started. */
 void stop_job(struct job *job);
 void clear_job(struct job *job);
@@ -30,6 +35,35 @@ bool is_kind(const struct record *record, const char *kind);
 int job_outputs(int *outputs, int room);
 bool read_jobs(void);
 void reap_jobs(void);
+
+/* modules.c: the list of "rescue modules", and the jobs of "rescue-job", which
+ * the app starts and watches as well. */
+struct module {
+    const char *name, *kind, *words, *title, *icon, *start, *button, *busy, *idle, *about;
+    /* What runs now, and the last one that ended. */
+    struct job now, last;
+    int run;
+    /* It is wanted once more; and what this run says does not count. */
+    bool again, dropped;
+};
+extern struct module *modules;
+extern int module_count;
+/* False if the list cannot be read. */
+bool read_modules(void);
+void follow_jobs(void);
+/* The first module of a kind; what is not in the list is an empty one. */
+struct module *module_of(const char *kind);
+struct module *module_named(const char *name);
+bool is_check(const struct module *module);
+bool starts_by(const struct module *module, const char *start);
+void start_module(struct module *module, char *const *arguments);
+/* Once more when it ends, if it runs already. */
+void restart_module(struct module *module);
+void stop_module(struct module *module);
+/* What to show: the one that runs, or else the last one. */
+struct job *job_of(struct module *module);
+/* The reason why the last start was refused, or NULL; tells it once. */
+const char *start_error(void);
 
 /* input.c: keys from the terminal, which knows the layout of the keyboard, and
  * pointers from the kernel. */
@@ -95,24 +129,26 @@ int draw_fact(const char *name, const char *value, uint32_t color, int y);
 int draw_button(enum zone in, const char *words, bool main, int x, int y, action *act, int argument);
 int button_width(const char *words);
 void draw_progress(double part, int y);
+/* The picture for a name of Lucide. */
+const struct picture *find_picture(const char *name);
 
 /* pages.c */
 enum page { PAGE_START, PAGE_CHECK, PAGE_FILES, PAGE_REPAIR, PAGE_ACTIVITY };
-void start_checks(void);
 void disks_changed(void);
 void network_changed(void);
-void checks_ended(void);
 void draw_everything(bool with_logo);
 void open_page(int page);
 void go_back(void);
+/* Tells it if a job was not started. */
+void tell_start_error(void);
 void ask(const char *question, const char *details, const char *yes, action *act, int argument);
 void close_dialog(void);
 /* The bar at the top of a page. The button may be NULL. */
 void draw_header(const char *title, action *back, const char *button, bool main, action *act, int argument);
 /* Something runs that must not be cut off by a restart; NULL if not. */
 const char *busy_with(void);
-/* Keys may mean something of their own there. */
-bool on_files_page(void);
+/* True if the page is there without a question on it. */
+bool on_page(enum page page);
 /* What changes by itself, such as a time, is on the page. */
 bool page_moves(void);
 
@@ -128,6 +164,7 @@ const char *copy_state(void);
 void open_repair(void);
 void draw_repair(void);
 bool repair_back(void);
+void repair_ended(void);
 bool repair_runs(void);
 
 /* agent.c: what the agent does, from its log. */

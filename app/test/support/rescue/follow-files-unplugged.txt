@@ -1,0 +1,11 @@
+alive
+job	files	running	0	3
+out	files	3	folder	Rescued files	/dev/sdc1
+out	files	3	total	4831838208	1912
+out	files	3	done	536870912	212	/run/rescue/sda2/Users/Anna/Documents/Steuer 2025.pdf
+out	files	3	done	1073741824	424	/run/rescue/sda2/Users/Anna/Documents/Rechnungen/März.xlsx
+out	files	3	done	1610612736	637	/run/rescue/sda2/Users/Anna/Pictures/2024/IMG_2031.JPG
+out	files	3	done	2147483648	849	/run/rescue/sda2/Users/Anna/Pictures/2024/IMG_2077.JPG
+out	files	3	error	The target cannot be written. Is it still plugged in?
+out	files	3	writing
+job	files	failed	121	3

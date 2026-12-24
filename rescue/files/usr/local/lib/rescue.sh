@@ -1,15 +1,28 @@
 # What the tools of the rescue system share.
 #
-# Every tool tells its results with emit. As text they are for people, the app
-# and Claude. With RESCUE_FIELDS set they are lines of KIND, NAME and VALUE with
-# tabs in between, which the interface on the first screen reads.
+# Every check tells its results with emit. As text they are for people and
+# Claude. With RESCUE_FIELDS set they are lines of KIND, NAME and VALUE, which
+# the interface on the first screen and the app read, see tell.
 
 bold=$'\e[1;37m' dim=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' plain=$'\e[0m'
 [ -t 1 ] || bold='' dim='' good='' warn='' bad='' plain=''
 
+# One line for a program: a kind and its fields with tabs in between. In them \
+# is \\, a line break \n and a tab \t, as in copy.c.
+tell() {
+    local field line=$1
+    shift
+    for field in "$@"; do
+        field=${field//\\/\\\\}
+        field=${field//$'\n'/\\n}
+        line+=$'\t'${field//$'\t'/\\t}
+    done
+    printf '%s\n' "$line"
+}
+
 emit() {
     if [ -n "${RESCUE_FIELDS-}" ]; then
-        printf '%s\t%s\t%s\n' "$1" "${2//$'\t'/ }" "${3-}"
+        tell "$1" "$2" "${3-}"
         return
     fi
     case $1 in
@@ -30,7 +43,7 @@ care() { emit care "$1" "$2"; }
 fail() { emit fail "$1" "$2"; }
 # The result in one line for the start page: good, care, fail or row, the line,
 # and what to do.
-summary() { [ -z "${RESCUE_FIELDS-}" ] || printf 'summary-%s\t%s\t%s\n' "$1" "$2" "${3-}"; }
+summary() { [ -z "${RESCUE_FIELDS-}" ] || tell "summary-$1" "$2" "${3-}"; }
 # Passes on lines of fields that another program wrote.
 emit_all() {
     while IFS= read -r line; do
@@ -81,7 +94,9 @@ volumes() {
                 ext[234] | xfs | btrfs | f2fs | ntfs | vfat | exfat | iso9660 | udf | hfsplus) state=readable ;;
                 *) state=other ;;
             esac
-            printf '%b\n' "$device\t$number\t$(size_words "$size")\t${system:--}\t${label:--}\t$state"
+            # lsblk writes a space and what is not a letter as \x and a number.
+            label=$(printf '%b' "$label" | tr -d '[:cntrl:]')
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$device" "$number" "$(size_words "$size")" "${system:--}" "${label:--}" "$state"
         done
     done
 }
@@ -110,10 +125,13 @@ open_volume() {
         exfat) set -- -o ro,iocharset=utf8 ;;
         *) set -- -o ro ;;
     esac
-    mount "$@" "$device" "$place" 2>/run/rescue/mount-error
+    # In a scope of its own, because ntfs-3g is a program that has to stay when
+    # the agent or the interface ends.
+    systemd-run --scope --quiet --collect mount "$@" "$device" "$place" 2>/run/rescue/mount-error
     status=$?
     # It stays until the volume is closed.
     losetup --detach "$device"
     [ "$status" = 0 ] && echo "$place"
 }
-close_volume() { umount "/run/rescue/${1##*/}" 2>/dev/null; }
+# What a person has opened to look for files stays open.
+close_volume() { [ -e "/run/rescue/${1##*/}.kept" ] || umount "/run/rescue/${1##*/}" 2>/dev/null; }

@@ -1,6 +1,7 @@
 //! One-shot command execution.
 
 use rdbg_proto::{AgentMsg, OUTPUT_CHUNK, Response, Stream};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -181,11 +182,13 @@ async fn pump<R: AsyncRead + Unpin>(
 /// Run `command` and stream its output to `tx`. The process and its children
 /// are killed on timeout, when `kill` fires, or when `kill`'s sender is
 /// dropped (connection lost).
+#[allow(clippy::too_many_arguments)]
 pub async fn run(
     id: u64,
     shell: &str,
     command: &str,
     cwd: Option<&str>,
+    programs: Option<&Path>,
     timeout_ms: u64,
     tx: mpsc::Sender<AgentMsg>,
     mut kill: oneshot::Receiver<()>,
@@ -198,6 +201,11 @@ pub async fn run(
         .kill_on_drop(true);
     if let Some(dir) = cwd {
         cmd.current_dir(crate::fs::expand(dir));
+    }
+    if let Some(programs) = programs {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let all = std::iter::once(programs.to_path_buf()).chain(std::env::split_paths(&path));
+        cmd.env("PATH", std::env::join_paths(all).map_err(|e| e.to_string())?);
     }
     #[cfg(unix)]
     cmd.process_group(0);

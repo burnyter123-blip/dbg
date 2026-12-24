@@ -1,0 +1,531 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rdbg_app/app_state.dart';
+import 'package:rdbg_app/link/device_link.dart';
+import 'package:rdbg_app/main.dart';
+import 'package:rdbg_app/rescue/rescue.dart';
+import 'package:rdbg_app/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fake_backend.dart';
+import 'support/fake_rescue.dart';
+
+class _Link implements DeviceLink {
+  @override
+  int get payload => 244;
+  @override
+  Stream<Uint8List> get control => const Stream.empty();
+  @override
+  Stream<Uint8List> get data => const Stream.empty();
+  @override
+  Future<void> get closed => Completer<void>().future;
+  @override
+  Future<void> close() async {}
+  @override
+  Future<void> startData() async {}
+  @override
+  Future<void> writeControl(Uint8List bytes) async {}
+  @override
+  Future<void> writeData(Uint8List bytes) async {}
+}
+
+class _Bluetooth extends NoBluetooth {
+  @override
+  Stream<List<FoundDevice>> scan() async* {
+    yield const [FoundDevice(id: '1', name: 'rdbg-1234', signal: -60)];
+  }
+
+  @override
+  Future<DeviceLink> connect(FoundDevice device) async => _Link();
+}
+
+void main() {
+  late FakeBackend backend;
+  late FakeRescue pc;
+  late AppState state;
+
+  Future<void> settle(WidgetTester tester) async {
+    // An indicator that moves never settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  Future<void> start(
+    WidgetTester tester, {
+    bool isPhone = true,
+    double textScale = 1,
+    Map<String, Object?> agent = rescueAgent,
+    void Function(FakeRescue pc)? prepare,
+  }) async {
+    tester.view.physicalSize = isPhone
+        ? const Size(360, 700)
+        : const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({});
+    backend = FakeBackend({'call_tool': (_) => 'done'});
+    pc = FakeRescue(backend);
+    prepare?.call(pc);
+    state = AppState(
+      backend: backend,
+      settings: await Settings.load(MemorySecretStore()),
+      platform: FakePlatform(isPhone: isPhone, bluetooth: _Bluetooth()),
+    );
+    await tester.pumpWidget(RdbgApp(state: state));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rdbg-1234'));
+    await settle(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    backend.emit({'event': 'agent', 'agent': agent});
+    await settle(tester);
+  }
+
+  Future<void> tapOn(WidgetTester tester, Finder target) async {
+    await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+    await tester.pump();
+    await tester.tap(target);
+    await settle(tester);
+  }
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    final visible = find.text(text).hitTestable();
+    await tapOn(
+      tester,
+      visible.evaluate().isEmpty ? find.text(text).last : visible.last,
+    );
+  }
+
+  group('the lines of the rescue system', () {
+    test('are unescaped in every field', () {
+      final record = RescueRecord.parse(r'file	a\tb\\n\nc	12	more');
+      expect(record.kind, 'file');
+      expect(record.fields, ['a\tb\\n\nc', '12', 'more']);
+      expect(record.number(1), 12);
+      expect(record[7], '');
+      expect(
+        [for (final line in rescueSample('copy-list')) RescueRecord.parse(line)]
+            .of('file')
+            .map((file) => file[0]),
+        ['pagefile.sys', 'Übersicht\tneu.png', 'back\\slash\nand line.txt'],
+      );
+    });
+
+    test('describe the modules, and unknown ones are left out', () {
+      final records = [
+        for (final line in [
+          ...rescueSample('modules'),
+          'module	x	hologram	X	X	x	ask	a	b	c	d',
+        ])
+          RescueRecord.parse(line),
+      ].where(RescueModule.isKnown).map(RescueModule.new);
+      expect(records.map((module) => module.id), [
+        'pc', 'health', 'disks', 'network', 'speed', 'memory', 'starts', //
+        'messages', 'crashes', 'files', 'repair',
+      ]);
+      expect(records.last.kind, RescueKind.repair);
+      expect(records.first.startsAlone, true);
+    });
+
+    test('words are quoted for the shell', () {
+      expect(Rescue.quote('/dev/sda2'), '/dev/sda2');
+      expect(Rescue.quote(r"it's $(x) `y`"), r"'it'\''s $(x) `y`'");
+      expect(Rescue.quote(''), "''");
+    });
+  });
+
+  group('finding the rescue system', () {
+    testWidgets('no other PC gets a command', (tester) async {
+      for (final agent in [
+        {...rescueAgent, 'name': 'server'},
+        {...rescueAgent, 'os': 'windows'},
+      ]) {
+        await start(tester, agent: agent);
+        expect(backend.sent('follow_command'), isEmpty);
+        expect(find.text('Rescue files'), findsNothing);
+      }
+    });
+
+    testWidgets('a PC that is only called rescue stays as it is', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.answers['rescue modules'] = (const [], 127),
+      );
+      expect(state.rescue.phase, RescuePhase.none);
+      expect(pc.commands, hasLength(1));
+      expect(find.text('Rescue files'), findsNothing);
+    });
+
+    testWidgets('an older one says how to update it', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) =>
+            pc.answers['rescue modules'] = (const ['Unknown word.'], 1),
+      );
+      expect(find.textContaining('web flasher'), findsOneWidget);
+      expect(find.text('Rescue files'), findsNothing);
+      expect(pc.commands, hasLength(1));
+    });
+
+    testWidgets('the app only watches and does not poll', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-start'),
+      );
+      await tester.pump(const Duration(minutes: 5));
+      expect(pc.commands, hasLength(2));
+      final watch = backend.sent('follow_command').last;
+      expect(watch['command'], 'rescue-job follow');
+      expect(watch['watch'], true);
+    });
+
+    testWidgets('first checks that did not start are started', (tester) async {
+      await start(tester);
+      expect(pc.started, [
+        for (final id in [
+          'pc', 'health', 'disks', 'network', 'starts', 'messages', //
+        ])
+          'rescue-job start $id',
+      ]);
+    });
+  });
+
+  group('the overview', () {
+    testWidgets('names the worst result and lists the checks', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-start'),
+      );
+      expect(find.text('Disk 1 is failing'), findsWidgets);
+      expect(find.text('Copy its data before anything else.'), findsOneWidget);
+      expect(find.text('2 disks, 5 volumes, 1 locked'), findsOneWidget);
+      expect(find.text('Testing a part of the memory'), findsOneWidget);
+      expect(find.text('Terminal'), findsOneWidget);
+      expect(find.text('Watch and click'), findsNothing);
+    });
+
+    testWidgets('is on the side of a computer', (tester) async {
+      await start(
+        tester,
+        isPhone: false,
+        prepare: (pc) =>
+            pc.state = rescueSample('follow-files-joined').sublist(0, 6),
+      );
+      expect(find.text('44%'), findsOneWidget);
+      expect(find.text('Screen'), findsNothing);
+      await tap(tester, 'Windows crashes');
+      expect(find.text('Why did Windows crash'), findsOneWidget);
+      expect(pc.started.last, 'rescue-job start crashes');
+    });
+
+    testWidgets('has room for large text', (tester) async {
+      await start(
+        tester,
+        textScale: 2,
+        prepare: (pc) => pc.state = rescueSample('follow-start'),
+      );
+      await tap(tester, 'Disk health');
+      expect(tester.takeException(), isNull);
+      expect(find.text('Verdict'), findsWidgets);
+    });
+
+    testWidgets('restarts only after a question', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-start'),
+      );
+      await tap(tester, 'Restart');
+      await tap(tester, 'Cancel');
+      expect(backend.sent('operate'), isEmpty);
+      await tap(tester, 'Restart');
+      await tap(tester, 'Restart');
+      expect('${backend.requests.last}', contains('reboot'));
+    });
+
+    testWidgets('offers no restart during a repair', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = const ['job	repair	running	3	1', 'alive'],
+      );
+      final before = backend.requests.length;
+      await tap(tester, 'Restart');
+      expect(find.text('Restart the PC?'), findsNothing);
+      expect(find.text('Not during a repair'), findsNWidgets(2));
+      expect(backend.requests.length, before);
+    });
+
+    testWidgets('the simulated PC is never switched off', (tester) async {
+      await start(tester);
+      backend.requests.clear();
+      state.isSimulated = true;
+      await expectLater(state.leaveRescue(restart: true), throwsA(anything));
+      expect(backend.requests, isEmpty);
+    });
+  });
+
+  group('a check', () {
+    testWidgets('keeps its result until the next one is there', (tester) async {
+      final lines = rescueSample('follow-check-again');
+      final second = lines.indexOf('job	health	running	0	2');
+      await start(tester, prepare: (pc) => pc.state = lines.sublist(0, second));
+      await tap(tester, 'Disk health');
+      expect(find.text('6203 hours'), findsOneWidget);
+      pc.tell(lines.sublist(second, lines.length - 2));
+      await settle(tester);
+      expect(find.text('6203 hours'), findsOneWidget);
+      expect(find.textContaining('Checking,'), findsOneWidget);
+      pc.tell(lines.sublist(lines.length - 2));
+      await settle(tester);
+      expect(find.text('6203 hours'), findsNothing);
+      expect(find.text('21877 hours'), findsOneWidget);
+    });
+
+    testWidgets('that never ran explains itself and starts', (tester) async {
+      await start(tester);
+      await tap(tester, 'Memory');
+      expect(find.textContaining('takes some minutes'), findsOneWidget);
+      expect(pc.started, isNot(contains('rescue-job start memory')));
+      await tap(tester, 'Test');
+      expect(pc.started.last, 'rescue-job start memory');
+    });
+
+    testWidgets('can be stopped or fail', (tester) async {
+      await start(tester);
+      await tap(tester, 'Memory');
+      final lines = rescueSample('follow-memory-stopped');
+      pc.tell(lines.sublist(0, lines.length - 1));
+      await settle(tester);
+      await tap(tester, 'Stop');
+      expect(pc.commands.last, 'rescue-job stop memory');
+      pc.tell([lines.last]);
+      await settle(tester);
+      expect(find.textContaining('stopped before'), findsOneWidget);
+      pc.tell(const ['job	memory	running	0	2', 'job	memory	failed	1	2']);
+      await settle(tester);
+      expect(find.text('This ended without a result.'), findsOneWidget);
+    });
+
+    testWidgets('that cannot start says why', (tester) async {
+      await start(tester);
+      pc.answers['rescue-job start'] = (rescueSample('start-error'), 1);
+      await tap(tester, 'Disk speed');
+      await tap(tester, 'Measure');
+      expect(
+        find.text('There is no such module. rescue modules lists them.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('rescuing files', () {
+    Future<void> openFolders(WidgetTester tester) async {
+      await tap(tester, 'Rescue files');
+      await tap(tester, 'Windows');
+    }
+
+    testWidgets('goes from the volume to the question', (tester) async {
+      await start(tester);
+      await tap(tester, 'Rescue files');
+      expect(find.textContaining('Locked'), findsOneWidget);
+      await tap(tester, 'sda3');
+      expect(pc.commands.last, 'rescue-files volumes');
+      await tap(tester, 'Windows');
+      expect(pc.commands.last, 'rescue-copy --list /run/rescue/sda2');
+      expect(find.textContaining('Copy 1 item'), findsNothing);
+      await tapOn(tester, find.bySemanticsLabel('Copy Users'));
+      await tapOn(tester, find.bySemanticsLabel('Copy Alte Daten (2019)'));
+      await tap(tester, 'Copy 2 items');
+      expect(find.text('Where to?'), findsOneWidget);
+      final before = pc.started.length;
+      await tap(tester, 'BACKUP');
+      expect(find.text('Copy to BACKUP?'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      expect(pc.started.length, before);
+      await tap(tester, 'BACKUP');
+      await tap(tester, 'Copy');
+      expect(
+        pc.commands.last,
+        'rescue-job start files /dev/sda2 /dev/sdc1 /run/rescue/sda2/Users '
+        "'/run/rescue/sda2/Alte Daten (2019)'",
+      );
+    });
+
+    testWidgets('a folder contains what is in it', (tester) async {
+      await start(tester);
+      await openFolders(tester);
+      await tapOn(tester, find.bySemanticsLabel('Copy Users'));
+      await tap(tester, 'Users');
+      expect(pc.commands.last, 'rescue-copy --list /run/rescue/sda2/Users');
+      await tap(tester, 'pagefile.sys');
+      expect(find.text('Copy 1 item'), findsOneWidget);
+      await tap(tester, 'Up');
+      await tapOn(tester, find.bySemanticsLabel('Copy Users'));
+      expect(find.text('Copy 1 item'), findsNothing);
+    });
+
+    testWidgets('says what cannot be read', (tester) async {
+      await start(tester);
+      pc.answers['rescue-files open'] = (rescueSample('files-open-failed'), 1);
+      await openFolders(tester);
+      expect(find.textContaining('testdisk'), findsOneWidget);
+      expect(find.text('Daten'), findsOneWidget);
+      pc.answers.clear();
+      pc.answers['rescue-copy --list'] = (rescueSample('copy-list-failed'), 1);
+      await tap(tester, 'Windows');
+      expect(find.text('This folder cannot be read.'), findsOneWidget);
+    });
+
+    testWidgets('a share gets no password from here', (tester) async {
+      await start(tester);
+      await openFolders(tester);
+      await tapOn(tester, find.bySemanticsLabel('Copy Users'));
+      await tap(tester, 'Copy 1 item');
+      await tap(tester, 'Network share');
+      expect(find.textContaining('does not send passwords'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'nas');
+      await tap(tester, 'Go on');
+      expect(find.text('Write it as //server/share.'), findsOneWidget);
+      await tap(tester, 'Network share');
+      await tester.enterText(find.byType(TextField).last, '//nas/a b');
+      await tap(tester, 'Go on');
+      await tap(tester, 'Copy');
+      expect(
+        pc.commands.last,
+        "rescue-job start files /dev/sda2 '//nas/a b' /run/rescue/sda2/Users",
+      );
+    });
+
+    testWidgets('goes on while the link is lost', (tester) async {
+      final lines = rescueSample('follow-files');
+      await start(tester, prepare: (pc) => pc.state = lines.sublist(0, 6));
+      await tap(tester, 'Rescue files');
+      expect(find.text('Copying'), findsOneWidget);
+      expect(find.textContaining('1.1 GB of 4.8 GB'), findsOneWidget);
+      expect(find.textContaining('/run/rescue'), findsNothing);
+
+      pc.loseLink();
+      await settle(tester);
+      expect(find.text('Copying'), findsNothing);
+      final started = pc.started.length;
+
+      pc.state = rescueSample('follow-files-joined').sublist(0, 6);
+      backend.emit({
+        'event': 'agent',
+        'agent': {...rescueAgent, 'session': 'rescue-two'},
+      });
+      await settle(tester);
+      expect(find.text('Copying'), findsOneWidget);
+      expect(find.textContaining('2.1 GB of 4.8 GB'), findsOneWidget);
+      expect(find.text('1 file left out'), findsOneWidget);
+
+      pc.tell(rescueSample('follow-files-joined').sublist(6));
+      await settle(tester);
+      expect(find.text('1911 files copied'), findsOneWidget);
+      expect(find.textContaining('can be unplugged now'), findsOneWidget);
+      expect(find.text('the disk cannot read it'), findsOneWidget);
+      expect(
+        pc.started.skip(started).where((command) => command.contains('files')),
+        isEmpty,
+      );
+      await tap(tester, 'Done');
+      expect(pc.commands.last, 'rescue-files volumes');
+    });
+
+    testWidgets('stops only after a question', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-files').sublist(0, 6),
+      );
+      await tap(tester, 'Rescue files');
+      await tap(tester, 'Stop');
+      await tap(tester, 'Cancel');
+      expect(pc.commands, isNot(contains('rescue-job stop files')));
+      await tap(tester, 'Stop');
+      await tap(tester, 'Stop');
+      expect(pc.commands.last, 'rescue-job stop files');
+    });
+
+    for (final (sample, words) in [
+      ('stopped', '637 files copied'),
+      ('unplugged', 'The target cannot be written. Is it still plugged in?'),
+      ('too-large', 'Choose a larger disk or fewer folders.'),
+    ]) {
+      testWidgets('tells the end: $sample', (tester) async {
+        await start(
+          tester,
+          prepare: (pc) => pc.state = rescueSample('follow-files-$sample'),
+        );
+        await tap(tester, 'Rescue files');
+        expect(find.textContaining(words), findsOneWidget);
+      });
+    }
+  });
+
+  group('repairing Linux', () {
+    testWidgets('shows the plan and asks before it writes', (tester) async {
+      await start(tester);
+      await tap(tester, 'Repair Linux');
+      expect(find.textContaining('sda3 is locked'), findsOneWidget);
+      await tap(tester, 'Debian GNU/Linux 13 (trixie)');
+      expect(pc.commands.last, 'rescue-repair plan /dev/sda4');
+      expect(find.textContaining('Write GRUB to the EFI'), findsOneWidget);
+      await tap(tester, 'Repair');
+      expect(find.textContaining('writes to the disk'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      expect(pc.started.where((c) => c.contains('repair')), isEmpty);
+      await tap(tester, 'Repair');
+      await tap(tester, 'Repair');
+      expect(pc.commands.last, 'rescue-job start repair /dev/sda4');
+    });
+
+    testWidgets('has no button for a plan that was refused', (tester) async {
+      await start(tester);
+      pc.answers['rescue-repair plan'] = (
+        rescueSample('repair-plan-refused'),
+        1,
+      );
+      await tap(tester, 'Repair Linux');
+      await tap(tester, 'Debian GNU/Linux 13 (trixie)');
+      expect(find.textContaining('Secure Boot is on'), findsOneWidget);
+      expect(find.text('Repair'), findsNothing);
+    });
+
+    testWidgets('finds nothing', (tester) async {
+      await start(tester);
+      pc.answers['rescue-repair find'] = (rescueSample('repair-find-none'), 0);
+      await tap(tester, 'Repair Linux');
+      expect(find.text('No Linux was found on this PC.'), findsOneWidget);
+    });
+
+    testWidgets('cannot be stopped and tells how it went', (tester) async {
+      final lines = rescueSample('follow-repair');
+      await start(tester, prepare: (pc) => pc.state = lines.sublist(0, 4));
+      await tap(tester, 'Repair Linux');
+      expect(find.text('Do not switch off the PC now.'), findsOneWidget);
+      expect(find.text('Stop'), findsNothing);
+      pc.tell(lines.sublist(4));
+      await settle(tester);
+      expect(find.text('Repaired'), findsOneWidget);
+    });
+
+    for (final (sample, words) in [
+      ('failed', 'GRUB could not be installed.'),
+      ('refused', 'Nothing was changed.'),
+    ]) {
+      testWidgets('tells the end: $sample', (tester) async {
+        await start(
+          tester,
+          prepare: (pc) => pc.state = rescueSample('follow-repair-$sample'),
+        );
+        await tap(tester, 'Repair Linux');
+        expect(find.text('The repair did not work'), findsOneWidget);
+        expect(find.textContaining(words), findsOneWidget);
+      });
+    }
+  });
+}

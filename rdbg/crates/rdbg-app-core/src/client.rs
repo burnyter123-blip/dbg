@@ -18,6 +18,8 @@ use tokio::sync::{mpsc, oneshot};
 const SESSION_BUFFER: usize = 2 * 1024 * 1024;
 /// Kept of each output stream of a command.
 const OUTPUT_LIMIT: usize = 40_000;
+/// A command that is only watched can run as long as the PC does.
+const LIVE_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 
 pub struct ExecCapture {
     pub stdout: Capture,
@@ -30,11 +32,33 @@ pub struct ExecResult {
     pub output: ExecCapture,
 }
 
-type Reply = (Result<Response, String>, Option<ExecCapture>);
+type Show = Box<dyn FnMut(&[u8]) + Send>;
+
+/// Where the output of a command goes.
+enum Output {
+    Capture(ExecCapture),
+    /// Standard output as it arrives.
+    Live(Show),
+}
+
+type Reply = (Result<Response, String>, Option<Output>);
 
 struct Pending {
     done: oneshot::Sender<Reply>,
-    capture: Option<ExecCapture>,
+    output: Option<Output>,
+}
+
+/// Kills the command if its call is dropped (cancelled) before it ends.
+struct KillOnDrop<'a>(&'a Client, Option<u64>);
+
+impl Drop for KillOnDrop<'_> {
+    fn drop(&mut self) {
+        if let Some(target) = self.1 {
+            self.0.pending.lock().unwrap().remove(&target);
+            let id = self.0.next_id.fetch_add(1, Ordering::Relaxed);
+            let _ = self.0.tx.try_send(HubMsg::Req { id, body: Request::Kill { target } });
+        }
+    }
 }
 
 #[derive(Default)]
@@ -155,17 +179,17 @@ impl Client {
             match msg {
                 AgentMsg::Resp { id, body } => {
                     if let Some(p) = self.pending.lock().unwrap().remove(&id) {
-                        let _ = p.done.send((body, p.capture));
+                        let _ = p.done.send((body, p.output));
                     }
                 }
                 AgentMsg::ExecOutput { id, stream, data } => {
-                    if let Some(p) = self.pending.lock().unwrap().get_mut(&id)
-                        && let Some(c) = &mut p.capture {
-                            match stream {
-                                Stream::Stdout => c.stdout.push(&data),
-                                Stream::Stderr => c.stderr.push(&data),
-                            }
-                        }
+                    let mut pending = self.pending.lock().unwrap();
+                    match (pending.get_mut(&id).and_then(|p| p.output.as_mut()), stream) {
+                        (Some(Output::Capture(c)), Stream::Stdout) => c.stdout.push(&data),
+                        (Some(Output::Capture(c)), Stream::Stderr) => c.stderr.push(&data),
+                        (Some(Output::Live(show)), Stream::Stdout) => show(&data),
+                        (Some(Output::Live(_)), Stream::Stderr) | (None, _) => {}
+                    }
                 }
                 AgentMsg::SessionOutput { session, .. } | AgentMsg::SessionExit { session, .. }
                     if self.ended.lock().unwrap().contains(&session) => {}
@@ -209,11 +233,11 @@ impl Client {
     async fn send_request(
         &self,
         body: Request,
-        capture: Option<ExecCapture>,
+        output: Option<Output>,
     ) -> Result<(u64, oneshot::Receiver<Reply>), String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (done, rx) = oneshot::channel();
-        self.pending.lock().unwrap().insert(id, Pending { done, capture });
+        self.pending.lock().unwrap().insert(id, Pending { done, output });
         if self.tx.send(HubMsg::Req { id, body }).await.is_err() {
             self.pending.lock().unwrap().remove(&id);
             return Err(self.disconnected());
@@ -243,43 +267,55 @@ impl Client {
         cwd: Option<&str>,
         timeout: Duration,
     ) -> Result<ExecResult, String> {
-        struct KillOnDrop<'a>(&'a Client, Option<u64>);
-        impl Drop for KillOnDrop<'_> {
-            fn drop(&mut self) {
-                if let Some(target) = self.1 {
-                    self.0.pending.lock().unwrap().remove(&target);
-                    let id = self.0.next_id.fetch_add(1, Ordering::Relaxed);
-                    let _ = self.0.tx.try_send(HubMsg::Req {
-                        id,
-                        body: Request::Kill { target },
-                    });
-                }
-            }
-        }
-        let capture = ExecCapture {
+        let capture = Output::Capture(ExecCapture {
             stdout: Capture::new(OUTPUT_LIMIT),
             stderr: Capture::new(OUTPUT_LIMIT),
-        };
+        });
+        let (code, timed_out, output) =
+            self.exec_into(shell, command, cwd, timeout, capture).await?;
+        let Output::Capture(output) = output else { unreachable!("it was passed in") };
+        Ok(ExecResult { code, timed_out, output })
+    }
+
+    /// Run a command and pass on its standard output while it runs. Gives its
+    /// exit code. Dropping the returned future kills the command.
+    pub async fn exec_live(
+        &self,
+        shell: &str,
+        command: &str,
+        show: impl FnMut(&[u8]) + Send + 'static,
+    ) -> Result<Option<i32>, String> {
+        let output = Output::Live(Box::new(show));
+        let (code, ..) = self.exec_into(shell, command, None, LIVE_LIMIT, output).await?;
+        Ok(code)
+    }
+
+    async fn exec_into(
+        &self,
+        shell: &str,
+        command: &str,
+        cwd: Option<&str>,
+        timeout: Duration,
+        output: Output,
+    ) -> Result<(Option<i32>, bool, Output), String> {
         let body = Request::Exec {
             shell: shell.to_string(),
             command: command.to_string(),
             cwd: cwd.map(str::to_string),
             timeout_ms: timeout.as_millis() as u64,
         };
-        let (id, rx) = self.send_request(body, Some(capture)).await?;
+        let (id, rx) = self.send_request(body, Some(output)).await?;
         let mut guard = KillOnDrop(self, Some(id));
         // The agent enforces the timeout. The extra time covers output that is
         // still queued on a slow link.
         let reply = tokio::time::timeout(timeout + Duration::from_secs(60), rx).await;
         match reply {
-            Ok(Ok((result, capture))) => {
+            Ok(Ok((result, output))) => {
                 guard.1 = None;
                 match result? {
-                    Response::ExecExit { code, timed_out } => Ok(ExecResult {
-                        code,
-                        timed_out,
-                        output: capture.expect("exec capture"),
-                    }),
+                    Response::ExecExit { code, timed_out } => {
+                        Ok((code, timed_out, output.expect("where the output goes")))
+                    }
                     other => Err(unexpected(other)),
                 }
             }

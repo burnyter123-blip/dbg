@@ -1,0 +1,1 @@
+volume	/dev/sdc1	BACKUP	exFAT, 931.5 GB, disk 3	readable

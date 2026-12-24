@@ -1,0 +1,71 @@
+job	pc	ended	1	1
+out	pc	1	title	This PC	
+out	pc	1	row	Model	LENOVO ThinkPad T14 Gen 2
+out	pc	1	row	Serial	PF3XXXXX
+out	pc	1	row	Board	LENOVO 20W0004UGE
+out	pc	1	row	Firmware	LENOVO N34ET47W (1.47), 02/09/2022
+out	pc	1	row	Processor	11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz, 8 threads
+out	pc	1	row	Memory	15.4 GB usable
+out	pc	1	row		ChannelA-DIMM0: 8 GB DDR4, 3200 MT/s
+out	pc	1	row		ChannelB-DIMM0: 8 GB DDR4, 3200 MT/s
+out	pc	1	row	Start	UEFI, Secure Boot on
+out	pc	1	row	Battery	83% charged, holds 71% of when it was new
+out	pc	1	row	Processor heat	52 C
+out	pc	1	row	Disk heat	38 C
+out	pc	1	summary-row	LENOVO ThinkPad T14 Gen 2, 15.4 GB	
+job	health	ended	2	1
+out	health	1	title	Disk health	
+out	health	1	part	Disk 1	ST1000LM035-1RK172, 931.5 GB, sda
+out	health	1	fail	Verdict	THE DISK IS FAILING. Copy its data before anything else.
+out	health	1	fail	Replaced	1864 bad places replaced
+out	health	1	row	Running for	21877 hours
+out	health	1	fail	Unreadable	312 places cannot be read
+out	health	1	fail	Lost	312 places are lost
+out	health	1	part	Disk 2	Samsung SSD 860 EVO 250GB, 232.9 GB, sdb
+out	health	1	good	Verdict	The disk says it is healthy
+out	health	1	row	Replaced	0 bad places replaced
+out	health	1	row	Running for	9120 hours
+out	health	1	summary-fail	Disk 1 is failing	Copy its data before anything else.
+job	disks	ended	1	1
+out	disks	1	title	Disks and what is on them	
+out	disks	1	part	Disk 1	ST1000LM035-1RK172, 931.5 GB, sda
+out	disks	1	row	sda1	FAT, 100 MB, SYSTEM
+out	disks	1	row	sda2	NTFS, 600 GB, Windows
+out	disks	1	row	sda3	BitLocker, locked, 200 GB
+out	disks	1	row	sda4	ext4, 131.4 GB
+out	disks	1	part	Disk 2	Samsung SSD 860 EVO 250GB, 232.9 GB, sdb
+out	disks	1	row	sdb1	NTFS, 232.9 GB, Daten
+out	disks	1	summary-row	2 disks, 5 volumes, 1 locked	
+job	network	ended	4	1
+out	network	1	title	Network	
+out	network	1	good	eno1	cable connected, 1000 Mbit/s (e1000e)
+out	network	1	row		address 192.168.178.52/24
+out	network	1	good	Router	192.168.178.1 answers
+out	network	1	good	Internet	reachable
+out	network	1	good	Names	DNS works
+out	network	1	summary-good	Connected, the internet works	
+job	speed	ended	8	1
+out	speed	1	title	Disk speed (reads for a few seconds, writes nothing)	
+out	speed	1	row	Disk 1	92 MB/s   ST1000LM035-1RK172, 931.5 GB, sda
+out	speed	1	row	Disk 2	531 MB/s   Samsung SSD 860 EVO 250GB, 232.9 GB, sdb
+out	speed	1	summary-row	92 MB/s, 531 MB/s	
+job	memory	running	14	1
+out	memory	1	title	Memory, a quick test of 1024 MB	
+out	memory	1	hint	The full test is in the start menu of the dongle.	
+job	starts	ended	0	1
+out	starts	1	title	What this PC starts	
+out	starts	1	line	BootCurrent: 0003	
+out	starts	1	line	Timeout: 0 seconds	
+out	starts	1	line	BootOrder: 0003,0000,0001	
+out	starts	1	line	Boot0000* Windows Boot Manager	
+out	starts	1	line	Boot0001* debian	
+out	starts	1	line	Boot0003* USB HDD: rdbg	
+out	starts	1	summary-row	First: Windows Boot Manager	
+job	messages	ended	0	1
+out	messages	1	title	Problems the hardware reported	
+out	messages	1	line	[   41.713355] ata1.00: exception Emask 0x0 SAct 0x0 SErr 0x0 action 0x0	
+out	messages	1	line	[   41.713401] ata1.00: failed command: READ DMA EXT	
+out	messages	1	line	[   41.713466] I/O error, dev sda, sector 1258291200 op 0x0:(READ)	
+out	messages	1	summary-row	3 from the hardware	
+alive
+alive

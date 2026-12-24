@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../rescue/rescue.dart';
 import 'action_editor.dart';
 import 'action_page.dart';
 import 'actions_page.dart';
@@ -14,6 +15,9 @@ import 'files_page.dart';
 import 'first_page.dart';
 import 'input_page.dart';
 import 'navigation.dart';
+import 'rescue_check_page.dart';
+import 'rescue_files_page.dart';
+import 'rescue_repair_page.dart';
 import 'scope.dart';
 import 'screen_page.dart';
 import 'settings_page.dart';
@@ -114,6 +118,10 @@ class _ShellState extends State<Shell>
     // The operator started it and wants to use it now.
     final isObsolete =
         hasNewAgent && (_page == AppPage.start || _page == AppPage.systems) ||
+        // The PC has started its own system.
+        state.agent != null &&
+            state.rescue.phase == RescuePhase.none &&
+            AppPage.rescue.contains(_page) ||
         state.phase != LinkPhase.connected && _needsDongle.contains(_page);
     if (isObsolete) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -247,6 +255,9 @@ class _ShellState extends State<Shell>
     AppPage.systems => const SystemsPage(),
     AppPage.console => ConsolePage(isVisible: _page == AppPage.console),
     AppPage.settings => const SettingsPage(),
+    AppPage.rescueCheck => const RescueCheckPage(),
+    AppPage.rescueFiles => const RescueFilesPage(),
+    AppPage.rescueRepair => const RescueRepairPage(),
   };
 
   Widget _claude() => ClaudePage(key: _claudeKey, message: _message);

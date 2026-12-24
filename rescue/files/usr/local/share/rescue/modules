@@ -1,0 +1,17 @@
+# The modules of the rescue system, in the order to show them. "rescue modules"
+# gives this list to the interface and the app, which know nothing more of them.
+# A new check is a line here and a function check_ID in /usr/local/sbin/rescue.
+#
+# ID, KIND (check, page, files, repair), NAME, TITLE, ICON (a name of Lucide),
+# START (auto, open, ask), BUTTON, BUSY, IDLE and ABOUT, with one tab between.
+pc	check	This PC	This PC	monitor	auto	Check again	Checking		The model, processor, memory, battery and heat of this PC.
+health	check	Disk health	Disk health	heart-pulse	auto	Check again	Checking		What the disks say about their own health.
+disks	check	Disks	Disks	hard-drive	auto	Check again	Checking		The partitions and file systems, and which are encrypted.
+network	check	Network	Network	network	auto	Check again	Checking		The cable, the address, the router and the internet.
+speed	check	Disk speed	Disk speed	gauge	ask	Measure	Measuring	Not measured	Reads from each disk for a few seconds. Nothing is written.
+memory	check	Memory	Memory	memory-stick	ask	Test	Testing a part of the memory	Not tested	Tests up to 1 GB of the memory, which takes some minutes. The full test is in the start menu of the dongle.
+starts	check	Start entries	What this PC starts	list-ordered	auto	Check again	Checking		The systems in the start list of the PC, in their order.
+messages	check	Messages	Messages of the hardware	message-square-warning	auto	Check again	Checking		The errors that the hardware reported since the start.
+crashes	page	Windows crashes	Why did Windows crash	grid2x2	open	Look again	Reading the log of Windows		Reads the log of Windows and explains its stop codes.
+files	files	Rescue files	Rescue files	folder	ask	Copy	Copying		Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read.
+repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again. This is the only tool here that writes to a disk of this PC, and it asks first.

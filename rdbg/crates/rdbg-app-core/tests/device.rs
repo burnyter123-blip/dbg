@@ -77,6 +77,59 @@ async fn rescue_mode_ends_when_the_agent_connects() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn output_of_a_command_arrives_while_it_runs() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let follow = |command: &str, stream: u64, watch: bool| {
+        let params = json!({"command": command, "stream": stream, "watch": watch});
+        let core = rig.core.clone();
+        tokio::spawn(async move { core.request("follow_command", params).await })
+    };
+    let lines = |stream: u64| {
+        let events = rig.events.lock().unwrap();
+        let of_stream = events.iter().filter(|e| e["event"] == "lines" && e["stream"] == stream);
+        of_stream.flat_map(|e| e["lines"].as_array().unwrap().clone()).collect::<Vec<_>>()
+    };
+    let code = follow("printf 'one\\ntwo ü\\nno end'; echo not this >&2; exit 3", 1, false).await.unwrap();
+    assert_eq!(code, Ok(json!(3)));
+    assert_eq!(lines(1), ["one", "two ü"]);
+
+    // "Stop" ends what somebody does, not what the app only watches.
+    let from = rig.position();
+    let watching = follow("echo first; sleep 2; echo second", 2, true);
+    let working = follow("echo working; sleep 60", 3, false);
+    rig.event(from, |e| e["stream"] == 2 && e["lines"][0] == "first").await;
+    rig.event(from, |e| e["stream"] == 3).await;
+    rig.core.request("stop_all", json!({})).await.unwrap();
+    assert!(working.await.unwrap().is_err());
+    assert_eq!(watching.await.unwrap(), Ok(json!(0)));
+    assert_eq!(lines(2), ["first", "second"]);
+    let events = rig.events.lock().unwrap();
+    let started = events.iter().skip(from).filter(|e| e["state"] == "running");
+    assert_eq!(started.map(|e| e["source"].clone()).collect::<Vec<_>>().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_simulated_rescue_system_has_the_modules() {
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let from = rig.position();
+    rig.ok("set_msc_image", json!({"image": "rescue"})).await;
+    rig.event(from, |e| e["event"] == "agent" && e["agent"]["name"] == "rescue").await;
+    let modules = rig.ok("run_command", json!({"command": "rescue modules"})).await;
+    assert!(modules.contains("version\t1\nmodule\tpc\tcheck\t"), "{modules}");
+    rig.ok("run_command", json!({"command": "rescue-job start health"})).await;
+    let params = json!({"command": "rescue-job follow", "stream": 1, "watch": true});
+    let core = rig.core.clone();
+    let follow = tokio::spawn(async move { core.request("follow_command", params).await });
+    rig.event(from, |e| {
+        let lines = e["lines"].as_array().into_iter().flatten().filter_map(|line| line.as_str());
+        lines.into_iter().any(|line| line.starts_with("out\thealth\t1\tsummary-fail\t"))
+    }).await;
+    follow.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn agent_survives_the_app_coming_and_going() {
     let rig = rig(244, None);
     rig.start_agent().await;

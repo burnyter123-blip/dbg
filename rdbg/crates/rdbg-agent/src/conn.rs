@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use rdbg_proto::stall::StallReader;
 use rdbg_proto::{AgentMsg, DEAD_AFTER_SECS, HubMsg, Request, Response, secure};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -26,6 +27,14 @@ impl std::fmt::Display for NoHandshake {
     }
 }
 
+/// For the simulated device: another computer than this one.
+#[derive(Debug, Clone)]
+pub struct Pretend {
+    pub name: String,
+    /// Programs that are found before those of this computer.
+    pub programs: PathBuf,
+}
+
 struct Conn {
     tx: mpsc::Sender<AgentMsg>,
     /// Running commands by request id; sending or dropping the sender kills.
@@ -33,10 +42,23 @@ struct Conn {
     sessions: Sessions,
     screen: Screen,
     ui: UiSink,
+    programs: Option<PathBuf>,
 }
 
 /// `port` names the other end for the user.
-pub async fn serve<S>(mut stream: S, port: String, ui: &UiSink) -> Result<()>
+pub async fn serve<S>(stream: S, port: String, ui: &UiSink) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    serve_as(stream, port, ui, None).await
+}
+
+pub async fn serve_as<S>(
+    mut stream: S,
+    port: String,
+    ui: &UiSink,
+    pretend: Option<Pretend>,
+) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -56,7 +78,11 @@ where
             }
         }
     });
-    let info = tokio::task::spawn_blocking(crate::sysinfo::collect).await?;
+    let mut info = tokio::task::spawn_blocking(crate::sysinfo::collect).await?;
+    let programs = pretend.map(|pretend| {
+        info.hostname = pretend.name;
+        pretend.programs
+    });
     tx.send(AgentMsg::Hello(info)).await?;
 
     let conn = Arc::new(Conn {
@@ -65,6 +91,7 @@ where
         execs: Mutex::new(HashMap::new()),
         sessions: Sessions::default(),
         ui: ui.clone(),
+        programs,
     });
     let result = async {
         loop {
@@ -128,6 +155,7 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
                     &shell,
                     &command,
                     cwd.as_deref(),
+                    conn.programs.as_deref(),
                     timeout_ms,
                     conn.tx.clone(),
                     kill_rx,

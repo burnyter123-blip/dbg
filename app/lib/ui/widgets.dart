@@ -442,10 +442,13 @@ class Heading extends StatelessWidget {
 
 /// A name and a value, on one line if there is room.
 class Fact extends StatelessWidget {
-  const Fact(this.name, this.value, {super.key, this.action});
+  const Fact(this.name, this.value, {super.key, this.color, this.action});
 
   final String name;
   final String value;
+
+  /// Of the value, for a state.
+  final Color? color;
   final Widget? action;
 
   @override
@@ -455,7 +458,7 @@ class Fact extends StatelessWidget {
       style: context.text.bodyMedium!.copyWith(color: context.palette.mute),
     );
     final align = context.hasLargeText ? TextAlign.start : TextAlign.end;
-    final style = context.text.bodyMedium;
+    final style = context.text.bodyMedium!.copyWith(color: color);
     final text = context.isTouch
         ? Text(value, textAlign: align, style: style)
         : SelectableText(value, textAlign: align, style: style);

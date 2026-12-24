@@ -9,6 +9,8 @@ import 'connection_state.dart';
 import 'format.dart';
 import 'frame.dart';
 import 'navigation.dart';
+import 'rescue_overview.dart';
+import 'rescue_parts.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -52,6 +54,7 @@ class _HomePageState extends State<HomePage> {
     // While the page fades out.
     if (agent == null) return const SizedBox.shrink();
     void open(AppPage page) => context.pages.open(page);
+    final isRescue = state.rescue.isReady;
     return PageFrame(
       page: AppPage.first,
       bar: const [Spacer()],
@@ -87,7 +90,7 @@ class _HomePageState extends State<HomePage> {
       child: PageScroll(
         maxWidth: 520,
         children: [
-          PageIntro(title: agent.name),
+          if (isRescue) const RescueIntro() else PageIntro(title: agent.name),
           Inset(
             top: 8,
             child: ConnectionLine(
@@ -99,11 +102,17 @@ class _HomePageState extends State<HomePage> {
           ),
           for (final (text, isProblem) in [
             (state.problem, true),
+            (rescueProblem(state.rescue), false),
             (state.connectionNote, false),
           ])
             if (text != null)
               Inset(top: 18, child: Note(text, isProblem: isProblem)),
           const SizedBox(height: 20),
+          if (isRescue) ...[
+            if (!context.isWide) const RescueTools(),
+            const RescueChecks(),
+            if (!context.isWide) const Heading('Tools'),
+          ],
           if (!context.isWide) ...[
             LineButton(
               icon: AppPage.actions.icon,
@@ -111,12 +120,13 @@ class _HomePageState extends State<HomePage> {
               subtitle: runningAction(state) ?? 'Install, remove and repair',
               onTap: () => open(AppPage.actions),
             ),
-            LineButton(
-              icon: AppPage.screen.icon,
-              title: AppPage.screen.title,
-              subtitle: 'Watch and click',
-              onTap: () => open(AppPage.screen),
-            ),
+            if (!isRescue)
+              LineButton(
+                icon: AppPage.screen.icon,
+                title: AppPage.screen.title,
+                subtitle: 'Watch and click',
+                onTap: () => open(AppPage.screen),
+              ),
             LineButton(
               icon: AppPage.terminal.icon,
               title: AppPage.terminal.title,
@@ -137,11 +147,12 @@ class _HomePageState extends State<HomePage> {
               subtitle: 'Works without the agent too',
               onTap: () => open(AppPage.input),
             ),
-          ] else ...[
+          ] else if (!isRescue) ...[
             Fact('System', '${agent.osVersion}, ${agent.arch}'),
             Fact('User', agent.user),
             Fact('Shells', agent.shells.map(shellName).join(', ')),
           ],
+          if (isRescue) const RescueEnd(),
           if (state.activity.isNotEmpty) ...[
             const Heading('Recent'),
             for (final entry in state.activity.take(3))

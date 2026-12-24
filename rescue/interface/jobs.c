@@ -55,19 +55,20 @@ void start_job(struct job *job, char *const *command)
 
 void stop_job(struct job *job)
 {
-    if (job->running) {
+    if (job->running && job->process > 0) {
         kill(-job->process, SIGTERM);
     }
 }
 
 void clear_job(struct job *job)
 {
-    if (job->running) {
+    /* The jobs of rescue-job are not programs of this one. */
+    if (job->running && job->process > 0) {
         stop_job(job);
         close(job->output);
     }
     for (int i = 0; i < job->count; i++) {
-        free((char *)job->records[i].field[0]);
+        free(job->records[i].text);
     }
     free(job->records);
     free(job->partial);
@@ -112,7 +113,7 @@ static struct record *place_for(struct job *job, const char *kind)
     /* Of a progress only the last one matters. */
     if (!strcmp(kind, "done") && find_record(job, kind)) {
         struct record *old = (struct record *)find_record(job, kind);
-        free((char *)old->field[0]);
+        free(old->text);
         return old;
     }
     if (job->count == job->room) {
@@ -122,9 +123,9 @@ static struct record *place_for(struct job *job, const char *kind)
     return &job->records[job->count++];
 }
 
-static void add_record(struct job *job, const char *line, size_t length, bool escaped)
+void add_record(struct job *job, const char *line)
 {
-    char *text = strndup(line, length), *parts[FIELDS];
+    char *text = strdup(line), *parts[FIELDS];
     int count = 0;
     for (char *from = text; from && count < FIELDS; count++) {
         parts[count] = from;
@@ -134,24 +135,13 @@ static void add_record(struct job *job, const char *line, size_t length, bool es
         }
     }
     struct record *record = place_for(job, parts[0]);
+    record->text = text;
     for (int i = 0; i < FIELDS; i++) {
-        if (i < count && escaped) {
+        if (i < count) {
             unescape(parts[i]);
         }
         record->field[i] = i < count ? parts[i] : "";
     }
-}
-
-/* Only rescue-copy writes names of files, and escapes them. */
-static bool is_escaped(const char *line)
-{
-    static const char *kinds[] = {"file\t", "folder\t", "skipped\t", "done\t"};
-    for (int i = 0; i < 4; i++) {
-        if (!strncmp(line, kinds[i], strlen(kinds[i]))) {
-            return true;
-        }
-    }
-    return false;
 }
 
 static void take(struct job *job, const char *data, size_t length)
@@ -163,7 +153,11 @@ static void take(struct job *job, const char *data, size_t length)
     char *from = job->partial, *end;
     while ((end = memchr(from, '\n', job->partial + job->length - from)) != NULL) {
         *end = 0;
-        add_record(job, from, end - from, is_escaped(from));
+        if (job->take) {
+            job->take(from);
+        } else {
+            add_record(job, from);
+        }
         from = end + 1;
     }
     job->length -= from - job->partial;

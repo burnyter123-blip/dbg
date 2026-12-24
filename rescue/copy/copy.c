@@ -7,7 +7,7 @@
  *
  * It writes lines with tabs, in which \ is \\, a line break \n and a tab \t:
  *   total BYTES FILES       what is to be copied
- *   done BYTES FILES PATH   ten times a second at most
+ *   done BYTES FILES PATH   twice a second at most
  *   skipped PATH REASON
  *   writing                 the rest goes from memory to the target
  *   finished FILES SKIPPED, or stopped with the same, or error REASON
@@ -75,7 +75,7 @@ static double seconds(void)
 
 static void tell(const char *path, bool now)
 {
-    if (!now && seconds() - told < .1) {
+    if (!now && seconds() - told < .5) {
         return;
     }
     told = seconds();
@@ -223,8 +223,9 @@ static void copy_file(int source, int target, const char *name, const char *path
         files++;
     } else {
         unlinkat(target, chosen, 0);
-        bytes = before + status->st_size;
+        bytes = before;
         if (!stopped) {
+            bytes += status->st_size;
             skip(path, "the disk cannot read it");
         }
     }
@@ -339,7 +340,7 @@ int main(int count, char **arguments)
         return list(arguments[2]);
     }
     signal(SIGTERM, stop);
-    /* Nobody reads the progress any more: the interface has ended. */
+    /* Nobody reads the progress any more. */
     signal(SIGPIPE, stop);
     struct statfs system;
     int target = count > 2 ? open(arguments[1], O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1;

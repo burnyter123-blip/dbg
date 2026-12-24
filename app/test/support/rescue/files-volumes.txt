@@ -1,0 +1,5 @@
+volume	/dev/sda1	SYSTEM	FAT, 100 MB, disk 1	readable
+volume	/dev/sda2	Windows	NTFS, 600 GB, disk 1	readable
+volume	/dev/sda3	sda3	BitLocker, locked, 200 GB, disk 1	locked
+volume	/dev/sda4	sda4	ext4, 131.4 GB, disk 1	readable
+volume	/dev/sdb1	Daten	NTFS, 232.9 GB, disk 2	readable

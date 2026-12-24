@@ -5,9 +5,11 @@
 # prints it for programs, see emit in rescue.sh.
 . /usr/local/lib/rescue.sh
 
+module_list=/usr/local/share/rescue/modules
+
 dmi() { cat "/sys/class/dmi/id/$1" 2>/dev/null; }
 
-pc() {
+check_pc() {
     title "This PC"
     row Model "$(dmi sys_vendor) $(dmi product_name)"
     row Serial "$(dmi product_serial)"
@@ -68,7 +70,7 @@ health_numbers() {
         /^Media and Data Integrity Errors:/ {gsub(/[^0-9]/, ""); tell("Data errors", $0, $0 > 0)}'
 }
 
-health() {
+check_health() {
     title "Disk health"
     number=0 failing='' wrong='' healthy=0
     for disk in $(disks); do
@@ -98,7 +100,7 @@ health() {
     fi
 }
 
-show_disks() {
+check_disks() {
     title "Disks and what is on them"
     last=0 count=0 locked=0
     list=$(disks)
@@ -120,7 +122,7 @@ show_disks() {
 
 has_cable() { grep -qs 1 /sys/class/net/e*/carrier; }
 
-network() {
+check_network() {
     title "Network"
     # Just after the start of the PC, a card needs some seconds to see its cable.
     while ! has_cable && [ "$(cut -d. -f1 /proc/uptime)" -lt 40 ]; do sleep 1; done
@@ -180,7 +182,7 @@ network() {
     fi
 }
 
-speed() {
+check_speed() {
     title "Disk speed (reads for a few seconds, writes nothing)"
     results=() number=0
     for disk in $(disks); do
@@ -192,7 +194,7 @@ speed() {
     summary row "$(printf '%s, ' "${results[@]}" | sed 's/, $//')"
 }
 
-memory() {
+check_memory() {
     free=$(awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo)
     size=${1:-$((free < 1024 ? free : 1024))}
     title "Memory, a quick test of $size MB"
@@ -208,7 +210,7 @@ memory() {
     fi
 }
 
-starts() {
+check_starts() {
     title "What this PC starts"
     if [ ! -d /sys/firmware/efi ]; then
         row Entries "Only UEFI keeps a list, and this PC was started by its BIOS."
@@ -224,7 +226,7 @@ starts() {
     if [ -n "$first" ]; then summary row "First: $first"; else summary care "No system is in the start list" "The PC may not find what it should start."; fi
 }
 
-messages() {
+check_messages() {
     title "Problems the hardware reported"
     lines=$(dmesg --level=emerg,alert,crit,err --color=never | tail -"${1:-25}")
     if [ -z "$lines" ]; then
@@ -236,25 +238,32 @@ messages() {
     summary row "$(grep -c . <<<"$lines") from the hardware"
 }
 
-crashes() {
+check_crashes() {
     . /usr/local/lib/windows-crashes.sh
     show_crashes
 }
 
+modules() {
+    printf 'version\t1\n'
+    grep -v '^#' $module_list | sed 's/^/module\t/'
+}
+
+# The ID, NAME, START and the first sentence of ABOUT of what is a check.
+checks() {
+    awk -F'\t' '$2 == "check" || $2 == "page" {sub(/\. .*|\.$/, "", $10); print $1 "\t" $3 "\t" $6 "\t" $10}' $module_list
+}
+
+report() {
+    while IFS=$'\t' read -r word _ start _; do
+        [ "$start" != auto ] || "check_$word"
+    done < <(checks)
+}
+
 usage() {
-    cat <<'END'
-rescue            the menu
-rescue pc         model, processor, memory, battery, heat
-rescue health     are the disks failing
-rescue disks      partitions, file systems, encryption
-rescue network    cable, address, router, internet, DNS
-rescue speed      how fast the disks read
-rescue memory     quick memory test, optionally the size in MB
-rescue starts     UEFI start entries
-rescue messages   errors the kernel saw
-rescue crashes    why Windows crashed: stop codes, disk and hardware errors
-rescue report     all but the slow ones
-END
+    printf '%-16s  %s\n' rescue "the menu"
+    checks | awk -F'\t' '{printf "rescue %-9s  %s\n", $1, $4}'
+    printf '%-16s  %s\n' "rescue report" "all but the slow ones" "rescue modules" "the list for programs" \
+        "rescue-job" "runs them for the interface and the app"
 }
 
 if [ "${1-}" = fields ]; then
@@ -262,16 +271,25 @@ if [ "${1-}" = fields ]; then
     shift
 fi
 case ${1-} in
-    pc | health | network | speed | memory | starts | messages | crashes | report) "$@"; exit ;;
-    disks) show_disks; exit ;;
     '') ;;
-    *) usage; [ "$1" = help ]; exit ;;
+    modules | report) "$1"; exit ;;
+    *)
+        if checks | cut -f1 | grep -qxF -e "$1"; then
+            "check_$1" "${@:2}"
+            exit 0
+        fi
+        usage
+        [ "$1" = help ]
+        exit
+        ;;
 esac
 
-names=("This PC" "Disk health" "Disks" "Network" "Disk speed" "Memory" "Start entries" "Messages" "Windows crashes" "Command line" "Restart" "Switch off")
-hints=("model, memory, battery, heat" "is a disk failing" "partitions, file systems, encryption" "cable, address, internet"
-    "how fast the disks read" "quick test, some minutes" "what the PC starts" "errors of the hardware" "why Windows crashed" "a shell as root" "" "")
-actions=(pc health show_disks network speed memory starts messages crashes)
+names=() hints=() words=()
+while IFS=$'\t' read -r word name _ about; do
+    words+=("$word") names+=("$name") hints+=("$about")
+done < <(checks)
+last=${#words[@]}
+names+=("Command line" "Restart" "Switch off") hints+=("A shell as root" "" "")
 chosen=0
 
 trap : INT
@@ -280,9 +298,9 @@ trap : INT
 while true; do
     printf '\e[H\e[2J\e[?25l\n   %srdbg%s  Rescue system\n   %sNothing here writes to a disk of this PC.%s\n\n' "$bold" "$plain" "$dim" "$plain"
     for i in "${!names[@]}"; do
-        [ "$i" = 9 ] && echo
+        [ "$i" = "$last" ] && echo
         if [ "$i" = "$chosen" ]; then
-            printf '  \e[7m %-16s %-38s \e[0m\n' "${names[i]}" "${hints[i]}"
+            printf '  \e[7m %-16s %-56s \e[0m\n' "${names[i]}" "${hints[i]}"
         else
             printf '   %-16s %s%s%s\n' "${names[i]}" "$dim" "${hints[i]}" "$plain"
         fi
@@ -296,13 +314,13 @@ while true; do
         '' | ' ')
             printf '\e[H\e[2J\e[?25h'
             case $chosen in
-                9) echo "exit goes back to the menu."; bash -l ;;
-                10 | 11)
+                "$last") echo "exit goes back to the menu."; bash -l ;;
+                $((last + 1)) | $((last + 2)))
                     printf '\n   %s now? Enter does it, any other key goes back. ' "${names[chosen]}"
                     IFS= read -rsn1 key
-                    [ -z "$key" ] && { [ "$chosen" = 10 ] && reboot || poweroff; sleep 30; }
+                    [ -z "$key" ] && { [ "$chosen" = $((last + 1)) ] && reboot || poweroff; sleep 30; }
                     ;;
-                *) "${actions[chosen]}" 2>&1 | less -RFX --prompt=" Arrows scroll, q goes back "
+                *) "check_${words[chosen]}" 2>&1 | less -RFX --prompt=" Arrows scroll, q goes back "
                     printf '\n   %sAny key goes back.%s' "$dim" "$plain"
                     read -rsn1 ;;
             esac

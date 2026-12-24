@@ -1,0 +1,1 @@
+error	A repair cannot be stopped. Wait for its end.

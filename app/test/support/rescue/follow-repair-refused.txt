@@ -1,0 +1,4 @@
+alive
+job	repair	running	0	1
+out	repair	1	refused	The volume for /boot is missing or locked. Nothing was changed.
+job	repair	failed	1	1

@@ -4,7 +4,9 @@
 
 use crate::Channel;
 use crate::control::{decode, encode};
+use rdbg_agent::conn::{Pretend, serve_as};
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -59,6 +61,40 @@ fn is_key(name: &str) -> bool {
         || name.strip_prefix('f').and_then(|n| n.parse().ok()).is_some_and(|n| (1..=12).contains(&n))
 }
 
+/// Answers for the tools of the rescue system, with invented results.
+const RESCUE_TOOLS: &str = include_str!("simulator/rescue.sh");
+const RESCUE_NAMES: [&str; 7] =
+    ["rescue", "rescue-job", "rescue-files", "rescue-copy", "rescue-repair", "reboot", "poweroff"];
+
+/// A PC that runs the rescue system. Its directory goes with it.
+struct RescuePc(PathBuf);
+
+impl RescuePc {
+    fn new() -> std::io::Result<RescuePc> {
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("rdbg-rescue-{}-{number}", std::process::id()));
+        std::fs::create_dir_all(folder.join("jobs"))?;
+        let pc = RescuePc(folder);
+        for name in RESCUE_NAMES {
+            let file = pc.0.join(name);
+            std::fs::write(&file, RESCUE_TOOLS)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700))?;
+            }
+        }
+        Ok(pc)
+    }
+}
+
+impl Drop for RescuePc {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 enum ToAgent {
     Write(Vec<u8>),
     Reset,
@@ -80,6 +116,7 @@ pub struct Simulator {
     /// Present while the agent has the port open (DTR).
     port: tokio::sync::Mutex<Option<WriteHalf<DuplexStream>>>,
     agent: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    rescue: Mutex<Option<RescuePc>>,
 }
 
 impl Simulator {
@@ -108,6 +145,7 @@ impl Simulator {
             to_agent,
             port: tokio::sync::Mutex::new(None),
             agent: Mutex::new(None),
+            rescue: Mutex::new(None),
         });
         tokio::spawn(device.clone().run_control(control_rx));
         tokio::spawn(device.clone().run_to_agent(to_agent_rx));
@@ -322,6 +360,10 @@ impl Simulator {
             }
             status["msc_image"] = json!("agent");
         }
+        match RescuePc::new() {
+            Ok(pc) => *self.rescue.lock().unwrap() = Some(pc),
+            Err(problem) => return (self.sink)(FromDevice::Log(format!("no rescue system: {problem}"))),
+        }
         self.start_agent();
     }
 
@@ -354,7 +396,11 @@ impl Simulator {
             self.set_agent_connected(true);
             let ui: rdbg_agent::UiSink = Arc::new(|_| {});
             tokio::join!(self.forward(from_agent), async {
-                let _ = rdbg_agent::conn::serve(agent_end, "simulator".into(), &ui).await;
+                let pretend = self.rescue.lock().unwrap().as_ref().map(|pc| Pretend {
+                    name: RESCUE_IMAGE.to_string(),
+                    programs: pc.0.clone(),
+                });
+                let _ = serve_as(agent_end, "simulator".into(), &ui, pretend).await;
             });
             *self.port.lock().await = None;
             self.set_agent_connected(false);

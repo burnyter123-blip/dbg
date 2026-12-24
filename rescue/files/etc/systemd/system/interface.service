@@ -18,8 +18,6 @@ RestartSec=200ms
 RestartPreventExitStatus=3
 WatchdogSec=12
 NotifyAccess=main
-# A repair that runs goes on without it.
-KillMode=process
 
 [Install]
 WantedBy=multi-user.target

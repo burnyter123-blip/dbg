@@ -52,6 +52,7 @@ String sourceOf(ActivityEntry entry) => switch (entry.source) {
   'operator' => 'You',
   'assistant' => 'Claude',
   'mcp' => 'MCP client',
+  'app' => 'This app',
   final other => other,
 };
 

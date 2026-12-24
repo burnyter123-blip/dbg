@@ -17,8 +17,8 @@ rescue-repair run DEVICE     does it
 END
 }
 
-refuse() { printf 'refused\t%s\n' "$1"; exit 1; }
-step() { printf 'step\t%s\n' "$1"; }
+refuse() { tell refused "$1"; exit 1; }
+step() { tell step "$1"; }
 
 # Where the root directory lies in a mounted volume. Btrfs has it in a
 # subvolume, which some systems name and others make the default one.
@@ -45,7 +45,7 @@ find_systems() {
         case $system in ext[234] | btrfs | xfs | f2fs) ;; *) continue ;; esac
         if folder=$(open_volume "$device"); then
             if inner=$(root_in "$folder"); then
-                printf 'system\t%s\t%s\t%s\n' "$device" "$(os_value "$folder/$inner" PRETTY_NAME)" "disk $number, ${device##*/}, $size"
+                tell system "$device" "$(os_value "$folder/$inner" PRETTY_NAME)" "disk $number, ${device##*/}, $size"
             fi
             close_volume "$device"
         fi
@@ -157,10 +157,10 @@ choose_tools() {
 tell_disk() { echo "$(disk_name "$1"), ${1##*/}"; }
 
 show_plan() {
-    printf 'name\t%s\n' "$name"
+    tell name "$name"
     if [ "$firmware" = bios ]; then
         step "Write GRUB to the start of the disk $(tell_disk "$disk")"
-        printf 'warning\t%s\n' "Whatever starts from this disk now is replaced by the menu of $name."
+        tell warning "Whatever starts from this disk now is replaced by the menu of $name."
     else
         case $family in
             fedora) step "Check the signed boot files of $name, and install them again if they are damaged" ;;
@@ -201,8 +201,8 @@ inside() {
 }
 
 stop_with() {
-    printf 'failed\t%s\n' "$1"
-    grep -v '^#' $log | tail -6 | sed 's/^/line\t/'
+    tell failed "$1"
+    grep -v '^#' $log | tail -6 | while IFS= read -r words; do tell line "$words"; done
     exit 1
 }
 
@@ -284,6 +284,7 @@ run() {
     exec 9>/run/rescue-repair.lock
     flock -n 9 || refuse "Another repair is still running. Wait for its end."
     echo "# $name on $device, $firmware" >$log
+    rm -f "/run/rescue/${device##*/}.kept"
     close_volume "$device"
     trap 'umount -R $place 2>/dev/null; sync' EXIT
     # Half a repair is worse than waiting for its end.
@@ -299,7 +300,7 @@ run() {
     write_menu || stop_with "GRUB was installed, but its menu could not be written."
     step "Saving everything"
     umount -R $place || stop_with "The volumes of $name are still busy. Switch off the PC only after a minute."
-    printf 'ready\t%s\n' "$name"
+    tell ready "$name"
 }
 
 mkdir -p /run/rescue

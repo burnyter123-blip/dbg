@@ -259,6 +259,34 @@ impl Core {
                     .await
                     .map(Value::from)
             }
+            // Its output arrives as events `lines` with the number `stream`.
+            "follow_command" => {
+                let command = text("command")?;
+                let (stream, sink) = (number("stream")?, self.sink.clone());
+                let watches = params["watch"].as_bool().unwrap_or(false);
+                let mut lines = text::Lines::default();
+                let show = move |data: &[u8]| {
+                    let lines = lines.push(data);
+                    if !lines.is_empty() {
+                        let event = json!({"event": "lines", "stream": stream, "lines": lines});
+                        sink(Outgoing::Event(event));
+                    }
+                };
+                let client = self.hub.client()?;
+                let code = std::sync::Mutex::new(None);
+                let work = async {
+                    let ended = client.exec_live("sh", &command, show).await?;
+                    *code.lock().unwrap() = ended;
+                    Ok(match ended {
+                        Some(code) => format!("Exit code: {code}"),
+                        None => "Killed".to_string(),
+                    })
+                };
+                let source = if watches { activity::WATCHER } else { "operator" };
+                let arguments = json!({"command": command});
+                self.activity.run(source, "run_command", &arguments, work).await?;
+                Ok(json!(code.into_inner().unwrap()))
+            }
             "list_directory" => {
                 let entries = self.hub.client()?.list_directory(&text("path")?).await?;
                 Ok(entries

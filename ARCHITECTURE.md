@@ -354,9 +354,21 @@ crashes of Windows, and the repair of a boot loader (`rescue-repair`), the only
 tool that writes to a disk of the PC, after a question. It shares its drawing
 code with `splash` (`rescue/drawing/`) and shows what the agent writes to
 `/run/rdbg.log`; without a frame buffer that log is shown as text. Alt+F2 has a
-menu of tools that only read (`rescue`, also `rescue health` and so on for the
-app and Claude). It loads about 115 MB,
-two minutes at the 1 MB/s that USB full speed allows; a USB hub shared with
+menu of tools that only read (`rescue`, also `rescue health` and so on for
+people and Claude).
+
+The interface and the app show the same modules and know none of them by
+themselves: `rescue modules` lists them with their names, icons and texts, from
+`/usr/local/share/rescue/modules`. A new check is a line there and a function in
+`rescue`. What takes time is a job of `rescue-job` (`rescue/job/`), which belongs
+to neither client: both start it, `rescue-job follow` tells both the same state
+and output, and it goes on in a scope of systemd of its own when the interface or
+the agent ends. Its state is in `/run/rescue/jobs`. A repair cannot be stopped,
+and the password of a network share goes to the copy through the environment
+only. Lines for programs have tabs between their fields, with `\\`, `\n` and `\t`
+escaped.
+
+The rescue system loads about 115 MB, two minutes at the 1 MB/s that USB full speed allows; a USB hub shared with
 other slow devices can take 40 % off that. The firmware reads the card one piece
 ahead, because the card and the cable would otherwise wait for each other. A
 piece must stay below 8 KiB: the USB controller counts at most 127 packets per
@@ -400,6 +412,19 @@ refuses both, for the embedded AI and external Claude alike, until the operator
 allows them in the app's settings; they are **off by default**, because everything
 visible on the screen then goes to the Claude API. Coordinates are pixels of the
 last screenshot. Elevation prompts stay with the human at the machine.
+
+### 7.2 Rescue system
+
+While the PC runs the rescue system, the app has the same tools as the screen of
+the PC. It keeps no list of its own: if the agent is on Linux and its host is called
+`rescue`, the app asks `rescue modules` for the names, texts and kinds of the tools
+and draws a page for each kind. No other PC gets a command. What takes time is a job
+of the PC (`rescue-job`), so it goes on without the app, and the app, the PC and
+Claude see the same one. The app keeps one `rescue-job follow` open, which prints
+every change; the core passes its lines on while it runs (`follow_command`). It is
+one entry in the activity, with the source `app`, and is not ended by Stop. Restart
+and switch-off are not offered during a copy or a repair. A repair starts only after
+its plan and a question. Passwords of network shares are only typed at the PC.
 
 ---
 

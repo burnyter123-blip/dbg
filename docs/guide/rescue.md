@@ -37,6 +37,19 @@ Encrypted volumes are shown as locked. Their files cannot be read here.
 
 Alt+F2 opens the checks as a text menu, Alt+F3 a command line, and Alt+F1 goes back.
 
+## In the app
+
+The app has the same tools while the PC runs the rescue system. The first page says what is wrong with the PC and lists the checks. Rescue files, Windows crashes and Repair Linux are under “Rescue”: on Linux in the list on the left, on Android on the first page.
+
+You can start something in the app and watch it on the PC, or the other way round. A copy goes on when the app loses the connection, and the app shows it again when it is back.
+
+Two things work differently in the app:
+
+- If a network share needs a password, start the copy on the screen of the PC. The app does not send passwords.
+- There is no “Screen”, because the rescue system has no desktop for it.
+
+If the app says that the rescue system is older than the app, [update the SD card with the flasher](/guide/getting-started#update).
+
 ## Which PCs it starts on
 
 We have tested the start in virtual machines:

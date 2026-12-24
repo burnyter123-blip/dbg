@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 
-static enum { FIND, PLAN, RUN } step;
-static struct job finding, planning, running;
+static enum { FIND, PLAN } step;
+static struct job finding, planning;
+/* The run whose end the person has seen. */
+static int seen_run;
 static char device[256], name[256];
 
 static void find_linux(void)
@@ -14,9 +16,16 @@ static void find_linux(void)
     start_job(&finding, command);
 }
 
+/* It runs, or its end was not seen yet. Either client may have started it. */
+static bool shows_run(void)
+{
+    const struct module *module = module_of("repair");
+    return module->now.running || (module->run != seen_run && module->last.count);
+}
+
 void open_repair(void)
 {
-    if (step == FIND && !finding.running) {
+    if (!shows_run() && step == FIND && !finding.running) {
         find_linux();
     }
 }
@@ -40,11 +49,9 @@ static void show_plan(int number)
 
 static void run(int unused)
 {
-    char *command[] = {"rescue-repair", "run", device, NULL};
+    char *arguments[] = {device, NULL};
     close_dialog();
-    step = RUN;
-    to_top();
-    start_job(&running, command);
+    start_module(module_of("repair"), arguments);
 }
 
 static void ask_to_run(int unused)
@@ -56,6 +63,7 @@ static void ask_to_run(int unused)
 
 static void start_again(int unused)
 {
+    seen_run = module_of("repair")->run;
     to_top();
     find_linux();
 }
@@ -67,8 +75,7 @@ static void back_button(int unused)
 
 static void draw_find(int y)
 {
-    y = draw_heading("Repair a Linux that does not start",
-        "Installs its boot loader again. This is the only tool here that writes to a disk of this PC, and it asks first.", y);
+    y = draw_heading(module_of("repair")->title, module_of("repair")->about, y);
     int found = 0;
     for (int i = 0; i < finding.count; i++) {
         const struct record *system = &finding.records[i];
@@ -134,22 +141,23 @@ static void draw_plan(int y)
 
 static void draw_run(int y)
 {
-    const struct record *failed = find_record(&running, "failed");
-    failed = failed ? failed : find_record(&running, "refused");
-    if (running.running) {
+    const struct job *job = job_of(module_of("repair"));
+    const struct record *failed = find_record(job, "failed");
+    failed = failed ? failed : find_record(job, "refused");
+    if (job->running) {
         y = draw_heading("Repairing", "Do not switch off the PC now.", y);
-    } else if (find_record(&running, "ready")) {
+    } else if (find_record(job, "ready")) {
         y = draw_heading("Repaired", "Restart the PC and see whether it starts.", y);
     } else {
         y = draw_heading("The repair did not work", failed ? failed->field[1] : "It ended without a reason.", y);
     }
-    y = draw_steps(&running, false, y);
-    for (int i = 0; i < running.count; i++) {
-        if (is_kind(&running.records[i], "line")) {
-            y = draw_paragraph(running.records[i].field[1], look.mono, y + UNIT(3), MUTE);
+    y = draw_steps(job, false, y);
+    for (int i = 0; i < job->count; i++) {
+        if (is_kind(&job->records[i], "line")) {
+            y = draw_paragraph(job->records[i].field[1], look.mono, y + UNIT(3), MUTE);
         }
     }
-    if (!running.running) {
+    if (!job->running) {
         draw_button(ZONE_PAGE, "Done", true, view.left, y + UNIT(20), start_again, 0);
         y += UNIT(60);
     }
@@ -158,19 +166,25 @@ static void draw_run(int y)
 
 void draw_repair(void)
 {
+    const struct module *module = module_of("repair");
     int y = view.top + UNIT(28) - view.scroll;
     view.end = y;
-    switch (step) {
-    case FIND: draw_find(y); break;
-    case PLAN: draw_plan(y); break;
-    case RUN: draw_run(y); break;
+    if (shows_run()) {
+        draw_run(y);
+        draw_header(module->words, NULL, NULL, false, NULL, 0);
+        return;
     }
-    draw_header(step == FIND ? "" : "Repair Linux", step == PLAN ? back_button : NULL, NULL, false, NULL, 0);
+    if (step == FIND) {
+        draw_find(y);
+    } else {
+        draw_plan(y);
+    }
+    draw_header(step == FIND ? "" : module->words, step == PLAN ? back_button : NULL, NULL, false, NULL, 0);
 }
 
 bool repair_back(void)
 {
-    if (step != PLAN) {
+    if (step != PLAN || shows_run()) {
         return false;
     }
     step = FIND;
@@ -180,5 +194,17 @@ bool repair_back(void)
 
 bool repair_runs(void)
 {
-    return running.running;
+    return module_of("repair")->now.running;
+}
+
+void repair_ended(void)
+{
+    static bool shown;
+    if (shows_run() && !shown) {
+        step = FIND;
+        if (on_page(PAGE_REPAIR)) {
+            to_top();
+        }
+    }
+    shown = shows_run();
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copies files from a volume of this PC to a USB disk or a network share. The
 # volume is only read. "rescue-files" alone tells how to use it; the interface
-# on the first screen reads its lines, see also copy.c.
+# on the first screen and the app read its lines, see also copy.c.
 . /usr/local/lib/rescue.sh
 
 target=/run/rescue-target
@@ -18,7 +18,7 @@ rescue-files copy DEVICE TARGET PATH...
 END
 }
 
-refuse() { printf 'error\t%s\n' "$1"; exit 1; }
+refuse() { tell error "$1"; exit 1; }
 
 disk_of() { lsblk -nsrpo NAME,TYPE "$1" 2>/dev/null | awk '$2 == "disk" {print $1; exit}'; }
 
@@ -26,7 +26,7 @@ disk_of() { lsblk -nsrpo NAME,TYPE "$1" 2>/dev/null | awk '$2 == "disk" {print $
 tell_volume() {
     name=$5
     [ "$name" = - ] && name=${1##*/}
-    printf 'volume\t%s\t%s\t%s\t%s\n' "$1" "$name" "$(system_name "$4"), $3, disk $2" "$6"
+    tell volume "$1" "$name" "$(system_name "$4"), $3, disk $2" "$6"
 }
 
 show_volumes() {
@@ -102,14 +102,14 @@ copy() {
         mount_share "$to" 2>/run/rescue/mount-error || refuse "The share cannot be opened. Check the cable, the address, and the name and password."
     fi
     new_folder || refuse "The target cannot be written. Is it write-protected?"
-    printf 'folder\t%s\n' "${folder##*/}"
+    tell folder "${folder##*/}" "$to"
     rescue-copy "$folder" "$@"
     status=$?
     # Left empty if there was no room.
     rmdir "$folder" 2>/dev/null
-    printf 'writing\n'
+    tell writing
     umount $target || refuse "The target is still busy. Wait a minute before you unplug it."
-    [ "$status" = 0 ] && printf 'ready\n'
+    [ "$status" = 0 ] && tell ready
     exit $status
 }
 
@@ -118,7 +118,8 @@ case ${1-} in
     volumes) show_volumes ;;
     open)
         if place=$(open_volume "$2"); then
-            printf 'place\t%s\n' "$place"
+            touch "$place.kept"
+            tell place "$place"
         else
             refuse "This volume cannot be read. Its file system may be damaged; testdisk on the command line can look for files."
         fi

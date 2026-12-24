@@ -1,0 +1,7 @@
+folder	Program Files	0
+folder	Users	0
+folder	Windows	0
+folder	Alte Daten (2019)	0
+file	pagefile.sys	8589934592
+file	Übersicht\tneu.png	48211
+file	back\\slash\nand line.txt	12

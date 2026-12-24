@@ -1,3 +1,14 @@
+/// As the rescue system on the PC writes it, in steps of 1000.
+String formatDiskSize(int bytes) {
+  if (bytes < 1000) return '$bytes B';
+  var value = bytes / 1000;
+  for (final unit in ['KB', 'MB', 'GB']) {
+    if (value < 999.5) return '${_short(value)} $unit';
+    value /= 1000;
+  }
+  return '${_short(value)} TB';
+}
+
 String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes B';
   var value = bytes / 1024;
@@ -55,6 +66,11 @@ String formatAgo(Duration ago) => switch (ago) {
 String formatDuration(Duration duration) => duration.inSeconds < 1
     ? '${duration.inMilliseconds} ms'
     : '${(duration.inMilliseconds / 1000).toStringAsFixed(1)} s';
+
+/// Of something that still runs.
+String formatSeconds(Duration duration) => duration.inSeconds < 60
+    ? '${duration.inSeconds} s'
+    : '${duration.inMinutes} min ${duration.inSeconds % 60} s';
 
 /// The names people know, for the programs the agent reports.
 String shellName(String shell) => switch (shell) {
