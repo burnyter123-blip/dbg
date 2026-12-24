@@ -50,6 +50,15 @@ To start the agent on a [Linux without a desktop](/guide/bare-linux), you enter 
 
 Before that, the dongle types three harmless characters. They show whether the PC is really waiting for a login. If you confirm this without looking, the password can end up readable on the screen.
 
+## The password of a network share
+
+In the [rescue system](/guide/rescue#network-shares) you can open a network share in the app with a name and a password:
+
+- The app sends the password to the agent, through both layers of encryption. The dongle cannot read it.
+- On the PC it goes through a pipe that only root can read and that is removed at once. It is in no command, no file, no list of activities and not in the window of the agent. The address and the name are.
+- The app does not keep it. Android takes no screenshots while you enter it.
+- Claude and Claude Code cannot see it. But an open share is open for everything that runs in the rescue system, so Claude can read and write files there until the PC restarts or you close it with `rescue-share close`.
+
 ## What is stored
 
 | Where | What |

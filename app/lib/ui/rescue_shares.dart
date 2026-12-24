@@ -47,8 +47,17 @@ class _ShareDialogState extends State<_ShareDialog> {
   var _isBusy = false;
   String? _problem;
 
+  late final _platform = AppScope.read(context).platform;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _platform.setSecret(true).ignore();
+  }
+
   @override
   void dispose() {
+    _platform.setSecret(false).ignore();
     for (final field in [_address, _user, _password]) {
       field.dispose();
     }

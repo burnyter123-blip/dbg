@@ -350,8 +350,8 @@ it loads the kernel, and `splash` (in the initramfs, `rescue/splash/`) draws the
 same screen from there on, with the size of the copy in memory as its progress;
 Esc shows messages instead. Then `interface` (`rescue/interface/`, on Alt+F1)
 takes over: checks of the PC, copying files (`rescue-files`, `rescue/copy/`),
-crashes of Windows, and the repair of a boot loader (`rescue-repair`), the only
-tool that writes to a disk of the PC, after a question. It shares its drawing
+crashes of Windows, cloning a disk (`rescue-clone`), and the repair of a boot
+loader (`rescue-repair`). The last two write to a disk, after a question. It shares its drawing
 code with `splash` (`rescue/drawing/`) and shows what the agent writes to
 `/run/rdbg.log`; without a frame buffer that log is shown as text. Alt+F2 has a
 menu of tools that only read (`rescue`, also `rescue health` and so on for
@@ -363,15 +363,29 @@ themselves: `rescue modules` lists them with their names, icons and texts, from
 `rescue`. What takes time is a job of `rescue-job` (`rescue/job/`), which belongs
 to neither client: both start it, `rescue-job follow` tells both the same state
 and output, and it goes on in a scope of systemd of its own when the interface or
-the agent ends. Its state is in `/run/rescue/jobs`. A repair cannot be stopped,
-and the password of a network share goes to the copy through the environment
-only. Lines for programs have tabs between their fields, with `\\`, `\n` and `\t`
+the agent ends. Its state is in `/run/rescue/jobs`. Copies, clones and
+repairs exclude each other, and a repair cannot be stopped. Lines for programs have tabs between their fields, with `\\`, `\n` and `\t`
 escaped. The first field is what to draw: a `meter` with its value, percentage,
 state and meaning, a `map` of a disk with a `piece` for each partition, a `hop` on
 the way to the internet, and so on. The comment of `emit` in
 `rescue/files/usr/local/lib/rescue.sh` lists them all. The interface
 (`displays.c`) and the app (`rescue_displays.dart`) draw the same lines, leave out
 kinds they do not know, and calculate nothing.
+
+**Clone of a disk.** `rescue-clone` works with disks, or with raw images that a
+read-only loop device shows as one. `ddrescue` does all copying. Its map comes from
+`partclone`, which only tells the used parts of the file systems it knows, and from
+`rescue-blocks` (`rescue/blocks/`); a volume that is locked, unknown or was not
+closed is copied whole. The first MiB with the partition table is written last, so
+a target that is not complete never looks like a disk. `plan` prints a word made
+of both disks, their serial numbers, sizes and tables; the job gets it as an
+argument, and refuses if a disk is not the same any more right before the first
+write. Resizing happens on the target only. Volumes of LVM that `rescue-files`
+has opened to be read do not count as use; any other active one does.
+
+**Network shares.** `rescue-share` mounts a share once below `/run/rescue-shares`,
+for all tools. It reads a password from its input or from a pipe that `rescue-share
+key` makes, never from an argument, the environment or a file.
 
 **Health of the PC.** `rescue score` (`lib/score.sh`) makes one number from 0 to 100.
 Each check leaves the cost of its worst finding per area in
@@ -437,8 +451,10 @@ of the PC (`rescue-job`), so it goes on without the app, and the app, the PC and
 Claude see the same one. The app keeps one `rescue-job follow` open, which prints
 every change; the core passes its lines on while it runs (`follow_command`). It is
 one entry in the activity, with the source `app`, and is not ended by Stop. Restart
-and switch-off are not offered during a copy or a repair. A repair starts only after
-its plan and a question. Passwords of network shares are only typed at the PC.
+and switch-off are not offered during a copy, a clone or a repair. A clone and a
+repair start only after their plan and a question. A share that needs a password is
+opened with `share_open`, a request of the app only: the core asks for a pipe and
+writes the password into it with `FsWrite`, so it is in no command and no log.
 The health ring on the first page comes from the module of the kind `score`; a
 rescue system from before it still shows the worst result in words.
 
@@ -499,6 +515,10 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   running firmware offers on USB or Bluetooth can start. The request needs write
   access to the flash, and whoever has that could replace the firmware anyway.
 - The operator accepts all elevation prompts; the tool never suppresses them.
+- **Password for a network share** in the rescue system: also a request of the
+  app's own dialog. It goes to the agent inside Noise, into a pipe on the PC, and is
+  kept nowhere. Whoever is root there could read it in that moment, and the open
+  share is usable by every tool, including Claude.
 - **Password for a text console:** a request of the app's own page, not a tool, so
   neither Claude nor an MCP client can sign in. The app keeps it in memory until
   the agent connects, the page is left or three minutes are over. It is in no

@@ -57,24 +57,56 @@ From 90 the number is green, up to 50 it is red. What was not checked is grey an
 
 **Rescue files** copies folders of the PC to a USB disk or a network share. The disk of the PC is only read. Files that cannot be read are left out and listed. The files go into a new folder called “Rescued files”.
 
+**Clone disk** copies a whole disk: to another disk, to an image on a USB disk or a network share, or from an image back to a disk. See [Clone a disk](#clone-a-disk).
+
 **Windows crashes** shows the last crashes, sudden shutdowns and hardware errors of Windows, and what they usually mean.
 
-**Repair Linux** installs the boot loader of a Linux again if the PC does not start it any more. It works with Debian, Ubuntu, Fedora, Arch, openSUSE and systems made from them, if they use GRUB. It first shows what it will do and asks you. It is the only one of these tools that writes to the disk of the PC. If the disk is failing, copy the files first. With UEFI, Fedora may need a network cable.
+**Repair Linux** installs the boot loader of a Linux again if the PC does not start it any more. It works with Debian, Ubuntu, Fedora, Arch, openSUSE and systems made from them, if they use GRUB. It first shows what it will do and asks you. If the disk is failing, copy the files first. With UEFI, Fedora may need a network cable.
 
 Encrypted volumes are shown as locked. Their files cannot be read here.
 
 Alt+F2 opens the checks as a text menu, Alt+F3 a command line, and Alt+F1 goes back.
 
+## Clone a disk
+
+Use this to move a PC to another disk, or to keep a copy of it before a repair. The source is only read.
+
+1. Choose “Clone disk”, then the source: a disk, or an image file.
+2. Choose the target. **Everything on it is lost.** The dongle, the source and disks in use are not offered. For an image, choose a USB disk or a share, the folder and a name.
+3. Read the plan. It shows both disks with their size, serial number and volumes, now and afterwards.
+4. Choose “Clone” and confirm the name of the target.
+
+Three options are in the plan:
+
+- **Use the whole target** is on if the target is larger. The last volume then grows, if it is NTFS, ext4, Btrfs or XFS. A small recovery partition of Windows behind it moves to the end of the disk.
+- **Compare afterwards** reads the source and the target once more.
+- **Copy every sector** also copies the parts that no file uses. Without it, only the used parts of the file systems are copied, and everything else exactly. This is faster, and all your files are there.
+
+What you should know:
+
+- A smaller target works if all volumes of the source fit on it. Volumes are not made smaller.
+- An image is a raw image (`.img`). It is as large as the disk, but empty parts take no room if the USB disk or the server can leave them out. A disk with FAT takes no files over 4 GB; format it as exFAT or NTFS.
+- If the source is failing, places that cannot be read are tried again at the end and counted. On the target they are filled with zeros.
+- If you stop the clone or a disk is unplugged, the target is not complete. It then has no partition table, and an image has a name that ends in `.incomplete`.
+- The clone has the same ids as the original. Do not start a PC with both connected.
+- Locked volumes are copied as they are and stay locked. In another PC, BitLocker can ask for its recovery key.
+- The clone goes on without the app. Copies, clones and repairs run one at a time, and the PC cannot be restarted from the menu meanwhile.
+
+We have tested this in virtual machines, with a disk laid out like that of Windows and with Debian and Fedora, which start from the clone with UEFI and with BIOS. We have not tested the start of a cloned Windows.
+
+## Network shares
+
+Rescue files and Clone disk can use a shared folder of another PC or a NAS. Choose “Network share” and write its address as `//server/share`. For NFS, write `server:/folder`. If it needs a name and a password, enter those of the share.
+
+The share stays open until the PC restarts. You can open it on the PC or in the app, and both can use it. What happens to the password is in [Security](/guide/security#the-password-of-a-network-share).
+
 ## In the app
 
-The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Rescue files, Windows crashes and Repair Linux are under “Rescue”: on Linux in the list on the left, on Android on the first page.
+The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Rescue files, Clone disk and Repair Linux are under “Rescue”: on Linux in the list on the left, on Android on the first page.
 
-You can start something in the app and watch it on the PC, or the other way round. A copy goes on when the app loses the connection, and the app shows it again when it is back.
+You can start something in the app and watch it on the PC, or the other way round. A copy or a clone goes on when the app loses the connection, and the app shows it again when it is back.
 
-Two things work differently in the app:
-
-- If a network share needs a password, start the copy on the screen of the PC. The app does not send passwords.
-- There is no “Screen”, because the rescue system has no desktop for it.
+There is no “Screen” in the app, because the rescue system has no desktop for it.
 
 If the app says that the rescue system is older than the app, [update the SD card with the flasher](/guide/getting-started#update).
 
