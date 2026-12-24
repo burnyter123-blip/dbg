@@ -27,7 +27,7 @@ The tool is made for support where everybody knows about it:
 
 - The dongle shows on its display when it presses keys or moves the mouse.
 - The agent has a window on the PC. It lists what is being done and says when somebody watches the screen. Closing it ends the session.
-- Windows asks for administrator rights as usual. The person at the PC answers.
+- The PC asks for administrator rights as usual, and the person there answers. Only for a [Linux without a desktop](/guide/bare-linux) do you enter a password in the app, which the dongle types.
 - When the dongle is unplugged, the agent ends.
 
 It does not hide, does not stay on the PC, does not work around antivirus programs and does not collect passwords. Those things will not be added.
@@ -35,5 +35,5 @@ It does not hide, does not stay on the PC, does not work around antivirus progra
 ## Limits
 
 - **Bluetooth is slow.** We measured 60 KB/s from the PC and 25 KB/s to it with one Bluetooth adapter on Linux. For files of more than one or two megabytes, a USB stick is faster.
-- **The agent needs a 64-bit PC**: Windows 10 or newer, or Linux on x86-64.
+- **The agent needs a 64-bit PC** with an Intel or AMD processor, and Windows 10 or newer or Linux. See [Supported systems](/guide/systems).
 - **There is no app for iPhone, Windows or macOS.**

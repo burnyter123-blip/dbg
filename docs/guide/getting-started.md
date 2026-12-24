@@ -45,16 +45,21 @@ The first phone or computer can pair at any time. For each further one, press th
 
 ## Start the first session
 
-The PC must be unlocked, and somebody should be sitting at it.
+Somebody must be signed in at the PC, with the desktop unlocked and in front. That person should stay there.
 
-1. In the app, open the page to start the agent. Choose Windows or Linux and the **keyboard layout of the PC**, German or US. With the wrong layout, the dongle types wrong characters.
-2. Choose “Start as administrator” or “Start”. The dongle types a short command into the Run window of the PC. You can watch it do so.
-3. If Windows asks for administrator rights, the person at the PC answers.
-4. The window of the agent opens on the PC, and the app shows the name of the PC.
+1. In the app, tap “Choose the system” and pick what the PC runs. You can search for it. If you do not know, “Not sure?” helps by what the PC shows. For some Linux systems the app also asks for the desktop.
+2. Choose the **keyboard layout of the PC**, German or US. With the wrong one the dongle types wrong characters and still presses Enter.
+3. Choose “Start as administrator” or “Start”. The dongle opens the Run window or a terminal on the PC and types a command. You can watch it do so.
+4. If the PC asks for administrator rights or a password, the person at the PC answers.
+5. The agent opens in a window on the PC, and the app shows the name of the PC.
+
+<Screenshot name="phone-systems" alt="The list of systems in the app, with a search field" is-phone />
 
 Now open the terminal, the files or the screen.
 
-On Linux this works with GNOME, KDE and Cinnamon, if the desktop mounts the drive by itself. You may be asked for a password, because Linux does not let everybody use the port of the dongle.
+[Supported systems](/guide/systems) lists what you can choose and what was tested. If the PC has no desktop, choose “Bare Linux” and follow [Linux without a desktop](/guide/bare-linux).
+
+On Linux, “Start” can also ask for a password, because Linux does not let everybody use the port of the dongle.
 
 ## End the session
 

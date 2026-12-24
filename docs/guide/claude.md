@@ -23,6 +23,7 @@ Your messages go to `api.anthropic.com`, together with the output of every comma
 
 - Every command appears in the chat and in the window on the PC.
 - Claude cannot answer the question of Windows for administrator rights. It asks you or the person at the PC.
+- Claude can start the agent on a PC with a desktop. It cannot sign in on a [text console](/guide/bare-linux). Only you can do that in the app, and Claude does not see the password.
 - It cannot see the screen until you turn on “Let Claude see the screen and use the pointer” in the settings. Everything that is visible on the screen then goes to the API. The setting applies from the next new chat. A chat holds at most 100 pictures.
 
 ## Claude Code
@@ -46,6 +47,8 @@ The server only listens on your own computer and needs the token. You can change
 | `session_open`, `session_send`, `session_read`, `session_close` | A shell that stays open |
 | `file_read`, `file_write`, `file_edit`, `file_list`, `file_stat`, `file_delete`, `file_mkdir`, `file_move` | Files |
 | `upload`, `download` | Whole files between your computer and the PC |
-| `get_status`, `set_mode`, `set_layout`, `set_msc_image` | The dongle |
-| `list_payloads`, `fire_payload`, `inject_hid` | Start commands, keys and mouse |
+| `get_status`, `set_layout`, `set_msc_image` | The dongle |
+| `list_payloads` | Searches the [supported systems](/guide/systems), and tells which one you have chosen |
+| `fire_payload` | Starts the agent on such a system |
+| `inject_hid` | Keys and mouse |
 | `screenshot`, `pointer` | The screen, if you have allowed it |

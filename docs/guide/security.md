@@ -10,7 +10,7 @@ This tool gives full control of a PC. This page explains who has it and how it i
 - **On the PC**: the agent has a window, on Linux a terminal. It shows whether the agent has administrator rights and everything that is done. It says so while the screen is being watched.
 - **Closing the window ends the session**, together with the programs that were started in it. Unplugging the dongle does the same.
 
-The start command is typed in a visible window. Windows asks for administrator rights as usual, and nothing in the tool answers that question.
+The start command is typed where everybody can see it. The PC asks for administrator rights as usual, and the person there answers. The exception is a [Linux without a desktop](/guide/bare-linux): there you enter the password in the app.
 
 ## Pairing
 
@@ -37,6 +37,18 @@ There are two layers:
 The second layer does not check who is at the other end. It relies on the paired app and the dongle, so pair with care.
 
 Key presses, mouse movements and settings go to the dongle itself. They are only protected by the first layer.
+
+## The password of a console
+
+To start the agent on a [Linux without a desktop](/guide/bare-linux), you enter the password of a user of the PC in the app. This is what happens to it:
+
+- The app sends it to the dongle, and the dongle types it. It passes through the dongle like everything that the dongle types, so only the first layer protects it on the way.
+- The app keeps it until the agent runs, for three minutes at most, because `sudo` usually asks a second time. It is not stored, neither in the app nor on the dongle.
+- It is not in the list of activities. The user name and the number of the console are.
+- Claude and Claude Code cannot see it, and they cannot start this sign-in.
+- Android takes no screenshots of the page while you enter it.
+
+Before that, the dongle types three harmless characters. They show whether the PC is really waiting for a login. If you confirm this without looking, the password can end up readable on the screen.
 
 ## What is stored
 

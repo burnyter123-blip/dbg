@@ -7,7 +7,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['docs/**', '.github/workflows/website.yml']
+    paths: ['docs/**', 'rdbg/crates/rdbg-app-core/catalog.json', '.github/workflows/website.yml']
   release:
     types: [published]
   workflow_dispatch:

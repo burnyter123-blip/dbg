@@ -52,7 +52,7 @@ If the settings cannot be used at all, the dongle starts without display, LED an
 
 Press the button on the dongle briefly and try again within 60 seconds. The display must show “Pair:”.
 
-If you have made the dongle forget its devices, also remove it from the list in the app with “Unpair”.
+If the dongle has forgotten its devices, every phone and computer that was paired before must forget it too. This is so after you have held its button for 10 seconds, and after “Erase the board first” in the flasher. In the list of the app, open the menu of the dongle, choose “Unpair” and pair again.
 
 ## The display of the dongle
 
@@ -88,11 +88,28 @@ Wait until the drive `RDBG` appears in the Explorer and start again. Some compan
 
 ### Nothing happens on Linux
 
-The start command uses Alt+F2, which GNOME, KDE and Cinnamon have. Also check that the drive is mounted. You can start the agent by hand in a terminal, from the directory of the drive:
+- Check the system and the desktop in the app. [Each desktop](/guide/systems#how-each-desktop-starts) has its own keys, and somebody may have changed them on the PC.
+- The desktop must be unlocked and in front. Click on its background and start again.
+- Small systems can lack `udisks2`, which opens the drive.
+
+Two ways work without these keys:
+
+- Choose “Bare Linux” in the app and [sign in on a text console](/guide/bare-linux).
+- Open the drive `RDBG` in the file manager of the PC, open a terminal in it and run:
 
 ```sh
 sh rdbg.sh
 ```
+
+Add `--admin` to start it with administrator rights.
+
+### The PC does not allow programs to run from the drive
+
+The agent then does not start, and nothing is copied to the PC. Some companies set this up on purpose. Ask the administrator there.
+
+### The agent needs a 64-bit PC
+
+The PC has another processor, such as ARM. The agent does not run there. Keyboard and mouse still work.
 
 ## In a session
 

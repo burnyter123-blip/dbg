@@ -51,6 +51,8 @@ export default defineConfig({
         text: 'Use',
         items: [
           { text: 'The app', link: '/guide/app' },
+          { text: 'Supported systems', link: '/guide/systems' },
+          { text: 'Linux without a desktop', link: '/guide/bare-linux' },
           { text: 'Actions', link: '/guide/actions' },
           { text: 'Claude and MCP', link: '/guide/claude' },
           { text: 'Rescue system', link: '/guide/rescue' },

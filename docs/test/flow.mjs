@@ -161,6 +161,7 @@ const cases = {
     await v.shoot('card-writing')
     await v.see('The dongle is ready')
     await v.see('3 files were written to the card')
+    assert.doesNotMatch(await v.text(), /Pair your phones and computers again/)
     await v.shoot('done')
     assert.deepEqual(await v.calls(), [
       'info', 'hash images/rescue.img', 'hash layouts/de.txt', 'hash rdbg.exe',
@@ -183,6 +184,7 @@ const cases = {
     await v.choose('.tool .erase input')
     await v.click('Erase and write')
     await v.see('The firmware is written')
+    await v.see('Pair your phones and computers again')
     assert.equal((await v.seen()).eraseAll, 1)
     assert.ok((await v.flash(...NVS)).every((byte) => byte === 0xff))
     await v.close()

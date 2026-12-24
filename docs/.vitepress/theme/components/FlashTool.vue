@@ -42,6 +42,7 @@ const progress = ref(0)
 const activity = ref('')
 const written = ref('')
 const cardResult = ref(null)
+const hasForgottenDevices = ref(false)
 
 const megabytes = (files) => Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1e6)
 const allCardFiles = computed(() => release.value?.card?.files ?? [])
@@ -158,6 +159,7 @@ async function write() {
     await device.value.restart()
     device.value = null
     cardResult.value = null
+    if (target.value === 'firmware') hasForgottenDevices.value = eraseAll.value
     go(fillsCard.value ? 4 : 5)
   } catch (error) {
     // After a download that failed the board is still connected and untouched.
@@ -192,6 +194,7 @@ function restartCard(isErased) {
 }
 function startAgain() {
   target.value = 'firmware'
+  hasForgottenDevices.value = false
   go(0)
 }
 
@@ -377,6 +380,10 @@ const canWrite = computed(
       </p>
       <p v-else-if="fillsCard">Unplug the board and plug it in again, this time without holding the button.</p>
       <p v-else>The board has confirmed the checksum of everything that was written. If its display stays dark, unplug it and plug it in again, this time without holding the button.</p>
+      <div v-if="hasForgottenDevices" class="notice">
+        <strong>Pair your phones and computers again</strong>
+        <p>The dongle has forgotten them, but they still remember the dongle. In the app of each one, open the menu of the dongle in the list, choose “Unpair” and pair again.</p>
+      </div>
       <ol class="guide">
         <li v-if="!cardResult && board.sd && written === 'firmware'">The SD card is not filled yet. Do that here with “Only the SD card”, whenever you like.</li>
         <li><a :href="withBase('/guide/getting-started#get-the-app')">Get the app</a> for your phone or Linux computer.</li>

@@ -2,7 +2,7 @@
 
 If the PC does not start any more, it can start a small Debian Linux from the dongle. The agent runs in it with all rights, so you can use the terminal, the files and Claude as usual.
 
-It works on PCs with UEFI, also with Secure Boot, and on older ones with a BIOS. It is loaded into memory and does not touch the disks of the PC. If you want to change something on a disk, you mount it yourself.
+It is loaded into memory and does not touch the disks of the PC until you work on them.
 
 It is on the SD card if “With the rescue system” was ticked when the card was filled. If not, [add it with the flasher](/guide/getting-started#update).
 
@@ -11,7 +11,7 @@ It is on the SD card if “With the rescue system” was ticked when the card wa
 1. Choose “Rescue mode” in the app and turn it on. The dongle is now a USB drive and a keyboard. A running agent ends.
 2. Restart the PC and press the key for its boot menu. The app has buttons for these keys.
 3. Choose the USB drive. It is called “rdbg service drive”.
-4. Wait. About 115 MB are loaded, which takes about two minutes. A USB hub can make it slower.
+4. Wait. Loading takes about two minutes. A USB hub can make it slower.
 5. The agent connects by itself.
 
 | Maker | Key for the boot menu |
@@ -21,24 +21,27 @@ It is on the SD card if “With the rescue system” was ticked when the card wa
 | Asus | F8 or Esc |
 | MSI | F11 |
 
-Press Esc while it loads to see its messages. The dongle stays in this mode when the PC cuts its power during the restart.
+The dongle stays in this mode when the PC cuts its power during the restart.
 
-## Use it at the PC
+## Which PCs it starts on
 
-**Alt+F2** opens a menu on the PC. Its tools only read:
+We have tested the start in virtual machines:
 
-| Tool | Command |
-|---|---|
-| This PC | `rescue pc` |
-| Disk health | `rescue health` |
-| Disks | `rescue disks` |
-| Network | `rescue network` |
-| Disk speed | `rescue speed` |
-| Memory | `rescue memory` |
-| Start entries | `rescue starts` |
-| Messages | `rescue messages` |
+- with UEFI
+- with UEFI and Secure Boot, with the signatures of Microsoft from 2011 and from 2023
+- with a legacy BIOS
+- with MBR and with GPT disks
 
-You can also run the commands in the terminal of the app. `rescue report` writes everything together. **Alt+F1** shows what is being done through the dongle.
+It has these limits:
+
+- **It needs a 64-bit processor from Intel or AMD.** It does not start on PCs with ARM, on Macs with Apple chips, with 32-bit processors or with a 32-bit UEFI.
+- **Some PCs only trust Microsoft.** If Secure Boot is set to “Microsoft only”, allow “Microsoft 3rd Party UEFI CA” in the BIOS.
+- **There is no Wi-Fi.** Use a network cable if you need the network.
+- **The memory test needs Secure Boot to be off.**
+
+::: warning BitLocker
+If you change something about Secure Boot, Windows can ask for the recovery key of BitLocker at its next start. Have the key ready before you change it.
+:::
 
 ## Your own tools
 
