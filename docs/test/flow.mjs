@@ -292,8 +292,6 @@ const cases = {
     offer()
     const v = await visit({ productId: 0x4007 })
     await v.toWriting()
-    // The usual choice does not list it.
-    await v.click('Show all ports')
     await v.see('The dongle is not in flashing mode')
     await v.close()
   },
