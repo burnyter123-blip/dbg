@@ -135,6 +135,40 @@ async fn the_simulated_rescue_system_has_the_modules() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_share_gets_the_password_and_nobody_else_sees_it() {
+    const PASSWORD: &str = "Hunter-2 \"x\" 'y'";
+    let rig = rig(244, None);
+    rig.start_agent().await;
+    let from = rig.position();
+    rig.ok("set_msc_image", json!({"image": "rescue"})).await;
+    rig.event(from, |e| e["event"] == "agent" && e["agent"]["name"] == "rescue").await;
+    let open = |user: &'static str, password: &'static str| {
+        let share = json!({"address": "//nas/it's here", "user": user, "password": password});
+        rig.core.request("share_open", share)
+    };
+    let mut refusals = vec![open("", "").await.unwrap_err()];
+    assert!(refusals[0].contains("wants a name and a password"), "{refusals:?}");
+    refusals.push(open("maria", "wrong").await.unwrap_err());
+    assert!(refusals[1].contains("did not accept"), "{refusals:?}");
+    refusals.push(open("maria", "Hunter-2\nreboot").await.unwrap_err());
+    open("maria", PASSWORD).await.unwrap();
+    let shares = rig.ok("run_command", json!({"command": "rescue-share list"})).await;
+    assert!(shares.contains("//nas/it's here\t"), "{shares}");
+    let left = rig.ok("run_command", json!({"command": "ls -R \"$(dirname \"$(command -v rescue)\")\""})).await;
+    assert!(left.contains("shares") && !left.contains("key."), "{left}");
+    let kept = "grep -r Hunter \"$(dirname \"$(command -v rescue)\")\" || echo nothing";
+    assert!(rig.ok("run_command", json!({"command": kept})).await.contains("nothing"));
+
+    assert!(rig.call("share_open", json!({"address": "//nas/x"})).await.is_err());
+    let events = rig.events.lock().unwrap();
+    // Without the command of this test that looks for it.
+    let events: Vec<_> = events.iter().filter(|e| !e.to_string().contains("grep -r")).collect();
+    let seen = format!("{events:?} {refusals:?}");
+    assert!(seen.contains("share_open") && seen.contains("maria"), "{seen}");
+    assert!(!seen.contains("Hunter") && !seen.contains("wrong"), "{seen}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn agent_survives_the_app_coming_and_going() {
     let rig = rig(244, None);
     rig.start_agent().await;

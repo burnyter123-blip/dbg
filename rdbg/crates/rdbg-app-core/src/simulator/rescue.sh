@@ -22,6 +22,8 @@ modules() {
     say module messages check "Messages" "Messages of the hardware" message-square-warning auto "Check again" "Checking" "" ""
     say module files files "Rescue files" "Rescue files" folder ask "Copy" "Copying" "" \
         "Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read."
+    say module clone clone "Clone disk" "Clone a disk" copy ask "Clone" "Cloning" "" \
+        "Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read."
     say module crashes page "Windows crashes" "Why did Windows crash" grid2x2 open "Look again" "Reading the log of Windows" "" ""
     say module repair repair "Repair Linux" "Repair a Linux that does not start" life-buoy ask "Repair" "Repairing" "" \
         "Installs its boot loader again. This is the only tool here that writes to a disk of this PC, and it asks first."
@@ -202,6 +204,107 @@ copy() {
     say ready
 }
 
+clone_disk() {
+    say step "Looking at both disks"
+    sleep 1
+    say step "Copying"
+    say total 238000000000
+    for step in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        say done $((step * 19833333333)) 1650000000 $(((12 - step) * 12)) 0
+        sleep .7
+    done
+    say step "Writing the rest to the target"
+    sleep .7
+    say final
+    say step "Finishing"
+    sleep .5
+    say step "Using the whole target"
+    sleep 1
+    say note "Windows checks the volume when it starts the first time. Let it finish."
+    say ready "The clone is ready."
+}
+
+internal=("Example SSD" "512 GB, disk 1, serial number S4EVNX0" /dev/nvme0n1)
+outer=("Example USB SSD" "2 TB, disk 3 on USB, serial number 0123AB" /dev/sdc)
+
+# The pieces before the free end, with linux at the size of $1 bytes.
+pieces() {
+    say piece nvme0n1p1 104857600 boot "FAT, 100 MB, starts the PC" 31 SYSTEM
+    say piece nvme0n1p2 300000000000 windows "NTFS, 279 GB" 64 Windows
+    say piece nvme0n1p3 "$1" linux "ext4, $2" "$3" linux
+}
+
+plan_clone() {
+    source=$1 target=$2
+    shift 2
+    case $source in
+        /dev/nvme0n1) say part Source "${internal[0]}, ${internal[1]}" hard-drive ;;
+        *) say part Source "${source##*/}, raw image on ${shared:-BACKUP}" file ;;
+    esac
+    say map "${internal[0]}, 512 GB" 512000000000
+    pieces 180000000000 "168 GB" 22
+    say piece "" 31895142400 free "Free, 30 GB" "" ""
+    if [[ $target != /dev/* ]]; then
+        say part Target "${target##*/}, a new raw image" file
+    else
+        say part "Target now" "${outer[0]}, ${outer[1]}" hard-drive
+        say map "${outer[0]}, 2 TB" 2000000000000
+        say piece sdc1 2000000000000 data "exFAT, 1.8 TB" 12 BACKUP
+        say part "Target afterwards" "" hard-drive
+        say map "${outer[0]}, 2 TB" 2000000000000
+        if [[ " $* " = *" keep-size "* ]]; then
+            pieces 180000000000 "168 GB" 22
+            say piece "" 1519895142400 free "Free, 1.4 TB" "" ""
+        else
+            pieces 1699895142400 "1.5 TB" 2
+        fi
+        say grow "Use the whole target" "linux grows from 168 GB to 1.5 TB"
+    fi
+    if [[ " $* " = *" everything "* ]]; then
+        say do "Copies every sector: 477 GB."
+    else
+        say do "Copies 222 GB: the used parts of the volumes, and everything else exactly."
+    fi
+    [[ " $* " = *" check "* ]] && say do "Compares source and target afterwards."
+    if [[ $target != /dev/* ]]; then
+        say lost "" "Write the image ${target##*/}?"
+    else
+        [[ " $* " = *" keep-size "* ]] || say do "linux grows from 168 GB to 1.5 TB."
+        say note "The clone has the same ids as the original. Do not start a PC with both connected."
+        say lost "Everything on ${outer[0]} (disk 3) will be lost." "Overwrite ${outer[0]} (disk 3)?"
+    fi
+    say agree S4EVNX0-0123AB
+}
+
+# Every share is there. One called public needs no password, and "wrong" is wrong.
+open_share() {
+    address=$1 user=$2 password=
+    if [ -n "$3" ]; then
+        IFS= read -r -t 20 password <>"$3"
+        rm -f "$3"
+    fi
+    if [ "$password" = wrong ]; then
+        say error "The share did not accept this name and password. Type them again."
+    elif [ -z "$user" ] && [[ $address != */public ]]; then
+        say error "The share wants a name and a password. Open it with them."
+    else
+        grep -qxF "$address" "$here/shares" 2>/dev/null || echo "$address" >>"$here/shares"
+        list_shares | grep -F "$address"
+    fi
+}
+
+list_shares() {
+    number=0
+    while read -r address; do
+        number=$((number + 1))
+        say share "$address" "/run/rescue-shares/$number" "1.2 TB free" open
+    done 2>/dev/null <"$here/shares"
+}
+
+make_key() {
+    key=$(mktemp -u "$here/key.XXXXXX") && mkfifo -m 600 "$key" && say key "$key"
+}
+
 mend() {
     for step in "Opening Debian GNU/Linux 13 (trixie)" "Installing GRUB" "Writing the menu of GRUB" "Saving everything"; do
         say step "$step"
@@ -212,10 +315,10 @@ mend() {
 
 work() {
     name=$1
-    case $name in files) copy ;; repair) mend ;; *) check "$name" ;; esac >"$jobs/$name/output"
+    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; *) check "$name" ;; esac >"$jobs/$name/output"
     echo ended >"$jobs/$name/state"
     case $name in
-        score | files | repair | crashes) ;;
+        score | files | clone | repair | crashes) ;;
         # Each check gives a new score, also if another one is just at it.
         *) while [[ $(start score) == running* ]]; do sleep .1; done ;;
     esac
@@ -247,6 +350,11 @@ follow() {
 start() {
     name=$1
     [ "$(cat "$jobs/$name/state" 2>/dev/null)" = running ] && { say running "$name"; return; }
+    case $name in
+        files | clone | repair)
+            grep -qx running "$jobs"/{files,clone,repair}/state 2>/dev/null &&
+                { say error "Another tool is writing now. Wait for its end, or stop it."; exit 1; } ;;
+    esac
     mkdir -p "$jobs/$name"
     : >"$jobs/$name/output"
     date +%s >"$jobs/$name/started"
@@ -260,12 +368,18 @@ start() {
 stop() {
     [ "$1" = repair ] && { say error "A repair cannot be stopped."; exit 1; }
     kill -- "-$(cat "$jobs/$1/process")"
-    say stopped 90 0 >>"$jobs/$1/output"
+    if [ "$1" = clone ]; then
+        say error "The clone was stopped."
+        say incomplete "${outer[0]} (disk 3) is not a complete clone. It has no partition table, so no PC can start from it."
+    else
+        say stopped 90 0
+    fi >>"$jobs/$1/output"
     echo stopped >"$jobs/$1/state"
 }
 
 list() {
     case $1 in
+        /run/rescue-shares/*) say folder Images 0; say file "Office PC 2026-11-02.img" 512000000000; say file readme.txt 900 ;;
         */Documents) say folder Taxes 0; say file "Letter 1.pdf" 182000; say file Old.pst 2140000000 ;;
         */Users) say folder "Anna Müller" 0; say folder Public 0 ;;
         */Users/*) say folder Desktop 0; say folder Documents 0; say folder Pictures 0; say file notes.txt 1400 ;;
@@ -287,6 +401,19 @@ case ${0##*/}.$1 in
     rescue-files.open) say place "/run/rescue/${2##*/}" ;;
     rescue-files.targets) say volume /dev/sdc1 BACKUP "exFAT, 2 TB, disk 3" readable ;;
     rescue-copy.--list) list "$2" ;;
+    rescue-share.list) list_shares ;;
+    rescue-share.key) make_key ;;
+    rescue-share.open) open_share "$2" "$3" "$4" ;;
+    rescue-clone.sources)
+        say disk "${internal[2]}" "${internal[0]}" "${internal[1]}"
+        say disk /dev/sda "Example HDD" "1 TB, disk 2, serial number WD-X1"
+        say disk "${outer[2]}" "${outer[0]}" "${outer[1]}"
+        say note "Example HDD (disk 2) is failing. Clone it before anything else." ;;
+    rescue-clone.targets)
+        say disk "${outer[2]}" "${outer[0]}" "${outer[1]}"
+        [[ $2 = /dev/* ]] && say volume /dev/sdc1 BACKUP "exFAT, 2 TB, disk 3" readable
+        say suggest "Example SSD 2026-12-24.img" ;;
+    rescue-clone.plan) shift; plan_clone "$@" ;;
     rescue-repair.find)
         say system /dev/nvme0n1p3 "Debian GNU/Linux 13 (trixie)" "disk 1, nvme0n1p3, 180 GB"
         say note "sda1 is locked, so it was not looked into." ;;

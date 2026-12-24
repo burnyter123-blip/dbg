@@ -19,6 +19,7 @@ mod mcp;
 mod payloads;
 mod pipe;
 mod screen;
+mod share;
 #[cfg(feature = "simulator")]
 pub mod simulator;
 mod text;
@@ -251,6 +252,7 @@ impl Core {
             "console_open" | "console_clear" | "console_sign_in" | "console_password" => {
                 self.console_request(method, &params).await
             }
+            "share_open" => self.open_share(&params).await,
             // The keystrokes of an action of the operator.
             "type_steps" => {
                 let work = self.type_steps(&params["steps"]);
