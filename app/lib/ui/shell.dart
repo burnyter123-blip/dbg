@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import 'action_editor.dart';
+import 'action_page.dart';
+import 'actions_page.dart';
 import 'activity_page.dart';
 import 'claude_page.dart';
 import 'connection_state.dart';
@@ -226,6 +229,9 @@ class _ShellState extends State<Shell>
     AppPage.screen => ScreenPage(isVisible: _page == AppPage.screen),
     AppPage.terminal => const TerminalPage(),
     AppPage.files => const FilesPage(),
+    AppPage.actions => const ActionsPage(),
+    AppPage.action => const ActionPage(),
+    AppPage.editor => const ActionEditor(),
     AppPage.input => InputPage(isVisible: _page == AppPage.input),
     AppPage.claude => _claude(),
     AppPage.activity => const ActivityPage(),

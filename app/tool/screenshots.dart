@@ -21,6 +21,7 @@ import 'package:rdbg_app/ui/navigation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/support/fake_backend.dart';
+import '../test/support/load_actions.dart';
 
 const _output = '../brand/screens';
 
@@ -96,6 +97,26 @@ List<ChatItem> _chat() => [
         'print a test page.',
 ];
 
+Future<void> _openOffice(WidgetTester tester, AppState state) async {
+  await tester.tap(find.text('Install Microsoft Office'));
+  await tester.pumpAndSettle();
+}
+
+/// Asks in the middle which of the apps to remove.
+Future<void> _runApps(WidgetTester tester, AppState state) async {
+  (state.backend as FakeBackend).answers['call_tool'] = (_) =>
+      'Exit code: 0\nClipchamp|Clipchamp\nBingNews|Bing News\n'
+      'Solitaire|Solitaire Collection\nXboxApp|Xbox\nPhoneLink|Phone Link\n';
+  await tester.tap(find.text('Remove preinstalled apps'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Run'));
+  await tester.pumpAndSettle();
+  for (final app in ['Clipchamp', 'Bing News', 'Solitaire Collection']) {
+    await tester.tap(find.text(app));
+  }
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() async {
     for (final (family, file) in [
@@ -130,6 +151,7 @@ void main() {
     required bool isDark,
     required AppPage page,
     bool withClaude = false,
+    Future<void> Function(WidgetTester tester, AppState state)? prepare,
   }) async {
     final size = isPhone ? const Size(400, 860) : const Size(1280, 800);
     debugDisableShadows = false;
@@ -152,7 +174,12 @@ void main() {
           : Completer<Object?>().future,
       'list_directory': (_) => [
         for (final folder in ['Desktop', 'Documents', 'Downloads', 'Pictures'])
-          {'name': folder, 'directory': true, 'size': 0, 'modified': 1791968400},
+          {
+            'name': folder,
+            'directory': true,
+            'size': 0,
+            'modified': 1791968400,
+          },
         {
           'name': 'printer-driver.exe',
           'directory': false,
@@ -192,6 +219,7 @@ void main() {
     });
     backend.emit({'event': 'agent', 'agent': _agent});
     await tester.pumpAndSettle();
+    await loadActions(tester, state);
     if (page == AppPage.claude || withClaude) {
       await state.settings.setApiKey('test-key');
       state.conversation.items.addAll(_chat());
@@ -209,9 +237,11 @@ void main() {
       await tester.tap(find.text('Open PowerShell'));
       await tester.pumpAndSettle();
     }
+    await prepare?.call(tester, state);
     // Nothing is chosen or blinks.
     FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     await save(tester, name, isPhone ? 3 : 2);
     await tester.pumpWidget(const SizedBox());
     debugDisableShadows = true;
@@ -233,6 +263,38 @@ void main() {
           isPhone: true,
           isDark: isDark,
           page: page,
+        );
+      });
+    }
+    for (final isPhone in [true, false]) {
+      final device = isPhone ? 'phone' : 'desktop';
+      testWidgets('$device actions $theme', (tester) async {
+        await show(
+          tester,
+          name: '$device-actions-$theme',
+          isPhone: isPhone,
+          isDark: isDark,
+          page: AppPage.actions,
+        );
+      });
+      testWidgets('$device action $theme', (tester) async {
+        await show(
+          tester,
+          name: '$device-action-$theme',
+          isPhone: isPhone,
+          isDark: isDark,
+          page: AppPage.actions,
+          prepare: _openOffice,
+        );
+      });
+      testWidgets('$device run $theme', (tester) async {
+        await show(
+          tester,
+          name: '$device-run-$theme',
+          isPhone: isPhone,
+          isDark: isDark,
+          page: AppPage.actions,
+          prepare: _runApps,
         );
       });
     }

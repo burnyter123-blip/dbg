@@ -67,7 +67,7 @@ fn definitions() -> Value {
         ),
         tool(
             "list_payloads",
-            "List the start payloads on the device's SD card (id, name, OS). A payload is a \
+            "List the start payloads (id, name, OS). A payload is a \
              keystroke sequence that starts the rdbg agent from the device's drive."
                 .into(),
             true,
@@ -205,16 +205,9 @@ impl Core {
                 Ok(serde_json::to_string_pretty(&status).expect("JSON value"))
             }
             "list_payloads" => {
-                let result = self.device_request(name, json!({})).await?;
-                Ok(serde_json::to_string_pretty(&result["payloads"]).expect("JSON value"))
+                Ok(serde_json::to_string_pretty(&crate::payloads::list()).expect("JSON value"))
             }
-            "fire_payload" => {
-                let id = text(arguments, "id")?;
-                self.device_request(name, json!({"id": id})).await?;
-                Ok(format!(
-                    "Typed payload `{id}`. Use list_clients with wait_s to wait for the agent."
-                ))
-            }
+            "fire_payload" => self.fire_start_payload(text(arguments, "id")?).await,
             "set_mode" => self.set(name, "os", arguments).await,
             "set_layout" => self.set(name, "layout", arguments).await,
             "set_msc_image" => self.set(name, "image", arguments).await,

@@ -1,0 +1,11 @@
+name: Show the network addresses
+description: The dongle opens a window on the PC with its network settings. Works without the agent.
+system: windows
+steps:
+  - name: Open the window
+    type:
+      - keys: win+r
+      - delay: 1000
+      - text: cmd /k ipconfig /all
+      - delay: 300
+      - keys: enter

@@ -115,13 +115,14 @@ The small amount of genuine on-device intelligence:
 
 - **HID keyboard + mouse** — an out-of-band input channel. Works when there is
   no agent, before login, and in BIOS / boot menus. Two uses:
-  - **Bootstrap payloads**: keystroke sequences that launch the agent (see §8).
+  - **Payloads**: keystroke sequences that the app sends, to launch the agent
+    (see §8) or as part of an action. The device keeps none of its own.
   - **Live HID injection**: the app sends "type / move / click"; the device
     emits HID reports. Useful on machines with broken keyboard/mouse.
 - **Mass storage (MSC)** — a virtual drive backed by the microSD, holding the
   agent binaries (and later a rescue image). Lets the agent run with no download.
 - **OS mode** (Windows / Linux) and **keyboard layout** (DE default, US
-  alternate) — selects which bootstrap payload and scancode table to use.
+  alternate) — selects which start command and scancode table to use.
 - **LCD + RGB LED** — status: mode, agent connected, BLE link, activity.
 
 ### 4.3 BLE channels
@@ -139,8 +140,8 @@ channel tag):
   can be started, hence the name. `rdbg.sh` opens a terminal and starts it.
 - `rdbg-wayland.com`: helper of the Linux agent that sees the screen on Wayland
   desktops (§5.1).
-- Bootstrap payloads + layout tables (so launch commands and keyboard layouts
-  are edited as files, not baked into firmware).
+- Layout tables (so keyboard layouts are edited as files, not baked into
+  firmware).
 - `images/rescue.img`, a small Linux to start the PC from (see *Boot mode*), and
   `tools/`, the operator's own programs for it.
 
@@ -206,13 +207,12 @@ The app drives everything through this. (The button only allows pairing and forg
 | Call | Purpose |
 |---|---|
 | `get_status` | OS mode, agent connected?, mounted MSC image, firmware version |
-| `list_payloads` | payloads on the SD card: `{id, name, os}` |
 | `set_mode(os)` | Windows / Linux |
 | `set_layout(layout)` | DE / US |
-| `fire_payload(id)` | type the selected bootstrap payload via HID |
+| `fire_payload(steps)` | type keystrokes that the app sends, via HID |
 | `inject_hid(keys \| mouse)` | live keyboard/mouse during a session |
 | `set_msc_image(agent \| rescue \| …)` | choose which virtual drive to present |
-| **events** | `agent_connected` / `agent_disconnected`, `mode_changed`, `payload_fired` |
+| **events** | `agent_connected` / `agent_disconnected`, `mode_changed` |
 
 Plus the **data channel**: an opaque byte pipe carrying the encrypted agent↔app
 stream. The device does not look inside it.
@@ -242,23 +242,21 @@ control: the device answers only once it has room for the bytes.
 **Control messages**: `u16 BE length | UTF-8 JSON` (at most 4096 bytes of JSON),
 split over as many writes / notifications as the MTU needs, in both directions.
 
-- Request `{"id":1,"method":"fire_payload","params":{"id":"win-run"}}`
+- Request `{"id":1,"method":"set_mode","params":{"os":"linux"}}`
 - Reply `{"id":1,"result":{…}}` or `{"id":1,"error":"text"}`
 - Event `{"event":"agent_connected"}`
 
 | Method | Params | Result |
 |---|---|---|
 | `get_status` | – | `{"os","layout","agent_connected","msc_image","firmware","sd_present"}` |
-| `list_payloads` | – | `{"payloads":[{"id","name","os"}]}` |
 | `set_mode` | `{"os":"windows"\|"linux"}` | `{}` |
 | `set_layout` | `{"layout":"de"\|"us"}` | `{}` |
-| `fire_payload` | `{"id"}` | `{}` once typed |
+| `fire_payload` | `{"steps":[…]}`, 1 to 32 of `{"keys":["win","r"]}`, `{"text":"…"}`, `{"delay":500}` | `{}` once typed |
 | `inject_hid` | one of `{"text":"…"}`, `{"keys":["ctrl","alt","delete"]}` (a chord), `{"mouse":{"dx","dy","wheel","buttons"}}`, `{"pointer":{"x","y","wheel","buttons"}}` | `{}` |
 | `set_msc_image` | `{"image":"agent"\|"none"\|name}` | `{}` |
 
-Events: `agent_connected`, `agent_disconnected`, `mode_changed` (`os`, `layout`),
-`payload_fired` (`id`). `agent_connected` means the agent has the CDC port open
-(DTR set).
+Events: `agent_connected`, `agent_disconnected`, `mode_changed` (`os`, `layout`).
+`agent_connected` means the agent has the CDC port open (DTR set).
 
 Details both sides rely on:
 
@@ -275,6 +273,9 @@ Details both sides rely on:
   a pointer needs `x` and `y`.
 - Pointer `x` and `y` go from 0 to 32767 over the whole desktop.
 - Text and payloads are refused while Caps Lock is on at the PC.
+- A payload is checked as a whole before the first key is pressed. Nothing may
+  follow Ctrl+Shift+Enter, which asks for administrator rights: the person at the
+  PC answers. The app sends longer sequences in parts.
 - A named drive image is `images/NAME.img` on the card and turns the boot mode on.
 
 **Link reset.** A serial line does not tell the agent that the app came or went.
@@ -350,8 +351,8 @@ last screenshot. Elevation prompts stay with the human at the machine.
 
 ## 8. Bootstrap sequences
 
-The operator picks OS + payload in the app and calls `fire_payload`. The device
-types, via HID (scancodes mapped through the selected layout — **DE default**):
+The start commands are part of the app (`rdbg-app-core/payloads`). The operator
+picks one and the app sends its steps with `fire_payload`. The device types, via HID (scancodes mapped through the selected layout — **DE default**):
 
 - **Windows**: `Win+R` → a one-liner (in a visible window) that locates the
   removable drive by volume label and runs `rdbg.exe` from it. With `--admin`
@@ -365,7 +366,7 @@ The agent then auto-detects the CDC port by VID/PID and connects over the data
 pipe. On unplug, the drive and serial port vanish and the agent exits.
 
 **Keyboard-layout note:** HID sends scancodes that the OS maps through the active
-layout. A US-oriented payload mistypes on a German layout. Payloads are kept
+layout. A US-oriented payload mistypes on a German layout. Start commands are kept
 short and the layout tables (DE default, US alternate) live on the SD card.
 
 ---
@@ -411,7 +412,7 @@ short and the layout tables (DE default, US alternate) live on the SD card.
   serial mode; prove agent↔controller over a local PTY/pipe.
 - **Phase 1 — device firmware.** USB composite (HID + MSC + CDC) + BLE; dumb data
   pipe + control channel; prove agent↔BLE↔app.
-- **Phase 2 — bootstrap.** HID payloads (Win+R, Alt+F2) from SD; MSC serving the
+- **Phase 2 — bootstrap.** HID payloads (Win+R, Alt+F2) from the app; MSC serving the
   agent; `fire_payload` from the app; DE layout; LCD status.
 - **Phase 3 — the app.** Flutter UI + internal API + MCP server (Linux HTTP +
   in-process; Android in-process) + embedded AI; live HID.

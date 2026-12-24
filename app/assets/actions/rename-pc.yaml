@@ -1,0 +1,21 @@
+name: Rename the PC
+description: Gives a Windows PC a new name.
+system: windows
+admin: true
+inputs:
+  - id: name
+    label: New name
+    hint: Up to 15 letters, digits and -
+  - id: restart
+    label: Restart when it is done
+    type: checkbox
+    hint: The name applies after a restart
+steps:
+  - name: Rename the PC
+    run: |
+      if ($name -notmatch '^(?!\d+$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,13}[A-Za-z0-9])?$') { throw "`"$name`" cannot be the name of a PC." }
+      Rename-Computer -NewName $name -Force -WarningAction SilentlyContinue
+      "The PC is called $name after the next restart."
+  - name: Restart the PC
+    when: restart
+    run: shutdown /r /t 5

@@ -55,14 +55,6 @@ fn is_key(name: &str) -> bool {
         || name.strip_prefix('f').and_then(|n| n.parse().ok()).is_some_and(|n| (1..=12).contains(&n))
 }
 
-/// Those of the card in `sdcard/`.
-const PAYLOADS: [(&str, &str, &str); 4] = [
-    ("linux-run", "Start the agent (Alt+F2)", "linux"),
-    ("linux-run-admin", "Start the agent as administrator (Alt+F2)", "linux"),
-    ("windows-run", "Start the agent (Win+R)", "windows"),
-    ("windows-run-admin", "Start the agent as administrator (Win+R)", "windows"),
-];
-
 enum ToAgent {
     Write(u64, Vec<u8>),
     Reset,
@@ -213,14 +205,6 @@ impl Simulator {
         };
         match method {
             "get_status" => return Ok(self.status.lock().unwrap().clone()),
-            "list_payloads" => {
-                let count = if self.options.sd_card { PAYLOADS.len() } else { 0 };
-                let payloads: Vec<Value> = PAYLOADS[..count]
-                    .iter()
-                    .map(|(id, name, os)| json!({"id": id, "name": name, "os": os}))
-                    .collect();
-                return Ok(json!({"payloads": payloads}));
-            }
             "set_mode" => {
                 let os = choice("os", &["windows", "linux"])?;
                 self.status.lock().unwrap()["os"] = json!(os);
@@ -244,24 +228,20 @@ impl Simulator {
             }
             "fire_payload" => {
                 self.check_caps_lock()?;
-                if !self.options.sd_card {
-                    return Err("there is no SD card with payloads".to_string());
+                let steps = params["steps"].as_array().filter(|steps| (1..=32).contains(&steps.len()));
+                let steps = steps.ok_or("steps must be a list of 1 to 32 steps")?;
+                let texts: Vec<&str> = steps.iter().filter_map(|step| step["text"].as_str()).collect();
+                if !texts.is_empty() && !self.options.sd_card {
+                    return Err("there is no SD card with keyboard layouts".to_string());
                 }
-                let id = choice("id", &PAYLOADS.map(|(id, ..)| id))?;
-                let os = self.status.lock().unwrap()["os"].clone();
-                match PAYLOADS.iter().find(|payload| payload.0 == id).unwrap().2 {
-                    "windows" if os != "windows" => {
-                        return Err("this payload is for Windows, but the device is set to Linux".into());
-                    }
-                    "linux" if os != "linux" => {
-                        return Err("this payload is for Linux, but the device is set to Windows".into());
-                    }
-                    _ => {}
+                for step in steps {
+                    let delay = step["delay"].as_u64().unwrap_or(0);
+                    tokio::time::sleep(Duration::from_millis(delay.min(400))).await;
                 }
-                tokio::time::sleep(Duration::from_millis(400)).await;
-                log(format!("typed payload {id}"));
-                self.notify(&json!({"event": "payload_fired", "id": id}));
-                self.start_agent();
+                log(format!("typed {}", params["steps"]));
+                if texts.iter().any(|text| text.contains("rdbg.")) {
+                    self.start_agent();
+                }
             }
             "inject_hid" => match params.as_object().and_then(|input| input.iter().next()) {
                 Some((kind, Value::Array(keys))) if kind == "keys" => {

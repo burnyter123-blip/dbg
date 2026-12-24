@@ -1,0 +1,36 @@
+name: Repair Windows files
+description: Checks the files of Windows and replaces damaged ones. Takes 10 to 40 minutes.
+system: windows
+admin: true
+inputs:
+  - id: disk
+    label: Check the disk as well
+    type: checkbox
+    hint: Only looks for errors and does not change the disk
+steps:
+  - name: Check the disk
+    when: disk
+    timeout: 30
+    may_fail: true
+    run: |
+      Repair-Volume -DriveLetter $env:SystemDrive[0] -Scan
+  - name: Repair the source files
+    timeout: 60
+    run: |
+      $result = Repair-WindowsImage -Online -RestoreHealth
+      "State: $($result.ImageHealthState)"
+  - name: Repair the system files
+    timeout: 60
+    run: |
+      $output = (sfc /scannow) -replace "`0", '' | Where-Object { $_.Trim() }
+      $output | Select-Object -Last 3
+      exit 0
+  - name: Restart
+    ask:
+      - id: restart
+        label: Restart the PC now
+        type: checkbox
+        hint: This ends the connection to the agent
+  - name: Restart the PC
+    when: restart
+    run: shutdown /r /t 5

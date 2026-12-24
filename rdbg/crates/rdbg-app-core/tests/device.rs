@@ -48,6 +48,18 @@ async fn device_tools() {
         .collect();
     assert_eq!(typed, long);
 
+    let steps = json!([{"keys": ["win", "r"]}, {"text": "a".repeat(300)}, {"delay": 1}]);
+    rig.core
+        .request("type_steps", json!({"steps": steps}))
+        .await
+        .unwrap();
+    let typed: Vec<String> = rig.log.lock().unwrap()[log.len()..].to_vec();
+    assert_eq!(typed.len(), 2, "{typed:?}");
+    assert!(
+        typed[0].starts_with(r#"typed [{"keys":["win","r"]},{"text":"aaa"#),
+        "{typed:?}"
+    );
+
     // Without an agent, agent tools say what to do.
     let error = rig.call("run_command", json!({"command": "true"})).await.unwrap_err();
     assert!(error.contains("fire_payload"), "{error}");
@@ -294,10 +306,20 @@ async fn refusals_of_the_device_reach_the_caller() {
     let refused = rig.call("fire_payload", json!({"id": "windows-run"})).await.unwrap_err();
     assert_eq!(refused, "this payload is for Windows, but the device is set to Linux");
 
-    let rig = rig_with(Options { payload: 244, bytes_per_second: None, sd_card: false });
-    let refused = rig.call("fire_payload", json!({"id": "linux-run"})).await.unwrap_err();
-    assert_eq!(refused, "there is no SD card with payloads");
-    let refused = rig.call("inject_hid", json!({"text": "a"})).await.unwrap_err();
+    let rig = rig_with(Options {
+        payload: 244,
+        bytes_per_second: None,
+        sd_card: false,
+    });
+    let refused = rig
+        .call("fire_payload", json!({"id": "linux-run"}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused, "there is no SD card with keyboard layouts");
+    let refused = rig
+        .call("inject_hid", json!({"text": "a"}))
+        .await
+        .unwrap_err();
     assert_eq!(refused, "there is no SD card with keyboard layouts");
     rig.ok("inject_hid", json!({"keys": ["win", "r"]})).await;
 }

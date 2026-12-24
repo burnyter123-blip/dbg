@@ -20,7 +20,8 @@ endforeach()
 
 get_filename_component(card ${CMAKE_CURRENT_SOURCE_DIR}/../../sdcard/card ABSOLUTE)
 target_compile_definitions(test_bootstrap PRIVATE CARD="${card}")
-target_compile_definitions(test_layout PRIVATE CARD="${card}")
+get_filename_component(payloads ${CMAKE_CURRENT_SOURCE_DIR}/../../rdbg/crates/rdbg-app-core/payloads ABSOLUTE)
+target_compile_definitions(test_layout PRIVATE CARD="${card}" PAYLOADS="${payloads}")
 # Decodes the key strokes with the keymaps of a real desktop.
 find_library(xkbcommon xkbcommon REQUIRED)
 target_link_libraries(test_layout ${xkbcommon})

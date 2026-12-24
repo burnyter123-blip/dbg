@@ -35,25 +35,6 @@ static const char *get_status(control_t *control, int params, json_writer_t *res
     return NULL;
 }
 
-static const char *list_payloads(control_t *control, int params, json_writer_t *result)
-{
-    (void)params;
-    size_t count = control->operations.list_payloads(control->operations.context, control->payloads,
-                                                     CONTROL_MAX_PAYLOADS);
-    assert(count <= CONTROL_MAX_PAYLOADS);
-    json_write(result, "{\"payloads\":[");
-    for (size_t i = 0; i < count; i++) {
-        const payload_info_t *payload = &control->payloads[i];
-        json_write(result, "%s{\"id\":", i > 0 ? "," : "");
-        json_write_string(result, payload->id);
-        json_write(result, ",\"name\":");
-        json_write_string(result, payload->name);
-        json_write(result, ",\"os\":\"%s\"}", os_name(payload->os));
-    }
-    json_write(result, "]}");
-    return NULL;
-}
-
 static const char *set_mode(control_t *control, int params, json_writer_t *result)
 {
     (void)result;
@@ -83,11 +64,8 @@ static const char *set_layout(control_t *control, int params, json_writer_t *res
 static const char *fire_payload(control_t *control, int params, json_writer_t *result)
 {
     (void)result;
-    const char *id = string_param(control, params, "id");
-    if (id == NULL) {
-        return "id must be a string";
-    }
-    return control->operations.fire_payload(control->operations.context, id);
+    return control->operations.fire_payload(control->operations.context, &control->json,
+                                            json_member(&control->json, params, "steps"));
 }
 
 static const char *inject_text(control_t *control, int token)
@@ -190,9 +168,8 @@ static const struct {
     const char *method;
     handler_t handle;
 } HANDLERS[] = {
-    {"get_status", get_status}, {"list_payloads", list_payloads}, {"set_mode", set_mode},
-    {"set_layout", set_layout}, {"fire_payload", fire_payload},   {"inject_hid", inject_hid},
-    {"set_msc_image", set_msc_image},
+    {"get_status", get_status},     {"set_mode", set_mode},     {"set_layout", set_layout},
+    {"fire_payload", fire_payload}, {"inject_hid", inject_hid}, {"set_msc_image", set_msc_image},
 };
 
 static handler_t find_handler(const char *method)

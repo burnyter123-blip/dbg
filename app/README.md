@@ -33,11 +33,52 @@ commands on this computer.** With the simulator compiled in,
 - `lib/screen`: the live view of the client's screen: what part of it is asked
   for, where a position in the picture lies on the screen, and the pointer.
 - `lib/assistant`: the Messages API and the tool loop.
+- `lib/actions`: the format of actions, DuckyScript import, and what runs them.
+  The included actions are in `assets/actions`.
 - `lib/ui`: `Shell` holds the pages: one after the other below 860 px and on
   phones, next to a list and the chat with Claude in larger windows. `frame.dart`
   is what every page has in common, `theme.dart` the colours and letters.
 - `tool/icons.py`: builds the icon font and `lib/ui/icons.dart` from Lucide. An
   icon that is not in its list is not in the app.
+
+## Actions
+
+An action is a YAML file: questions, then steps.
+
+    name: Install a program
+    description: Shown below the name.
+    system: windows                # or linux; without it, both
+    admin: true                    # the agent must have administrator rights
+    inputs:
+      - id: program                # a variable of the scripts
+        label: Which one?
+        type: select               # text, number, checkbox, select, multiselect
+        options: {7zip.7zip: 7-Zip, VideoLAN.VLC: VLC}
+    steps:
+      - name: Install it
+        run: winget install --id $program --exact
+        timeout: 20                # minutes, 10 without it
+      - ask:                       # questions in the middle
+          - {id: again, label: Restart now, type: checkbox, required: false}
+      - pause: Close all programs on the PC.
+        when: again
+      - run: Restart-Computer
+        when: again
+
+- `run` needs the agent. The shell is PowerShell on Windows and `sh` on Linux;
+  `shell: cmd` gets no variables. `save: found` keeps the output, and
+  `options: {from: found}` offers its lines (`value|label`). `may_fail: true` goes
+  on after an error.
+- `type` uses the keyboard of the dongle and works without the agent:
+  `- type: [{keys: win+r}, {delay: 500}, {text: "ping {{host}}"}, {keys: enter}]`.
+- `when` takes `name`, `not name`, `name == value`, `name != value` and
+  `name has value`.
+- Answers are variables with their quotes in place, so they never become commands.
+
+DuckyScript (Flipper Zero, Rubber Ducky) is converted when it is added. `DEFINE`
+becomes a question, and a line without a counterpart becomes a pause that shows it.
+Where Windows or `sudo` asks for administrator rights, the action waits for the
+person at the PC, also when the script would have answered.
 
 ## The screen of the client
 

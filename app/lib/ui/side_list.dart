@@ -151,7 +151,11 @@ class _PageLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final palette = context.palette;
-    final isOpen = Pages.of(context).page == page;
+    final shown = Pages.of(context).page;
+    final isOpen =
+        shown == page ||
+        page == AppPage.actions &&
+            (shown == AppPage.action || shown == AppPage.editor);
     final color = page.isUsefulIn(state) ? palette.ink : palette.mute;
     return Semantics(
       selected: isOpen,

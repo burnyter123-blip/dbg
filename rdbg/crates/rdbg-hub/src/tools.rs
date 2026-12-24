@@ -2,7 +2,7 @@
 
 use crate::Hub;
 use crate::client::{Client, SessionOutput};
-use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex};
+use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex, readable_errors};
 use rdbg_proto::{Request, Response};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -394,7 +394,8 @@ async fn run_command(client: &Arc<Client>, args: &Value) -> Result<String, Strin
         }
     };
     let (stdout, stderr) = (&result.output.stdout, &result.output.stderr);
-    if stdout.is_empty() && stderr.is_empty() {
+    let errors = readable_errors(&stderr.render());
+    if stdout.is_empty() && errors.is_empty() {
         out.push_str("(no output)\n");
     }
     if !stdout.is_empty() {
@@ -403,9 +404,9 @@ async fn run_command(client: &Arc<Client>, args: &Value) -> Result<String, Strin
             out.push('\n');
         }
     }
-    if !stderr.is_empty() {
+    if !errors.is_empty() {
         out.push_str("--- stderr ---\n");
-        out.push_str(&stderr.render());
+        out.push_str(&errors);
     }
     Ok(out)
 }

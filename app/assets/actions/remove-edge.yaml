@@ -1,0 +1,54 @@
+name: Remove Microsoft Edge
+description: >-
+  Uninstalls Edge with its own uninstaller and can install another browser
+  first. Microsoft allows this in the European Economic Area only. Elsewhere,
+  Edge usually refuses.
+system: windows
+admin: true
+inputs:
+  - id: browser
+    label: Install another browser first
+    type: select
+    default: Mozilla.Firefox
+    options:
+      Mozilla.Firefox: Firefox
+      Google.Chrome: Chrome
+      Brave.Brave: Brave
+      none: No, one is already there
+  - id: shortcuts
+    label: Remove shortcuts that are left over
+    type: checkbox
+    default: true
+steps:
+  - name: Install the browser
+    when: browser != none
+    timeout: 20
+    run: |
+      if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        throw 'winget is missing. Install "App Installer" from the Microsoft Store, or skip this step.'
+      }
+      winget install --id $browser --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements
+      # It is already there, without a newer version.
+      if ($LASTEXITCODE -notin 0, -1978335189, -1978335135) { throw "winget ended with $LASTEXITCODE." }
+      exit 0
+  - name: Save open work
+    pause: Edge closes now. Make sure that nothing important is open in it.
+  - name: Uninstall Edge
+    run: |
+      $programs = ${env:ProgramFiles(x86)}
+      $setup = Get-ChildItem "$programs\Microsoft\Edge\Application\*\Installer\setup.exe" -ErrorAction SilentlyContinue |
+        Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+      if (-not $setup) { 'Edge is not installed.'; exit 0 }
+      Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+      $run = Start-Process $setup.FullName -ArgumentList '--uninstall --system-level --force-uninstall' -Wait -PassThru
+      if (Test-Path "$programs\Microsoft\Edge\Application\msedge.exe") {
+        throw "Edge refused with $($run.ExitCode). Outside the European Economic Area, Microsoft does not allow to remove it."
+      }
+      'Edge is removed.'
+  - name: Remove shortcuts
+    when: shortcuts
+    run: |
+      $places = [Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('Desktop'),
+        [Environment]::GetFolderPath('CommonPrograms')
+      $places | ForEach-Object { Join-Path $_ 'Microsoft Edge.lnk' } | Where-Object { Test-Path $_ } | Remove-Item -Force
+      'Done.'

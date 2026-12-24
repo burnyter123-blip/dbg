@@ -31,8 +31,8 @@ ctest --test-dir build_host --output-on-failure
 ```
 
 They need `libxkbcommon-dev`: `test_layout` decodes the key strokes with the
-keymaps of a Linux desktop. `build_host/test_bootstrap linux-run linux de` prints
-the key strokes of a payload. `build_host/test_screen DIRECTORY` also writes the LCD screens as images.
+keymaps of a Linux desktop. `build_host/test_bootstrap FILE de` prints the key
+strokes of a payload from `../rdbg/crates/rdbg-app-core/payloads`. `build_host/test_screen DIRECTORY` also writes the LCD screens as images.
 
 ## SD card
 
@@ -46,15 +46,10 @@ in `../sdcard/card`; the script adds the agents from `../rdbg/dist` (or `$AGENTS
 
 - `layouts/de.txt`, `layouts/us.txt`: which keys print a character. The format
   is explained in the files. Text with a character that is not listed is refused.
-- `payloads/ID.json`: `name`, `os` and up to 16 `steps`, each one of
-  `{"keys": ["win", "r"]}`, `{"text": "..."}`, `{"delay": 500}`. At most 2047
-  bytes. A payload is checked as a whole before the first key is pressed, and
-  Enter is only allowed as the last step: prompts that follow are answered by
-  the person at the PC. A Windows Run command has at most 259 characters.
 - `rdbg.sh`: opens a terminal on Linux and starts the agent in it.
 - `rdbg-linux.com`: the same file as `rdbg`. Linux desktops only let files named
   `.exe`, `.com` or `.bat` run from a FAT drive.
 - Extra drives for `set_msc_image` are raw images in `images/NAME.img`.
 
-The device reads payloads anew each time, but a layout only once: restart it
-after changing the card.
+The device reads a layout only once: restart it after changing the card. What it
+types to start the agent comes from the app.

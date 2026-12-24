@@ -57,7 +57,8 @@ String sourceOf(ActivityEntry entry) => switch (entry.source) {
 
 String titleOf(ActivityEntry entry) {
   if (entry.arguments case {'command': final String command}) {
-    return command.trim().split('\n').first;
+    // The first line of an action's script names it.
+    return command.trim().split('\n').first.replaceFirst(RegExp('^# '), '');
   }
   final step = describeStep(
     entry.tool,

@@ -95,6 +95,10 @@ String describeArguments(Map<String, Object?> arguments) => [
       words: now('Starting the agent', 'Started the agent'),
       object: '',
     ),
+    'type_steps' => (
+      words: now('Typing an action', 'Typed an action'),
+      object: '',
+    ),
     'set_mode' => (words: 'System:', object: text('os')),
     'set_layout' => (words: 'Keyboard layout:', object: text('layout')),
     'set_msc_image' => (words: 'Drive:', object: text('image')),

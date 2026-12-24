@@ -1,0 +1,18 @@
+name: Fix printing
+description: Empties the print queue and starts the print service again.
+system: windows
+admin: true
+steps:
+  - name: Look for waiting documents
+    run: |
+      Get-Printer | Select-Object Name, PrinterStatus, JobCount | Format-Table -AutoSize | Out-String -Width 100
+  - name: Before the queue is emptied
+    pause: All documents that wait to be printed are deleted, those of other people too. Continue?
+  - name: Empty the queue
+    run: |
+      Stop-Service Spooler -Force
+      Remove-Item "$env:SystemRoot\System32\spool\PRINTERS\*" -Force -ErrorAction SilentlyContinue
+      Start-Service Spooler
+      "The print service is $((Get-Service Spooler).Status)."
+  - name: Test it
+    pause: Print a test page on the PC.

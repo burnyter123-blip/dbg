@@ -1,0 +1,93 @@
+name: Install Microsoft Office
+description: >-
+  Downloads Office from Microsoft and installs it. You need a license or an
+  account for the version that you choose.
+system: windows
+admin: true
+inputs:
+  - id: edition
+    label: Version
+    type: select
+    default: O365ProPlusRetail
+    options:
+      O365ProPlusRetail: Microsoft 365 for companies (Apps for enterprise)
+      O365BusinessRetail: Microsoft 365 Business
+      O365HomePremRetail: Microsoft 365 Family or Personal
+      Home2024Retail: Office Home 2024
+      HomeBusiness2024Retail: Office Home & Business 2024
+      ProPlus2024Volume: Office LTSC Professional Plus 2024 (volume license)
+  - id: language
+    label: Language
+    type: select
+    default: MatchOS
+    options:
+      MatchOS: The language of Windows
+      de-de: German
+      en-us: English
+      fr-fr: French
+      es-es: Spanish
+      it-it: Italian
+  - id: programs
+    label: Programs
+    type: multiselect
+    default: [Word, Excel, PowerPoint, Outlook, OneNote]
+    options: [Word, Excel, PowerPoint, Outlook, OneNote, Access]
+  - id: extras
+    label: Also install
+    type: multiselect
+    required: false
+    options:
+      Teams: Teams
+      Groove: OneDrive
+steps:
+  - name: Look for an Office that is already there
+    save: installed
+    run: |
+      Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -match '^Microsoft (Office|365)' } |
+        Select-Object -ExpandProperty DisplayName -Unique
+  - name: Decide about the old Office
+    when: installed
+    pause: |-
+      This is already installed:
+      {{installed}}
+
+      Two versions can get in each other's way. Uninstall the old one in the Windows settings first, or continue to install the new one over it.
+  - name: Download the installer
+    run: |
+      $folder = Join-Path $env:TEMP 'rdbg-office'
+      New-Item -ItemType Directory -Force $folder | Out-Null
+      $setup = Join-Path $folder 'setup.exe'
+      [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+      Invoke-WebRequest -UseBasicParsing 'https://officecdn.microsoft.com/pr/wsus/setup.exe' -OutFile $setup
+      $signature = Get-AuthenticodeSignature $setup
+      if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        Remove-Item $setup
+        throw 'The installer is not signed by Microsoft.'
+      }
+      'Downloaded and checked.'
+  - name: Install Office
+    timeout: 60
+    run: |
+      $folder = Join-Path $env:TEMP 'rdbg-office'
+      $channel = if ($edition -like '*Volume') { 'PerpetualVL2024' } else { 'Current' }
+      $all = 'Word', 'Excel', 'PowerPoint', 'Outlook', 'OneNote', 'Access', 'Publisher', 'Teams', 'Groove'
+      $without = $all + 'Lync' + 'OutlookForWindows' | Where-Object { $programs -notcontains $_ -and $extras -notcontains $_ }
+      $excluded = ($without | ForEach-Object { "<ExcludeApp ID=`"$_`" />" }) -join ''
+      $fallback = if ($language -eq 'MatchOS') { ' Fallback="en-us"' }
+      $file = Join-Path $folder 'office.xml'
+      Set-Content -Encoding UTF8 $file @"
+      <Configuration>
+        <Add OfficeClientEdition="64" Channel="$channel">
+          <Product ID="$edition"><Language ID="$language"$fallback />$excluded</Product>
+        </Add>
+        <Display Level="None" AcceptEULA="TRUE" />
+      </Configuration>
+      "@
+      $setup = Start-Process (Join-Path $folder 'setup.exe') -ArgumentList '/configure', "`"$file`"" -Wait -PassThru
+      if ($setup.ExitCode -ne 0) { throw "The Office installer ended with $($setup.ExitCode)." }
+      Remove-Item -Recurse $folder
+      'Office is installed.'
+  - name: Sign in
+    pause: Open Word on the PC and sign in, or enter the product key. Office works only for a short time without it.

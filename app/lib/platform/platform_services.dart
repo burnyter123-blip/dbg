@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' as selector;
+import 'package:path_provider/path_provider.dart';
 
 import '../link/bluez_link.dart';
 import '../link/device_link.dart';
@@ -38,6 +39,9 @@ abstract interface class PlatformServices {
 
   /// Where the operator can grant a permission that was denied.
   Future<void> openAppSettings();
+
+  /// Where the app keeps files of its own.
+  Future<Directory> dataDirectory();
 
   /// Opens a web page in the operator's browser, for signing in to Claude.
   Future<void> openUrl(Uri url);
@@ -107,6 +111,9 @@ class LinuxServices implements PlatformServices {
 
   @override
   Future<void> openAppSettings() async {}
+
+  @override
+  Future<Directory> dataDirectory() => getApplicationSupportDirectory();
 
   @override
   Future<void> openUrl(Uri url) async {

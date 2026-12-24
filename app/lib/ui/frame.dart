@@ -221,7 +221,7 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
       return Column(
         children: [
           for (final page in AppPage.values)
-            if (page != AppPage.start &&
+            if (!AppPage.inner.contains(page) &&
                 (page != AppPage.device ||
                     state.device != null && state.status != null))
               LineButton(

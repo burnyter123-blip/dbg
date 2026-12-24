@@ -31,8 +31,8 @@ class ScreenPicture {
 
 /// What the app needs from the Rust core.
 abstract interface class Backend {
-  /// JSON events: `device`, `agent`, `activity`, `payload_fired`,
-  /// `device_problem`, `link_broken`, `screen`, `screen_ended`.
+  /// JSON events: `device`, `agent`, `activity`, `device_problem`,
+  /// `link_broken`, `screen`, `screen_ended`.
   Stream<Map<String, Object?>> get events;
 
   /// The live view, between `screen_start` and `screen_stop`.

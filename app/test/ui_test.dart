@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rdbg_app/platform/app_window.dart';
 
 import 'support/fake_backend.dart';
+import 'support/load_actions.dart';
 
 class _Link implements DeviceLink {
   final _closed = Completer<void>();
@@ -247,6 +248,7 @@ void main() {
   });
 
   const pages = [
+    AppPage.actions,
     AppPage.terminal,
     AppPage.files,
     AppPage.screen,
@@ -288,6 +290,131 @@ void main() {
     expect(find.text('Connecting to agent'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     expect(find.text('No agent'), findsOneWidget);
+  });
+
+  group('actions', () {
+    const source = '''
+name: Greet
+inputs:
+  - {id: who, label: Who}
+  - {id: loud, label: Loud, type: checkbox}
+steps:
+  - {name: Say it, run: echo}
+  - name: Choose
+    ask:
+      - {id: ways, label: Ways, type: multiselect, options: [One, Two, Three]}
+  - {name: End, pause: "{{who}} has heard it."}
+''';
+
+    Future<void> press(WidgetTester tester, String text) async {
+      await reveal(tester, find.text(text).last);
+      await tester.tap(find.text(text).last);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    for (final (name, size) in [('phone', _phone), ('desktop', _desktop)]) {
+      testWidgets('ask, run and wait at $name width', (tester) async {
+        await start(tester, size);
+        await connect(tester);
+        await loadActions(tester, state);
+        state.actions.save(source);
+        await open(tester, AppPage.actions);
+        await press(tester, 'Greet');
+        await press(tester, 'Run');
+        expect(state.run, null);
+        expect(find.text('Fill this in.'), findsOne);
+        await tester.enterText(find.byType(TextField).last, 'Maria');
+        await press(tester, 'Loud');
+        backend.answers['call_tool'] = (_) => 'Exit code: 5\nno voice\n';
+        await press(tester, 'Run');
+        expect(find.text('A step has failed'), findsOne);
+        expect(find.textContaining('no voice'), findsOne);
+        backend.answers['call_tool'] = (_) => 'Exit code: 0\nhello\n';
+        await press(tester, 'Try again');
+        expect(
+          (backend.sent('call_tool').last['arguments']! as Map)['command'],
+          contains("\$who = 'Maria'\n\$loud = \$true"),
+        );
+        expect(find.text('hello'), findsOne);
+        // Faster than the next frame.
+        await reveal(tester, find.text('Two'));
+        await tester.tap(find.text('One'));
+        await tester.tap(find.text('Three'));
+        await press(tester, 'Continue');
+        expect(state.run!.values['ways'], ['One', 'Three']);
+        expect(find.text('Maria has heard it.'), findsOne);
+        await open(tester, AppPage.files);
+        await open(tester, AppPage.actions);
+        expect(find.text('waits for you'), findsOne);
+        await press(tester, 'waits for you');
+        await press(tester, 'Continue');
+        expect(find.text('Done'), findsOne);
+        await press(tester, 'Close');
+        expect(find.text('Included'), findsOne);
+      });
+    }
+
+    testWidgets('say what is missing', (tester) async {
+      await start(tester, _desktop);
+      await connect(tester, withAgent: false);
+      await loadActions(tester, state);
+      await open(tester, AppPage.actions);
+      await press(tester, 'Fix printing');
+      expect(find.textContaining('needs the rdbg agent'), findsOne);
+      final run = find.widgetWithText(FilledButton, 'Run');
+      expect(tester.widget<FilledButton>(run).onPressed, null);
+      backend.emit({
+        'event': 'device',
+        'status': {..._status},
+      });
+      backend.emit({'event': 'agent', 'agent': _agent});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('needs administrator rights'), findsOne);
+      expect(tester.widget<FilledButton>(run).onPressed, null);
+    });
+
+    testWidgets('can be written, changed and deleted', (tester) async {
+      await start(tester, _phone);
+      await connect(tester);
+      await loadActions(tester, state);
+      await open(tester, AppPage.actions);
+      await tester.tap(find.byTooltip('Add an action'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Write or paste one'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'name: x');
+      await press(tester, 'Save');
+      expect(state.actions.own, isEmpty);
+      expect(find.byType(TextField), findsOne);
+      await tester.enterText(
+        find.byType(TextField),
+        'REM Title: Look\nGUI r\nSTRING powershell -w hidden\nENTER',
+      );
+      await press(tester, 'Save');
+      expect(state.actions.own.single.name, 'Look');
+      expect(find.textContaining('Look at the steps before'), findsOne);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      expect(state.actions.own, isEmpty);
+      expect(find.text('Included'), findsOne);
+    });
+
+    testWidgets('a link can be entered', (tester) async {
+      await start(tester, _phone);
+      await connect(tester);
+      await loadActions(tester, state);
+      await open(tester, AppPage.actions);
+      await tester.tap(find.byTooltip('Add an action'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('From a link'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add from a link'), findsOne);
+    });
   });
 
   testWidgets('the agent is started for the chosen system and keyboard', (

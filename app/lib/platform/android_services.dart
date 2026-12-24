@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/backend.dart';
 import '../link/android_link.dart';
@@ -63,6 +65,9 @@ class AndroidServices implements PlatformServices {
 
   @override
   Future<void> openAppSettings() => _call('openAppSettings');
+
+  @override
+  Future<Directory> dataDirectory() => getApplicationSupportDirectory();
 
   @override
   Future<void> openUrl(Uri url) => _call('openUrl', url.toString());

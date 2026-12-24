@@ -102,11 +102,6 @@ static void get_status(void *context, control_status_t *status)
     };
 }
 
-static size_t list_payloads(void *context, payload_info_t *payloads, size_t capacity)
-{
-    return bootstrap_list(payloads, capacity);
-}
-
 static const char *release_keys(void)
 {
     return usb_keyboard_report(0, (const uint8_t[KEYS_PER_REPORT]){0});
@@ -146,7 +141,7 @@ static const char *check_caps_lock(void)
     return usb_keyboard_leds() & LED_CAPS_LOCK ? "Caps Lock is on at the PC; send the key capslock first" : NULL;
 }
 
-static const char *fire_payload(void *context, const char *id)
+static const char *fire_payload(void *context, json_t *json, int steps)
 {
     static const bootstrap_keyboard_t keyboard = {.press = press_stroke, .wait = wait_while_alive};
     const char *error = check_caps_lock();
@@ -154,18 +149,8 @@ static const char *fire_payload(void *context, const char *id)
         return error;
     }
     begin_activity(INPUT_TYPING);
-    error = bootstrap_fire(id, current_os, current_layout, &keyboard);
+    error = bootstrap_fire(json, steps, current_layout, &keyboard);
     end_activity();
-    if (error == NULL) {
-        char json[240];
-        json_writer_t writer = {.data = json, .capacity = sizeof(json)};
-        json_write(&writer, "{\"event\":\"payload_fired\",\"id\":");
-        json_write_string(&writer, id);
-        json_write(&writer, "}");
-        if (!writer.overflow) {
-            bridge_queue_event(json);
-        }
-    }
     return error;
 }
 
@@ -258,7 +243,6 @@ control_operations_t device_operations(void)
 {
     return (control_operations_t){
         .get_status = get_status,
-        .list_payloads = list_payloads,
         .set_mode = set_mode,
         .set_layout = set_layout,
         .fire_payload = fire_payload,

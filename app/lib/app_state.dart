@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'actions/action.dart';
+import 'actions/library.dart';
+import 'actions/runner.dart';
 import 'assistant/claude_api.dart';
 import 'assistant/claude_oauth.dart';
 import 'assistant/conversation.dart';
@@ -126,6 +130,8 @@ class AppState extends ChangeNotifier {
     conversation = _createConversation();
     platform.disconnectRequests.listen((_) => disconnect());
     settings.addListener(notifyListeners);
+    actions.addListener(notifyListeners);
+    unawaited(_loadActions());
     backend.events.listen(_onEvent);
     simulator?.log.listen((line) {
       simulatorLog.add(line);
@@ -133,6 +139,11 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     });
     unawaited(_startBackend());
+  }
+
+  Future<void> _loadActions() async {
+    final data = await platform.dataDirectory();
+    await actions.load(Directory('${data.path}/actions'));
   }
 
   /// External clients come after the setting that limits them.
@@ -188,6 +199,46 @@ class AppState extends ChangeNotifier {
     if (conversation.items.isEmpty) conversation = _createConversation();
     notifyListeners();
     await _sendScreenAccess();
+  }
+
+  late final actions = ActionLibrary(_httpClient);
+
+  /// The one that its page shows.
+  PcAction? openAction;
+
+  /// The one that the editor changes, or null for a new one.
+  String? editedAction;
+
+  /// The action that runs, or the last one until its page is closed.
+  ActionRun? run;
+
+  /// The system of the PC as far as it is known.
+  String? get system => agent?.os ?? status?.os;
+
+  void showAction(PcAction? action) {
+    openAction = action;
+    notifyListeners();
+  }
+
+  void editAction(String? id) {
+    editedAction = id;
+    notifyListeners();
+  }
+
+  void runAction(PcAction action, Map<String, Object> answers) {
+    if (run?.isRunning ?? false) return;
+    final started = run = ActionRun(
+      action,
+      answers,
+      backend: backend,
+      isWindows: () => system == 'windows',
+    )..addListener(notifyListeners);
+    unawaited(started.start());
+  }
+
+  void closeRun() {
+    run = null;
+    notifyListeners();
   }
 
   late Conversation conversation;
@@ -358,6 +409,7 @@ class AppState extends ChangeNotifier {
 
   /// Stop every running call, the assistant and external clients included.
   void stopEverything() {
+    run?.stop();
     conversation.stop();
     backend.request('stop_all').result.ignore();
   }

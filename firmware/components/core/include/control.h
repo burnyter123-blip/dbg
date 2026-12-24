@@ -8,16 +8,6 @@
 /* Turns one control request into calls on the device, and their outcome into
  * the reply. */
 
-#define PAYLOAD_ID_SIZE 32
-#define PAYLOAD_NAME_SIZE 48
-#define CONTROL_MAX_PAYLOADS 16
-
-typedef struct {
-    char id[PAYLOAD_ID_SIZE];
-    char name[PAYLOAD_NAME_SIZE];
-    os_mode_t os;
-} payload_info_t;
-
 typedef struct {
     os_mode_t os;
     keyboard_layout_t layout;
@@ -31,10 +21,10 @@ typedef struct {
 typedef struct {
     void *context;
     void (*get_status)(void *context, control_status_t *status);
-    size_t (*list_payloads)(void *context, payload_info_t *payloads, size_t capacity);
     void (*set_mode)(void *context, os_mode_t os);
     void (*set_layout)(void *context, keyboard_layout_t layout);
-    const char *(*fire_payload)(void *context, const char *id);
+    /* `steps` is the token of the list, or JSON_NONE. */
+    const char *(*fire_payload)(void *context, json_t *json, int steps);
     const char *(*type_text)(void *context, const char *text);
     const char *(*press_keys)(void *context, const key_chord_t *chord);
     const char *(*move_mouse)(void *context, const mouse_input_t *input);
@@ -45,7 +35,6 @@ typedef struct {
 typedef struct {
     control_operations_t operations;
     json_t json;
-    payload_info_t payloads[CONTROL_MAX_PAYLOADS];
 } control_t;
 
 /* `request` is modified. Returns the length of the reply, which is always one

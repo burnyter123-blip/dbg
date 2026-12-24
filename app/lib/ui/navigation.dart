@@ -9,6 +9,13 @@ enum AppPage {
   screen('Screen', Lucide.monitor),
   terminal('Terminal', Lucide.squareTerminal),
   files('Files', Lucide.folder),
+  actions('Actions', Lucide.listChecks),
+
+  /// One action: its questions, and then its steps. Bears its name.
+  action('Action', Lucide.listChecks),
+
+  /// The text of an action.
+  editor('Edit the action', Lucide.pencil),
   input('Keyboard and mouse', Lucide.keyboard),
   claude('Claude', Lucide.messageCircle),
   activity('Activity', Lucide.history),
@@ -25,12 +32,15 @@ enum AppPage {
   final String title;
   final IconData icon;
 
-  static const tools = [screen, terminal, files, input];
+  static const tools = [actions, screen, terminal, files, input];
+
+  /// Only make sense on the way from another page.
+  static const inner = {action, editor, start};
 
   /// Otherwise the page only says what is missing.
   bool isUsefulIn(AppState state) => switch (this) {
     screen || terminal || files => state.agent != null,
-    input => state.phase == LinkPhase.connected,
+    input || actions => state.phase == LinkPhase.connected,
     _ => true,
   };
 
@@ -40,6 +50,7 @@ enum AppPage {
       AppState(phase: LinkPhase.connected) => 'Start the agent',
       _ => 'Connect a device',
     },
+    action => state.openAction?.name ?? title,
     device when state.phase == LinkPhase.connected => state.device!.name,
     _ => title,
   };

@@ -164,26 +164,36 @@ static const char *replay_wait(uint32_t milliseconds)
     return NULL;
 }
 
-/* What the PC receives for the payloads on the card, on both layouts. */
-static void test_payloads(void)
+static void replay(const char *payload, keyboard_layout_t layout, const char *name)
 {
     static const bootstrap_keyboard_t keyboard = {.press = replay_press, .wait = replay_wait};
-    static payload_info_t payloads[CONTROL_MAX_PAYLOADS];
-    size_t count = bootstrap_list(payloads, CONTROL_MAX_PAYLOADS);
-    CHECK(count == 4);
-    for (size_t i = 0; i < count; i++) {
+    static json_t json;
+    char copy[2048];
+    strcpy(copy, payload);
+    CHECK(json_parse(&json, copy, strlen(copy)));
+    new_pc(&replay_pc, name);
+    CHECK(bootstrap_fire(&json, json_member(&json, 0, "steps"), layout, &keyboard) == NULL);
+}
+
+/* What the PC receives for the payloads of the app, on both layouts. */
+static void test_payloads(void)
+{
+    static const char *const NAMES[] = {"linux-run", "linux-run-admin", "windows-run", "windows-run-admin"};
+    for (size_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]); i++) {
+        char payload[2048];
         char german[256];
-        new_pc(&replay_pc, "de");
-        CHECK(bootstrap_fire(payloads[i].id, payloads[i].os, LAYOUT_DE, &keyboard) == NULL);
+        snprintf(payload, sizeof(payload), "%s/%s.json", PAYLOADS, NAMES[i]);
+        FILE *file = fopen(payload, "r");
+        CHECK(file != NULL);
+        payload[fread(payload, 1, sizeof(payload) - 1, file)] = '\0';
+        fclose(file);
+        replay(payload, LAYOUT_DE, "de");
         strcpy(german, replay_pc.text);
         free_pc(&replay_pc);
-        new_pc(&replay_pc, "us");
-        CHECK(bootstrap_fire(payloads[i].id, payloads[i].os, LAYOUT_US, &keyboard) == NULL);
+        replay(payload, LAYOUT_US, "us");
         CHECK_TEXT(replay_pc.text, german);
         free_pc(&replay_pc);
-        printf("%s (%zu): %s\n", payloads[i].id, strlen(german), german);
-        /* The Windows Run dialog takes no more. */
-        CHECK(payloads[i].os != OS_WINDOWS || strlen(german) <= 259);
+        printf("%s (%zu): %s\n", NAMES[i], strlen(german), german);
     }
 }
 

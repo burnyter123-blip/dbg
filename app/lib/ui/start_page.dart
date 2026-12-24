@@ -233,14 +233,16 @@ class _StartPageState extends State<StartPage> {
           style: small,
         ),
       ),
-      if (payloads.isEmpty)
-        Inset(
+      if (!status.cardPresent)
+        const Inset(
+          bottom: 14,
           child: Note(
-            status.cardPresent
-                ? 'The dongle has no command for this system.'
-                : 'The dongle has no SD card, so it knows no commands.',
+            'The dongle has no SD card. The agent and the keyboard layouts '
+            'are on it.',
           ),
         ),
+      if (payloads.isEmpty)
+        const Inset(child: Note('There is no command for this system.')),
       for (final (index, payload) in payloads.indexed)
         Inset(
           top: index == 0 ? 0 : 10,
@@ -281,6 +283,12 @@ class _StartPageState extends State<StartPage> {
   List<Widget> _buildOthers(BuildContext context, AppState state) => [
     if (!context.isWide) ...[
       const Heading('Without the agent', top: 34),
+      LineButton(
+        icon: AppPage.actions.icon,
+        title: AppPage.actions.title,
+        subtitle: 'Some only need the keyboard of the dongle',
+        onTap: () => context.pages.open(AppPage.actions),
+      ),
       LineButton(
         icon: AppPage.input.icon,
         title: AppPage.input.title,

@@ -14,7 +14,8 @@
 
 /* Reading: a fixed number of tokens and no allocation. */
 
-#define JSON_MAX_TOKENS 64
+/* Enough for a payload of 32 steps. */
+#define JSON_MAX_TOKENS 192
 #define JSON_NONE (-1)
 
 typedef struct {

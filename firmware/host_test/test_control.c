@@ -2,7 +2,6 @@
 #include "control.h"
 
 static char calls[512];
-static size_t payload_count;
 static const char *failure;
 static keyboard_layout_t current_layout = LAYOUT_DE;
 
@@ -22,22 +21,6 @@ static void get_status(void *context, control_status_t *status)
                                  .firmware = "0.1.0"};
 }
 
-static size_t list_payloads(void *context, payload_info_t *payloads, size_t capacity)
-{
-    (void)context;
-    CHECK(payload_count <= capacity);
-    for (size_t i = 0; i < payload_count; i++) {
-        memset(&payloads[i], 0, sizeof(payloads[i]));
-        memset(payloads[i].name, '\x01', PAYLOAD_NAME_SIZE - 1);
-        payloads[i].os = OS_WINDOWS;
-    }
-    if (payload_count == 1) {
-        strcpy(payloads[0].id, "win-run");
-        strcpy(payloads[0].name, "Win+R \"run\"");
-    }
-    return payload_count;
-}
-
 static void set_mode(void *context, os_mode_t os)
 {
     (void)context;
@@ -52,11 +35,12 @@ static void set_layout(void *context, keyboard_layout_t layout)
     record(layout_name(layout));
 }
 
-static const char *fire_payload(void *context, const char *id)
+static const char *fire_payload(void *context, json_t *json, int steps)
 {
     (void)context;
-    record("fire ");
-    record(id);
+    char text[32];
+    snprintf(text, sizeof(text), "fire %d", steps == JSON_NONE ? -1 : json->tokens[steps].size);
+    record(text);
     return failure;
 }
 
@@ -106,7 +90,6 @@ static const char *set_msc_image(void *context, const char *name)
 
 static control_t control = {
     .operations = {.get_status = get_status,
-                   .list_payloads = list_payloads,
                    .set_mode = set_mode,
                    .set_layout = set_layout,
                    .fire_payload = fire_payload,
@@ -136,21 +119,10 @@ static void test_requests(void)
            "\"msc_image\":\"agent\",\"firmware\":\"0.1.0\",\"sd_present\":false}}");
     expect("{\"params\":{\"os\":\"windows\"},\"method\":\"set_mode\",\"id\":2}", "mode windows", "{\"id\":2,\"result\":{}}");
     expect("{\"id\":3,\"method\":\"set_layout\",\"params\":{\"layout\":\"us\"}}", "layout us", "{\"id\":3,\"result\":{}}");
-    expect("{\"id\":4,\"method\":\"fire_payload\",\"params\":{\"id\":\"win-run\"}}", "fire win-run",
+    expect("{\"id\":4,\"method\":\"fire_payload\",\"params\":{\"steps\":[{\"delay\":1},{\"text\":\"a\"}]}}", "fire 2",
            "{\"id\":4,\"result\":{}}");
     expect("{\"id\":5,\"method\":\"set_msc_image\",\"params\":{\"image\":\"none\"}}", "image none",
            "{\"id\":5,\"result\":{}}");
-}
-
-static void test_list_payloads(void)
-{
-    payload_count = 0;
-    expect("{\"id\":1,\"method\":\"list_payloads\"}", "", "{\"id\":1,\"result\":{\"payloads\":[]}}");
-    payload_count = 1;
-    expect("{\"id\":1,\"method\":\"list_payloads\",\"params\":{}}", "",
-           "{\"id\":1,\"result\":{\"payloads\":[{\"id\":\"win-run\",\"name\":\"Win+R \\\"run\\\"\",\"os\":\"windows\"}]}}");
-    payload_count = CONTROL_MAX_PAYLOADS;
-    expect("{\"id\":1,\"method\":\"list_payloads\"}", "", "{\"id\":1,\"error\":\"the reply is too long\"}");
 }
 
 static void test_inject_text(void)
@@ -233,7 +205,7 @@ static void test_errors(void)
     expect("{\"id\":1,\"method\":\"inject_hid\",\"params\":{\"mouse\":{\"dx\":1},\"pointer\":{\"x\":1,\"y\":1}}}", "",
            "{\"id\":1,\"error\":\"give exactly one of text, keys, mouse, pointer\"}");
     failure = "the app disconnected";
-    expect("{\"id\":1,\"method\":\"fire_payload\",\"params\":{\"id\":\"x\"}}", "fire x",
+    expect("{\"id\":1,\"method\":\"fire_payload\",\"params\":{}}", "fire -1",
            "{\"id\":1,\"error\":\"the app disconnected\"}");
     failure = NULL;
 }
@@ -263,7 +235,6 @@ static void test_damaged_requests(void)
 int main(void)
 {
     RUN(test_requests);
-    RUN(test_list_payloads);
     RUN(test_inject_text);
     RUN(test_inject_keys);
     RUN(test_inject_mouse);

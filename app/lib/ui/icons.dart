@@ -12,6 +12,7 @@ abstract final class Lucide {
   static const chevronRight = IconData(0xe06f, fontFamily: 'Lucide');
   static const circleAlert = IconData(0xe077, fontFamily: 'Lucide');
   static const circleCheck = IconData(0xe226, fontFamily: 'Lucide');
+  static const circle = IconData(0xe076, fontFamily: 'Lucide');
   static const circleStop = IconData(0xe083, fontFamily: 'Lucide');
   static const circleX = IconData(0xe084, fontFamily: 'Lucide');
   static const copy = IconData(0xe09e, fontFamily: 'Lucide');
@@ -33,6 +34,8 @@ abstract final class Lucide {
   static const info = IconData(0xe0f9, fontFamily: 'Lucide');
   static const keyboard = IconData(0xe284, fontFamily: 'Lucide');
   static const lifeBuoy = IconData(0xe101, fontFamily: 'Lucide');
+  static const link = IconData(0xe102, fontFamily: 'Lucide');
+  static const listChecks = IconData(0xe1d0, fontFamily: 'Lucide');
   static const loaderCircle = IconData(0xe10a, fontFamily: 'Lucide');
   static const maximize = IconData(0xe112, fontFamily: 'Lucide');
   static const messageCircle = IconData(0xe116, fontFamily: 'Lucide');
@@ -41,11 +44,13 @@ abstract final class Lucide {
   static const mousePointer2 = IconData(0xe1c3, fontFamily: 'Lucide');
   static const panelRight = IconData(0xe431, fontFamily: 'Lucide');
   static const pencil = IconData(0xe1f9, fontFamily: 'Lucide');
+  static const play = IconData(0xe13c, fontFamily: 'Lucide');
   static const plug = IconData(0xe37f, fontFamily: 'Lucide');
   static const plus = IconData(0xe13d, fontFamily: 'Lucide');
   static const refreshCw = IconData(0xe145, fontFamily: 'Lucide');
   static const settings = IconData(0xe154, fontFamily: 'Lucide');
   static const square = IconData(0xe167, fontFamily: 'Lucide');
+  static const squareCheck = IconData(0xe559, fontFamily: 'Lucide');
   static const squarePen = IconData(0xe172, fontFamily: 'Lucide');
   static const squareTerminal = IconData(0xe20a, fontFamily: 'Lucide');
   static const trash2 = IconData(0xe18e, fontFamily: 'Lucide');

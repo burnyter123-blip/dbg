@@ -9,6 +9,7 @@ mod control;
 pub mod ffi;
 #[cfg(feature = "http")]
 pub mod http;
+mod payloads;
 mod pipe;
 mod screen;
 #[cfg(feature = "simulator")]
@@ -176,9 +177,6 @@ impl Core {
                 }
                 self.set_status(status);
             }
-            Some("payload_fired") => {
-                self.event(json!({"event": "payload_fired", "id": event.get("id")}));
-            }
             // The reply to a request the device could not read has no id.
             None if event.get("error").is_some() => {
                 self.event(json!({"event": "device_problem", "message": event["error"]}));
@@ -238,7 +236,15 @@ impl Core {
             }
             "release_mouse" => self.release_mouse().await.map(|()| Value::Null),
             "refresh_status" => self.refresh_status().await,
-            "payloads" => self.device_request("list_payloads", json!({})).await,
+            "payloads" => Ok(json!({"payloads": payloads::list()})),
+            // The keystrokes of an action of the operator.
+            "type_steps" => {
+                let work = self.type_steps(&params["steps"]);
+                self.activity
+                    .run("operator", "type_steps", &params, work)
+                    .await
+                    .map(Value::from)
+            }
             "list_directory" => {
                 let path = text("path")?;
                 match self.client()?.request(Request::FsList { path }).await? {

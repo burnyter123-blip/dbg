@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import 'actions_page.dart';
 import 'activity_page.dart';
 import 'connection_state.dart';
 import 'format.dart';
@@ -104,6 +105,12 @@ class _HomePageState extends State<HomePage> {
               Inset(top: 18, child: Note(text, isProblem: isProblem)),
           Inset(top: 22, bottom: 12, child: _SessionCode(agent.sessionCode)),
           if (!context.isWide) ...[
+            LineButton(
+              icon: AppPage.actions.icon,
+              title: AppPage.actions.title,
+              subtitle: runningAction(state) ?? 'Install, remove and repair',
+              onTap: () => open(AppPage.actions),
+            ),
             LineButton(
               icon: AppPage.screen.icon,
               title: AppPage.screen.title,

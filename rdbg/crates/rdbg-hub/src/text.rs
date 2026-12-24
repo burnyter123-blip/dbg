@@ -208,6 +208,61 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// PowerShell writes its errors as XML ("CLIXML") when nobody looks at a
+/// console, together with its progress bars. Leaves the text of the errors.
+pub fn readable_errors(raw: &str) -> String {
+    const START: &str = "#< CLIXML";
+    const END: &str = "</Objs>";
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(start) = rest.find(START) {
+        out.push_str(&rest[..start]);
+        rest = &rest[start + START.len()..];
+        let (xml, after) = match rest.find(END) {
+            Some(end) => (&rest[..end], &rest[end + END.len()..]),
+            None => (rest, ""),
+        };
+        for part in xml.split("<S S=\"").skip(1) {
+            let text = part.split_once("\">").map_or("", |(_, text)| text);
+            out.push_str(&unescape(text.split("</S>").next().unwrap_or_default()));
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    if raw.contains(START) {
+        out.trim().to_string()
+    } else {
+        out
+    }
+}
+
+/// `_x000D_` is a UTF-16 unit, `&lt;` a character.
+fn unescape(xml: &str) -> String {
+    let mut units: Vec<u16> = Vec::new();
+    let mut rest = xml;
+    while let Some(first) = rest.chars().next() {
+        let unit = rest
+            .strip_prefix("_x")
+            .and_then(|hex| hex.get(..5))
+            .and_then(|hex| hex.strip_suffix('_'))
+            .and_then(|hex| u16::from_str_radix(hex, 16).ok());
+        if let Some(unit) = unit {
+            units.push(unit);
+            rest = &rest[7..];
+        } else {
+            units.extend(first.encode_utf16(&mut [0; 2]).iter());
+            rest = &rest[first.len_utf8()..];
+        }
+    }
+    String::from_utf16_lossy(&units)
+        .replace("\r\n", "\n")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +304,22 @@ mod tests {
         assert_eq!(fmt_time(1_795_514_640), "2026-11-24 10:04");
         assert_eq!(fmt_size(512), "512 B");
         assert_eq!(fmt_size(1536), "1.5 KB");
+    }
+
+    #[test]
+    fn errors_of_powershell_are_text() {
+        let xml = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" xmlns=\"x\"><Obj S=\"progress\" RefId=\"0\">\
+            <I64 N=\"SourceId\">1</I64></Obj><S S=\"Error\">a &lt;b&gt; &amp;lt; \u{e4}_x000D__x000A_</S>\
+            <S S=\"Error\">    + _xyz_x000D__x000A_</S></Objs>";
+        assert_eq!(readable_errors(xml), "a <b> &lt; \u{e4}\n    + _xyz");
+        assert_eq!(
+            readable_errors(&format!("native\n{xml}")),
+            "native\na <b> &lt; \u{e4}\n    + _xyz"
+        );
+        assert_eq!(
+            readable_errors("#< CLIXML\r\n<Objs><Obj S=\"progress\"></Obj></Objs>"),
+            ""
+        );
+        assert_eq!(readable_errors("oops\n"), "oops\n");
     }
 }

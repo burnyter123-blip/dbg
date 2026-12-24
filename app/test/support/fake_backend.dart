@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -167,6 +168,14 @@ class FakePlatform implements PlatformServices {
   Stream<void> get disconnectRequests => disconnects.stream;
 
   final openedUrls = <Uri>[];
+
+  /// Empty for every test.
+  late final data = Directory.systemTemp.createTempSync('rdbg-test-');
+
+  /// Never arrives: in the time of a test nothing is read from files, and the
+  /// asset bundle would keep waiting for it. See `loadActions`.
+  @override
+  Future<Directory> dataDirectory() => Completer<Directory>().future;
 
   @override
   Future<void> openAppSettings() async => settingsOpened++;

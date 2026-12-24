@@ -1,0 +1,46 @@
+name: Remove preinstalled apps
+description: Shows which apps from the Microsoft Store are on the PC and removes those that you tick.
+system: windows
+admin: true
+inputs:
+  - id: everyone
+    label: Also for users who sign in later
+    type: checkbox
+    default: true
+steps:
+  - name: Look for apps
+    save: found
+    run: |
+      $keep = 'WindowsStore|DesktopAppInstaller|SecHealthUI|VCLibs|NET\.Native|UI\.Xaml|WindowsAppRuntime|StorePurchaseApp|Extension|LanguageExperiencePack|WinAppRuntime|Winget|WidgetsPlatformRuntime|ApplicationCompatibility'
+      Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and $_.SignatureKind -eq 'Store' -and $_.Name -notmatch $keep } |
+        Sort-Object Name -Unique | ForEach-Object {
+          $label = $_.Name -replace '^(Microsoft|MicrosoftWindows|MicrosoftCorporationII|Clipchamp|[0-9A-F]+[A-Za-z]*)\.(Windows\.|Client\.)?', '' -creplace '(?<=[a-z])(?=[A-Z])', ' '
+          "$($_.Name)|$label"
+        }
+  - name: Choose the apps
+    when: found
+    text: They can be installed again from the Microsoft Store.
+    ask:
+      - id: apps
+        label: Remove
+        type: multiselect
+        options:
+          from: found
+  - name: Remove them
+    when: apps
+    timeout: 20
+    run: |
+      $failed = $false
+      foreach ($name in $apps) {
+        try {
+          Get-AppxPackage -Name $name | Remove-AppxPackage
+          if ($everyone) {
+            Get-AppxProvisionedPackage -Online | Where-Object DisplayName -eq $name | Remove-AppxProvisionedPackage -Online | Out-Null
+          }
+          "$name is removed"
+        } catch {
+          $failed = $true
+          "$name failed: $($_.Exception.Message)"
+        }
+      }
+      if ($failed) { exit 1 }

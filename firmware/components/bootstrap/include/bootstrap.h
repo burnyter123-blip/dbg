@@ -3,7 +3,7 @@
 #include "control.h"
 
 /*
- * Bootstrap payloads and keyboard layout tables, both read from the microSD.
+ * Types what the app sends, with the keyboard layout tables from the microSD.
  *
  * All functions run on the control task, one at a time, and may block. The SD
  * card is mounted read-only in effect: the PC reads it at the same time, so
@@ -35,12 +35,18 @@ typedef struct {
 /* Called once at startup. `sd_root` is the mount point, or NULL without card. */
 void bootstrap_init(const char *sd_root);
 
-/* Fills in at most `capacity` payloads and returns how many. */
-size_t bootstrap_list(payload_info_t *payloads, size_t capacity);
+#define BOOTSTRAP_MAX_STEPS 32
+#define BOOTSTRAP_MAX_DELAY_MS 10000
 
-/* Types the payload and returns when it is done. */
-const char *bootstrap_fire(const char *id, os_mode_t os, keyboard_layout_t layout,
-                           const bootstrap_keyboard_t *keyboard);
+/* Types the payload and returns when it is done. `steps` is the token of a list:
+ *
+ *   {"keys": ["win", "r"]}     a chord, named as in inject_hid
+ *   {"delay": 500}             milliseconds
+ *   {"text": "..."}            typed on the current layout
+ *
+ * All steps are checked before the first key is pressed. Ctrl+Shift+Enter opens
+ * an elevation prompt, so nothing may follow it. */
+const char *bootstrap_fire(json_t *json, int steps, keyboard_layout_t layout, const bootstrap_keyboard_t *keyboard);
 
 /* The strokes that print one Unicode character on the given layout. Used for
  * the text of inject_hid, and meant for bootstrap_fire() as well. */
