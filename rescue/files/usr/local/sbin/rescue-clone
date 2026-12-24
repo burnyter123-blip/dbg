@@ -715,8 +715,6 @@ fit_to_target() {
 
 clone_to_disk() {
     output=$target_disk target_words=$(clear_name "$target_disk")
-    # Held open, the name of the target stays with it if it is unplugged.
-    exec 8<"$target_disk"
     clear_target
     step "Copying"
     keep_head
@@ -764,6 +762,9 @@ run() {
     rm -rf "$work"
     trap 'stopping=1' TERM INT
     trap '' PIPE
+    # Held open from before the check, the name of the target stays with it, also if
+    # it is unplugged and another disk comes.
+    [ ! -b "$2" ] || exec 8<"$2"
     step "Looking at both disks"
     inspect "$1" "$2" "${@:4}"
     stop_if_asked_early
