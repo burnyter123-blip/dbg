@@ -1,0 +1,21 @@
+job	network	ended	2	1
+out	network	1	title	Network
+out	network	1	hop	Cable	good	Connected to eno1, 1000 Mbit/s
+out	network	1	hop	Address	fail	Nothing gave this PC an address
+out	network	1	hop	Router	unknown	
+out	network	1	hop	Internet	unknown	
+out	network	1	hop	Names	unknown	
+out	network	1	summary-care	Cable connected, but no address	Restart the router, or try another socket.
+job	score	ended	0	1
+out	score	1	title	Health of this PC
+out	score	1	score	95	good	Cable connected, but no address	Restart the router, or try another socket.	8 of 8 areas checked
+out	score	1	segment	Disks	24	good	The disk is healthy	health	0
+out	score	1	segment	Memory	18	good	No errors in 1024 MB	memory	0
+out	score	1	segment	Heat	11	good	Nothing is too hot	pc	0
+out	score	1	segment	Battery	11	good	Holds 92% of when it was new	pc	0
+out	score	1	segment	Disk speed	10	good	Normal	speed	0
+out	score	1	segment	Network	10	care	Cable connected, but no address	network	5
+out	score	1	segment	Start	8	good	First: Windows Boot Manager	starts	0
+out	score	1	segment	Messages	8	good	None	messages	0
+out	score	1	hint	100 less the points of each area. An area costs as much as its worst finding. What is unknown is not counted, neither as good nor as bad.
+alive

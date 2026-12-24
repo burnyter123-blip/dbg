@@ -20,6 +20,14 @@ class RescueIntro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rescue = AppScope.of(context).rescue;
+    if (rescue.score case final score?
+        when !rescue.isLooking || (score.number ?? 100) < 90) {
+      return PageIntro(
+        title: score.text,
+        text: score.advice.isEmpty ? null : score.advice,
+      );
+    }
+    // Older rescue systems have no score.
     final worst = rescue.worst;
     return PageIntro(
       title: worst != null

@@ -7,6 +7,7 @@ import 'format.dart';
 import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
+import 'rescue_displays.dart';
 import 'rescue_parts.dart';
 import 'scope.dart';
 import 'theme.dart';
@@ -32,7 +33,7 @@ class RescueCheckPage extends StatelessWidget {
     final isRunning = rescue.isRunning(module);
     void start() => onPc(context, rescue.start(module));
     // Without a result, the button is below the words that explain it.
-    final canRepeat = !isRunning && result != null;
+    final canRepeat = !isRunning && result != null && module.button.isNotEmpty;
     return RescueFrame(
       page: AppPage.rescueCheck,
       action: canRepeat
@@ -63,7 +64,8 @@ class RescueCheckPage extends StatelessWidget {
       builder: (context) => PageScroll(
         key: ValueKey(module.id),
         children: [
-          if (isRunning) _Running(module, job!),
+          if (isRunning && module.kind != RescueKind.score)
+            _Running(module, job!),
           if (!isRunning && job != null && job.state != 'ended')
             Inset(
               bottom: 20,
@@ -74,7 +76,12 @@ class RescueCheckPage extends StatelessWidget {
                 isProblem: job.state == 'failed',
               ),
             ),
-          if (result != null)
+          if (module.kind == RescueKind.score)
+            const ScoreDetails()
+          // A test that takes minutes shows how far it is.
+          else if (isRunning && job!.records.newest('progress') != null)
+            RescueReport(job.records, isRunning: true)
+          else if (result != null)
             RescueReport(result.records)
           else if (isRunning)
             RescueReport(job!.records)

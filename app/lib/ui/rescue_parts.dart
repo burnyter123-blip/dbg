@@ -16,9 +16,26 @@ IconData rescueIcon(RescueModule module) => switch (module.icon) {
   _ => Lucide.listChecks,
 };
 
+/// Beside a part of the result of a check. Null without one.
+IconData? partIcon(String name) => switch (name) {
+  'cpu' => Lucide.cpu,
+  'memory-stick' => Lucide.memoryStick,
+  'circuit-board' => Lucide.circuitBoard,
+  'battery-medium' => Lucide.batteryMedium,
+  'monitor' => Lucide.monitor,
+  'network' => Lucide.network,
+  'usb' => Lucide.usb,
+  'hard-drive' => Lucide.hardDrive,
+  'thermometer' => Lucide.thermometer,
+  'gauge' => Lucide.gauge,
+  _ => null,
+};
+
 extension RescuePages on RescueModule {
   AppPage get page => switch (kind) {
-    RescueKind.check || RescueKind.page => AppPage.rescueCheck,
+    RescueKind.score ||
+    RescueKind.check ||
+    RescueKind.page => AppPage.rescueCheck,
     RescueKind.files => AppPage.rescueFiles,
     RescueKind.repair => AppPage.rescueRepair,
   };
@@ -139,56 +156,6 @@ String? rescueProblem(Rescue rescue) => switch (rescue.phase) {
   RescuePhase.failed => rescue.problem,
   _ => null,
 };
-
-/// What a check has found, line by line.
-class RescueReport extends StatelessWidget {
-  const RescueReport(this.records, {super.key});
-
-  final List<RescueRecord> records;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (index, record) in records.indexed)
-        ?_line(context, record, isFirst: index <= 1),
-    ],
-  );
-
-  Widget? _line(
-    BuildContext context,
-    RescueRecord record, {
-    required bool isFirst,
-  }) {
-    final palette = context.palette;
-    return switch (record.kind) {
-      'part' => Inset(
-        top: isFirst ? 0 : 26,
-        bottom: 4,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(record[0], style: context.text.titleSmall),
-            ),
-            if (record[1].isNotEmpty)
-              Text(record[1], style: context.text.bodySmall),
-          ],
-        ),
-      ),
-      'row' || 'good' => Fact(record[0], record[1]),
-      'care' => Fact(record[0], record[1], color: palette.warn),
-      'fail' => Fact(record[0], record[1], color: palette.bad),
-      'line' => ConsoleLine(record[0]),
-      'hint' => Inset(
-        top: 16,
-        child: Text(record[0], style: context.text.bodySmall),
-      ),
-      _ => null,
-    };
-  }
-}
 
 /// What a program wrote.
 class ConsoleLine extends StatelessWidget {

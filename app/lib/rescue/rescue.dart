@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -45,7 +46,7 @@ extension RescueRecords on Iterable<RescueRecord> {
   RescueRecord? newest(String kind) => of(kind).lastOrNull;
 }
 
-enum RescueKind { check, page, files, repair }
+enum RescueKind { score, check, page, files, repair }
 
 /// A tool that the rescue system offers, as it describes itself.
 @immutable
@@ -105,7 +106,9 @@ class RescueJob {
 
   void _add(RescueRecord record) {
     // Of the progress only the newest one matters.
-    if (record.kind == 'done') records.removeWhere((old) => old.kind == 'done');
+    if (record.kind == 'done' || record.kind == 'progress') {
+      records.removeWhere((old) => old.kind == record.kind);
+    }
     records.add(record);
   }
 }
@@ -122,6 +125,65 @@ class RescueSummary {
   final bool isWarning;
   final String text;
   final String advice;
+}
+
+/// One of the areas that the score is made of, such as the disks.
+class RescueArea {
+  RescueArea(RescueRecord record)
+    : name = record[0],
+      size = max(1, record.number(1)).toDouble(),
+      state = record[2],
+      text = record[3],
+      module = record[4],
+      cost = record.number(5);
+
+  final String name;
+
+  /// Its share of the ring.
+  final double size;
+
+  /// `good`, `care`, `fail` or `unknown`.
+  final String state;
+  final String text;
+
+  /// The ID of the one that knows more.
+  final String module;
+
+  /// The points it takes from 100.
+  final int cost;
+
+  bool get isKnown => state != 'unknown';
+}
+
+/// The health of the PC as one number. The rescue system calculates it.
+class RescueScore {
+  RescueScore._(RescueRecord record, List<RescueRecord> all)
+    : number = int.tryParse(record[0]),
+      state = record[1],
+      text = record[2],
+      advice = record[3],
+      checked = record[4],
+      areas = all.of('segment').map(RescueArea.new).toList(),
+      hints = all.of('hint').map((hint) => hint[0]).toList();
+
+  static RescueScore? of(List<RescueRecord> records) =>
+      switch (records.newest('score')) {
+        final record? => RescueScore._(record, records),
+        null => null,
+      };
+
+  /// Null as long as nothing was checked.
+  final int? number;
+  final String state;
+
+  /// The worst finding, and what to do about it.
+  final String text;
+  final String advice;
+
+  /// How much of the PC the number stands for.
+  final String checked;
+  final List<RescueArea> areas;
+  final List<String> hints;
 }
 
 enum RescuePhase {
@@ -188,8 +250,22 @@ class Rescue extends ChangeNotifier {
       modules.where((module) => module.kind == RescueKind.check);
 
   /// Those with a place of their own next to the checks.
-  Iterable<RescueModule> get tools =>
-      modules.where((module) => module.kind != RescueKind.check);
+  Iterable<RescueModule> get tools => modules.where(
+    (module) =>
+        module.kind != RescueKind.check && module.kind != RescueKind.score,
+  );
+
+  /// Null for a rescue system from before the score.
+  RescueModule? get scoreModule => ofKind(RescueKind.score);
+
+  /// The one before stays while it is counted again.
+  RescueScore? get score => switch (scoreModule) {
+    final module? => RescueScore.of(result(module)?.records ?? const []),
+    null => null,
+  };
+
+  RescueModule? module(String id) =>
+      modules.where((module) => module.id == id).firstOrNull;
 
   RescueModule? ofKind(RescueKind kind) =>
       modules.where((module) => module.kind == kind).firstOrNull;

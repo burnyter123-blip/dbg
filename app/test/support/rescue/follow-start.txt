@@ -1,3 +1,4 @@
+job	hardware	ended	1	1
 job	pc	ended	1	1
 out	pc	1	title	This PC	
 out	pc	1	row	Model	LENOVO ThinkPad T14 Gen 2
