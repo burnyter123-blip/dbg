@@ -87,7 +87,7 @@ const _agent = {
   'elevated': false,
   'shells': ['powershell', 'cmd'],
   'agent_version': '0.1.0',
-  'session_code': 'ABCD-EFGH',
+  'session': 'one',
 };
 
 /// The largest setting: twice the size for text, and less for what is large.
@@ -264,11 +264,7 @@ void main() {
       await start(tester, size);
       await connect(tester);
       expect(state.phase, LinkPhase.connected);
-      expect(find.text('ABCD-EFGH'), findsWidgets);
-      expect(
-        find.textContaining('must match the window on the PC'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Connected as'), findsOne);
       for (final page in pages) {
         await open(tester, page);
       }
@@ -1004,7 +1000,7 @@ steps:
       ..emit({'event': 'device', 'status': _status})
       ..emit({'event': 'agent', 'agent': _agent});
     await tester.pumpAndSettle();
-    expect(find.text('ABCD-EFGH'), findsOne);
+    expect(find.textContaining('Connected as'), findsOne);
     await state.disconnect();
     await tester.pumpAndSettle();
     expect(find.text('Connect a device'), findsOne);
@@ -1118,7 +1114,7 @@ steps:
     expect(window.calls, isEmpty);
   });
 
-  testWidgets('another agent leads to its session code', (tester) async {
+  testWidgets('another agent leads to the page of the PC', (tester) async {
     await start(tester, _phone, isPhone: true);
     await connect(tester);
     await open(tester, AppPage.device);
@@ -1128,10 +1124,10 @@ steps:
     expect(find.text('Start as administrator').hitTestable(), findsOne);
     backend.emit({
       'event': 'agent',
-      'agent': {..._agent, 'session_code': 'WXYZ-2345'},
+      'agent': {..._agent, 'session': 'two'},
     });
     await tester.pumpAndSettle();
-    expect(find.text('WXYZ-2345').hitTestable(), findsOne);
+    expect(find.textContaining('Connected as').hitTestable(), findsOne);
   });
 
   testWidgets('the title leads to every page and back home', (tester) async {
@@ -1154,7 +1150,7 @@ steps:
     await tester.pumpAndSettle();
     expect(find.text('Open PowerShell').hitTestable(), findsOne);
     await back(tester);
-    expect(find.text('ABCD-EFGH').hitTestable(), findsOne);
+    expect(find.textContaining('Connected as').hitTestable(), findsOne);
   });
 
   testWidgets('pages keep their state', (tester) async {
@@ -1276,7 +1272,6 @@ steps:
     for (final page in pages) {
       await open(tester, page, settles: false);
       expect(find.text('Administrator').hitTestable(), findsWidgets);
-      expect(find.text('ABCD-EFGH').hitTestable(), findsWidgets);
       expect(find.text('Stop all (2)').hitTestable(), findsOne);
     }
     await tester.tap(find.text('Stop all (2)'));

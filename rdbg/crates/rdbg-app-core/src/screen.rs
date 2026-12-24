@@ -247,7 +247,7 @@ impl Core {
             .lock()
             .unwrap()
             .iter()
-            .find(|seen| seen.source == source && seen.session == client.fingerprint)
+            .find(|seen| seen.source == source && seen.session == client.session)
             .map(|seen| seen.picture.clone())
             .ok_or_else(|| "take a screenshot first; coordinates refer to it".to_string())
     }
@@ -299,7 +299,7 @@ impl Core {
         seen.retain(|seen| seen.source != source);
         seen.push(Seen {
             source: source.to_string(),
-            session: client.fingerprint.clone(),
+            session: client.session.clone(),
             picture,
         });
         let base64 = base64::engine::general_purpose::STANDARD.encode(jpeg);

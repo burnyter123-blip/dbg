@@ -87,7 +87,7 @@ void main() {
 
   test('commands, sessions and files work through the device', () async {
     await startAgent();
-    expect(state.agent!.sessionCode, isNotEmpty);
+    expect(state.agent!.session, isNotEmpty);
     expect(
       await core.operate('run_command', {'command': 'echo over the device'}),
       contains('over the device'),

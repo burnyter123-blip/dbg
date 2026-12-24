@@ -45,8 +45,6 @@ class SideList extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (state.agent case final agent?)
-                          _SessionCode(agent.sessionCode),
                         if (state.phase == LinkPhase.connected)
                           const _PageLine(AppPage.device),
                         const _PageLine(AppPage.settings),
@@ -110,36 +108,6 @@ class _First extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SessionCode extends StatelessWidget {
-  const _SessionCode(this.code);
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Must match the window on the PC',
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Session code', style: context.text.labelSmall),
-          SelectableText(
-            code,
-            maxLines: 1,
-            style: monospace.copyWith(
-              fontSize: 14,
-              height: 1.4,
-              fontWeight: FontWeight.w500,
-              color: context.palette.ink,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _PageLine extends StatelessWidget {

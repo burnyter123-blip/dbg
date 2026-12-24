@@ -234,6 +234,6 @@ fn describe(client: &Client) -> serde_json::Value {
         "user": info.user,
         "elevated": info.elevated,
         "shells": info.shells,
-        "session_code": client.fingerprint,
+        "session": client.session,
     })
 }

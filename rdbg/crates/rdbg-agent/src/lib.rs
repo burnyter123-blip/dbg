@@ -20,7 +20,6 @@ pub enum UiEvent {
     Connected {
         hub: String,
         port: String,
-        fingerprint: String,
     },
     Disconnected(String),
     /// Whether the screen is being watched live.

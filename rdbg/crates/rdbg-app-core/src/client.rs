@@ -68,7 +68,7 @@ pub struct SessionOutput {
 
 pub struct Client {
     pub info: AgentInfo,
-    pub fingerprint: String,
+    pub session: String,
     pub connected: Instant,
     tx: mpsc::Sender<HubMsg>,
     next_id: AtomicU64,
@@ -87,11 +87,11 @@ pub fn unexpected(response: Response) -> String {
 
 impl Client {
     /// Also gives the messages that [`Self::run`] sends.
-    pub fn new(info: AgentInfo, fingerprint: String) -> (Arc<Client>, mpsc::Receiver<HubMsg>) {
+    pub fn new(info: AgentInfo, session: String) -> (Arc<Client>, mpsc::Receiver<HubMsg>) {
         let (tx, messages) = mpsc::channel(64);
         let client = Arc::new(Client {
             info,
-            fingerprint,
+            session,
             connected: Instant::now(),
             tx,
             next_id: AtomicU64::new(1),

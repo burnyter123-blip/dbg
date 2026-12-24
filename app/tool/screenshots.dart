@@ -63,7 +63,7 @@ const _agent = {
   'elevated': true,
   'shells': ['powershell', 'cmd'],
   'agent_version': '0.1.0',
-  'session_code': 'ABCD-EFGH',
+  'session': 'one',
 };
 
 const _printers =

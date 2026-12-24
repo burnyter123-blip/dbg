@@ -30,7 +30,7 @@ class _TerminalPageState extends State<TerminalPage> {
   String? _shell;
 
   /// Those of the agent connection with this code. A new one has none of them.
-  String? _code;
+  String? _agentSession;
   _ShellSession? _session;
   final _runs = <_Run>[];
 
@@ -45,8 +45,8 @@ class _TerminalPageState extends State<TerminalPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final agent = AppScope.of(context).agent;
-    if (agent == null || agent.sessionCode == _code) return;
-    _code = agent.sessionCode;
+    if (agent == null || agent.session == _agentSession) return;
+    _agentSession = agent.session;
     _session?.dispose();
     _session = _ShellSession(AppScope.read(context).backend)
       ..addListener(_onOutput);

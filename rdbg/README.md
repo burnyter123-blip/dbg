@@ -56,7 +56,7 @@ The app adds its own for the device and the screen to these:
 
 | Tool | Purpose |
 |---|---|
-| `list_clients` | the connected client: OS, user, elevation, shells, session code |
+| `list_clients` | the connected client: OS, user, elevation, shells |
 | `run_command` | one command in PowerShell, cmd, bash or sh: output and exit code |
 | `session_open`, `session_send`, `session_read`, `session_close` | persistent shell in a real terminal |
 | `file_read`, `file_write`, `file_edit` | text files |
@@ -66,8 +66,7 @@ The app adds its own for the device and the screen to these:
 ## Security
 
 The connection is encrypted (Noise NN) but **not authenticated**: whoever holds
-the paired app and the dongle is trusted. The agent window and the app show the
-same four-byte **session code**; they differ if someone sits in between.
+the paired app and the dongle is trusted.
 
 ## Layout
 

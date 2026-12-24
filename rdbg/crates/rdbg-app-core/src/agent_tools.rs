@@ -297,7 +297,7 @@ async fn list_clients(hub: &Hub, args: &Value) -> Result<String, String> {
     let info = &client.info;
     let mut out = format!(
         "{}\n  OS: {} ({})\n  User: {}, {}: {}\n  Shells: {} (first is the default)\n  \
-         Address: USB device, connected {} s ago, session code {}\n",
+         Address: USB device, connected {} s ago\n",
         info.hostname,
         info.os_version,
         info.arch,
@@ -306,7 +306,6 @@ async fn list_clients(hub: &Hub, args: &Value) -> Result<String, String> {
         if info.elevated { "yes" } else { "NO" },
         info.shells.join(", "),
         client.connected.elapsed().as_secs(),
-        client.fingerprint,
     );
     let sessions = client.session_ids();
     if !sessions.is_empty() {

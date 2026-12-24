@@ -64,11 +64,7 @@ fn console_sink() -> UiSink {
     std::sync::Arc::new(|event| match event {
         UiEvent::Searching => eprintln!("Waiting for the USB device ..."),
         UiEvent::Connecting(to) => eprintln!("Found the device on {to}. Waiting for the app ..."),
-        UiEvent::Connected {
-            hub,
-            port,
-            fingerprint,
-        } => eprintln!("Connected to {hub} ({port}). Session code: {fingerprint}"),
+        UiEvent::Connected { hub, port } => eprintln!("Connected to {hub} ({port})."),
         UiEvent::Disconnected(why) => eprintln!("Disconnected: {why}"),
         UiEvent::Watched(true) => eprintln!("The screen is being watched."),
         UiEvent::Watched(false) => eprintln!("The screen is no longer watched."),

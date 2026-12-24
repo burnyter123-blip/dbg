@@ -58,7 +58,7 @@ class AgentInfo {
     required this.user,
     required this.elevated,
     required this.shells,
-    required this.sessionCode,
+    required this.session,
   });
 
   factory AgentInfo.fromJson(Map<String, Object?> json) => AgentInfo(
@@ -69,7 +69,7 @@ class AgentInfo {
     user: json['user'] as String,
     elevated: json['elevated'] as bool,
     shells: (json['shells'] as List).cast<String>(),
-    sessionCode: json['session_code'] as String,
+    session: json['session'] as String,
   );
 
   final String name;
@@ -79,7 +79,9 @@ class AgentInfo {
   final String user;
   final bool elevated;
   final List<String> shells;
-  final String sessionCode;
+
+  /// Changes with every start of the agent.
+  final String session;
 
   bool get isWindows => os == 'windows';
   String get rights => switch ((isWindows, elevated)) {

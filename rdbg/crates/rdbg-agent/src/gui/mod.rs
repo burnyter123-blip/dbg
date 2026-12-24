@@ -34,9 +34,8 @@ const LOG: usize = 12;
 const STATUS: usize = 20;
 const DETAIL: usize = 21;
 const COMPUTER: usize = 22;
-const CODE: usize = 23;
-const RIGHTS: usize = 24;
-const WATCHED: usize = 25;
+const RIGHTS: usize = 23;
+const WATCHED: usize = 24;
 
 /// STATIC controls that their parent draws.
 const SS_OWNERDRAW: u32 = 13;
@@ -59,7 +58,6 @@ mod glyph {
     pub const USB: char = '\u{E88E}';
     pub const EYE: char = '\u{E890}';
     pub const COMPUTER: char = '\u{E977}';
-    pub const KEY: char = '\u{E8D7}';
     pub const SHIELD: char = '\u{EA18}';
     pub const INFO: char = '\u{E946}';
     pub const ERROR: char = '\u{EA39}';
@@ -72,7 +70,7 @@ mod glyph {
 enum Status {
     Searching,
     Connecting,
-    Connected { hub: String, code: String },
+    Connected { hub: String },
     Disconnected(String),
 }
 
@@ -101,7 +99,7 @@ struct Controls {
     admin: HWND,
     quit: HWND,
     log: HWND,
-    texts: [(usize, HWND); 6],
+    texts: [(usize, HWND); 5],
 }
 
 struct App {
@@ -174,7 +172,7 @@ impl App {
             area
         };
         let watched = block(48.0, self.watched.get());
-        let card = block(3.0 * ROW, true);
+        let card = block(2.0 * ROW, true);
         let heading = Rect::new(MARGIN, y + 6.0, inner, 24.0);
         let quit = Rect::new(width - MARGIN - 96.0, height - MARGIN - 32.0, 96.0, 32.0);
         let top = heading.y + heading.h + 6.0;
@@ -185,7 +183,7 @@ impl App {
             detail: Rect::new(beside, 42.0, width - MARGIN - beside, 20.0),
             watched,
             card,
-            admin: Rect::new(card.x + card.w - 12.0 - 206.0, card.y + 2.0 * ROW + 6.0, 206.0, 32.0),
+            admin: Rect::new(card.x + card.w - 12.0 - 206.0, card.y + ROW + 6.0, 206.0, 32.0),
             heading,
             log: Rect::new(MARGIN, top, inner, (quit.y - 12.0 - top).max(0.0)),
             hint: Rect::new(MARGIN, quit.y, quit.x - MARGIN - 8.0, 32.0),
@@ -204,7 +202,7 @@ impl App {
         match &*self.status.borrow() {
             Status::Searching => "Waiting for the dongle".into(),
             Status::Connecting => "Waiting for the app".into(),
-            Status::Connected { hub, .. } => format!("Connected to {hub}"),
+            Status::Connected { hub } => format!("Connected to {hub}"),
             Status::Disconnected(_) => "Not connected".into(),
         }
     }
@@ -220,15 +218,8 @@ impl App {
 
     fn watched_text(&self) -> String {
         match &*self.status.borrow() {
-            Status::Connected { hub, .. } => format!("{hub} is watching this screen"),
+            Status::Connected { hub } => format!("{hub} is watching this screen"),
             _ => "This screen is being watched".into(),
-        }
-    }
-
-    fn code_text(&self) -> String {
-        match &*self.status.borrow() {
-            Status::Connected { code, .. } => code.clone(),
-            _ => "Shown once connected".into(),
         }
     }
 
@@ -241,7 +232,6 @@ impl App {
             STATUS => self.status_text(),
             DETAIL => self.detail_text(),
             COMPUTER => format!("This PC: {}", self.computer),
-            CODE => format!("Session code: {}", self.code_text()),
             RIGHTS => format!("Administrator: {}", self.rights_text()),
             _ => self.watched_text(),
         }
@@ -266,10 +256,8 @@ impl App {
         self.draw_card(canvas, layout.card);
         let rows = [
             (glyph::COMPUTER, "This PC", self.computer.clone()),
-            (glyph::KEY, "Session code", self.code_text()),
             (glyph::SHIELD, "Administrator", self.rights_text().to_string()),
         ];
-        let connected = matches!(*self.status.borrow(), Status::Connected { .. });
         for (index, (icon, name, value)) in rows.iter().enumerate() {
             let y = layout.card.y + index as f32 * ROW;
             if index > 0 {
@@ -278,9 +266,7 @@ impl App {
             canvas.icon(*icon, Rect::new(layout.card.x + 12.0, y, 24.0, ROW), theme.text);
             let label = Rect::new(layout.card.x + 48.0, y, 120.0, ROW);
             canvas.text(name, &fonts.body, label, theme.text, Align::Left);
-            let color = if index == 1 && connected { theme.text } else { theme.text_secondary };
-            let font = if index == 1 && connected { &fonts.body_strong } else { &fonts.body };
-            canvas.text(value, font, self.value_area(&layout, index), color, Align::Left);
+            canvas.text(value, &fonts.body, self.value_area(&layout, index), theme.text_secondary, Align::Left);
         }
 
         canvas.text("Activity", &fonts.body_strong, layout.heading, theme.text, Align::Left);
@@ -443,8 +429,7 @@ impl App {
                 STATUS => layout.status,
                 DETAIL => layout.detail,
                 COMPUTER => self.value_area(&layout, 0),
-                CODE => self.value_area(&layout, 1),
-                RIGHTS => self.value_area(&layout, 2),
+                RIGHTS => self.value_area(&layout, 1),
                 _ => Rect::new(layout.watched.x + 48.0, layout.watched.y + 4.0, layout.watched.w - 64.0, 40.0),
             };
             // Leaves the lines of the card to the page.
@@ -530,9 +515,9 @@ impl App {
             UiEvent::Connecting(_) => {
                 self.status.replace(Status::Connecting);
             }
-            UiEvent::Connected { hub, port, fingerprint } => {
+            UiEvent::Connected { hub, port } => {
                 self.log(Kind::Note, &format!("Connected to {hub} ({port})"));
-                self.status.replace(Status::Connected { hub, code: fingerprint });
+                self.status.replace(Status::Connected { hub });
             }
             UiEvent::Watched(watched) => {
                 self.watched.set(watched);
@@ -620,8 +605,8 @@ impl App {
             let _ = unsafe { SetWindowSubclass(window, Some(control_proc), id, self as *const Self as usize) };
             Ok(window)
         };
-        let mut texts = [(0, HWND::default()); 6];
-        for (slot, id) in texts.iter_mut().zip([STATUS, DETAIL, WATCHED, COMPUTER, CODE, RIGHTS]) {
+        let mut texts = [(0, HWND::default()); 5];
+        for (slot, id) in texts.iter_mut().zip([STATUS, DETAIL, WATCHED, COMPUTER, RIGHTS]) {
             *slot = (id, child(w!("STATIC"), &self.text_of(id), SS_OWNERDRAW, id, plain)?);
         }
         let admin = button("Restart as administrator", ADMIN)?;

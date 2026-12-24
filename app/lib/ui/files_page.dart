@@ -60,8 +60,8 @@ class _FilesPageState extends State<FilesPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final agent = AppScope.of(context).agent;
-    if (agent?.sessionCode == _session) return;
-    _session = agent?.sessionCode;
+    if (agent?.session == _session) return;
+    _session = agent?.session;
     if (agent != null) _open(RemotePath.home(isWindows: agent.isWindows));
   }
 

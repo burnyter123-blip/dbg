@@ -23,7 +23,6 @@ async fn commands() {
 
     let list = rig.ok("list_clients", json!({})).await;
     assert!(list.contains("Shells: bash"), "{list}");
-    assert!(list.contains("session code"), "{list}");
 
     let out = rig.ok("run_command", json!({"command": "echo hello; echo oops >&2; exit 3"})).await;
     assert!(out.contains("Exit code: 3"), "{out}");

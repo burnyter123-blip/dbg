@@ -77,7 +77,6 @@ where
                     ui(UiEvent::Connected {
                         hub: hostname,
                         port: port.clone(),
-                        fingerprint: hs.fingerprint.clone(),
                     });
                 }
                 HubMsg::Ping(n) => conn.tx.send(AgentMsg::Pong(n)).await?,

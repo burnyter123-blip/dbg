@@ -100,10 +100,10 @@ class _ShellState extends State<Shell>
     }
     if (!_isWide && _isClaudeOpen) _opened.add(AppPage.claude);
     final state = AppScope.of(context);
-    final session = state.agent?.sessionCode;
+    final session = state.agent?.session;
     final hasNewAgent = session != null && session != _session;
     _session = session;
-    // The operator started it and now compares the code.
+    // The operator started it and wants to use it now.
     final isObsolete =
         hasNewAgent && _page == AppPage.start ||
         state.phase != LinkPhase.connected &&

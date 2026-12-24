@@ -103,7 +103,7 @@ class _HomePageState extends State<HomePage> {
           ])
             if (text != null)
               Inset(top: 18, child: Note(text, isProblem: isProblem)),
-          Inset(top: 22, bottom: 12, child: _SessionCode(agent.sessionCode)),
+          const SizedBox(height: 20),
           if (!context.isWide) ...[
             LineButton(
               icon: AppPage.actions.icon,
@@ -158,57 +158,6 @@ class _HomePageState extends State<HomePage> {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// Read aloud and compared with the window on the PC.
-class _SessionCode extends StatelessWidget {
-  const _SessionCode(this.code);
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = Text(
-      'Session code, must match the window on the PC',
-      style: context.text.bodySmall!.copyWith(height: 1.35),
-    );
-    final value = FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: context.hasLargeText
-          ? Alignment.centerLeft
-          : Alignment.centerRight,
-      child: SelectableText(
-        code,
-        maxLines: 1,
-        style: monospace.copyWith(
-          fontSize: 19,
-          height: 1.4,
-          letterSpacing: 0.38,
-          fontWeight: FontWeight.w500,
-          color: context.palette.ink,
-        ),
-      ),
-    );
-    final line = BorderSide(color: context.palette.line);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        border: Border(top: line, bottom: line),
-      ),
-      child: context.hasLargeText
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [label, const SizedBox(height: 6), value],
-            )
-          : Row(
-              children: [
-                Expanded(child: label),
-                const SizedBox(width: 12),
-                Expanded(child: value),
-              ],
-            ),
     );
   }
 }
