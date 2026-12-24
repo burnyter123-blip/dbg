@@ -103,6 +103,8 @@ struct look {
     const struct face *large, *small, *text, *heading, *mono;
     const struct picture *logo, *header, *house, *folder, *file, *windows, *repair, *activity, *terminal, *restart, *power,
         *right, *left, *tick, *alert, *fine;
+    /* Only digits. */
+    const struct face *number;
 };
 extern struct look look;
 void choose_look(void);
@@ -132,12 +134,27 @@ void draw_progress(double part, int y);
 /* The picture for a name of Lucide. */
 const struct picture *find_picture(const char *name);
 
+/* displays.c: what the checks tell, line by line; the kinds are those of emit
+ * in rescue.sh. */
+uint32_t color_of(const char *state);
+/* Draws all of it from y on and returns where it ends. */
+int draw_displays(const struct job *job, int y);
+/* The score with the names of its areas beside it, or its reasons below. */
+int draw_score(const struct job *job, bool wait, int y);
+int draw_score_page(const struct job *job, int y);
+/* Hides again what was asked for on a page. */
+void close_displays(void);
+/* A number is on its way to its value; the page has to be drawn often. */
+bool displays_move(void);
+
 /* pages.c */
 enum page { PAGE_START, PAGE_CHECK, PAGE_FILES, PAGE_REPAIR, PAGE_ACTIVITY };
 void disks_changed(void);
 void network_changed(void);
 void draw_everything(bool with_logo);
 void open_page(int page);
+/* The page of a check. */
+void open_check(int number);
 void go_back(void);
 /* Tells it if a job was not started. */
 void tell_start_error(void);

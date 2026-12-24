@@ -9,6 +9,7 @@ import 'connection_state.dart';
 import 'format.dart';
 import 'frame.dart';
 import 'navigation.dart';
+import 'rescue_displays.dart';
 import 'rescue_overview.dart';
 import 'rescue_parts.dart';
 import 'scope.dart';
@@ -109,6 +110,7 @@ class _HomePageState extends State<HomePage> {
               Inset(top: 18, child: Note(text, isProblem: isProblem)),
           const SizedBox(height: 20),
           if (isRescue) ...[
+            const RescueHealth(),
             if (!context.isWide) const RescueTools(),
             const RescueChecks(),
             if (!context.isWide) const Heading('Tools'),

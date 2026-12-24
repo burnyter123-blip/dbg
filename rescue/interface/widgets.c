@@ -35,18 +35,27 @@ void choose_look(void)
     bool one = scale == 1;
     look = (struct look){one ? &large_1 : &large_2, one ? &small_1 : &small_2, one ? &text_1 : &text_2,
         one ? &heading_1 : &heading_2, one ? &mono_1 : &mono_2, &p[0], &p[1], &p[2], &p[3], &p[4], &p[5], &p[6], &p[7],
-        &p[8], &p[9], &p[10], &p[11], &p[12], &p[13], &p[14], &p[15]};
+        &p[8], &p[9], &p[10], &p[11], &p[12], &p[13], &p[14], &p[15], one ? &number_1 : &number_2};
 }
 
 const struct picture *find_picture(const char *name)
 {
-    const struct {
+    static const struct {
         const char *name;
-        const struct picture *picture;
-    } known[] = {{"folder", look.folder}, {"grid2x2", look.windows}, {"life-buoy", look.repair}};
+        struct picture pictures[2];
+    } known[] = {
+        {"folder", {ICON_FOLDER_1, ICON_FOLDER_2}}, {"grid2x2", {ICON_WINDOWS_1, ICON_WINDOWS_2}},
+        {"life-buoy", {ICON_REPAIR_1, ICON_REPAIR_2}}, {"hard-drive", {ICON_DISK_1, ICON_DISK_2}},
+        {"cpu", {ICON_CPU_1, ICON_CPU_2}}, {"memory-stick", {ICON_MEMORY_1, ICON_MEMORY_2}},
+        {"circuit-board", {ICON_BOARD_1, ICON_BOARD_2}}, {"battery-medium", {ICON_BATTERY_1, ICON_BATTERY_2}},
+        {"monitor", {ICON_MONITOR_1, ICON_MONITOR_2}}, {"network", {ICON_NETWORK_1, ICON_NETWORK_2}},
+        {"usb", {ICON_USB_1, ICON_USB_2}}, {"gauge", {ICON_GAUGE_1, ICON_GAUGE_2}},
+        {"thermometer", {ICON_HEAT_1, ICON_HEAT_2}}, {"heart-pulse", {ICON_HEALTH_1, ICON_HEALTH_2}},
+        {"down", {ICON_DOWN_1, ICON_DOWN_2}}, {"unknown", {ICON_UNKNOWN_1, ICON_UNKNOWN_2}},
+    };
     for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++) {
         if (!strcmp(name, known[i].name)) {
-            return known[i].picture;
+            return &known[i].pictures[scale - 1];
         }
     }
     return look.file;

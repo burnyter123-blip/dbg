@@ -476,7 +476,15 @@ class Fact extends StatelessWidget {
               )
             : Row(
                 children: [
-                  label,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: min(
+                        240,
+                        MediaQuery.sizeOf(context).width * 0.45,
+                      ),
+                    ),
+                    child: label,
+                  ),
                   const SizedBox(width: 20),
                   Expanded(child: text),
                   if (action case final action?) ...[

@@ -14,6 +14,8 @@ static struct {
     int argument, zone_before;
 } dialog;
 static bool leaving;
+/* How many choices of the start page come before its checks. */
+static int before_checks;
 
 static void run_check(int number)
 {
@@ -68,27 +70,6 @@ static bool first_run(const struct module *module)
     return module->last.count == 0 && (module->now.running || (module->run == 0 && starts_by(module, "auto")));
 }
 
-static uint32_t color_of(const char *kind)
-{
-    return !strcmp(kind, "fail") ? BAD : !strcmp(kind, "care") ? WARN : INK;
-}
-
-/* The worst result of the checks, or NULL if none is bad. */
-static const struct record *worst_summary(void)
-{
-    const struct record *worst = NULL;
-    for (int i = 0; i < module_count; i++) {
-        const struct record *summary = on_start(&modules[i]) ? summary_of(&modules[i]) : NULL;
-        if (summary && is_kind(summary, "summary-fail")) {
-            return summary;
-        }
-        if (summary && is_kind(summary, "summary-care") && worst == NULL) {
-            worst = summary;
-        }
-    }
-    return worst;
-}
-
 static bool first_checks_run(void)
 {
     for (int i = 0; i < module_count; i++) {
@@ -99,7 +80,7 @@ static bool first_checks_run(void)
     return false;
 }
 
-static void open_check(int number)
+void open_check(int number)
 {
     struct module *module = &modules[number];
     open_page(PAGE_CHECK);
@@ -117,46 +98,43 @@ static int draw_check_line(int number, int y)
 {
     const struct module *module = &modules[number];
     const struct record *summary = summary_of(module);
-    uint32_t color = summary ? color_of(summary->field[0] + 8) : FAINT;
+    bool bad = summary && (is_kind(summary, "summary-fail") || is_kind(summary, "summary-care"));
     const char *value = summary ? summary->field[1] : first_run(module) ? module->busy : module->last.failed ? "No result" : module->idle;
-    return draw_row(module->words, value, color == INK ? MUTE : color, y, open_check, number);
+    return draw_row(module->words, value, bad ? color_of(summary->field[0] + 8) : summary ? MUTE : FAINT, y, open_check, number);
+}
+
+/* The areas appear one after the other; what is chosen stays the same. */
+static void keep_choice(int before)
+{
+    if (zone == ZONE_PAGE && focus[ZONE_PAGE] >= before_checks) {
+        focus[ZONE_PAGE] += before - before_checks;
+    }
+    before_checks = before;
 }
 
 static void draw_start(void)
 {
-    const struct record *worst = worst_summary();
-    int y = view.top + UNIT(height >= 700 * scale ? 44 : 18) - view.scroll;
-    if (worst) {
-        y = draw_heading(worst->field[1], worst->field[2], y);
-    } else if (first_checks_run()) {
-        y = draw_heading("Checking this PC", "The results appear here by themselves.", y);
+    const struct job *score = &module_named("score")->last;
+    const struct record *result = find_record(score, "score");
+    bool wait = first_checks_run();
+    int y = view.top + UNIT(height >= 700 * scale ? 36 : 18) - view.scroll, areas = 0;
+    /* What is bad is told at once, and that all is well only at the end. */
+    if (result && (!wait || (*result->field[1] && atoi(result->field[1]) < 90))) {
+        y = draw_heading(result->field[3], result->field[4], y);
     } else {
-        y = draw_heading("No problems found", "The quick checks of this PC found nothing wrong.", y);
+        y = draw_heading("Checking this PC", "The results appear here by themselves.", y);
+    }
+    for (int i = 0; i < score->count; i++) {
+        areas += is_kind(&score->records[i], "segment");
+    }
+    keep_choice(result ? areas + 1 : 0);
+    if (result) {
+        y = draw_score(score, wait, y);
     }
     for (int i = 0; i < module_count; i++) {
         y = on_start(&modules[i]) ? draw_check_line(i, y) : y;
     }
     view.end = y + UNIT(20);
-}
-
-static int draw_record(const struct record *record, bool first, int y)
-{
-    const char *kind = record->field[0], *name = record->field[1], *value = record->field[2];
-    if (!strcmp(kind, "part")) {
-        int x = draw_text(name, look.text, view.left, y += first ? 0 : UNIT(16), INK) + UNIT(10);
-        draw_text_within(value, look.text, x, y, view.left + view.columns - x, FAINT);
-        return y + UNIT(28);
-    }
-    if (!strcmp(kind, "line")) {
-        return *name ? draw_paragraph(name, look.mono, y, MUTE) + UNIT(3) : y + UNIT(8);
-    }
-    if (!strcmp(kind, "hint")) {
-        return draw_paragraph(name, look.small, y + UNIT(14), FAINT);
-    }
-    if (!strcmp(kind, "row") || !strcmp(kind, "good") || !strcmp(kind, "care") || !strcmp(kind, "fail")) {
-        return draw_fact(name, value, color_of(kind), y);
-    }
-    return y;
 }
 
 static const char *check_state(const struct module *module, char *words, size_t size)
@@ -171,7 +149,9 @@ static const char *check_state(const struct module *module, char *words, size_t 
 static void draw_check(void)
 {
     struct module *module = &modules[check_now];
-    const struct job *job = module->last.count ? &module->last : &module->now;
+    /* A test that takes minutes shows how far it is. */
+    bool tells = module->now.running && find_record(&module->now, "progress");
+    const struct job *job = module->last.count && !tells ? &module->last : &module->now;
     bool quick = starts_by(module, "auto");
     int y = view.top + UNIT(24) - view.scroll;
     char words[200];
@@ -179,12 +159,11 @@ static void draw_check(void)
     if (state && (!module->last.count || !quick)) {
         y = draw_paragraph(state, look.text, y, FAINT) + UNIT(10);
     }
-    for (int i = 0; i < job->count; i++) {
-        y = draw_record(&job->records[i], i <= 1, y);
-    }
+    bool score = !strcmp(module->kind, "score");
+    y = score ? draw_score_page(job, y) : draw_displays(job, y);
     view.end = y + UNIT(24);
-    const char *button = !module->now.running ? module->button : quick ? NULL : "Stop";
-    draw_header(module->title, on_start(module) ? open_page : NULL, button, starts_by(module, "ask") && !module->last.count && !module->now.running,
+    const char *button = !*module->button ? NULL : !module->now.running ? module->button : quick ? NULL : "Stop";
+    draw_header(module->title, on_start(module) || score ? open_page : NULL, button, starts_by(module, "ask") && !module->last.count && !module->now.running,
                 module->now.running ? stop_check : run_check, check_now);
 }
 
@@ -285,7 +264,7 @@ static int draw_module_places(int y)
     for (int i = 0; i < module_count; i++) {
         const struct module *module = &modules[i];
         enum page page = page_of(module);
-        if (!on_start(module)) {
+        if (!on_start(module) && strcmp(module->kind, "score")) {
             y = draw_place(find_picture(module->icon), module->words,
                            page == PAGE_FILES ? copy_state() : module->now.running ? "Runs" : NULL,
                            page_now == page && (page != PAGE_CHECK || check_now == i), y, open_module, i);
@@ -326,7 +305,7 @@ static void ask_to_leave(int restart)
 
 static void draw_side(bool with_logo)
 {
-    bool start = page_now == PAGE_START || (page_now == PAGE_CHECK && on_start(&modules[check_now]));
+    bool start = page_now == PAGE_START || (page_now == PAGE_CHECK && strcmp(modules[check_now].kind, "page"));
     int x = UNIT(22), y = UNIT(94), low = height - UNIT(height >= 700 * scale ? 126 : 112);
     fill(0, 0, side_width(), height, SIDE);
     fill(side_width() - scale, 0, scale, height, CHOSEN);
@@ -430,11 +409,12 @@ void draw_everything(bool with_logo)
 void open_page(int next)
 {
     /* Back on the start page, the line that was opened is chosen again. */
-    int line = 0;
+    int line = next == PAGE_START ? before_checks : 0;
     for (int i = 0; page_now == PAGE_CHECK && next == PAGE_START && i < check_now && on_start(&modules[check_now]); i++) {
         line += on_start(&modules[i]);
     }
     page_now = next;
+    close_displays();
     view.scroll = 0;
     at_end = true;
     zone = ZONE_PAGE;

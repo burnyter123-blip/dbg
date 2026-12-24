@@ -8,6 +8,8 @@ import 'package:rdbg_app/link/device_link.dart';
 import 'package:rdbg_app/main.dart';
 import 'package:rdbg_app/rescue/rescue.dart';
 import 'package:rdbg_app/settings.dart';
+import 'package:rdbg_app/ui/icons.dart';
+import 'package:rdbg_app/ui/rescue_overview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_backend.dart';
@@ -123,11 +125,12 @@ void main() {
           RescueRecord.parse(line),
       ].where(RescueModule.isKnown).map(RescueModule.new);
       expect(records.map((module) => module.id), [
-        'pc', 'health', 'disks', 'network', 'speed', 'memory', 'starts', //
-        'messages', 'crashes', 'files', 'repair',
+        'score', 'pc', 'hardware', 'health', 'disks', 'network', 'speed', //
+        'memory', 'starts', 'messages', 'crashes', 'files', 'repair',
       ]);
       expect(records.last.kind, RescueKind.repair);
-      expect(records.first.startsAlone, true);
+      expect(records.first.kind, RescueKind.score);
+      expect(records.elementAt(1).startsAlone, true);
     });
 
     test('words are quoted for the shell', () {
@@ -188,7 +191,8 @@ void main() {
       await start(tester);
       expect(pc.started, [
         for (final id in [
-          'pc', 'health', 'disks', 'network', 'starts', 'messages', //
+          'pc', 'hardware', 'health', 'disks', 'network', 'starts', //
+          'messages',
         ])
           'rescue-job start $id',
       ]);
@@ -319,6 +323,157 @@ void main() {
         find.text('There is no such module. rescue modules lists them.'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('the displays', () {
+    Future<void> open(WidgetTester tester, String id) async {
+      final context = tester.element(find.byType(Scaffold).last);
+      openRescue(context, state.rescue.module(id)!);
+      await settle(tester);
+      expect(tester.takeException(), isNull, reason: id);
+    }
+
+    Future<void> startWith(
+      WidgetTester tester,
+      String sample, {
+      double textScale = 1,
+    }) => start(
+      tester,
+      textScale: textScale,
+      prepare: (pc) => pc.state = rescueSample(sample),
+    );
+
+    for (final isPhone in [true, false]) {
+      testWidgets('show the score on a ${isPhone ? 'phone' : 'computer'}', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await start(
+          tester,
+          isPhone: isPhone,
+          prepare: (pc) => pc.state = rescueSample('follow-displays'),
+        );
+        expect(find.text('Disk 1 is failing'), findsWidgets);
+        expect(find.bySemanticsLabel(RegExp('0 of 100, bad')), findsOneWidget);
+        expect(find.text('−80'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('Memory, unknown')),
+          findsOneWidget,
+        );
+        await tapOn(tester, find.bySemanticsLabel(RegExp('0 of 100')));
+        expect(find.text('Health of this PC'), findsWidgets);
+        expect(find.textContaining('100 less the points'), findsOneWidget);
+        expect(find.text('The battery holds only 71%'), findsOneWidget);
+        await tap(tester, 'Heat');
+        expect(find.textContaining('Very hot for a PC'), findsOneWidget);
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('say when all is well', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-healthy'),
+      );
+      expect(find.text('No problems found'), findsOneWidget);
+      expect(find.text('100'), findsOneWidget);
+      expect(find.text('8 of 8 areas checked'), findsOneWidget);
+    });
+
+    testWidgets('give no number before the first checks are over', (
+      tester,
+    ) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = [
+          for (final line in rescueSample('follow-healthy'))
+            if (!line.contains('\tnetwork\t')) line,
+        ],
+      );
+      expect(find.text('Checking this PC'), findsOneWidget);
+      expect(find.text('100'), findsNothing);
+      expect(find.text('–'), findsOneWidget);
+    });
+
+    testWidgets('a new number replaces the old one', (tester) async {
+      await start(
+        tester,
+        prepare: (pc) => pc.state = rescueSample('follow-healthy'),
+      );
+      pc.tell(const [
+        'job\tscore\trunning\t0\t2',
+        'out\tscore\t2\tscore\t95\tgood\tThe battery holds only 71%\t\t8 of 8',
+      ]);
+      await settle(tester);
+      expect(find.text('100'), findsOneWidget);
+      pc.tell(const ['job\tscore\tended\t0\t2']);
+      await settle(tester);
+      expect(find.text('95'), findsOneWidget);
+    });
+
+    testWidgets('disk health hides the raw values at first', (tester) async {
+      await startWith(tester, 'follow-displays');
+      await open(tester, 'health');
+      expect(find.text('Failing'), findsOneWidget);
+      expect(find.text('97% used'), findsOneWidget);
+      expect(find.text('This disk does not tell its health'), findsOneWidget);
+      expect(find.text('5 Reallocated Sector Ct'), findsNothing);
+      await tapOn(tester, find.text('All values of the disk').first);
+      expect(find.text('5 Reallocated Sector Ct'), findsOneWidget);
+      expect(find.text('Percentage used'), findsNothing);
+    });
+
+    testWidgets('a disk is a map with names', (tester) async {
+      await startWith(tester, 'follow-displays');
+      await open(tester, 'disks');
+      expect(find.text('Windows'), findsWidgets);
+      expect(find.text('64% used'), findsWidgets);
+      expect(find.textContaining('BitLocker, locked'), findsWidgets);
+      expect(find.textContaining('Free, '), findsWidgets);
+    });
+
+    testWidgets('the network stops at the broken link', (tester) async {
+      await startWith(tester, 'follow-no-address');
+      await open(tester, 'network');
+      expect(find.text('Nothing gave this PC an address'), findsOneWidget);
+      expect(find.text('Router'), findsOneWidget);
+      expect(find.byIcon(Lucide.check), findsOneWidget);
+    });
+
+    testWidgets('of speed, start entries, messages, crashes, hardware', (
+      tester,
+    ) async {
+      await startWith(tester, 'follow-displays');
+      for (final (id, words) in [
+        ('speed', 'A usual NVMe SSD'),
+        ('starts', 'Starts when the dongle is unplugged'),
+        ('messages', 'Small mistakes in the BIOS'),
+        ('crashes', '41 times since 12 Dec 2026'),
+        ('hardware', '412 times charged and used'),
+      ]) {
+        await open(tester, id);
+        expect(find.textContaining(words), findsOneWidget, reason: id);
+      }
+    });
+
+    testWidgets('the memory test shows how far it is', (tester) async {
+      await startWith(tester, 'follow-displays');
+      await open(tester, 'memory');
+      expect(find.text('7 of 18 tests'), findsOneWidget);
+      expect(find.text('2 of 18 tests'), findsNothing);
+      pc.tell(const ['out\tmemory\t1\tprogress\t50\t9 of 18 tests']);
+      await settle(tester);
+      expect(find.text('9 of 18 tests'), findsOneWidget);
+    });
+
+    testWidgets('have room for large text', (tester) async {
+      await startWith(tester, 'follow-displays', textScale: 2);
+      for (final module in state.rescue.checks.toList()) {
+        await open(tester, module.id);
+      }
+      await open(tester, 'score');
+      await open(tester, 'crashes');
     });
   });
 

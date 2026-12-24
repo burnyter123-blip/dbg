@@ -268,7 +268,7 @@ static int wait_for(struct pollfd *sources)
     for (int i = 0; i < pointers + outputs; i++) {
         sources[count++] = (struct pollfd){.fd = files[i], .events = POLLIN};
     }
-    int time = disks_at || network_at ? 300 : page_moves() ? 1000 : ALIVE_MS;
+    int time = seen && displays_move() ? 15 : disks_at || network_at ? 300 : page_moves() ? 1000 : ALIVE_MS;
     poll(sources, count, time);
     return pointers;
 }
@@ -305,7 +305,7 @@ static void run(void)
         }
         follow_jobs();
         changed |= do_what_is_due();
-        if (changed || page_moves()) {
+        if (changed || page_moves() || displays_move()) {
             draw();
         } else if (moved && seen) {
             remove_pointer();

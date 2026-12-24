@@ -25,7 +25,35 @@ The dongle stays in this mode when the PC cuts its power during the restart.
 
 ## On the screen of the PC
 
-The rescue system checks the PC by itself and says what it found, for example “Disk 2 is failing” or “No cable”. Choose a line to see more. You can use the keyboard (arrows, Enter, Esc, Tab) or a mouse. The line at the bottom shows what is done through the dongle, and “Activity” shows all of it.
+The rescue system checks the PC by itself and shows its health as a number from 0 to 100, with the most important problem beside it, for example “Disk 2 is failing”. Choose a line to see more. You can use the keyboard (arrows, Enter, Esc, Tab) or a mouse. The line at the bottom shows what is done through the dongle, and “Activity” shows all of it.
+
+### Health of the PC
+
+Each part of the ring is an area: disks, memory, heat, battery, disk speed, network, start and messages of the hardware. The number is 100 less the points of each area, and an area costs as much as its worst problem.
+
+| Problem | Points |
+|---|---|
+| A disk says that it is failing, or the memory has errors | 80 |
+| No disk was found | 60 |
+| A disk has lost data, or its reserve is used up | 50 |
+| A disk has bad places, or the processor is at its heat limit | 25 |
+| An SSD is worn out by 90% or more, or the processor reports errors | 20 |
+| Something is very hot, or the battery holds less than half | 15 |
+| A disk is far too slow, no system is in the start list, or the hardware reports problems with a disk, a cable or heat | 10 |
+| The battery holds less than 80%, the network does not work, or a disk cable has errors | 5 |
+
+From 90 the number is green, up to 50 it is red. What was not checked is grey and does not count, neither as good nor as bad. Disk speed and memory are only tested when you start them, so they are grey at first. The points are our own weighting and not a forecast of when something breaks.
+
+### What it checks
+
+- **This PC and Hardware:** model, serial number, processor, memory modules, mainboard and BIOS, battery, graphics, network cards and USB devices. The model of a screen cannot be read.
+- **Disk health:** condition, heat, wear, reserve and age of each disk, and what they mean. “All values of the disk” shows the values the disk itself reports. Many USB disks do not report any.
+- **Disks:** a map of each disk with its partitions and how full they are.
+- **Network:** the way from the cable to the internet, and where it is broken.
+- **Disk speed and Memory:** short tests. The full memory test is in the start menu of the dongle.
+- **Start entries and Messages:** what the PC starts in which order, and what its hardware complained about.
+
+### Tools
 
 **Rescue files** copies folders of the PC to a USB disk or a network share. The disk of the PC is only read. Files that cannot be read are left out and listed. The files go into a new folder called “Rescued files”.
 
@@ -39,7 +67,7 @@ Alt+F2 opens the checks as a text menu, Alt+F3 a command line, and Alt+F1 goes b
 
 ## In the app
 
-The app has the same tools while the PC runs the rescue system. The first page says what is wrong with the PC and lists the checks. Rescue files, Windows crashes and Repair Linux are under “Rescue”: on Linux in the list on the left, on Android on the first page.
+The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Rescue files, Windows crashes and Repair Linux are under “Rescue”: on Linux in the list on the left, on Android on the first page.
 
 You can start something in the app and watch it on the PC, or the other way round. A copy goes on when the app loses the connection, and the app shows it again when it is back.
 

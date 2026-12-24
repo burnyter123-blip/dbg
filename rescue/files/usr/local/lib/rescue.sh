@@ -1,10 +1,12 @@
 # What the tools of the rescue system share.
 #
 # Every check tells its results with emit. As text they are for people and
-# Claude. With RESCUE_FIELDS set they are lines of KIND, NAME and VALUE, which
+# Claude. With RESCUE_FIELDS set they are lines of a kind and its fields, which
 # the interface on the first screen and the app read, see tell.
 
 bold=$'\e[1;37m' dim=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' plain=$'\e[0m'
+# Tests set these.
+state=${RESCUE_STATE:-/run/rescue} shared=${RESCUE_SHARED:-/usr/local/share/rescue} sys=${RESCUE_SYS:-/sys}
 [ -t 1 ] || bold='' dim='' good='' warn='' bad='' plain=''
 
 # One line for a program: a kind and its fields with tabs in between. In them \
@@ -20,18 +22,59 @@ tell() {
     printf '%s\n' "$line"
 }
 
+# The color of a state in text.
+shade() {
+    case $1 in
+        good) printf %s "$good" ;;
+        care) printf %s "$warn" ;;
+        fail) printf %s "$bad" ;;
+    esac
+}
+
+fact() { printf '  %s%-15s%s %s\n' "$dim" "$1" "$plain" "$2"; }
+
+# KIND and its fields:
+#   part NAME MORE ICON                      what follows belongs to it
+#   row|good|care|fail NAME VALUE            a fact, and how it is
+#   meter NAME VALUE PERCENT STATE MEANING   a bar, or none without PERCENT
+#   scale NAME VALUE PERCENT                 a bar to compare the others with
+#   condition PERCENT STATE TEXT MEANING     how a disk is, as a small ring
+#   map NAME BYTES / piece NAME BYTES KIND WORDS USED LABEL
+#                                            a disk and its partitions; KIND is
+#                                            windows, linux, data, boot, locked,
+#                                            other or free, USED is in percent
+#   hop NAME STATE VALUE                     a stop on the way to the internet
+#   entry NUMBER NAME STATE TEXT             of a list with an order
+#   group NAME COUNT STATE MEANING           messages of one kind
+#   event WHEN STATE TITLE TEXT MEANING      on a line of time, the newest first
+#   progress PERCENT TEXT                    only the newest one counts
+#   score NUMBER STATE TEXT ADVICE CHECKED / segment NAME SIZE STATE TEXT MODULE COST
+#                                            see score.sh
+#   more NAME / raw NAME VALUE               values that only appear when asked for
+#   line TEXT, hint TEXT, title TEXT
 emit() {
     if [ -n "${RESCUE_FIELDS-}" ]; then
-        tell "$1" "$2" "${3-}"
+        tell "$@"
         return
     fi
     case $1 in
         title) printf '\n%s%s%s\n' "$bold" "$2" "$plain" ;;
         part) printf '\n  %s%s%s  %s\n' "$bold" "$2" "$plain" "$3" ;;
-        good) printf '  %s%-15s%s %s\n' "$dim" "$2" "$plain" "$good$3$plain" ;;
-        care) printf '  %s%-15s%s %s\n' "$dim" "$2" "$plain" "$warn$3$plain" ;;
-        fail) printf '  %s%-15s%s %s\n' "$dim" "$2" "$plain" "$bad$3$plain" ;;
-        row) printf '  %s%-15s%s %s\n' "$dim" "$2" "$plain" "$3" ;;
+        good | care | fail) fact "$2" "$(shade "$1")$3$plain" ;;
+        row) fact "$2" "$3" ;;
+        scale) fact "$2" "$dim$3$plain" ;;
+        meter) fact "$2" "$(shade "$5")$3$plain${6:+  $dim$6$plain}" ;;
+        condition) fact Condition "$(shade "$3")$4$plain${5:+. $5}" ;;
+        piece) fact "${2:--}" "$5${6:+, $6% used}${7:+, $7}" ;;
+        hop) fact "$2" "$(shade "$3")${4:-not looked at}$plain" ;;
+        entry) printf '  %s%2s.%s %s%s\n' "$dim" "$2" "$plain" "$3" "${5:+  $dim$5$plain}" ;;
+        group) printf '\n  %s%s%s, %s times  %s\n' "$(shade "$4")" "$2" "$plain" "$3" "$dim$5$plain" ;;
+        event) printf '  %s%-15s%s %s%s%s%s%s\n' "$dim" "$2" "$plain" "$(shade "$3")" "$4" "$plain" "${5:+, $5}" "${6:+
+                  $dim$6$plain}" ;;
+        score) printf '  %s%s%s  %s%s\n  %s%s%s\n' "$(shade "$3")" "${2:+$2 of 100}" "$plain" "$4" "${5:+. $5}" "$dim" "${6-}" "$plain" ;;
+        segment) fact "$2" "$(shade "$4")$([ "${7:-0}" = 0 ] || echo "-$7  ")$5$plain" ;;
+        more) printf '\n  %s%s%s\n' "$dim" "$2" "$plain" ;;
+        raw) printf '  %s%-34s%s %s\n' "$dim" "$2" "$plain" "$3" ;;
         line) printf '  %s\n' "$2" ;;
         hint) printf '\n  %s%s%s\n' "$dim" "$2" "$plain" ;;
     esac
@@ -46,10 +89,19 @@ fail() { emit fail "$1" "$2"; }
 summary() { [ -z "${RESCUE_FIELDS-}" ] || tell "summary-$1" "$2" "${3-}"; }
 # Passes on lines of fields that another program wrote.
 emit_all() {
+    local fields
     while IFS= read -r line; do
-        rest=${line#*$'\t'}
-        emit "${line%%$'\t'*}" "${rest%%$'\t'*}" "${rest#*$'\t'}"
+        mapfile -t -d $'\t' fields <<<"$line"
+        fields[-1]=${fields[-1]%$'\n'}
+        emit "${fields[@]}"
     done
+}
+
+# What a check says about one area of the PC, for the score, see score.sh:
+# judge AREA COST STATE TEXT ADVICE
+judge() {
+    mkdir -p "$state/score"
+    printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "${5-}" >"$state/score/$1.new" && mv "$state/score/$1.new" "$state/score/$1"
 }
 
 # The dongle, or another USB drive that this system was started from.
@@ -109,10 +161,20 @@ show_volume_groups() {
     udevadm settle -t 5
 }
 
+# How full a volume is, in percent. It gets a place of its own, so that it does
+# not get in the way of someone who has opened it.
+used_part() {
+    local place
+    place=$(timeout -k 2 15 bash -c '. "$0"; volume_places=$1 open_volume "$2"' "${BASH_SOURCE[0]}" "$state/used" "$1") || return
+    [ -n "$place" ] || return
+    df --output=pcent "$place" 2>/dev/null | tr -dc 0-9
+    umount "$place" 2>/dev/null
+}
+
 # Mounts a volume to read it and tells where. The kernel cannot write to it,
 # because it only gets a read-only loop device, and no journal is replayed.
 open_volume() {
-    place=/run/rescue/${1##*/}
+    place=${volume_places:-$state}/${1##*/}
     if mountpoint -q "$place"; then echo "$place"; return; fi
     mkdir -p "$place"
     device=$(losetup --find --show --read-only "$1") || return

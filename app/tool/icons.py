@@ -19,13 +19,14 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import SVGPath
 
 ICONS = """
-arrow-down arrow-left arrow-right arrow-up camera check chevron-down
-chevron-right circle-alert circle-check circle circle-stop circle-x copy
-corner-down-left delete download ellipsis file file-archive file-code file-cog
-file-image file-terminal file-text folder folder-plus grid-2x2 hard-drive history house info
-keyboard life-buoy link list-checks loader-circle lock maximize message-circle minimize monitor
-mouse-pointer-2 network panel-right pencil play plug plus power refresh-cw search settings square
-square-check square-pen square-terminal trash-2 upload usb x zoom-out
+arrow-down arrow-left arrow-right arrow-up battery-medium camera check chevron-down
+chevron-right circle circle-alert circle-check circle-dashed circle-stop circle-x
+circuit-board copy corner-down-left cpu delete download ellipsis file file-archive
+file-code file-cog file-image file-terminal file-text folder folder-plus gauge grid-2x2
+hard-drive heart-pulse history house info keyboard life-buoy link list-checks
+loader-circle lock maximize memory-stick message-circle minimize monitor mouse-pointer-2
+network panel-right pencil play plug plus power refresh-cw search settings square
+square-check square-pen square-terminal thermometer trash-2 upload usb x zoom-out
 """.split()
 
 STROKE = 1.75

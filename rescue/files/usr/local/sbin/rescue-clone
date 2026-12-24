@@ -9,6 +9,10 @@
 # that a target that is not complete does not look like one that is.
 . /usr/local/lib/rescue.sh
 . /usr/local/lib/rescue-targets.sh
+. /usr/local/lib/disks.sh
+
+# All that is told is for programs, see emit.
+RESCUE_FIELDS=1
 
 work=/run/rescue-clone
 head=$((1 << 20))
@@ -33,7 +37,6 @@ END
 
 step() { tell step "$1"; }
 has_option() { [[ " $options " = *" $1 "* ]]; }
-amount() { size_words "$(numfmt --to=iec --format=%.1f "$1" | sed 's/\.0//')"; }
 value_of() { lsblk -bdno "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
 
 # Disks as people know them.
@@ -47,24 +50,13 @@ short_name() {
 clear_name() { echo "$(short_name "$1") (disk $(disk_number "$1"))"; }
 disk_detail() {
     connection=$(value_of "$1" TRAN) serial=$(value_of "$1" SERIAL)
-    echo "$(amount "$(value_of "$1" SIZE)"), disk $(disk_number "$1")$([ "$connection" = usb ] && echo " on USB")${serial:+, serial number $serial}"
+    echo "$(bytes_words "$(value_of "$1" SIZE)"), disk $(disk_number "$1")$([ "$connection" = usb ] && echo " on USB")${serial:+, serial number $serial}"
 }
-tell_parts() {
-    partitions "$1" | while IFS=$'\t' read -r device number start size type system; do
-        label=$(value_of "$device" LABEL)
-        kind=$(system_name "${system:--}")
-        [ "$type" = "$recovery" ] && kind="Windows recovery"
-        tell part "${label:-${device##*/}}" "$kind, $(amount "$size")"
-    done
-}
-tell_disk() {
-    tell "$1" "$2" "$(short_name "$2")" "$(disk_detail "$2")"
-    tell_parts "$2"
-}
+tell_disk() { tell disk "$1" "$(short_name "$1")" "$(disk_detail "$1")"; }
 
 # The partitions of a disk in their order: device, number, first byte, bytes, type
 # and file system. The frame around logical partitions is not one.
-partitions() {
+parts_of() {
     lsblk -nrbpo NAME,TYPE,START,SIZE,PARTTYPE,FSTYPE "$1" | awk '
         $2 == "part" && $5 !~ /^0x(5|f|85)$/ {
             number = $1; sub(/.*[^0-9]/, "", number)
@@ -101,18 +93,16 @@ not_a_target() {
     fi
 }
 
-is_failing() {
-    text=$(smartctl -HA "$1" 2>/dev/null)
-    grep -q 'result: FAILED' <<<"$text" || awk '
-        $2 ~ /^(Current_Pending_Sector|Offline_Uncorrectable)$/ && $10 > 0 {bad = 1}
-        /^Media and Data Integrity Errors:/ && $NF != "0" {bad = 1}
-        END {exit !bad}' <<<"$text"
+# What "rescue health" says about a disk that loses data, or nothing.
+fault_of() {
+    smart_values "$1" | awk -f "$shared/disk-health.awk" | awk -F'\t' '$1 == "verdict" && $2 >= 25 {print $4}'
 }
 
 show_sources() {
     for disk in $(disks); do
-        tell_disk disk "$disk"
-        is_failing "$disk" && tell note "$(clear_name "$disk") reports faults. Clone it before anything else."
+        tell_disk "$disk"
+        fault=$(fault_of "$disk")
+        [ -z "$fault" ] || tell note "$(clear_name "$disk") $fault. Clone it before anything else."
     done
 }
 
@@ -125,7 +115,7 @@ show_targets() {
     for disk in $(disks); do
         [ "$disk" = "$(home_disk "$from")" ] && continue
         why=$(not_a_target "$disk")
-        if [ -n "$why" ]; then tell note "$why"; else tell_disk disk "$disk"; fi
+        if [ -n "$why" ]; then tell note "$why"; else tell_disk "$disk"; fi
     done
     [ -b "$from" ] || return 0
     suggest_name "$from"
@@ -236,7 +226,7 @@ parts_to_copy() {
 
 make_map() {
     : >"$work/open"
-    partitions "$disk" >"$work/parts"
+    parts_of "$disk" >"$work/parts"
     size=$(blockdev --getsize64 "$disk")
     sector=$(blockdev --getss "$disk")
     table=$(value_of "$disk" PTTYPE)
@@ -258,7 +248,7 @@ check_room() {
     [ "$end" = 0 ] && end=$size
     # The second copy of the partition table needs a place behind them.
     [ "$table" = gpt ] && end=$((end + 16384 + sector))
-    [ "$room" -ge "$end" ] || refuse "The target is $(amount $((end - room))) too small. The volumes of the source reach up to $(amount "$end"). Choose a larger disk."
+    [ "$room" -ge "$end" ] || refuse "The target is $(bytes_words $((end - room))) too small. The volumes of the source reach up to $(bytes_words "$end"). Choose a larger disk."
 }
 
 # Sets which volume grows and what has to move behind it, or why none does.
@@ -336,7 +326,7 @@ check_image_room() {
     [ "$kind" = vfat ] && [ "$size" -ge $((4 << 30)) ] &&
         refuse "This disk is formatted as FAT, which takes no files over 4 GB. Format it as exFAT or NTFS, or choose another place."
     [ "$kind" = exfat ] && needed=$size
-    [ "$free" -ge "$needed" ] || refuse "The image needs $(amount "$needed"), and there is only $(amount "$free") free. Choose another place."
+    [ "$free" -ge "$needed" ] || refuse "The image needs $(bytes_words "$needed"), and there is only $(bytes_words "$free") free. Choose another place."
 }
 
 # The plan.
@@ -362,40 +352,70 @@ place_words() {
     echo "on ${share:-${label:-${device##*/}}}"
 }
 
-tell_side() {
-    if [ -b "$2" ]; then
-        tell_disk "$1" "$2"
-    elif [ "$1" = source ]; then
-        tell source "$2" "${2##*/}" "raw image, $(amount "$size"), $(place_words "$2")"
-        tell_parts "$disk"
+tell_source() {
+    if [ -b "$source" ]; then
+        tell part Source "$(short_name "$source"), $(disk_detail "$source")" hard-drive
     else
-        tell target "$2" "${2##*/}" "new raw image, $(place_words "$2")"
+        tell part Source "${source##*/}, raw image $(place_words "$source")" file
     fi
+    show_map "$disk" | tee "$work/pieces"
+}
+
+tell_target() {
+    if [ -z "$target_disk" ]; then
+        tell part Target "${target_name##*/}, a new raw image $(place_words "$target_name")" file
+        return
+    fi
+    tell part "Target now" "$(short_name "$target_disk"), $(disk_detail "$target_disk")" hard-drive
+    show_map "$target_disk"
+    tell part "Target afterwards" "" hard-drive
+    tell map "$(disk_name "$target_disk")" "$room"
+    pieces_afterwards
+}
+
+# The pieces of the source, with the volume that grows and the room behind them.
+pieces_afterwards() {
+    local kind name bytes type words used label at=0 last=
+    while IFS= read -r line; do
+        mapfile -t -d $'\t' fields <<<"${line}"$'\t'
+        [ "${fields[0]}" = piece ] || continue
+        [ -z "$last" ] || { printf '%s\n' "$last"; last=; }
+        if [ -n "$grow" ] && ! has_option keep-size && [ "${fields[1]}" = "${grow_device##*/}" ]; then
+            fields[4]=${fields[4]/"$(bytes_words "${fields[2]}")"/$(bytes_words "$grow_to")}
+            [ -z "${fields[5]}" ] || fields[5]=$((fields[5] * fields[2] / grow_to))
+            fields[2]=$grow_to
+        fi
+        # Only the room at the end is another one.
+        if [ "${fields[3]}" = free ]; then last=$(tell "${fields[@]:0:7}"); last_bytes=${fields[2]}; else tell "${fields[@]:0:7}"; last_bytes=0; fi
+        at=$((at + fields[2]))
+    done <"$work/pieces"
+    at=$((room - at + last_bytes))
+    [ $at -le $((room / 200)) ] || [ $at -le 100000000 ] || tell piece "" "$at" free "Free, $(bytes_words "$at")" "" ""
 }
 
 tell_growth() {
     [ "$room" -gt "$size" ] || return
     local more
-    more=$(amount $((room - size)))
+    more=$(bytes_words $((room - size)))
     if [ -z "$grow" ]; then
         tell do "The target is $more larger. This part stays free.${stays:+ $stays}"
         return
     fi
     label=$(value_of "$grow_device" LABEL)
-    tell grow "Use the whole target" "${label:-${grow_device##*/}} grows from $(amount "$grow_bytes") to $(amount "$grow_to")"
+    tell grow "Use the whole target" "${label:-${grow_device##*/}} grows from $(bytes_words "$grow_bytes") to $(bytes_words "$grow_to")"
     if has_option keep-size; then
         tell do "The target is $more larger. This part stays free."
     else
-        tell do "${label:-${grow_device##*/}} grows from $(amount "$grow_bytes") to $(amount "$grow_to")."
+        tell do "${label:-${grow_device##*/}} grows from $(bytes_words "$grow_bytes") to $(bytes_words "$grow_to")."
         [ -z "$move" ] || tell do "The recovery partition of Windows moves to the end of the target."
     fi
 }
 
 tell_method() {
     if has_option everything; then
-        tell do "Copies every sector: $(amount "$to_copy")."
+        tell do "Copies every sector: $(bytes_words "$to_copy")."
     else
-        tell do "Copies $(amount "$to_copy"): the used parts of the volumes, and everything else exactly."
+        tell do "Copies $(bytes_words "$to_copy"): the used parts of the volumes, and everything else exactly."
     fi
     while read -r device; do
         label=$(value_of "$device" LABEL)
@@ -407,12 +427,13 @@ tell_method() {
 }
 
 tell_plan() {
-    tell_side source "$source"
-    tell_side target "$target_name"
+    tell_source
+    tell_target
     tell_method
     [ -n "$target_disk" ] && tell_growth
-    if is_failing "$disk"; then
-        tell warning "The source reports faults. Places that cannot be read are skipped at first, tried again at the end, and counted."
+    fault=$(fault_of "$disk")
+    if [ -n "$fault" ]; then
+        tell warning "The source $fault. Places that cannot be read are skipped at first, tried again at the end, and counted."
         has_option check && tell note "Comparing reads the failing disk once more. Leave it out if you can."
     fi
     if [ -n "$target_disk" ]; then
@@ -420,7 +441,7 @@ tell_plan() {
         cut -f6 "$work/parts" | grep -q BitLocker && tell note "In another PC, BitLocker can ask for its recovery key. Have it ready."
         tell lost "Everything on $(clear_name "$target_disk") will be lost." "Overwrite $(clear_name "$target_disk")?"
     else
-        [ "$free" -lt "$size" ] && tell note "The image looks as large as the disk, $(amount "$size"). If the server does not leave out empty parts, it needs that much room."
+        [ "$free" -lt "$size" ] && tell note "The image looks as large as the disk, $(bytes_words "$size"). If the server does not leave out empty parts, it needs that much room."
         tell lost "" "Write the image ${target_name##*/}?"
     fi
     tell agree "$(agreed_word)"
@@ -533,7 +554,7 @@ tell_bad_places() {
 ready() {
     local lost
     lost=$(while read -r _ length; do echo $((length)); done <"$work/bad" | awk '{sum += $1} END {printf "%.0f", sum}')
-    [ "$lost" = 0 ] && tell ready "The $1 is ready." || tell ready "The $1 is ready, but $(amount "$lost") of the source could not be read."
+    [ "$lost" = 0 ] && tell ready "The $1 is ready." || tell ready "The $1 is ready, but $(bytes_words "$lost") of the source could not be read."
 }
 volume_at() {
     while IFS=$'\t' read -r device number start bytes type system; do
@@ -578,7 +599,7 @@ compare() {
     fi
     [ -e "$work/differ" ] || failed "The target cannot be read again. It may be damaged."
     read -r places different <"$work/differ"
-    [ "$places" = 0 ] || failed "The target does not keep what was written: $(amount "$different") in $places places differ. Do not use it; it may be damaged."
+    [ "$places" = 0 ] || failed "The target does not keep what was written: $(bytes_words "$different") in $places places differ. Do not use it; it may be damaged."
     tell same
 }
 
@@ -747,7 +768,7 @@ run() {
     [ "$(agreed_word)" = "$agreed" ] || refuse "The disks are not the ones of the plan any more. Nothing was changed. Make a new plan."
     # Small pieces lose less around a place that cannot be read.
     piece=$head
-    is_failing "$disk" && piece=$((1 << 16))
+    [ -z "$(fault_of "$disk")" ] || piece=$((1 << 16))
     if [ -n "$target_disk" ]; then clone_to_disk; else clone_to_image; fi
 }
 stop_if_asked_early() { [ -z "$stopping" ] || refuse "The clone was stopped. Nothing was changed."; }
