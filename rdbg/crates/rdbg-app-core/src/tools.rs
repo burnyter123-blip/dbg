@@ -53,7 +53,8 @@ If the client's system does not start, or its disk must not be in use, offer the
 set_msc_image with `rescue`. The technician then restarts the client and picks the device in its \
 boot menu; you can press the keys for it with inject_hid. After about two minutes a Linux with an \
 agent running as root connects by itself. It runs from memory and has mounted none of the client's \
-disks. Begin with `rescue report`: hardware, disk health, partitions, network. Mount them read-only first, and ask the technician before you write to a disk. Copy a disk \
+disks. Begin with `rescue score`: the health of the client from 0 to 100, what costs how many points, and what \
+was not checked. `rescue report` has the details: hardware, disk health, partitions, network. Mount them read-only first, and ask the technician before you write to a disk. Copy a disk \
 that may be failing with ddrescue before any repair. The files of the SD card are in /media/dongle.
 
 The rescue system has more tools, and the technician has the same ones on the screen of the client and in \

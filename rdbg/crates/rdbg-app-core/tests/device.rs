@@ -117,7 +117,7 @@ async fn the_simulated_rescue_system_has_the_modules() {
     rig.ok("set_msc_image", json!({"image": "rescue"})).await;
     rig.event(from, |e| e["event"] == "agent" && e["agent"]["name"] == "rescue").await;
     let modules = rig.ok("run_command", json!({"command": "rescue modules"})).await;
-    assert!(modules.contains("version\t1\nmodule\tpc\tcheck\t"), "{modules}");
+    assert!(modules.contains("version\t1\nmodule\tscore\tscore\t"), "{modules}");
     rig.ok("run_command", json!({"command": "rescue-job start health"})).await;
     let params = json!({"command": "rescue-job follow", "stream": 1, "watch": true});
     let core = rig.core.clone();
@@ -125,6 +125,11 @@ async fn the_simulated_rescue_system_has_the_modules() {
     rig.event(from, |e| {
         let lines = e["lines"].as_array().into_iter().flatten().filter_map(|line| line.as_str());
         lines.into_iter().any(|line| line.starts_with("out\thealth\t1\tsummary-fail\t"))
+    }).await;
+    // The end of a check gives a new score, and says what is not known.
+    rig.event(from, |e| {
+        let lines = e["lines"].as_array().into_iter().flatten().filter_map(|line| line.as_str());
+        lines.into_iter().any(|line| line.contains("\tscore\t20\tfail\t") && line.contains("1 of 8 areas"))
     }).await;
     follow.abort();
 }

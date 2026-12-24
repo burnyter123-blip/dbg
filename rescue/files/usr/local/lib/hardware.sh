@@ -42,7 +42,8 @@ show_memory() {
         END {done()}' | emit_all
     table=$(dmi_table 16)
     most=$(dmi_value "Maximum Capacity" <<<"$table" | known)
-    row "At most" "${most:+$most in $(dmi_value "Number Of Devices" <<<"$table") slots, says the BIOS}"
+    slots=$(dmi_value "Number Of Devices" <<<"$table")
+    row "At most" "${most:+$most in $slots $([ "$slots" = 1 ] && echo slot || echo slots), says the BIOS}"
 }
 
 show_board() {
@@ -98,7 +99,8 @@ show_devices() {
         # Hubs and the sockets themselves are no devices of anybody.
         [ -e "$device/product" ] && [ "$(cat "$device/bDeviceClass")" != 09 ] || continue
         [ "$(cat "$device/idVendor")" = 303a ] && continue
-        name=$(cat "$device/manufacturer" "$device/product" 2>/dev/null | paste -sd' ')
+        name=$(cat "$device/manufacturer" "$device/product" 2>/dev/null | paste -sd' ' |
+            awk '{if ($1 == $2) $1 = ""; sub(/^ /, ""); print}')
         case $(cat "$device/speed" 2>/dev/null) in 1.5 | 12) speed="USB 1" ;; 480) speed="USB 2" ;; *) speed="USB 3" ;; esac
         count=$((count + 1)) list+="row	$speed	$name"$'\n'
     done

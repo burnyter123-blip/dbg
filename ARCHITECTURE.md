@@ -366,7 +366,21 @@ and output, and it goes on in a scope of systemd of its own when the interface o
 the agent ends. Its state is in `/run/rescue/jobs`. A repair cannot be stopped,
 and the password of a network share goes to the copy through the environment
 only. Lines for programs have tabs between their fields, with `\\`, `\n` and `\t`
-escaped.
+escaped. The first field is what to draw: a `meter` with its value, percentage,
+state and meaning, a `map` of a disk with a `piece` for each partition, a `hop` on
+the way to the internet, and so on. The comment of `emit` in
+`rescue/files/usr/local/lib/rescue.sh` lists them all. The interface
+(`displays.c`) and the app (`rescue_displays.dart`) draw the same lines, leave out
+kinds they do not know, and calculate nothing.
+
+**Health of the PC.** `rescue score` (`lib/score.sh`) makes one number from 0 to 100.
+Each check leaves the cost of its worst finding per area in
+`/run/rescue/score`, and the last check to end starts the job `score` again. The
+number is 100 less these costs: 80 for a failing disk or faulty memory, so that
+nothing else can hide them, down to 5 for a worn battery. An area nobody checked
+is `unknown`, costs nothing and is named beside the number. The guide lists all costs.
+`rescue/tests/test_checks.py` checks them with invented PCs. SMART values are read
+in `share/rescue/disk-health.awk`, with the sources of its limits.
 
 The rescue system loads about 115 MB, two minutes at the 1 MB/s that USB full speed allows; a USB hub shared with
 other slow devices can take 40 % off that. The firmware reads the card one piece
@@ -425,6 +439,8 @@ every change; the core passes its lines on while it runs (`follow_command`). It 
 one entry in the activity, with the source `app`, and is not ended by Stop. Restart
 and switch-off are not offered during a copy or a repair. A repair starts only after
 its plan and a question. Passwords of network shares are only typed at the PC.
+The health ring on the first page comes from the module of the kind `score`; a
+rescue system from before it still shows the worst result in words.
 
 ---
 

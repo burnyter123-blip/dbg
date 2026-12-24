@@ -29,7 +29,9 @@ function bytes(number,   unit) {
     for (unit = 0; number >= 1000 && unit < 5; unit++) number /= 1000
     return sprintf(number < 10 && unit > 2 ? "%.1f %s" : "%.0f %s", number, substr("B KBMBGBTBPB", unit * 2 + 1, 2))
 }
-function years(hours) {return hours < 8760 ? digits(hours / 24) " days" : sprintf("%.1f years", hours / 8766)}
+# The age in hours, unless the value beside it says the same.
+function switched_on(hours) {return hours < 48 ? "" : digits(hours) " hours switched on. "}
+function years(hours) {return hours < 48 ? digits(hours) (hours == 1 ? " hour" : " hours") : hours < 8760 ? digits(hours / 24) " days" : sprintf("%.1f years", hours / 8766)}
 function places(count) {return count == 1 ? "1 place" : digits(count) " places"}
 
 {
@@ -94,7 +96,8 @@ END {
     if (worn != "") show("meter", "Wear", worn "% used", worn, worn >= 90 ? "care" : "good", worn >= 100 ? "The writes the maker promised are over. It can go on, but nobody can say how long." : worn >= 90 ? "The writes the maker promised are nearly over." : "Counts what was written, against what the maker promised.")
     if (keys) {
         threshold = nvme["available_spare_threshold"] + 0; spare = nvme["available_spare"] + 0
-        show("meter", "Reserve", spare "% left", spare, spare < threshold ? "fail" : spare < threshold + 10 ? "care" : "good", "Spare cells that take over when others wear out. Below " threshold "% the disk gives a warning.")
+        # Both are 0 if the disk does not count them.
+        if (spare || threshold) show("meter", "Reserve", spare "% left", spare, spare < threshold ? "fail" : spare < threshold + 10 ? "care" : "good", "Spare cells that take over when others wear out. Below " threshold "% the disk gives a warning.")
     }
     written = keys ? nvme["data_units_written"] * 512000 : has[241] ? raw[241] * unit_of() : 0
     size = json["user_capacity.bytes"] + 0; if (!size) size = json["nvme_total_capacity"] + 0
@@ -103,8 +106,8 @@ END {
         show("meter", "Written", bytes(written), "", "", times >= 1.5 ? "As much as the whole disk, " digits(times) " times." : "Less than two times the whole disk.")
     }
     if (hours != "") {
-        if (flash) show("meter", "Running for", years(hours), "", "", digits(hours) " hours switched on. For an SSD the written data says more than the age.")
-        else show("meter", "Running for", years(hours), int(hours / 8766 / 6.75 * 100), hours / 8766 > 6.75 ? "care" : "good", digits(hours) " hours switched on. About half of all hard disks run longer than 6 to 7 years.")
+        if (flash) show("meter", "Running for", years(hours), "", "", switched_on(hours) "For an SSD the written data says more than the age.")
+        else show("meter", "Running for", years(hours), int(hours / 8766 / 6.75 * 100), hours / 8766 > 6.75 ? "care" : "good", switched_on(hours) "About half of all hard disks run longer than 6 to 7 years.")
     }
     if (has[5]) show("meter", "Bad places", raw[5] + 0 ? places(raw[5]) : "none", "", raw[5] + 0 ? "care" : "good", raw[5] + 0 ? "The disk replaced them with spare ones. More of them often follow." : "")
     if (lost > 0) show("meter", keys ? "Data errors" : "Unreadable", keys ? digits(lost) : places(lost), "", "fail", keys ? "The disk could not give back what was written." : "What was stored there cannot be read any more.")

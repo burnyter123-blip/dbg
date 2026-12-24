@@ -8,7 +8,9 @@ say() { local IFS=$'\t'; printf '%s\n' "$*"; }
 
 modules() {
     say version 1
+    say module score score "Health" "Health of this PC" heart-pulse ask "" "Looking at the results" "" ""
     say module pc check "This PC" "This PC" monitor auto "Check again" "Checking" "" ""
+    say module hardware check "Hardware" "Hardware" cpu auto "Check again" "Checking" "" ""
     say module health check "Disk health" "Disk health" heart-pulse auto "Check again" "Checking" "" ""
     say module disks check "Disks" "Disks" hard-drive auto "Check again" "Checking" "" ""
     say module network check "Network" "Network" network auto "Check again" "Checking" "" ""
@@ -28,70 +30,161 @@ modules() {
 check() {
     sleep .4
     case $1 in
+        score) score ;;
         pc)
             say title "This PC"
             say row Model "Example Laptop 14"
+            say row Serial EX4MPL3
             say row Processor "Example CPU, 8 threads"
             say row Memory "15.5 GB usable"
             say row Start "UEFI, Secure Boot on"
-            say good Battery "81% charged, holds 92% of when it was new"
-            say summary-row "Example Laptop 14, 15.5 GB" ;;
+            say part Heat "" thermometer
+            say meter Processor "54 °C" 54 good "Fine. Its limit is 100 °C."
+            say part Battery "" battery-medium
+            say meter Battery "holds 74% of when it was new" 74 care "37.0 of 50.0 Wh. It is used up by the usual measure of 80%, and does not last long."
+            say meter Charge 81% 81 "" "Discharging."
+            say summary-care "The battery holds only 74%" "" ;;
+        hardware)
+            say title Hardware
+            say part Processor "Example CPU" cpu
+            say row Cores "4, with 8 threads"
+            say row Clock "up to 4.2 GHz, now 2.8 GHz"
+            say row Virtualization "on, for virtual machines"
+            say part Memory "15.5 GB usable" memory-stick
+            say row "Slot 1" "8 GB DDR4, 3200 MT/s, Example"
+            say row "Slot 2" "8 GB DDR4, 3200 MT/s, Example"
+            say row "At most" "64 GB in 2 slots, says the BIOS"
+            say part Mainboard "Example Board" circuit-board
+            say row Model "Example Laptop 14"
+            say row Serial EX4MPL3
+            say row BIOS "Example 1.47, 9 Feb 2024"
+            say row Start "UEFI, Secure Boot on"
+            say row TPM "version 2.0"
+            say part Battery "Example" battery-medium
+            say meter Capacity "74% of when it was new" 74 care "37.0 of 50.0 Wh."
+            say row Cycles "412 times charged and used"
+            say part Graphics "" monitor
+            say row Card "Example Graphics"
+            say row Screen "1920 × 1080, as the BIOS has set it"
+            say part Network "" network
+            say row Cable "Example Ethernet"
+            say row Wi-Fi "Example Wi-Fi 6"
+            say part "USB devices" 1 usb
+            say row "USB 2" "Example Camera"
+            say more "All cards and chips"
+            say raw "VGA compatible controller" "Example Graphics"
+            say raw "Ethernet controller" "Example Ethernet"
+            say summary-row "Example CPU, 16 GB" ;;
         health)
             say title "Disk health"
-            say part "Disk 1" "Example SSD, 512 GB"
-            say good Result "healthy"
-            say row "Powered on" "9214 hours"
-            say part "Disk 2" "Example HDD, 1 TB"
-            say fail Result "THE DISK IS FAILING"
-            say fail Unreadable "24 places cannot be read"
-            say row "Powered on" "41877 hours"
-            say hint "Copy the files first. Do not repair anything on this disk before."
-            say summary-fail "Disk 2 is failing" "Copy its files before anything else." ;;
+            say part "Disk 1" "Example SSD, 512 GB, nvme0n1" hard-drive
+            say condition 88 good Healthy "88% of the writes it is built for are left."
+            say meter Heat "41 °C" 58 good "Fine. It should stay below 70 °C."
+            say meter Wear "12% used" 12 good "Counts what was written, against what the maker promised."
+            say meter Reserve "100% left" 100 good "Spare cells that take over when others wear out. Below 10% the disk gives a warning."
+            say meter Written "42 TB" "" "" "As much as the whole disk, 82 times."
+            say meter "Running for" "1.1 years" "" "" "9,214 hours switched on. For an SSD the written data says more than the age."
+            say more "All values of the disk"
+            say raw "Percentage used" 12
+            say raw "Power on hours" 9214
+            say part "Disk 2" "Example HDD, 1 TB, sda" hard-drive
+            say condition "" fail Failing "Copy its data before anything else."
+            say meter Heat "39 °C" 65 good "Fine. It should stay below 60 °C."
+            say meter "Running for" "4.8 years" 70 good "41,877 hours switched on. About half of all hard disks run longer than 6 to 7 years."
+            say meter "Bad places" "1,864 places" "" care "The disk replaced them with spare ones. More of them often follow."
+            say meter Unreadable "24 places" "" fail "What was stored there cannot be read any more."
+            say more "All values of the disk"
+            say raw "5 Reallocated Sector Ct" "1864, rated 1, limit 36"
+            say raw "197 Current Pending Sector" "24, rated 100, limit 0"
+            say summary-fail "Disk 2 is failing" "Copy its data before anything else." ;;
         disks)
-            say title "Disks"
-            say part "Disk 1" "Example SSD, 512 GB"
-            say row nvme0n1p2 "NTFS, 300 GB, Windows"
-            say row nvme0n1p3 "ext4, 180 GB, linux"
-            say part "Disk 2" "Example HDD, 1 TB"
-            say row sda1 "BitLocker, locked, 1 TB"
+            say title "Disks and what is on them"
+            say part "Disk 1" "Example SSD, 512 GB, nvme0n1" hard-drive
+            say map "Example SSD, 512 GB" 512000000000
+            say piece nvme0n1p1 104857600 boot "FAT, 100 MB, starts the PC" 31 SYSTEM
+            say piece nvme0n1p2 300000000000 windows "NTFS, 279 GB" 64 Windows
+            say piece nvme0n1p3 180000000000 linux "ext4, 168 GB" 22 linux
+            say piece "" 31895142400 free "Free, 30 GB" "" ""
+            say part "Disk 2" "Example HDD, 1 TB, sda" hard-drive
+            say map "Example HDD, 1 TB" 1000000000000
+            say piece sda1 1000000000000 locked "BitLocker, locked, 931 GB" "" ""
             say summary-row "2 disks, 4 volumes, 1 locked" ;;
         network)
             say title "Network"
-            say good Cable "plugged in, 1000 Mbit/s"
-            say row Address "192.168.1.42"
-            say good Internet "works"
+            say hop Cable good "Connected to eno1, 1000 Mbit/s"
+            say hop Address good 192.168.1.42/24
+            say hop Router good "192.168.1.1 answers"
+            say hop Internet good Reachable
+            say hop Names good "Names of websites are found (DNS)"
             say summary-good "Connected, the internet works" ;;
         speed)
             sleep 3
             say title "Disk speed"
-            say row "Disk 1" "2140 MB/s"
-            say care "Disk 2" "11 MB/s, very slow"
-            say summary-care "Disk 2 is very slow" "Look at its health." ;;
+            say meter "Disk 1, Example SSD, 512 GB" "2140 MB/s" 61 good "Normal for an NVMe SSD."
+            say meter "Disk 2, Example HDD, 1 TB" "11 MB/s" 1 care "Far too slow for a hard disk."
+            say part "To compare" "" gauge
+            say scale "A usual hard disk" "150 MB/s" 4
+            say scale "A usual SATA SSD" "550 MB/s" 15
+            say scale "A usual NVMe SSD" "3500 MB/s" 100
+            say summary-care "Disk 2 is far too slow" "Look at its health." ;;
         memory)
-            sleep 4
             say title "Memory"
-            say good Result "no errors in the part that was tested"
+            for step in 0 3 6 9 12 15 18; do
+                say progress $((step * 100 / 18)) "$step of 18 tests"
+                sleep .7
+            done
+            say meter Result "no errors" 100 good "Tested were 1024 MB. The full test of all memory is in the start menu of the dongle."
             say summary-good "No errors in 1024 MB" ;;
         starts)
             say title "What this PC starts"
-            say line "BootOrder: 0001,0000"
-            say line "Boot0000* Windows Boot Manager"
-            say line "Boot0001* debian"
-            say summary-row "First: debian" ;;
+            say entry 1 "USB HDD: rdbg" "" "Started this system"
+            say entry 2 "Windows Boot Manager" good "Starts when the dongle is unplugged"
+            say entry 3 debian "" ""
+            say entry 4 "PXE network" unknown "Switched off"
+            say summary-row "First: Windows Boot Manager" ;;
         messages)
             say title "Problems the hardware reported"
-            say line "ata2.00: failed command: READ FPDMA QUEUED"
-            say line "critical medium error, dev sda, sector 918273"
-            say summary-row "2 from the hardware" ;;
+            say group Disk 2 care "A disk did not answer or could not read. Look at Disk health and check its cable."
+            say more "Show the messages"
+            say raw "ata2.00: failed command: READ FPDMA QUEUED"
+            say raw "critical medium error, dev sda, sector 918273"
+            say summary-care "Reported: disk" "" ;;
         crashes)
             say title "Why did Windows crash"
-            say part "Blue screens" "in the last 30 days"
-            say fail "20 Dec, 14:02" "0x7A KERNEL_DATA_INPAGE_ERROR"
-            say line "Windows could not read from its disk. Look at Disk health."
-            say care "18 Dec, 09:31" "Switched off without a shutdown"
+            say event "20 Dec 2026" fail "Crash 0x7A KERNEL_DATA_INPAGE_ERROR" "at 14:02" \
+                "Windows could not read its data from the disk. Look at Disk health and check the cable of the disk."
+            say event "18 Dec 2026" care "Switched off without warning" "at 09:31" "The PC lost its power, or it hung and was switched off by hand."
             say hint "One crash can have many causes. The same one again and again is a sign."
             say summary-fail "Windows could not read from its disk" "" ;;
     esac
+}
+
+# Like the real one, it counts only what was checked: 100 less the points.
+score() {
+    local number=100 known=0 all=0 missing='' areas='' name size state cost module text
+    while IFS='|' read -r name size state cost module text; do
+        all=$((all + 1))
+        if [ "$(cat "$jobs/$module/state" 2>/dev/null)" = ended ]; then
+            known=$((known + 1)) number=$((number - cost))
+        else
+            state=unknown cost=0 text="Not checked yet" missing+=", ${name,,}"
+        fi
+        areas+=$(say segment "$name" "$size" "$state" "$text" "$module" "$cost")$'\n'
+    done <<'END'
+Disks|24|fail|80|health|Disk 2 is failing
+Memory|18|good|0|memory|No errors in 1024 MB
+Heat|11|good|0|pc|Nothing is too hot
+Battery|11|care|5|pc|The battery holds only 74%
+Disk speed|10|care|10|speed|Disk 2 is far too slow
+Network|10|good|0|network|Connected, the internet works
+Start|8|good|0|starts|First: Windows Boot Manager
+Messages|8|care|10|messages|Reported: disk
+END
+    say title "Health of this PC"
+    say score $((number < 0 ? 0 : number)) fail "Disk 2 is failing" "Copy its data before anything else." \
+        "$known of $all areas checked${missing:+. Unknown: ${missing#, }}"
+    printf %s "$areas"
+    say hint "100 less the points of each area. An area costs as much as its worst finding. What is unknown is not counted, neither as good nor as bad."
 }
 
 copy() {
@@ -121,6 +214,11 @@ work() {
     name=$1
     case $name in files) copy ;; repair) mend ;; *) check "$name" ;; esac >"$jobs/$name/output"
     echo ended >"$jobs/$name/state"
+    case $name in
+        score | files | repair | crashes) ;;
+        # Each check gives a new score, also if another one is just at it.
+        *) while [[ $(start score) == running* ]]; do sleep .1; done ;;
+    esac
 }
 
 state_of() { say job "$1" "$(cat "$jobs/$1/state")" $(($(date +%s) - $(cat "$jobs/$1/started"))) "$(cat "$jobs/$1/run")"; }
