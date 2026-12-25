@@ -73,7 +73,7 @@ async function main([option, ...directories]) {
   if (option !== undefined && (option !== '--from' || !directories.length)) throw new Error('usage: fetch-firmware.mjs [--from DIRECTORY...]')
   const source = option
     ? await fromDirectories(directories.map((directory) => resolve(directory)))
-    : await fromServer(repository, process.env.FORGEJO_TOKEN || process.env.GITHUB_TOKEN)
+    : await fromServer(repository, process.env.GITHUB_TOKEN)
   const release = await install(source, join(website, 'public/firmware'))
   console.log(
     release

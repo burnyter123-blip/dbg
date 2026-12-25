@@ -1,3 +1,3 @@
 const officialActions =
-    'https://git.gnm.dev/Mathias/dbg-device/src/branch/main/actions';
+    'https://github.com/burnyter123-blip/dbg/tree/main/actions';
 const officialName = 'rdbg';

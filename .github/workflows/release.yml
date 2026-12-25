@@ -16,7 +16,7 @@ env:
 
 jobs:
   release:
-    runs-on: ${{ vars.DOCKER_RUNNER || (github.server_url == 'https://github.com' && 'ubuntu-latest') || 'docker' }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: bash
@@ -29,6 +29,9 @@ jobs:
           git -c "http.extraHeader=Authorization: Basic $credentials" \
             fetch -q --depth 1 "$SERVER/$REPOSITORY" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
+
+      - name: Make room on the disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
 
       - name: Build the firmware
         run: docker build -f release/Dockerfile --target firmware --output dist/firmware .
@@ -73,8 +76,7 @@ jobs:
 
   windows:
     needs: release
-    if: vars.WINDOWS_RUNNER != '' || github.server_url == 'https://github.com'
-    runs-on: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash

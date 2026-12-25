@@ -1,6 +1,6 @@
-const kind = 'forgejo'
-const server = 'https://git.gnm.dev'
-const slug = 'Mathias/dbg-device'
+const kind = 'github'
+const server = 'https://github.com'
+const slug = 'burnyter123-blip/dbg'
 
 export const repository = {
   kind,
