@@ -95,6 +95,19 @@ class _StartPageState extends State<StartPage> {
           ])
             if (text != null)
               Inset(top: 20, child: Note(text, isProblem: isProblem)),
+          if (!isBootDrive && (status?.network?.isEnabled ?? false))
+            Inset(
+              top: 20,
+              child: Note(
+                'The network for the PC is on. No agent can connect until '
+                'you turn it off.',
+                isProblem: false,
+                action: Pill(
+                  label: 'Network for the PC',
+                  onPressed: () => context.pages.open(AppPage.network),
+                ),
+              ),
+            ),
           if (isBootDrive)
             const RescueView()
           else if (state.agentIsConnecting)

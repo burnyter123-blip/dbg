@@ -25,6 +25,8 @@ enum AppPage {
 
   start('Start the agent', Lucide.plug),
 
+  network('Network for the PC', Lucide.wifi),
+
   systems('System of the PC', Lucide.monitor),
 
   console('Bare Linux', Lucide.squareTerminal),
@@ -48,6 +50,7 @@ enum AppPage {
     editor,
     sources,
     start,
+    network,
     systems,
     console,
     chats,

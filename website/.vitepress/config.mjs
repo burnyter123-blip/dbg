@@ -54,6 +54,7 @@ export default defineConfig({
           { text: 'Actions', link: '/guide/actions' },
           { text: 'Assistant and MCP', link: '/guide/assistant' },
           { text: 'Rescue system', link: '/guide/rescue' },
+          { text: 'Network for the PC', link: '/guide/network' },
           { text: 'Security', link: '/guide/security' },
           { text: 'Troubleshooting', link: '/guide/troubleshooting' },
         ],

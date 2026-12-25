@@ -15,6 +15,7 @@ import 'catalog.dart';
 import 'core/backend.dart';
 import 'link/device_link.dart';
 import 'link/simulated_link.dart';
+import 'network.dart';
 import 'platform/platform_services.dart';
 import 'rescue/rescue.dart';
 import 'screen/remote_screen.dart';
@@ -30,6 +31,7 @@ class DeviceStatus {
     required this.image,
     required this.firmware,
     required this.cardPresent,
+    required this.network,
   });
 
   factory DeviceStatus.fromJson(Map<String, Object?> json) => DeviceStatus(
@@ -39,6 +41,10 @@ class DeviceStatus {
     image: json['msc_image'] as String,
     firmware: json['firmware'] as String,
     cardPresent: json['sd_present'] as bool,
+    network: switch (json['network']) {
+      final Map<String, Object?> network => NetworkStatus.fromJson(network),
+      _ => null,
+    },
   );
 
   final String os;
@@ -47,6 +53,8 @@ class DeviceStatus {
   final String image;
   final String firmware;
   final bool cardPresent;
+
+  final NetworkStatus? network;
 
   bool get isBootDrive =>
       image != 'agent' && image != 'tools' && image != 'none';

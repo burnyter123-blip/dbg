@@ -166,6 +166,10 @@ impl Core {
                 }
                 self.set_status(status);
             }
+            Some("network_changed") if status.is_object() => {
+                status["network"] = event["network"].clone();
+                self.set_status(status);
+            }
             Some("data_limit") => {
                 if let Some(bytes) = event["bytes"].as_u64() {
                     self.data.allow(bytes);
@@ -222,6 +226,9 @@ impl Core {
             }
             "release_mouse" => self.release_mouse().await.map(|()| Value::Null),
             "refresh_status" => self.refresh_status().await,
+            "set_network" | "scan_wifi" | "join_wifi" | "forget_wifi" => {
+                self.device_request(method, params).await
+            }
             "catalog" => Ok(catalog::all().clone()),
             "choose_system" => self.choose_system(&params).await.map(|()| Value::Null),
             "console_open" | "console_sign_in" | "console_password" => {

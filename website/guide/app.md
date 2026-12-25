@@ -43,4 +43,4 @@ Lists what has been done on the PC, by you, by the assistant and by Claude Code.
 
 ## Dongle
 
-Shows the version of the firmware, the state of the SD card and which drive the PC sees. Here you turn on the [rescue system](/guide/rescue) and disconnect.
+Shows the version of the firmware, the state of the SD card and which drive the PC sees. Here you turn on the [rescue system](/guide/rescue) and the [network for the PC](/guide/network), and disconnect.

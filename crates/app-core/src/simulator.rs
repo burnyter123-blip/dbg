@@ -9,6 +9,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::mpsc;
 
+mod network;
+
 #[derive(Debug, Clone)]
 pub enum FromDevice {
     Notify { channel: Channel, bytes: Vec<u8> },
@@ -32,6 +34,8 @@ const USB_BUFFER: usize = 4096;
 const DATA_BUFFER: u64 = 16384;
 const RESCUE_IMAGE: &str = "rescue";
 const RESCUE_TIME: Duration = Duration::from_secs(5);
+const JOINING_TIME: Duration = Duration::from_millis(900);
+const SCAN_TIME: Duration = Duration::from_millis(700);
 
 fn is_key(name: &str) -> bool {
     const NAMES: &[&str] = &[
@@ -99,6 +103,7 @@ pub struct Simulator {
     port: tokio::sync::Mutex<Option<WriteHalf<DuplexStream>>>,
     agent: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rescue: Mutex<Option<RescuePc>>,
+    network: Mutex<network::Network>,
 }
 
 impl Simulator {
@@ -115,6 +120,7 @@ impl Simulator {
                 "msc_image": "agent",
                 "firmware": "simulator",
                 "sd_present": options.sd_card,
+                "network": network::Network::default().status(),
             })),
             subscribed: AtomicBool::new(false),
             resetting: AtomicBool::new(false),
@@ -127,6 +133,7 @@ impl Simulator {
             port: tokio::sync::Mutex::new(None),
             agent: Mutex::new(None),
             rescue: Mutex::new(None),
+            network: Mutex::default(),
         });
         tokio::spawn(device.clone().run_control(control_rx));
         tokio::spawn(device.clone().run_to_agent(to_agent_rx));
@@ -288,9 +295,31 @@ impl Simulator {
                     tokio::time::sleep(Duration::from_millis(delay.min(400))).await;
                 }
                 log(format!("typed {}", params["steps"]));
-                if texts.iter().any(|text| text.contains("rdbg.")) {
+                let has_port = !self.network.lock().unwrap().is_enabled();
+                if has_port && texts.iter().any(|text| text.contains("rdbg.")) {
                     self.start_agent();
                 }
+            }
+            "set_network" => {
+                let was_enabled = self.network.lock().unwrap().is_enabled();
+                self.network.lock().unwrap().set(params)?;
+                if !was_enabled && self.network.lock().unwrap().is_enabled() {
+                    self.stop_agent().await;
+                }
+                self.network_changed();
+            }
+            "scan_wifi" => {
+                let found = self.network.lock().unwrap().scan()?;
+                tokio::time::sleep(SCAN_TIME).await;
+                return Ok(found);
+            }
+            "join_wifi" => {
+                self.network.lock().unwrap().join(params)?;
+                self.network_changed();
+            }
+            "forget_wifi" => {
+                self.network.lock().unwrap().forget(params)?;
+                self.network_changed();
             }
             "inject_hid" => match params.as_object().and_then(|input| input.iter().next()) {
                 Some((kind, Value::Array(keys))) if kind == "keys" => {
@@ -318,6 +347,30 @@ impl Simulator {
             _ => return Err(format!("unknown method {method}")),
         }
         Ok(json!({}))
+    }
+
+    fn network_changed(self: &Arc<Self>) {
+        let (status, attempt) = {
+            let network = self.network.lock().unwrap();
+            (network.status(), network.attempt)
+        };
+        self.status.lock().unwrap()["network"] = status.clone();
+        self.notify(&json!({"event": "network_changed", "network": status}));
+        if status["state"] != "joining" {
+            return;
+        }
+        let device = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(JOINING_TIME).await;
+            {
+                let mut network = device.network.lock().unwrap();
+                if network.attempt != attempt {
+                    return;
+                }
+                network.finish_joining();
+            }
+            device.network_changed();
+        });
     }
 
     fn check_caps_lock(&self) -> Result<(), String> {

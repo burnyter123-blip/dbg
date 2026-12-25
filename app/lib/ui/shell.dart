@@ -16,6 +16,7 @@ import 'files_page.dart';
 import 'first_page.dart';
 import 'input_page.dart';
 import 'navigation.dart';
+import 'network_page.dart';
 import 'rescue_check_page.dart';
 import 'rescue_clone_page.dart';
 import 'rescue_files_page.dart';
@@ -48,6 +49,7 @@ class _ShellState extends State<Shell>
     AppPage.systems,
     AppPage.console,
     AppPage.device,
+    AppPage.network,
   };
 
   final _stack = [AppPage.first];
@@ -248,6 +250,7 @@ class _ShellState extends State<Shell>
     AppPage.activity => const ActivityPage(),
     AppPage.device => const DevicePage(),
     AppPage.start => const StartPage(),
+    AppPage.network => const NetworkPage(),
     AppPage.systems => const SystemsPage(),
     AppPage.console => ConsolePage(isVisible: _page == AppPage.console),
     AppPage.settings => const SettingsPage(),
