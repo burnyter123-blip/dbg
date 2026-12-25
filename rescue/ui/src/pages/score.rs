@@ -1,4 +1,5 @@
-use super::{Action, state_of, update};
+use super::Action;
+use super::shared::{state_of, update};
 use crate::choices::Choices;
 use crate::jobs::Output;
 use crate::modules::Modules;

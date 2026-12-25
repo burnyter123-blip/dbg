@@ -1,19 +1,27 @@
 mod activity;
 mod check;
+mod clone;
 mod displays;
+mod files;
+mod password;
+pub mod places;
+mod repair;
 mod score;
+pub mod shared;
+mod start;
 
 pub use displays::stripes;
 pub use score::arc;
-mod start;
 
 use crate::agent_log::AgentLog;
-use crate::choices::Choices;
 use crate::jobs::Job;
-use crate::modules::{Module, Modules};
+use crate::modules::Module;
 use crate::platform::console::Console;
-use crate::{InterfaceWindow, PageKind, Shell, SideEntry, State, Zone};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use crate::platform::keys::Key;
+use crate::{InterfaceWindow, PageKind, Shell, SideEntry, Zone};
+use shared::{ModulePage, Shared, update};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::os::fd::RawFd;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -21,6 +29,10 @@ pub enum Page {
     Start,
     Check(usize),
     Activity,
+    Files,
+    Clone,
+    Repair,
+    Password,
 }
 
 #[derive(Clone, Copy)]
@@ -34,13 +46,11 @@ pub enum Action {
     AskToLeave { restart: bool },
     Leave { restart: bool },
     CloseDialog,
-}
-
-struct Dialog {
-    question: String,
-    details: String,
-    yes: Option<(&'static str, Action)>,
-    zone_before: Zone,
+    OpenShare,
+    Files(files::Action),
+    Clone(clone::Action),
+    Repair(repair::Action),
+    Password(password::Action),
 }
 
 struct Lists {
@@ -52,22 +62,33 @@ struct Lists {
 }
 
 pub struct Pages {
-    pub modules: Modules,
+    pub shared: Shared,
     pub log: AgentLog,
-    pub choices: Choices,
     console: Rc<Console>,
-    now: Page,
-    dialog: Option<Dialog>,
     leaving: Option<Job>,
     before_checks: usize,
     log_end: f32,
     arrival: score::Arrival,
     opened: u32,
     lists: Lists,
+    files: files::Files,
+    clone: clone::Clone,
+    repair: repair::Repair,
+    password: password::Password,
+}
+
+fn page_of(module: &Module) -> Option<Page> {
+    match module.kind.as_str() {
+        "files" => Some(Page::Files),
+        "clone" => Some(Page::Clone),
+        "repair" => Some(Page::Repair),
+        "password" => Some(Page::Password),
+        _ => None,
+    }
 }
 
 impl Pages {
-    pub fn new(modules: Modules, log: AgentLog, console: Rc<Console>, window: &InterfaceWindow) -> Pages {
+    pub fn new(shared: Shared, log: AgentLog, console: Rc<Console>, window: &InterfaceWindow) -> Pages {
         let lists = Lists {
             places: Rc::default(),
             start: start::Lists::new(window),
@@ -77,113 +98,144 @@ impl Pages {
         };
         window.global::<Shell>().set_places(ModelRc::from(lists.places.clone()));
         Pages {
-            modules,
+            shared,
             log,
-            choices: Choices::new(),
             console,
-            now: Page::Start,
-            dialog: None,
             leaving: None,
             before_checks: 0,
             log_end: 0.0,
             arrival: score::Arrival::default(),
             opened: 0,
             lists,
+            files: ModulePage::new(window),
+            clone: ModulePage::new(window),
+            repair: ModulePage::new(window),
+            password: ModulePage::new(window),
         }
     }
 
     pub fn describe(&mut self, window: &InterfaceWindow) {
         let shell = window.global::<Shell>();
-        self.choices.begin();
+        self.shared.choices.begin();
         shell.set_leaving(self.leaving.is_some());
         if self.leaving.is_some() {
             return;
         }
         self.describe_side();
-        match self.now {
-            Page::Start => {
-                describe_header(&mut self.choices, &shell, "", None, None);
+        match (self.shared.now, self.running_instead()) {
+            (Page::Start, _) => {
+                self.shared.describe_header(window, "", None, None);
                 start::describe(self, window);
                 window.set_page(PageKind::Start);
             }
-            Page::Check(number) => {
+            (Page::Check(number), _) => {
                 check::describe(self, window, number);
                 window.set_page(PageKind::Check);
             }
-            Page::Activity => {
-                describe_header(&mut self.choices, &shell, "Activity", None, None);
+            (Page::Activity, _) => {
+                self.shared.describe_header(window, "Activity", None, None);
                 activity::describe(self);
                 window.set_page(PageKind::Activity);
+            }
+            (_, Some(other)) => {
+                shell.set_running_instead(other.into());
+                self.shared.describe_header(window, "", None, None);
+                window.set_page(PageKind::NotNow);
+            }
+            (Page::Files, None) => {
+                self.files.describe(&mut self.shared, window);
+                window.set_page(PageKind::Files);
+            }
+            (Page::Clone, None) => {
+                self.clone.describe(&mut self.shared, window);
+                window.set_page(PageKind::Clone);
+            }
+            (Page::Repair, None) => {
+                self.repair.describe(&mut self.shared, window);
+                window.set_page(PageKind::Repair);
+            }
+            (Page::Password, None) => {
+                self.password.describe(&mut self.shared, window);
+                window.set_page(PageKind::Password);
             }
         }
         shell.set_action(self.log.last_action().unwrap_or("").into());
         shell.set_link(self.log.link);
-        self.describe_dialog(&shell);
-        shell.set_scroll(self.choices.view.scroll);
-        window.global::<crate::Choices>().set_zone(self.choices.zone);
-        window
-            .global::<crate::Choices>()
-            .set_chosen(self.choices.chosen() as i32);
+        self.shared.describe_dialog(&shell);
+        let choices = &self.shared.choices;
+        shell.set_scroll(choices.view.scroll);
+        choices.places.borrow_mut().scroll_shown = choices.view.scroll;
+        window.global::<crate::Choices>().set_zone(choices.zone);
+        window.global::<crate::Choices>().set_chosen(choices.chosen() as i32);
+    }
+
+    fn running_instead(&self) -> Option<String> {
+        let writes_too = |module: &&Module| page_of(module).is_some_and(|page| page != self.shared.now);
+        let other = self
+            .shared
+            .modules
+            .list
+            .iter()
+            .filter(writes_too)
+            .find(|module| module.now.running)?;
+        Some(other.words.clone())
     }
 
     fn describe_side(&mut self) {
-        let here_is_start = match self.now {
+        let Shared {
+            modules, choices, now, ..
+        } = &mut self.shared;
+        let here_is_start = match *now {
             Page::Start => true,
-            Page::Check(number) => self.modules.list[number].kind != "page",
-            Page::Activity => false,
+            Page::Check(number) => modules.list[number].kind != "page",
+            _ => false,
         };
         let mut places = vec![place("house", "Start", "", here_is_start)];
-        self.choices.add(Zone::Side, Some(Action::Open(Page::Start)));
-        for (number, module) in self.modules.list.iter().enumerate() {
+        choices.add(Zone::Side, Some(Action::Open(Page::Start)));
+        for (number, module) in modules.list.iter().enumerate() {
             if module.kind == "check" || module.kind == "score" {
                 continue;
             }
-            let here = self.now == Page::Check(number);
+            let (here, action) = match page_of(module) {
+                Some(page) => (*now == page, Action::Open(page)),
+                None => (*now == Page::Check(number), Action::OpenCheck(number)),
+            };
             places.push(place(&module.icon, &module.words, &progress_of(module), here));
-            self.choices
-                .add(Zone::Side, module.is_check().then_some(Action::OpenCheck(number)));
+            choices.add(Zone::Side, Some(action));
         }
-        places.push(place("history", "Activity", "", self.now == Page::Activity));
-        self.choices.add(Zone::Side, Some(Action::Open(Page::Activity)));
+        places.push(place("history", "Activity", "", *now == Page::Activity));
+        choices.add(Zone::Side, Some(Action::Open(Page::Activity)));
         update(&self.lists.places, places);
-        self.choices.add(Zone::Side, Some(Action::ShowCommandLine));
-        self.choices.add(Zone::Side, Some(Action::AskToLeave { restart: true }));
-        self.choices
-            .add(Zone::Side, Some(Action::AskToLeave { restart: false }));
-    }
-
-    fn describe_dialog(&mut self, shell: &Shell) {
-        shell.set_asks(self.dialog.is_some());
-        let Some(dialog) = &self.dialog else {
-            return;
-        };
-        shell.set_question(dialog.question.as_str().into());
-        shell.set_details(dialog.details.as_str().into());
-        shell.set_yes(dialog.yes.map_or("", |(words, _)| words).into());
-        self.choices.add(Zone::Dialog, Some(Action::CloseDialog));
-        if let Some((_, action)) = dialog.yes {
-            self.choices.add(Zone::Dialog, Some(action));
-        }
+        choices.add(Zone::Side, Some(Action::ShowCommandLine));
+        choices.add(Zone::Side, Some(Action::AskToLeave { restart: true }));
+        choices.add(Zone::Side, Some(Action::AskToLeave { restart: false }));
     }
 
     pub fn act(&mut self, action: Action) {
+        let shared = &mut self.shared;
         match action {
             Action::Open(page) => self.open(page),
             Action::OpenCheck(number) => self.open_check(number),
-            Action::RunCheck(number) => self.modules.start(number, &[]),
-            Action::StopCheck(number) => self.modules.stop(number),
+            Action::RunCheck(number) => shared.modules.start(number, &[]),
+            Action::StopCheck(number) => shared.modules.stop(number),
             Action::ToggleMore(number) => self.opened ^= 1 << number,
             Action::ShowCommandLine => self.console.activate(3),
             Action::AskToLeave { restart } => self.ask_to_leave(restart),
             Action::Leave { restart } => self.leave(restart),
-            Action::CloseDialog => self.close_dialog(),
+            Action::CloseDialog => shared.close_dialog(),
+            Action::OpenShare => shared.shares.open(),
+            Action::Files(action) => self.files.act(shared, action),
+            Action::Clone(action) => self.clone.act(shared, action),
+            Action::Repair(action) => self.repair.act(shared, action),
+            Action::Password(action) => self.password.act(shared, action),
         }
     }
 
     pub fn open(&mut self, next: Page) {
-        let line = match (next, self.now) {
-            (Page::Start, Page::Check(number)) if self.modules.list[number].kind == "check" => {
-                let lines_before = self.modules.list[..number]
+        let shared = &mut self.shared;
+        let line = match (next, shared.now) {
+            (Page::Start, Page::Check(number)) if shared.modules.list[number].kind == "check" => {
+                let lines_before = shared.modules.list[..number]
                     .iter()
                     .filter(|module| module.kind == "check")
                     .count();
@@ -192,63 +244,108 @@ impl Pages {
             (Page::Start, _) => self.before_checks,
             _ => 0,
         };
-        self.now = next;
+        shared.now = next;
         self.opened = 0;
         self.arrival.moving = false;
         self.log_end = 0.0;
-        self.choices.view.scroll = 0.0;
-        self.choices.zone = Zone::Page;
-        self.choices.focus[Zone::Page as usize] = line;
-        self.choices.focus[Zone::Header as usize] = 0;
+        shared.choices.view.scroll = 0.0;
+        shared.choices.zone = Zone::Page;
+        shared.choices.focus[Zone::Page as usize] = line;
+        shared.choices.focus[Zone::Header as usize] = 0;
+        match next {
+            Page::Files => self.files.open(shared),
+            Page::Clone => self.clone.open(shared),
+            Page::Repair => self.repair.open(shared),
+            Page::Password => self.password.open(shared),
+            Page::Start | Page::Check(_) | Page::Activity => {}
+        }
     }
 
     fn open_check(&mut self, number: usize) {
         self.open(Page::Check(number));
-        let module = &self.modules.list[number];
+        let Shared { modules, choices, .. } = &mut self.shared;
+        let module = &modules.list[number];
         if module.starts_by("open") && module.run == 0 {
-            self.modules.start(number, &[]);
+            modules.start(number, &[]);
         } else if module.starts_by("ask") && module.last.output.is_empty() && !module.now.running {
-            self.choices.zone = Zone::Header;
-            self.choices.focus[Zone::Header as usize] = 1;
+            choices.zone = Zone::Header;
+            choices.focus[Zone::Header as usize] = 1;
         }
     }
 
     pub fn go_back(&mut self) {
-        if self.dialog.is_some() {
-            self.close_dialog();
-        } else if self.now != Page::Start {
+        let shared = &mut self.shared;
+        if shared.asks() {
+            shared.close_dialog();
+            return;
+        }
+        let went_back_on_the_page = match shared.now {
+            Page::Files => self.files.go_back(shared),
+            Page::Clone => self.clone.go_back(shared),
+            Page::Repair => self.repair.go_back(shared),
+            Page::Password => self.password.go_back(shared),
+            Page::Start | Page::Check(_) | Page::Activity => false,
+        };
+        if !went_back_on_the_page && self.shared.now != Page::Start {
             self.open(Page::Start);
         }
     }
 
-    fn ask(&mut self, question: &str, details: &str, yes: Option<(&'static str, Action)>) {
-        let zone_before = self.choices.zone;
-        self.dialog = Some(Dialog {
-            question: question.to_string(),
-            details: details.to_string(),
-            yes,
-            zone_before,
-        });
-        self.choices.zone = Zone::Dialog;
-        self.choices.focus[Zone::Dialog as usize] = 0;
-    }
-
-    fn close_dialog(&mut self) {
-        if let Some(dialog) = self.dialog.take() {
-            self.choices.zone = dialog.zone_before;
+    pub fn take_key(&mut self, key: Key) -> bool {
+        let shared = &mut self.shared;
+        if shared.asks() {
+            return false;
+        }
+        match shared.now {
+            Page::Files => self.files.take_key(shared, key),
+            Page::Clone => self.clone.take_key(shared, key),
+            Page::Repair => self.repair.take_key(shared, key),
+            Page::Password => self.password.take_key(shared, key),
+            Page::Start | Page::Check(_) | Page::Activity => false,
         }
     }
 
-    pub fn tell_start_error(&mut self) {
-        if let Some(error) = self.modules.start_error() {
-            self.close_dialog();
-            self.ask("It was not started", &error, None);
+    pub fn jobs(&mut self) -> Vec<&mut Job> {
+        let mut jobs = self.shared.shares.jobs();
+        jobs.extend(self.files.jobs());
+        jobs.extend(self.clone.jobs());
+        jobs.extend(self.repair.jobs());
+        jobs.extend(self.password.jobs());
+        jobs
+    }
+
+    pub fn descriptors(&mut self) -> Vec<RawFd> {
+        let mut descriptors: Vec<RawFd> = self.shared.modules.descriptors().collect();
+        descriptors.extend(self.jobs().into_iter().filter_map(|job| job.descriptor()));
+        descriptors
+    }
+
+    pub fn read_jobs(&mut self) -> bool {
+        let mut changed = self.shared.modules.read();
+        for job in self.jobs() {
+            changed |= job.read();
+        }
+        if changed {
+            self.tell_start_error();
+            self.files.jobs_ended(&mut self.shared);
+            self.clone.jobs_ended(&mut self.shared);
+            self.repair.jobs_ended(&mut self.shared);
+            self.password.jobs_ended(&mut self.shared);
+        }
+        changed
+    }
+
+    fn tell_start_error(&mut self) {
+        if let Some(error) = self.shared.modules.start_error() {
+            self.shared.close_dialog();
+            self.shared.ask("It was not started", &error, None);
         }
     }
 
     fn busy_with(&self) -> Option<(&'static str, &'static str)> {
         let runs = |kind: &str| {
-            self.modules
+            self.shared
+                .modules
                 .list
                 .iter()
                 .any(|module| module.kind == kind && module.now.running)
@@ -270,7 +367,7 @@ impl Pages {
     fn tell_busy(&mut self) -> bool {
         let busy = self.busy_with();
         if let Some((question, details)) = busy {
-            self.ask(question, details, None);
+            self.shared.ask(question, details, None);
         }
         busy.is_some()
     }
@@ -286,11 +383,12 @@ impl Pages {
         };
         let details = "The rescue system ends. The PC then starts from its own disk again.";
         let yes = if restart { "Restart" } else { "Switch off" };
-        self.ask(question, details, Some((yes, Action::Leave { restart })));
+        self.shared
+            .ask(question, details, Some((yes, Action::Leave { restart })));
     }
 
     fn leave(&mut self, restart: bool) {
-        self.close_dialog();
+        self.shared.close_dialog();
         if !self.tell_busy() {
             self.leaving = Some(Job::start(&[if restart { "reboot" } else { "poweroff" }]));
         }
@@ -298,43 +396,26 @@ impl Pages {
 
     pub fn disks_changed(&mut self) {
         for name in ["health", "disks"] {
-            if let Some(number) = self.modules.named(name) {
-                self.modules.restart(number);
+            if let Some(number) = self.shared.modules.named(name) {
+                self.shared.modules.restart(number);
             }
         }
+        self.files.disks_changed(&mut self.shared);
+        self.clone.disks_changed(&mut self.shared);
     }
 
     pub fn network_changed(&mut self) {
-        if let Some(number) = self.modules.named("network") {
-            self.modules.restart(number);
+        if let Some(number) = self.shared.modules.named("network") {
+            self.shared.modules.restart(number);
         }
     }
 
     pub fn shows_time(&self) -> bool {
-        matches!(self.now, Page::Check(number) if self.modules.list[number].now.running)
+        matches!(self.shared.now, Page::Check(number) if self.shared.modules.list[number].now.running)
     }
 
     pub fn moves(&self) -> bool {
         self.arrival.moving
-    }
-}
-
-fn describe_header(
-    choices: &mut Choices,
-    shell: &Shell,
-    title: &str,
-    back: Option<Action>,
-    button: Option<(&str, bool, Action)>,
-) {
-    shell.set_title(title.into());
-    shell.set_back(back.is_some());
-    if back.is_some() {
-        choices.add(Zone::Header, back);
-    }
-    shell.set_button(button.map_or("", |(words, _, _)| words).into());
-    if let Some((_, main, action)) = button {
-        shell.set_button_main(main);
-        choices.add(Zone::Header, Some(action));
     }
 }
 
@@ -364,28 +445,5 @@ fn progress_of(module: &Module) -> String {
     match (bytes("total"), bytes("done")) {
         (Some(total), Some(done)) if total > 0.0 => format!("{:.0}%", (100.0 * done / total).min(100.0)),
         _ => "0%".to_string(),
-    }
-}
-
-fn state_of(word: &str) -> State {
-    match word {
-        "good" => State::Good,
-        "care" => State::Care,
-        "fail" => State::Fail,
-        "unknown" => State::Unknown,
-        _ => State::None,
-    }
-}
-
-fn update<Row: Clone + PartialEq + 'static>(list: &VecModel<Row>, rows: Vec<Row>) {
-    while list.row_count() > rows.len() {
-        list.remove(list.row_count() - 1);
-    }
-    for (number, row) in rows.into_iter().enumerate() {
-        if number == list.row_count() {
-            list.push(row);
-        } else if list.row_data(number).as_ref() != Some(&row) {
-            list.set_row_data(number, row);
-        }
     }
 }

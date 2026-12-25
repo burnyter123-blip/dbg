@@ -1,4 +1,5 @@
-use super::{Action, Pages, score, state_of, update};
+use super::shared::{Shared, state_of, update};
+use super::{Action, Pages, score};
 use crate::choices::Choices;
 use crate::jobs::Record;
 use crate::modules::Module;
@@ -59,8 +60,7 @@ fn line_of(module: &Module) -> CheckLine {
 
 pub fn describe(pages: &mut Pages, window: &InterfaceWindow) {
     let Pages {
-        modules,
-        choices,
+        shared: Shared { modules, choices, .. },
         arrival,
         lists,
         before_checks,

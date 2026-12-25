@@ -1,0 +1,15 @@
+import { Heading } from "widgets.slint";
+
+export global Clone {
+    in property <string> title;
+    in property <string> about;
+}
+
+export component ClonePage inherits VerticalLayout {
+    padding-top: 28px;
+    padding-bottom: 20px;
+    Heading {
+        text: Clone.title;
+        below: Clone.about;
+    }
+}

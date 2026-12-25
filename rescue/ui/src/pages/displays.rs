@@ -1,4 +1,5 @@
-use super::{Action, state_of};
+use super::Action;
+use super::shared::state_of;
 use crate::choices::{Choices, View};
 use crate::jobs::{Output, Record};
 use crate::{Display, DisplayKind, Hop, Piece, PieceKind, Zone};

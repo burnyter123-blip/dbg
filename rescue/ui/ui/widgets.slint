@@ -1,4 +1,4 @@
-import { Theme, Faces, Face, Words, Paragraph, State, Tones } from "theme.slint";
+import { Theme, Faces, Face, Words, Paragraph, State, Tone, Tones } from "theme.slint";
 import { IconSet, Icon } from "@lucide";
 
 export enum Zone { side, header, page, dialog }
@@ -12,10 +12,20 @@ export struct Place {
     height: length,
 }
 
+export struct ListPlace {
+    zone: Zone,
+    first: int,
+    x: length,
+    y: length,
+    width: length,
+    row: length,
+}
+
 export global Choices {
     in property <Zone> zone: Zone.page;
     in property <int> chosen;
     callback placed(place: Place);
+    callback listed(place: ListPlace);
 }
 
 export component Choice {
@@ -202,5 +212,120 @@ export component Progress inherits Rectangle {
         width: Math.max(parent.width * Math.min(part, 1), parent.height);
         border-radius: 3px;
         background: fill;
+    }
+}
+
+export struct Line {
+    name: string,
+    value: string,
+    tone: Tone,
+    index: int,
+}
+
+export component Lines inherits VerticalLayout {
+    in property <[Line]> lines;
+    for line in lines: Row {
+        index: line.index;
+        name: line.name;
+        value: line.value;
+        value-color: Tones.of(line.tone);
+    }
+}
+
+export enum Tick { none, off, on, on-above }
+
+export component TickBox {
+    in property <Tick> tick;
+    width: 17px;
+    height: 17px;
+    if tick == Tick.off: Rectangle {
+        border-radius: 5px;
+        border-width: 1.5px;
+        border-color: Theme.faint;
+    }
+    if tick == Tick.on || tick == Tick.on-above: Rectangle {
+        border-radius: 5px;
+        background: tick == Tick.on-above ? Theme.faint : Theme.ink;
+        Picture {
+            x: 2px;
+            y: 2px;
+            width: 13px;
+            height: 13px;
+            icon: IconSet.Check;
+            stroke: Theme.page;
+        }
+    }
+}
+
+export struct Step {
+    number: string,
+    done: bool,
+    text: string,
+}
+
+export component StepList inherits VerticalLayout {
+    in property <[Step]> steps;
+    for step in steps: Rectangle {
+        height: words.height + 8px;
+        if step.done: Picture {
+            x: 0;
+            y: 2px;
+            icon: IconSet.CircleCheck;
+            stroke: Theme.good;
+        }
+        if !step.done: Words {
+            x: 4px;
+            y: 0;
+            text: step.number;
+            color: Theme.faint;
+        }
+        words := Paragraph {
+            x: 32px;
+            y: 0;
+            width: parent.width - 32px;
+            text: step.text;
+        }
+    }
+}
+
+export component Field {
+    in property <int> index;
+    in property <string> name;
+    in property <string> text;
+    property <length> first: 110px;
+    height: 48px;
+    Words {
+        x: 0;
+        y: Theme.centered(38px, self.height);
+        text: name;
+        color: Theme.faint;
+    }
+
+    choice := Choice {
+        x: first;
+        y: 0;
+        width: parent.width - first;
+        height: 38px;
+        index: root.index;
+        Rectangle {
+            background: Theme.chosen;
+            border-radius: 8px;
+            border-width: choice.chosen ? 1.5px : 0;
+            border-color: Theme.faint;
+        }
+
+        letters := Words {
+            x: 12px;
+            y: Theme.centered(parent.height, self.height);
+            text: root.text;
+        }
+
+        if choice.chosen: Rectangle {
+            x: letters.x + Theme.rounded(letters.width) + 1px;
+            y: 10px;
+            width: 2px;
+            height: parent.height - 20px;
+            background: Theme.ink;
+        }
     }
 }

@@ -1,0 +1,79 @@
+import { Theme, Faces, Paragraph } from "theme.slint";
+import { Heading, Line, Lines, Fact } from "widgets.slint";
+import { FolderView, ShareFormView } from "places.slint";
+
+export enum FilesStep { volumes, browse, targets, share }
+
+export global Files {
+    in property <FilesStep> step;
+    in property <string> title;
+    in property <string> about;
+    in property <string> error;
+    in property <string> note;
+    in property <[Line]> lines;
+    in property <[string]> locked;
+}
+
+component Volumes inherits VerticalLayout {
+    Heading {
+        text: Files.title;
+        below: Files.about;
+    }
+
+    if Files.error != "": VerticalLayout {
+        padding-bottom: 12px;
+        Paragraph {
+            text: Files.error;
+            color: Theme.bad;
+        }
+    }
+    Lines {
+        lines: Files.lines;
+    }
+
+    if Files.note != "": Paragraph {
+        text: Files.note;
+        color: Theme.faint;
+    }
+    for name in Files.locked: VerticalLayout {
+        padding-top: 8px;
+        Fact {
+            name: name;
+            value: "locked, so its files cannot be read here";
+            value-color: Theme.faint;
+        }
+    }
+}
+
+component Browse inherits VerticalLayout {
+    VerticalLayout {
+        padding-bottom: 10px;
+        Paragraph {
+            text: "Enter opens a folder, Space ticks it, Tab goes to the button at the top.";
+            face: Faces.small;
+            color: Theme.faint;
+        }
+    }
+
+    FolderView { }
+}
+
+component Targets inherits VerticalLayout {
+    Heading {
+        text: "Where to?";
+        below: "Plug in a USB disk. It appears here by itself. Disks of this PC and the dongle are never offered.";
+    }
+
+    Lines {
+        lines: Files.lines;
+    }
+}
+
+export component FilesPage inherits VerticalLayout {
+    padding-top: Files.step == FilesStep.browse ? 20px : 28px;
+    padding-bottom: 20px;
+    if Files.step == FilesStep.volumes: Volumes { }
+    if Files.step == FilesStep.browse: Browse { }
+    if Files.step == FilesStep.targets: Targets { }
+    if Files.step == FilesStep.share: ShareFormView { }
+}

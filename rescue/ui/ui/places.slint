@@ -1,0 +1,154 @@
+import { Theme, Faces, Words, Paragraph } from "theme.slint";
+import { Zone, Choices, ListPlace, Tick, TickBox, Picture, Field, Button, Heading } from "widgets.slint";
+import { IconSet } from "@lucide";
+
+export struct FileEntry {
+    name: string,
+    is-folder: bool,
+    size: string,
+    tick: Tick,
+}
+
+export global Listing {
+    in property <string> instead;
+    in property <bool> failed;
+    in property <[FileEntry]> in-sight;
+    in property <int> first-in-sight;
+    in property <int> count;
+    in property <int> first-index;
+}
+
+component FileRow {
+    in property <FileEntry> entry;
+    in property <bool> chosen;
+    property <length> start: entry.tick == Tick.none ? 0 : 30px;
+    height: 34px;
+    if chosen: Rectangle {
+        x: -12px;
+        width: parent.width + 24px;
+        height: parent.height;
+        background: Theme.chosen;
+        border-radius: 8px;
+    }
+    if entry.tick != Tick.none: TickBox {
+        x: 0;
+        y: Theme.centered(parent.height, self.height);
+        tick: entry.tick;
+    }
+    Picture {
+        x: start;
+        y: Theme.centered(parent.height, self.height);
+        icon: entry.is-folder ? IconSet.Folder : IconSet.File;
+        stroke: Theme.faint;
+    }
+
+    Words {
+        x: start + 28px;
+        y: Theme.centered(parent.height, self.height);
+        width: Math.min(self.text-width, parent.width - start - 130px);
+        text: entry.name;
+    }
+
+    if entry.is-folder: Picture {
+        x: parent.width - 14px;
+        y: Theme.centered(parent.height, self.height);
+        icon: IconSet.ChevronRight;
+        stroke: Theme.faint;
+    }
+    if !entry.is-folder: Words {
+        x: parent.width - self.width;
+        y: Theme.centered(parent.height, self.height);
+        text: entry.size;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}
+
+export component FolderView {
+    property <length> row-height: 34px;
+    property <ListPlace> place: {
+        zone: Zone.page,
+        first: Listing.first-index,
+        x: self.absolute-position.x - 12px,
+        y: self.absolute-position.y,
+        width: self.width + 24px,
+        row: row-height,
+    };
+    height: Listing.instead != "" ? words.height : Listing.count * row-height;
+    init => {
+        Choices.listed(place);
+    }
+    changed place => {
+        Choices.listed(place);
+    }
+    words := Paragraph {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        visible: Listing.instead != "";
+        text: Listing.instead;
+        color: Listing.failed ? Theme.bad : Theme.faint;
+    }
+
+    for entry[number] in Listing.in-sight: FileRow {
+        x: 0;
+        y: (Listing.first-in-sight + number) * row-height;
+        width: parent.width;
+        entry: entry;
+        chosen: Choices.zone == Zone.page && Choices.chosen == Listing.first-index + Listing.first-in-sight + number;
+    }
+}
+
+export global ShareForm {
+    in property <string> address;
+    in property <string> user;
+    in property <string> password;
+    in property <string> status;
+    in property <bool> failed;
+    in property <int> first-index;
+}
+
+export component ShareFormView inherits VerticalLayout {
+    Heading {
+        text: "Network share";
+        below: "Write its address as //server/share. The name and the password are those of the share; many need none. It stays open until the PC restarts.";
+    }
+
+    Field {
+        index: ShareForm.first-index;
+        name: "Address";
+        text: ShareForm.address;
+    }
+
+    Field {
+        index: ShareForm.first-index + 1;
+        name: "Name";
+        text: ShareForm.user;
+    }
+
+    Field {
+        index: ShareForm.first-index + 2;
+        name: "Password";
+        text: ShareForm.password;
+    }
+
+    Rectangle {
+        height: (ShareForm.status == "" ? 0 : status.height) + 60px;
+        status := Paragraph {
+            x: 110px;
+            y: 0;
+            width: parent.width - 110px;
+            visible: ShareForm.status != "";
+            text: ShareForm.status;
+            color: ShareForm.failed ? Theme.bad : Theme.faint;
+        }
+
+        Button {
+            x: 110px;
+            y: (ShareForm.status == "" ? 0 : status.height) + 8px;
+            index: ShareForm.first-index + 3;
+            text: "Open";
+            main: true;
+        }
+    }
+}

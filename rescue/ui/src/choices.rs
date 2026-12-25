@@ -1,11 +1,12 @@
 use crate::pages::Action;
 use crate::platform::keys::Key;
-use crate::{Place, Zone};
+use crate::{ListPlace, Place, Zone};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 const ZONES: [Zone; 4] = [Zone::Side, Zone::Header, Zone::Page, Zone::Dialog];
 pub const STEP: f32 = 60.0;
+const ROWS_BEFORE_THE_FIRST_LAYOUT: usize = 64;
 
 #[derive(Clone, Copy, Default)]
 struct Rectangle {
@@ -28,9 +29,20 @@ impl Rectangle {
     }
 }
 
+#[derive(Clone, Copy)]
+struct List {
+    first: usize,
+    left: f32,
+    top_unscrolled: f32,
+    width: f32,
+    row: f32,
+}
+
 #[derive(Default)]
 pub struct Places {
+    pub scroll_shown: f32,
     zones: [Vec<Rectangle>; 4],
+    lists: [Option<List>; 4],
 }
 
 impl Places {
@@ -49,6 +61,87 @@ impl Places {
             height: place.height,
         };
     }
+}
+
+impl Places {
+    pub fn put_list(&mut self, place: &ListPlace) {
+        let Ok(first) = usize::try_from(place.first) else {
+            return;
+        };
+        let scroll = if place.zone == Zone::Page {
+            self.scroll_shown
+        } else {
+            0.0
+        };
+        self.lists[place.zone as usize] = Some(List {
+            first,
+            left: place.x,
+            top_unscrolled: place.y + scroll,
+            width: place.width,
+            row: place.row,
+        });
+    }
+
+    fn list_starting_at(&self, zone: Zone, first: usize) -> Option<List> {
+        self.lists[zone as usize].filter(|list| list.first == first)
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Text {
+    letters: Rc<RefCell<String>>,
+    room: usize,
+}
+
+const HIDDEN_LETTER: &str = "\u{2022}";
+const MOST_HIDDEN_LETTERS: usize = 80;
+
+impl Text {
+    pub fn with_room(room: usize) -> Text {
+        Text {
+            letters: Rc::default(),
+            room,
+        }
+    }
+
+    pub fn get(&self) -> String {
+        self.letters.borrow().clone()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.letters.borrow().is_empty()
+    }
+
+    pub fn set(&self, letters: &str) {
+        self.forget();
+        self.letters.borrow_mut().push_str(letters);
+    }
+
+    pub fn forget(&self) {
+        let mut letters = self.letters.borrow_mut();
+        let secret = std::mem::take(&mut *letters);
+        let mut bytes = secret.into_bytes();
+        bytes.fill(0);
+        std::hint::black_box(&bytes);
+    }
+
+    pub fn hidden(&self) -> String {
+        HIDDEN_LETTER.repeat(self.letters.borrow().chars().count().min(MOST_HIDDEN_LETTERS))
+    }
+
+    fn edit(&self, key: Key, typed: &str) {
+        let mut letters = self.letters.borrow_mut();
+        if key == Key::Erase {
+            letters.pop();
+        } else if letters.len() + typed.len() < self.room {
+            letters.push_str(typed);
+        }
+    }
+}
+
+enum Item {
+    Act(Option<Action>),
+    Field(Text),
 }
 
 #[derive(Default)]
@@ -73,7 +166,9 @@ pub struct Choices {
     pub focus: [usize; 4],
     pub view: View,
     pub places: Rc<RefCell<Places>>,
-    actions: [Vec<Option<Action>>; 4],
+    pub clicked_at: Option<f32>,
+    items: [Vec<Item>; 4],
+    lists: [Option<(usize, usize)>; 4],
     follow: bool,
 }
 
@@ -84,7 +179,9 @@ impl Choices {
             focus: [0; 4],
             view: View::default(),
             places: Rc::default(),
-            actions: Default::default(),
+            clicked_at: None,
+            items: Default::default(),
+            lists: [None; 4],
             follow: false,
         }
     }
@@ -94,18 +191,48 @@ impl Choices {
     }
 
     pub fn count(&self, zone: Zone) -> usize {
-        self.actions[zone as usize].len()
+        self.items[zone as usize].len()
     }
 
     pub fn begin(&mut self) {
-        for actions in &mut self.actions {
-            actions.clear();
+        for items in &mut self.items {
+            items.clear();
         }
+        self.lists = [None; 4];
     }
 
     pub fn add(&mut self, zone: Zone, action: Option<Action>) -> i32 {
-        self.actions[zone as usize].push(action);
+        self.items[zone as usize].push(Item::Act(action));
         self.count(zone) as i32 - 1
+    }
+
+    pub fn add_field(&mut self, zone: Zone, text: &Text) -> i32 {
+        self.items[zone as usize].push(Item::Field(text.clone()));
+        self.count(zone) as i32 - 1
+    }
+
+    pub fn add_list(&mut self, zone: Zone, actions: impl Iterator<Item = Action>) -> i32 {
+        let first = self.count(zone);
+        self.items[zone as usize].extend(actions.map(|action| Item::Act(Some(action))));
+        self.lists[zone as usize] = Some((first, self.count(zone) - first));
+        first as i32
+    }
+
+    pub fn rows_in_sight(&self, zone: Zone, first: usize, count: usize) -> std::ops::Range<usize> {
+        let Some(list) = self.places.borrow().list_starting_at(zone, first) else {
+            return 0..count.min(ROWS_BEFORE_THE_FIRST_LAYOUT);
+        };
+        let top = self.view.top + self.view.scroll - list.top_unscrolled;
+        let bottom = self.view.bottom + self.view.scroll - list.top_unscrolled;
+        let from = ((top / list.row).floor().max(0.0) as usize).min(count);
+        let to = ((bottom / list.row).ceil().max(0.0) as usize).min(count);
+        from..to
+    }
+
+    pub fn to_top(&mut self) {
+        self.view.scroll = 0.0;
+        self.zone = Zone::Page;
+        self.focus[Zone::Page as usize] = 0;
     }
 
     pub fn end(&mut self) -> bool {
@@ -133,7 +260,42 @@ impl Choices {
         if index >= self.count(zone) {
             return None;
         }
-        self.places.borrow().zones[zone as usize].get(index).copied()
+        let places = self.places.borrow();
+        let listed = self.lists[zone as usize].filter(|(first, count)| (*first..first + count).contains(&index));
+        if let Some(list) = listed.and_then(|(first, _)| places.list_starting_at(zone, first)) {
+            let scroll = if zone == Zone::Page { places.scroll_shown } else { 0.0 };
+            let top = list.top_unscrolled - scroll + (index - list.first) as f32 * list.row;
+            return Some(Rectangle {
+                x: list.left,
+                y: top,
+                width: list.width,
+                height: list.row,
+            });
+        }
+        places.zones[zone as usize].get(index).copied()
+    }
+
+    fn chosen_field(&self) -> Option<&Text> {
+        match self.items[self.zone as usize].get(self.chosen()) {
+            Some(Item::Field(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn go_to_next_field(&mut self, forward: bool) -> bool {
+        let next = if forward {
+            Some(self.chosen() + 1)
+        } else {
+            self.chosen().checked_sub(1)
+        };
+        match next.filter(|next| *next < self.count(self.zone) && self.chosen_field().is_some()) {
+            Some(next) => {
+                self.focus[self.zone as usize] = next;
+                self.follow = true;
+                true
+            }
+            None => false,
+        }
     }
 
     fn keep_scroll_in_page(&mut self) {
@@ -247,7 +409,12 @@ impl Choices {
         self.follow = true;
     }
 
-    pub fn press_key(&mut self, key: Key) -> Outcome {
+    pub fn press_key(&mut self, key: Key, typed: &str) -> Outcome {
+        self.clicked_at = None;
+        if let (Some(field), Key::Text | Key::Space | Key::Erase) = (self.chosen_field(), key) {
+            field.edit(key, typed);
+            return Outcome::Changed;
+        }
         match key {
             Key::Up | Key::Down | Key::Left | Key::Right => self.go(key),
             Key::PageUp | Key::PageDown => {
@@ -260,12 +427,13 @@ impl Choices {
                 self.scroll_by(if key == Key::First { -f32::MAX } else { f32::MAX });
                 self.follow = true;
             }
+            Key::Next | Key::Previous if self.go_to_next_field(key == Key::Next) => {}
             Key::Next => self.next_zone(2),
             Key::Previous => self.next_zone(1),
             Key::Back | Key::Erase => return Outcome::Back,
-            Key::Enter | Key::Space => match self.actions[self.zone as usize].get(self.chosen()) {
-                Some(Some(action)) => return Outcome::Act(*action),
-                Some(None) => self.go(Key::Down),
+            Key::Enter | Key::Space => match self.items[self.zone as usize].get(self.chosen()) {
+                Some(Item::Act(Some(action))) => return Outcome::Act(*action),
+                Some(_) => self.go(Key::Down),
                 None => {}
             },
             Key::Text => return Outcome::Nothing,
@@ -306,9 +474,12 @@ impl Choices {
         };
         self.choose(zone, index);
         self.follow = false;
-        match self.actions[zone as usize][index] {
-            Some(action) => Outcome::Act(action),
-            None => Outcome::Changed,
+        match (&self.items[zone as usize][index], self.place(zone, index)) {
+            (Item::Act(Some(action)), Some(place)) => {
+                self.clicked_at = Some(x - place.x);
+                Outcome::Act(*action)
+            }
+            _ => Outcome::Changed,
         }
     }
 }

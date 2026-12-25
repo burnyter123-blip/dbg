@@ -2,6 +2,7 @@ use crate::agent_log::AgentLog;
 use crate::choices::{Outcome, STEP};
 use crate::modules::Modules;
 use crate::pages::Pages;
+use crate::pages::shared::Shared;
 use crate::platform::console::Console;
 use crate::platform::events::{Netlink, Signals, tell_systemd, wait};
 use crate::platform::framebuffer::Framebuffer;
@@ -71,16 +72,20 @@ pub fn run() -> ExitCode {
 
     let mut log = AgentLog::open();
     log.read();
-    let mut pages = Pages::new(modules, log, console.clone(), &layout);
-    pages.choices.view.top = layout.get_view_top();
-    pages.choices.view.bottom = layout.get_view_top() + layout.get_view_height();
-    pages.choices.view.columns = layout.get_columns();
-    pages.choices.view.pixels = scale as f32;
-    let places = pages.choices.places.clone();
+    let mut pages = Pages::new(Shared::new(modules), log, console.clone(), &layout);
+    pages.shared.choices.view.top = layout.get_view_top();
+    pages.shared.choices.view.bottom = layout.get_view_top() + layout.get_view_height();
+    pages.shared.choices.view.columns = layout.get_columns();
+    pages.shared.choices.view.pixels = scale as f32;
+    let places = pages.shared.choices.places.clone();
     layout
         .global::<Choices>()
         .on_placed(move |place| places.borrow_mut().put(&place));
-    pages.modules.follow();
+    let places = pages.shared.choices.places.clone();
+    layout
+        .global::<Choices>()
+        .on_listed(move |place| places.borrow_mut().put_list(&place));
+    pages.shared.modules.follow();
 
     let mut pointer = Pointer::new(width, height, scale);
     pointer.find_devices();
@@ -131,8 +136,8 @@ impl Interface {
         for _ in 0..3 {
             self.pages.describe(&self.layout);
             self.window.draw(&mut self.picture);
-            self.pages.choices.view.length = self.layout.get_page_length();
-            if !self.pages.choices.end() {
+            self.pages.shared.choices.view.length = self.layout.get_page_length();
+            if !self.pages.shared.choices.end() {
                 break;
             }
         }
@@ -173,6 +178,7 @@ impl Interface {
             Outcome::Back => self.pages.go_back(),
             Outcome::Changed | Outcome::Nothing => {}
         }
+        self.pages.shared.choices.clicked_at = None;
     }
 
     fn take_keys(&mut self) -> bool {
@@ -183,7 +189,11 @@ impl Interface {
             let (key, size): (Option<Key>, usize) = keys::parse(&typed[at..length]);
             if let Some(key) = key {
                 self.pointer.visible = false;
-                let outcome = self.pages.choices.press_key(key);
+                let typed = String::from_utf8_lossy(&typed[at..at + size]);
+                let outcome = match self.pages.take_key(key) {
+                    true => Outcome::Changed,
+                    false => self.pages.shared.choices.press_key(key, &typed),
+                };
                 self.follow(outcome);
                 changed = true;
             }
@@ -204,14 +214,14 @@ impl Interface {
             return false;
         }
         let mut changed = wheel != 0;
-        self.pages.choices.scroll_by(-wheel as f32 * STEP);
+        self.pages.shared.choices.scroll_by(-wheel as f32 * STEP);
         let (x, y) = (
             (self.pointer.x / self.scale as f64) as f32,
             (self.pointer.y / self.scale as f64) as f32,
         );
-        changed |= self.pages.choices.point(x, y);
+        changed |= self.pages.shared.choices.point(x, y);
         if pressed {
-            let outcome = self.pages.choices.click(x, y);
+            let outcome = self.pages.shared.choices.click(x, y);
             changed |= !matches!(outcome, Outcome::Nothing);
             self.follow(outcome);
         }
@@ -246,7 +256,7 @@ impl Interface {
         disks || network
     }
 
-    fn sleep(&self) {
+    fn sleep(&mut self) {
         let fixed = [
             self.signals.descriptor(),
             self.console.descriptor(),
@@ -257,7 +267,7 @@ impl Interface {
             .into_iter()
             .chain(kernel)
             .chain(self.pointer.descriptors())
-            .chain(self.pages.modules.descriptors());
+            .chain(self.pages.descriptors());
         let time = if self.seen && self.pages.moves() {
             Duration::from_millis(15)
         } else if self.disks_at.is_some() || self.network_at.is_some() {
@@ -282,11 +292,8 @@ impl Interface {
             if moved {
                 changed |= self.take_pointer();
             }
-            if self.pages.modules.read() {
-                self.pages.tell_start_error();
-                changed = true;
-            }
-            self.pages.modules.follow();
+            changed |= self.pages.read_jobs();
+            self.pages.shared.modules.follow();
             changed |= self.do_what_is_due();
             if changed || self.pages.shows_time() || self.pages.moves() {
                 self.draw();

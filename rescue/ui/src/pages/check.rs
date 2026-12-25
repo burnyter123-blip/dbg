@@ -1,6 +1,7 @@
-use super::{Action, Page, Pages, describe_header, displays, score, update};
+use super::shared::{Shared, describe_header, update};
+use super::{Action, Page, Pages, displays, score};
 use crate::modules::Module;
-use crate::{Check, Display, InterfaceWindow, Shell};
+use crate::{Check, Display, InterfaceWindow};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -31,8 +32,7 @@ fn state_of(module: &Module) -> String {
 
 pub fn describe(pages: &mut Pages, window: &InterfaceWindow, number: usize) {
     let Pages {
-        modules,
-        choices,
+        shared: Shared { modules, choices, .. },
         arrival,
         lists,
         opened,
@@ -74,5 +74,5 @@ pub fn describe(pages: &mut Pages, window: &InterfaceWindow, number: usize) {
         (_, true) => Some(("Stop", main, Action::StopCheck(number))),
     };
     let back = (module.kind == "check" || is_score).then_some(Action::Open(Page::Start));
-    describe_header(choices, &window.global::<Shell>(), &module.title, back, button);
+    describe_header(choices, window, &module.title, back, button);
 }

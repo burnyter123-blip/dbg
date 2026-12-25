@@ -3,6 +3,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 const FIELDS: usize = 12;
 
@@ -75,9 +76,24 @@ pub struct Job {
     pub output: Output,
     pub running: bool,
     pub failed: bool,
+    pub started: Instant,
     process: libc::pid_t,
     pipe: Option<File>,
     partial: Vec<u8>,
+}
+
+impl Default for Job {
+    fn default() -> Job {
+        Job {
+            output: Output::default(),
+            running: false,
+            failed: false,
+            started: Instant::now(),
+            process: 0,
+            pipe: None,
+            partial: Vec::new(),
+        }
+    }
 }
 
 impl Job {
@@ -86,14 +102,8 @@ impl Job {
     }
 
     pub fn start_with(command: &[&str], input: Option<&str>) -> Job {
-        let mut job = Job {
-            output: Output::default(),
-            running: false,
-            failed: true,
-            process: 0,
-            pipe: None,
-            partial: Vec::new(),
-        };
+        let mut job = Job::default();
+        job.failed = true;
         let child = Command::new(command[0])
             .args(&command[1..])
             .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })

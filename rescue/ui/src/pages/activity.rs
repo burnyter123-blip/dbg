@@ -1,4 +1,5 @@
-use super::{Pages, update};
+use super::Pages;
+use super::shared::update;
 use crate::{Activity, InterfaceWindow};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -13,7 +14,7 @@ pub fn list(window: &InterfaceWindow) -> Rc<VecModel<SharedString>> {
 }
 
 pub fn describe(pages: &mut Pages) {
-    let view = &mut pages.choices.view;
+    let view = &mut pages.shared.choices.view;
     let most = pages.log.lines.len() as f32 * ROWS + MARGINS - (view.bottom - view.top);
     if view.scroll >= pages.log_end {
         view.scroll = most.max(0.0);
