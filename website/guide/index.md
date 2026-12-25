@@ -10,7 +10,7 @@ It has three parts:
 | Dongle | A USB port of the PC | Passes data on, and is a keyboard, a mouse and a drive. |
 | Agent | The PC, with Windows or Linux | Runs commands, moves files and shows the screen. |
 
-The app and the dongle talk over Bluetooth. The dongle and the agent talk over USB. The PC needs no network, and nothing is installed on it: the agent is one program that starts from the drive of the dongle.
+The app and the dongle talk over Bluetooth. The dongle and the agent talk over USB. The PC needs no network, and nothing is installed on it: the agent is one program that starts from the drive of the dongle. The PC does not get the SD card. The dongle makes up a small drive named `RDBG` that it can only read, and that holds nothing but the agents.
 
 ## When it helps
 

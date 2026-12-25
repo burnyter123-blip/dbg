@@ -286,7 +286,7 @@ void display_device_status(screen_t *screen, led_color_t *color)
         .agent_connected = bridge_agent_connected(),
         .app_attached = bridge_app_attached(),
         .sd_present = storage_present(),
-        .volume_label_wrong = storage_label_wrong(),
+        .agents_missing = storage_agents_missing(),
         .msc_image = storage_image(),
         .boot_mode = storage_boot_mode(),
         .input = device_input_activity(),

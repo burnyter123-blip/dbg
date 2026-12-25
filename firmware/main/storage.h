@@ -11,12 +11,13 @@
 
 void storage_init(const board_sd_t *sd);
 bool storage_present(void);
-bool storage_label_wrong(void);
+bool storage_agents_missing(void);
 const char *storage_image(void);
 bool storage_boot_mode(void);
 const char *storage_set_image(const char *name);
 void storage_eject(void);
 void storage_reconnected(void);
+void storage_host_configured(void);
 
 medium_answer_t storage_test_ready(void);
 uint32_t storage_block_count(void);

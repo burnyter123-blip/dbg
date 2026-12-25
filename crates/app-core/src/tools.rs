@@ -50,7 +50,7 @@ boot menu; you can press the keys for it with inject_hid. After about two minute
 agent running as root connects by itself. It runs from memory and has mounted none of the client's \
 disks. Begin with `rescue score`: the health of the client from 0 to 100, what costs how many points, and what \
 was not checked. `rescue report` has the details: hardware, disk health, partitions, network. Mount them read-only first, and ask the technician before you write to a disk. Copy a disk \
-that may be failing with ddrescue before any repair. The files of the SD card are in /media/dongle.
+that may be failing with ddrescue before any repair. The programs from the directory tools of the SD card are in /media/dongle.
 
 The rescue system has more tools, and the technician has the same ones on the screen of the client and in \
 the app. `rescue crashes` tells why Windows crashed. Copies and repairs are jobs that run on their own and \

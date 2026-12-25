@@ -15,11 +15,12 @@ fail() {
 }
 
 fill() {
-    cp -r "$here/files/." "$1/"
+    mkdir -p "$1/drive" "$1/images" "$1/tools"
+    cp -r "$here/files/layouts" "$1/"
+    cp "$here/files/rdbg.sh" "$here/files/rdbg.cmd" "$1/drive/"
     for file in $programs; do
-        cp "$agents/$file" "$1/$file"
+        cp "$agents/$file" "$1/drive/$file"
     done
-    mkdir -p "$1/images" "$1/tools"
     cp "$rescue" "$1/images/rescue.img"
 }
 
@@ -27,10 +28,6 @@ fill_directory() {
     [ -d "$1" ] || fail "$1 is not a directory"
     fill "$1"
     sync -f "$1"
-    if mountpoint -q "$1"; then
-        found=$(findmnt -nfo LABEL --mountpoint "$1")
-        [ "$found" = "$label" ] || fail "the files are in place, but the card is named \"$found\" instead of $label"
-    fi
     echo "Filled $1"
 }
 

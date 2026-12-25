@@ -228,6 +228,11 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t id, hid_report_type_t type,
     }
 }
 
+void tud_mount_cb(void)
+{
+    storage_host_configured();
+}
+
 void tud_umount_cb(void)
 {
     keyboard_leds = 0;

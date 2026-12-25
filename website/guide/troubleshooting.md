@@ -59,7 +59,7 @@ If the dongle has forgotten its devices, every phone and computer that was paire
 | It shows | What to do |
 |---|---|
 | “Drive: no SD card” | The card is missing or cannot be read. Unplug the dongle, put the card in and plug it in again. |
-| “SD label not RDBG” | Choose “Only the SD card” in the [flasher](/flash). It also corrects the name. |
+| “SD has no agents” | The directory `drive` of the card is empty or missing. Choose “Only the SD card” in the [flasher](/flash). |
 | “Boot: rescue” | The rescue mode is on. End it in the app. |
 | “Agent: none” | The agent is not running on the PC. |
 

@@ -3,7 +3,7 @@ Description=rdbg agent
 After=release-dongle.service
 
 [Service]
-Environment=HOME=/root TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/media/dongle/tools
+Environment=HOME=/root TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/media/dongle
 WorkingDirectory=/root
 ExecStart=/usr/local/bin/rdbg --serial
 Restart=always

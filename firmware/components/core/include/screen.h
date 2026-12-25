@@ -35,7 +35,7 @@ typedef struct {
     bool agent_connected;
     bool app_attached;
     bool sd_present;
-    bool volume_label_wrong;
+    bool agents_missing;
     const char *msc_image;
     bool boot_mode;
     input_activity_t input;

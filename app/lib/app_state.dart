@@ -48,7 +48,8 @@ class DeviceStatus {
   final String firmware;
   final bool cardPresent;
 
-  bool get isBootDrive => image != 'agent' && image != 'none';
+  bool get isBootDrive =>
+      image != 'agent' && image != 'tools' && image != 'none';
 }
 
 class AgentInfo {

@@ -47,10 +47,10 @@ static void compose_drive(const screen_status_t *status, screen_row_t *row)
 {
     if (!status->sd_present) {
         set_row(row, YELLOW, BLACK, "Drive: no SD card");
-    } else if (status->volume_label_wrong) {
-        set_row(row, YELLOW, BLACK, "SD label not RDBG");
     } else if (status->boot_mode) {
         set_row(row, YELLOW, BLACK, "Boot: %.14s", status->msc_image);
+    } else if (status->agents_missing) {
+        set_row(row, YELLOW, BLACK, "SD has no agents");
     } else {
         set_row(row, WHITE, BLACK, "Drive: %.13s", status->msc_image);
     }

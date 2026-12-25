@@ -16,7 +16,7 @@ It does two separate things.
 
 **It passes data on.** Bytes go from the USB serial port to Bluetooth and back. The dongle does not understand them, because the app and the agent encrypt them.
 
-**It is a keyboard, a mouse and a drive.** The app sends it commands for this on a second Bluetooth channel, as JSON. The dongle types text with the keyboard layouts on the SD card. The drive is the SD card itself, read-only.
+**It is a keyboard, a mouse and a drive.** The app sends it commands for this on a second Bluetooth channel, as JSON. The dongle types text with the keyboard layouts on the SD card. The drive is not the SD card. The firmware makes up a read-only FAT16 volume named `RDBG` whose only content is the files in the directory `drive` of the card, and reads their content from the card when the PC asks for it. The PC never reads a block of the card itself. In rescue mode the drive is the image `images/rescue.img`; after the rescue system has started, it is made up from the directory `tools` until a PC sets the dongle up again.
 
 There is little logic on the dongle on purpose. Many boards have no memory besides the 512 KB in the chip, so it sends data on at once and collects nothing.
 

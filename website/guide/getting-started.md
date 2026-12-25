@@ -23,7 +23,7 @@ The display now shows the name of the dongle, such as `rdbg-1234`.
 
 ### What happens to the card
 
-Your own files stay on it, unless you tick “Erase the card first”. If the board cannot read the card, the page asks before it erases it. This is often so with new cards of more than 32 GB. The card gets the name `RDBG`, which the start commands look for.
+Your own files stay on it, unless you tick “Erase the card first”. If the board cannot read the card, the page asks before it erases it. This is often so with new cards of more than 32 GB. The PC that you later plug the dongle into does not see these files. It sees a drive named `RDBG` with only the agents, which the dongle makes up from the directory `drive` of the card.
 
 The rescue system is by far the largest file. Without it, there is little to send. You can add it later.
 

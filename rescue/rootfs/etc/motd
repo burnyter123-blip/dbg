@@ -4,5 +4,5 @@
   This screen shows what is done on this PC through the dongle.
   Alt+F2   tools: disk health, network, memory, ...
   Alt+F3   command line; "rescue help" lists the tools there
-  The files of the SD card are in /media/dongle.
+  Your tools from the SD card are in /media/dongle.
 
