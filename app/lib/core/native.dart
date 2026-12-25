@@ -26,9 +26,12 @@ class NativeLibrary {
   NativeLibrary(this.library);
 
   factory NativeLibrary.bundled() {
-    final path = Platform.isLinux
-        ? '${File(Platform.resolvedExecutable).parent.path}/lib/librdbg_app_core.so'
-        : 'librdbg_app_core.so';
+    final path = switch (Platform.operatingSystem) {
+      'linux' =>
+        '${File(Platform.resolvedExecutable).parent.path}/lib/librdbg_app_core.so',
+      'windows' => 'rdbg_app_core.dll',
+      _ => 'librdbg_app_core.so',
+    };
     return NativeLibrary(DynamicLibrary.open(path));
   }
 

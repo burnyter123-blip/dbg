@@ -460,7 +460,7 @@ class ActionRemote {
     );
   }
 
-  static final _unsafe = RegExp(r'[\\\x00-\x1f\x7f]');
+  static final _unsafe = RegExp(r'[\\<>:"|?*\x00-\x1f\x7f]');
 
   static bool isSafePath(String path) =>
       path.length <= 200 &&

@@ -4,7 +4,7 @@ You need:
 
 - a [board with an ESP32-S3](/hardware/)
 - a microSD card. 1 GB is enough.
-- a phone with Android 8 or newer, or a Linux computer with Bluetooth
+- a phone with Android 8 or newer, or a computer with Linux or Windows and Bluetooth
 - a computer with Chrome or Edge to write the firmware
 
 ## Flash the dongle
@@ -33,7 +33,15 @@ Do the same again. Paired devices stay, and files on the card that have not chan
 
 ## Get the app
 
-There is no finished download of the app yet.
+The app is part of each <Releases>release</Releases>.
+
+| File | For | How to start |
+|---|---|---|
+| `rdbg-android.apk` | Android 8 or newer | Open the file on the phone and allow the installation. |
+| `rdbg-linux-x64.tar.gz` | Linux from 2024 or newer, such as Ubuntu 24.04 or Debian 13, on a 64-bit Intel or AMD processor | Unpack it and start `rdbg_app`. `add-to-menu.sh` puts it into the menu of your desktop. |
+| `rdbg-windows-x64.zip` | Windows 10 or 11, 64-bit | Unpack it and start `rdbg_app.exe`. |
+
+The app for Windows is new. We could build it, but not yet try it on a real PC.
 
 ## Pair
 

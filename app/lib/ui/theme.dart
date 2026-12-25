@@ -417,6 +417,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
       builders: {
         TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
       },
     ),
     extensions: [palette],

@@ -1,12 +1,12 @@
 # What it is
 
-rdbg is a tool for fixing computers. You plug a small USB dongle into the PC and connect to the dongle from your phone or Linux computer. You then have the screen, a terminal, the files, the keyboard and the mouse of that PC.
+rdbg is a tool for fixing computers. You plug a small USB dongle into the PC and connect to the dongle from your phone or computer. You then have the screen, a terminal, the files, the keyboard and the mouse of that PC.
 
 It has three parts:
 
 | Part | Where it runs | What it does |
 |---|---|---|
-| App | Your phone or computer, with Android or Linux | You work here. |
+| App | Your phone or computer, with Android, Linux or Windows | You work here. |
 | Dongle | A USB port of the PC | Passes data on, and is a keyboard, a mouse and a drive. |
 | Agent | The PC, with Windows or Linux | Runs commands, moves files and shows the screen. |
 
@@ -35,5 +35,6 @@ It does not hide, does not stay on the PC, does not work around antivirus progra
 ## Limits
 
 - **Bluetooth is slow.** We measured 60 KB/s from the PC and 25 KB/s to it with one Bluetooth adapter on Linux. For files of more than one or two megabytes, a USB stick is faster.
-- **The agent needs a 64-bit PC** with an Intel or AMD processor, and Windows 10 or newer or Linux. See [Supported systems](/guide/systems).
-- **There is no app for iPhone, Windows or macOS.**
+- **The agent needs Windows 10 or newer or Linux.** It runs on processors from Intel and AMD and on ARM. See [Supported systems](/guide/systems).
+- **There is no app for iPhone or macOS.** The app for Windows is new and has not been tried on a real PC yet.
+- **The rescue system needs a 64-bit processor from Intel or AMD.**

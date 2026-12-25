@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../link/bluez_link.dart';
 import '../link/device_link.dart';
+import '../link/windows_link.dart';
 import 'android_services.dart';
 import 'app_window.dart';
 
@@ -53,17 +54,12 @@ abstract interface class Destination {
 
 PlatformServices platformServices() => switch (Platform.operatingSystem) {
   'linux' => LinuxServices(),
+  'windows' => WindowsServices(),
   'android' => AndroidServices(),
   final other => throw UnsupportedError('No platform services for $other'),
 };
 
-class LinuxServices implements PlatformServices {
-  @override
-  final AppWindow window = LinuxWindow();
-
-  @override
-  DeviceTransport createBluetooth() => BluezTransport();
-
+abstract class _ComputerServices implements PlatformServices {
   @override
   bool get isPhone => false;
 
@@ -100,10 +96,31 @@ class LinuxServices implements PlatformServices {
 
   @override
   Future<void> setSecret(bool isSecret) async {}
+}
+
+class LinuxServices extends _ComputerServices {
+  @override
+  final AppWindow window = LinuxWindow();
+
+  @override
+  DeviceTransport createBluetooth() => BluezTransport();
 
   @override
   Future<void> openUrl(Uri url) async {
     await Process.run('xdg-open', [url.toString()]);
+  }
+}
+
+class WindowsServices extends _ComputerServices {
+  @override
+  AppWindow? get window => null;
+
+  @override
+  DeviceTransport createBluetooth() => WindowsTransport();
+
+  @override
+  Future<void> openUrl(Uri url) async {
+    await Process.run('rundll32', ['url.dll,FileProtocolHandler', '$url']);
   }
 }
 
@@ -116,7 +133,7 @@ class _LocalFile implements PickedFile {
   final int size;
 
   @override
-  String get name => _path.split('/').last;
+  String get name => _path.split(Platform.pathSeparator).last;
 
   @override
   Future<String> open() async => _path;

@@ -5,6 +5,7 @@ import BoardList from './components/BoardList.vue'
 import DesktopList from './components/DesktopList.vue'
 import DeviceScreen from './components/DeviceScreen.vue'
 import HomePage from './components/HomePage.vue'
+import Releases from './components/Releases.vue'
 import Screenshot from './components/Screenshot.vue'
 import Source from './components/Source.vue'
 import SystemList from './components/SystemList.vue'
@@ -19,6 +20,7 @@ export default {
     app.component('DesktopList', DesktopList)
     app.component('DeviceScreen', DeviceScreen)
     app.component('HomePage', HomePage)
+    app.component('Releases', Releases)
     app.component('Screenshot', Screenshot)
     app.component('Source', Source)
     app.component('SystemList', SystemList)
