@@ -103,7 +103,7 @@ class _StartPageState extends State<StartPage> {
                 'you turn it off.',
                 isProblem: false,
                 action: Pill(
-                  label: 'Network for the PC',
+                  label: 'Network',
                   onPressed: () => context.pages.open(AppPage.network),
                 ),
               ),
@@ -298,6 +298,15 @@ class _StartPageState extends State<StartPage> {
         subtitle: 'Type and point through the dongle',
         onTap: () => context.pages.open(AppPage.input),
       ),
+      if (state.status?.network case final network?)
+        LineButton(
+          icon: AppPage.network.icon,
+          title: AppPage.network.title,
+          subtitle: network.isEnabled
+              ? network.summary
+              : 'Share a Wi-Fi with the PC through the dongle',
+          onTap: () => context.pages.open(AppPage.network),
+        ),
       LineButton(
         icon: AppPage.assistant.icon,
         title: AppPage.assistant.title,

@@ -66,16 +66,6 @@ class DevicePage extends StatelessWidget {
               ),
             ),
           ],
-          if (status?.network case final network?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: LineButton(
-                icon: network.isEnabled ? Lucide.wifi : Lucide.wifiOff,
-                title: 'Network for the PC',
-                subtitle: network.summary,
-                onTap: () => context.pages.open(AppPage.network),
-              ),
-            ),
           if (agent != null) ...[
             const Heading('PC'),
             Fact('Name', agent.name),

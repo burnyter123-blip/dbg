@@ -12,7 +12,7 @@ It is off until you turn it on, and it is off again after the dongle was unplugg
 
 ## Turn it on
 
-1. Open “Dongle” in the app, then “Network for the PC”.
+1. Open “Network” in the menu of the app.
 2. Turn on “Give the PC a network” and confirm. The PC now has a new network card, still without internet.
 3. Choose a Wi-Fi from the list. It shows what the dongle sees, the strongest first. A lock marks a Wi-Fi with a password.
 4. Enter the password. The app says when the dongle is in the Wi-Fi, or why not.
