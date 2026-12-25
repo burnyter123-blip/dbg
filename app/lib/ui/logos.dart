@@ -40,4 +40,5 @@ const logos = {
   'void': IconData(0xe022, fontFamily: 'Logos'),
   'xubuntu': IconData(0xe023, fontFamily: 'Logos'),
   'zorin': IconData(0xe024, fontFamily: 'Logos'),
+  'windows': IconData(0xe025, fontFamily: 'Logos'),
 };

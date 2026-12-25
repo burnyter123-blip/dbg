@@ -6,6 +6,7 @@ import '../core/backend.dart';
 import '../rescue/rescue.dart';
 import 'frame.dart';
 import 'icons.dart';
+import 'logos.dart';
 import 'navigation.dart';
 import 'rescue_parts.dart';
 import 'scope.dart';
@@ -169,7 +170,9 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
         for (final account in records!.of('account'))
           if (account[0] == system[0])
             LineButton(
-              icon: account[3] == 'windows' ? Lucide.grid2x2 : Lucide.hardDrive,
+              icon: account[3] == 'windows'
+                  ? logos['windows']!
+                  : Lucide.hardDrive,
               title: account[1],
               subtitle: account[2],
               onTap: () => setState(() => _choose(account)),

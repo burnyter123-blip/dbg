@@ -5,13 +5,14 @@ import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
 import 'scope.dart';
+import 'logos.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 IconData rescueIcon(RescueModule module) => switch (module.icon) {
   'folder' => Lucide.folder,
   'copy' => Lucide.copy,
-  'grid2x2' => Lucide.grid2x2,
+  'grid2x2' => logos['windows']!,
   'life-buoy' => Lucide.lifeBuoy,
   'lock' => Lucide.lock,
   _ => Lucide.listChecks,

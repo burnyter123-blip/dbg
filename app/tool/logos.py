@@ -23,6 +23,10 @@ LOGOS = {
     "xubuntu": "xubuntu", "zorin": "zorin",
 }
 
+DRAWN = {
+    "windows": '<svg viewBox="0 0 24 24"><path d="M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z"/></svg>',
+}
+
 LICENSED = {"debian", "devuan", "gentoo", "nixos", "omarchy", "rocky"}
 
 UNIT = 100
@@ -50,7 +54,14 @@ def main(package):
         )
         outline((package / f"icons/{slug}.svg").read_bytes()).draw(flip)
         glyphs[name] = pen.glyph()
-    codes = {FIRST + index: name for index, name in enumerate(LOGOS)}
+    for name, svg in DRAWN.items():
+        pen = TTGlyphPen(None)
+        flip = TransformPen(
+            Cu2QuPen(pen, 1, reverse_direction=False), (UNIT, 0, 0, -UNIT, 0, 24 * UNIT)
+        )
+        outline(svg.encode()).draw(flip)
+        glyphs[name] = pen.glyph()
+    codes = {FIRST + index: name for index, name in enumerate([*LOGOS, *DRAWN])}
     font = FontBuilder(24 * UNIT, isTTF=True)
     font.setupGlyphOrder(list(glyphs))
     font.setupCharacterMap(codes)

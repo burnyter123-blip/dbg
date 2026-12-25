@@ -20,5 +20,8 @@ https://creativecommons.org/licenses/by-sa/3.0/
 https://creativecommons.org/licenses/by-sa/4.0/
 https://creativecommons.org/licenses/by/4.0/
 
+The mark for Windows is not from Simple Icons. It is four squares that were
+drawn for this app.
+
 The names and logos are trademarks of their owners. They only say which system
 an entry is for.

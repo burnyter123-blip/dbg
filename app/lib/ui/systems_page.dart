@@ -17,7 +17,6 @@ class SystemLogo extends StatelessWidget {
   final PcSystem system;
 
   static const _own = {
-    'windows': Lucide.grid2x2,
     'terminal': Lucide.squareTerminal,
   };
 
