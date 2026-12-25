@@ -1,1 +1,0 @@
-refused	Secure Boot is on, and this Linux has no signed boot loader. Turn off Secure Boot in the BIOS first.

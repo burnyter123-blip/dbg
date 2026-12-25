@@ -1,1 +1,0 @@
-note	sda3 is locked, so it was not looked into.

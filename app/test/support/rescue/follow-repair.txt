@@ -1,8 +1,0 @@
-alive
-job	repair	running	0	1
-out	repair	1	step	Opening Debian GNU/Linux 13 (trixie)
-out	repair	1	step	Installing GRUB
-out	repair	1	step	Writing the menu of GRUB
-out	repair	1	step	Saving everything
-out	repair	1	ready	Debian GNU/Linux 13 (trixie)
-job	repair	ended	21	1

@@ -1,4 +1,0 @@
-name	Debian GNU/Linux 13 (trixie)
-step	Write GRUB to the EFI partition sda1 on the disk ST1000LM035-1RK172, 931.5 GB, sda
-step	Put Debian GNU/Linux 13 (trixie) first in the start list of the PC
-step	Write the menu of GRUB again

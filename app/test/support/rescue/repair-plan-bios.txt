@@ -1,4 +1,0 @@
-name	Debian GNU/Linux 13 (trixie)
-step	Write GRUB to the start of the disk ST1000LM035-1RK172, 931.5 GB, sda
-warning	Whatever starts from this disk now is replaced by the menu of Debian GNU/Linux 13 (trixie).
-step	Write the menu of GRUB again

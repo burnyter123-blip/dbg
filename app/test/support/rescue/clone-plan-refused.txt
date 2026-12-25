@@ -1,1 +1,0 @@
-error	The target is 1.8 GB too small. The volumes of the source reach up to 3.8 GB. Choose a larger disk.

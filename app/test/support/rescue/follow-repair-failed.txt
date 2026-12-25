@@ -1,8 +1,0 @@
-alive
-job	repair	running	0	1
-out	repair	1	step	Opening Debian GNU/Linux 13 (trixie)
-out	repair	1	step	Installing GRUB
-out	repair	1	failed	GRUB could not be installed.
-out	repair	1	line	Installing for x86_64-efi platform.
-out	repair	1	line	grub-install: error: failed to register the EFI boot entry: Operation not permitted.
-job	repair	failed	9	1

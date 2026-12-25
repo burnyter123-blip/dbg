@@ -1,4 +1,0 @@
-job	clone	failed	2	5
-out	clone	5	step	Looking at both disks
-out	clone	5	error	The disks are not the ones of the plan any more. Nothing was changed. Make a new plan.
-alive

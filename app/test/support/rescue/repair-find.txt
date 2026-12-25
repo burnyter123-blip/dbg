@@ -1,2 +1,0 @@
-system	/dev/sda4	Debian GNU/Linux 13 (trixie)	disk 1, sda4, 131.4 GB
-note	sda3 is locked, so it was not looked into.

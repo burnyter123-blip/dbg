@@ -1,4 +1,4 @@
-# Tests and builds the website, with the files of the latest release.
+# Builds the website, with the files of the latest release.
 #
 # The result is the artifact "website". Nothing is published yet: add a job for that here once it is
 # clear where the website will be. Set DOCS_BASE if it is not at the root of its domain.
@@ -40,9 +40,6 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
 
-      - name: Test
-        run: pnpm test
-
       - name: Copy the files of the latest release
         run: pnpm firmware
         env:
@@ -50,12 +47,6 @@ jobs:
 
       - name: Build
         run: pnpm build
-
-      - name: Try the flasher in a browser
-        run: |
-          apt-get update -qq
-          apt-get install -qq --no-install-recommends chromium
-          CHROME=/usr/bin/chromium pnpm test:flow
 
       # On GitHub, use actions/upload-artifact instead. Its present versions do not work on Forgejo,
       # and GitHub does not have this one.

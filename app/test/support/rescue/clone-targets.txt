@@ -1,6 +1,0 @@
-disk	/dev/nvme2n1	QEMU NVMe Ctrl	2 GB, disk 2, serial number lvmto
-disk	/dev/nvme1n1	QEMU NVMe Ctrl	1 GB, disk 3, serial number lvm
-disk	/dev/sdb	QEMU HARDDISK	6 GB, disk 4 on USB, serial number big
-disk	/dev/sdc	QEMU HARDDISK	5 GB, disk 5 on USB, serial number stick
-suggest	QEMU NVMe Ctrl 2026-12-24.img
-volume	/dev/sdc1	STICK	exFAT, 5 GB, disk 5	readable

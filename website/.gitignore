@@ -3,4 +3,3 @@ node_modules/
 .vitepress/dist/
 # Copied from the latest release by scripts/fetch-firmware.mjs
 public/firmware/
-test/screenshots/
