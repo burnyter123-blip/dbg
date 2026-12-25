@@ -7,35 +7,6 @@ import 'theme.dart';
 import 'tool_text.dart';
 import 'widgets.dart';
 
-class RightsLabel extends StatelessWidget {
-  const RightsLabel(this.agent, {super.key});
-
-  final AgentInfo agent;
-
-  @override
-  Widget build(BuildContext context) {
-    final rights = agent.rights[0].toUpperCase() + agent.rights.substring(1);
-    if (!agent.elevated) {
-      return FitText(rights, style: context.text.labelSmall);
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-      decoration: BoxDecoration(
-        color: context.palette.warnFill,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: FitText(
-        rights,
-        style: context.text.labelSmall!.copyWith(
-          fontSize: 12.5,
-          fontWeight: const FontWeight(550),
-          color: context.palette.warn,
-        ),
-      ),
-    );
-  }
-}
-
 class ConnectionLine extends StatelessWidget {
   const ConnectionLine({
     super.key,
@@ -67,8 +38,7 @@ class ConnectionLine extends StatelessWidget {
       ),
       LinkPhase.connected => ('No agent', palette.faint),
     };
-    final rights = agent == null ? null : RightsLabel(agent);
-    Widget line(List<Widget> after) => Row(
+    return Row(
       mainAxisSize: isCentered ? MainAxisSize.min : MainAxisSize.max,
       children: [
         Dot(color),
@@ -83,27 +53,7 @@ class ConnectionLine extends StatelessWidget {
                   style: style,
                 ),
         ),
-        ...after,
       ],
-    );
-    if (rights == null) return line(const []);
-    if (context.hasLargeText) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: isCentered
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
-        children: [line(const []), rights],
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, size) => line([
-        const SizedBox(width: 7),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: size.maxWidth * 0.72),
-          child: rights,
-        ),
-      ]),
     );
   }
 }

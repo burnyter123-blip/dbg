@@ -115,7 +115,7 @@ class _HomePageState extends State<HomePage> {
           Inset(
             top: 8,
             child: ConnectionLine(
-              name: (agent) => 'Connected as ${agent.user}',
+              name: (agent) => 'Connected as ${agent.user}, ${agent.rights}',
               style: context.text.bodyMedium!.copyWith(
                 color: context.palette.mute,
               ),
