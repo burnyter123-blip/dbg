@@ -14,6 +14,12 @@ class MainActivity : FlutterActivity() {
         Host.activity = this
         super.onCreate(savedInstanceState)
         findViewById<View>(FLUTTER_VIEW_ID)?.defaultFocusHighlightEnabled = false
+        Host.opened(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Host.opened(intent)
     }
 
     override fun onStart() {

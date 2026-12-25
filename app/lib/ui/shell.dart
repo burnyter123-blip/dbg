@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -53,6 +54,8 @@ class _ShellState extends State<Shell>
     AppPage.network,
   };
 
+  StreamSubscription<void>? _usbRequests;
+
   final _stack = [AppPage.first];
   AppPage get _page => _stack.last;
 
@@ -89,6 +92,7 @@ class _ShellState extends State<Shell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_usbRequests?.cancel());
     _message.dispose();
     _motion.dispose();
     _gesture.dispose();
@@ -98,6 +102,9 @@ class _ShellState extends State<Shell>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _usbRequests ??= AppScope.read(context).dongleUpdate?.requests.listen((_) {
+      if (mounted && _page != AppPage.usb) open(AppPage.usb);
+    });
     _isWide = context.isWide;
     if (_isWide && _stack.contains(AppPage.assistant)) {
       _stack.remove(AppPage.chats);

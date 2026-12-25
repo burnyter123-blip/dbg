@@ -36,6 +36,12 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
     private val manager = context.getSystemService(UsbManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var port: Port? = null
+    private var wasAttached = false
+
+    fun attached() {
+        wasAttached = true
+        channel.invokeMethod("attached", null)
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -43,6 +49,10 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
                 manager.deviceList.values.filter { it.vendorId == VENDOR }
                     .map { mapOf("id" to it.deviceName, "product" to it.productId) },
             )
+            "takeAttached" -> {
+                result.success(wasAttached)
+                wasAttached = false
+            }
             "open" -> open(call.argument<String>("id")!!, call.argument<Int>("session")!!, result)
             "write" -> write(call.argument<Int>("session")!!, call.argument<ByteArray>("bytes")!!, result)
             "close" -> {

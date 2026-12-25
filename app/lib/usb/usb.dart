@@ -44,6 +44,8 @@ abstract interface class UsbPort {
 }
 
 abstract interface class UsbDongles {
+  Stream<void> get requests;
+
   Stream<List<UsbDongle>> watch();
 
   Future<UsbPort> open(UsbDongle dongle);

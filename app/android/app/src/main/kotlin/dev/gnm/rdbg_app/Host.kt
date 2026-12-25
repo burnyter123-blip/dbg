@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -22,6 +23,7 @@ object Host {
 
     private var engine: FlutterEngine? = null
     private var platform: MethodChannel? = null
+    private var usb: Usb? = null
     private val questions = mutableMapOf<Int, (Intent?) -> Unit>()
     private var nextQuestion = 1
 
@@ -47,8 +49,8 @@ object Host {
         bluetooth.setMethodCallHandler(Bluetooth(context, bluetooth))
         val speech = MethodChannel(messenger, "dev.gnm.rdbg/speech")
         speech.setMethodCallHandler(Speech(context, speech))
-        val usb = MethodChannel(messenger, "dev.gnm.rdbg/usb")
-        usb.setMethodCallHandler(Usb(context, usb))
+        val usbChannel = MethodChannel(messenger, "dev.gnm.rdbg/usb")
+        usb = Usb(context, usbChannel).also(usbChannel::setMethodCallHandler)
         engine = created
         return created
     }
@@ -95,6 +97,10 @@ object Host {
         val hasOutlinedText = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
             context.getSystemService(AccessibilityManager::class.java).isHighContrastTextEnabled
         return contrast >= 1f || hasOutlinedText
+    }
+
+    fun opened(intent: Intent?) {
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) usb?.attached()
     }
 
     fun requestDisconnect() {

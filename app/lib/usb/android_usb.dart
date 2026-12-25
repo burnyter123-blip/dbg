@@ -7,6 +7,23 @@ import 'usb.dart';
 class AndroidDongles implements UsbDongles {
   AndroidDongles() {
     _channel.setMethodCallHandler(_onCall);
+    unawaited(_takeAttached());
+  }
+
+  final _requests = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get requests => _requests.stream;
+
+  Future<void> _takeAttached() async {
+    try {
+      final was = await _channel.invokeMethod<bool>('takeAttached') ?? false;
+      if (was) _requests.add(null);
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
   }
 
   static const _channel = MethodChannel('dev.gnm.rdbg/usb');
@@ -16,6 +33,7 @@ class AndroidDongles implements UsbDongles {
   int _session = 0;
 
   Future<void> _onCall(MethodCall call) async {
+    if (call.method == 'attached') return _takeAttached();
     final arguments = call.arguments as Map;
     final port = _port;
     if (port == null || arguments['session'] != port.session) return;

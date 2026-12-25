@@ -19,6 +19,9 @@ class LinuxDongles implements UsbDongles {
   final String devices;
 
   @override
+  Stream<void> get requests => const Stream.empty();
+
+  @override
   Stream<List<UsbDongle>> watch() async* {
     List<UsbDongle>? last;
     for (;;) {

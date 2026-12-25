@@ -43,7 +43,14 @@ class UpdateProblem implements Exception {
 typedef MakeFlasher = Flasher Function(UsbPort port);
 
 class DongleUpdate extends ChangeNotifier {
-  DongleUpdate(this._usb, this._source, this._makeFlasher);
+  DongleUpdate(
+    this._usb,
+    this._source,
+    this._makeFlasher, {
+    this.settle = const Duration(milliseconds: 1500),
+  });
+
+  final Duration settle;
 
   static const flashMinimum = 4 * 1024 * 1024;
   static const _table = (offset: 0x8000, size: 0xc00);
@@ -80,6 +87,8 @@ class DongleUpdate extends ChangeNotifier {
   bool get isLoadingRelease => _isLoadingRelease;
 
   void start() => _watching ??= _usb.watch().listen(_onDongles);
+
+  Stream<void> get requests => _usb.requests;
 
   void attend(bool isAttentive) {
     if (_isAttentive == isAttentive) return;
@@ -200,8 +209,15 @@ class DongleUpdate extends ChangeNotifier {
 
   Future<void> _refuse(UsbDongle dongle, UpdateProblem found) async {
     await _close();
-    _refused = dongle;
-    _fail(found);
+    await Future<void>.delayed(settle);
+    if (_isDisposed) return;
+    if (_dongles.contains(dongle)) {
+      _refused = dongle;
+      return _fail(found);
+    }
+    stage = _idle;
+    _changed();
+    _onDongles(_dongles);
   }
 
   static String? _version(Uint8List description) {
