@@ -1,18 +1,3 @@
-/*
- * Copies files for "rescue-files": rescue-copy TARGET SOURCE...
- *
- * TARGET is a new directory. What cannot be read is left out and told, and the
- * copy goes on; a file that was read only in part is not kept. Nothing that is
- * already there is changed. rescue-copy --list DIRECTORY shows what is in one.
- *
- * It writes lines with tabs, in which \ is \\, a line break \n and a tab \t:
- *   total BYTES FILES       what is to be copied
- *   done BYTES FILES PATH   twice a second at most
- *   skipped PATH REASON
- *   writing                 the rest goes from memory to the target
- *   finished FILES SKIPPED, or stopped with the same, or error REASON
- *   folder NAME / file NAME BYTES   for --list
- */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -20,7 +5,6 @@
 #include <limits.h>
 #include <signal.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,7 +69,6 @@ static void tell(const char *path, bool now)
     fflush(stdout);
 }
 
-/* The target has no room or is gone: going on would only skip all the rest. */
 static bool target_failed(void)
 {
     return errno == ENOSPC || errno == EIO || errno == EROFS || errno == ENODEV || errno == ENXIO || errno == EHOSTDOWN;
@@ -98,7 +81,6 @@ static void give_up(void)
     exit(1);
 }
 
-/* How long the letter of UTF-8 is, or 0 if it is broken. */
 static int letter_length(const unsigned char *text)
 {
     int length = *text < 0x80 ? 1 : *text >= 0xf0 ? 4 : *text >= 0xe0 ? 3 : *text >= 0xc2 ? 2 : 0;
@@ -110,7 +92,6 @@ static int letter_length(const unsigned char *text)
     return length;
 }
 
-/* A name that FAT, exFAT, NTFS and network shares take as well. */
 static void safe_name(const char *name, char *safe)
 {
     char *out = safe;
@@ -180,7 +161,6 @@ static void write_all(int file, const char *data, ssize_t length)
     }
 }
 
-/* False if a place in the file cannot be read. */
 static bool copy_data(int from, int to, const char *path)
 {
     static char data[PIECE];
@@ -359,7 +339,6 @@ int main(int count, char **arguments)
         return 1;
     }
     copy_all(target, arguments + 2);
-    /* What is only in memory is not saved yet. */
     printf("writing\n");
     fflush(stdout);
     if (syncfs(target)) {

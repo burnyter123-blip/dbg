@@ -1,7 +1,4 @@
 #!/bin/bash
-# Copies files from a volume of this PC to a USB disk or a network share. The
-# volume is only read. "rescue-files" alone tells how to use it; the interface
-# on the first screen and the app read its lines, see also copy.c.
 . /usr/local/lib/rescue.sh
 . /usr/local/lib/rescue-targets.sh
 
@@ -49,7 +46,6 @@ copy() {
     tell folder "${folder##*/}" "$to"
     rescue-copy "$folder" "$@"
     status=$?
-    # Left empty if there was no room.
     rmdir "$folder" 2>/dev/null
     tell writing
     [ ! -b "$to" ] || umount $target || refuse "The target is still busy. Wait a minute before you unplug it."

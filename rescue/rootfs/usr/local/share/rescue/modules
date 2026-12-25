@@ -2,8 +2,8 @@
 # gives this list to the interface and the app, which know nothing more of them.
 # A new check is a line here and a function check_ID in /usr/local/sbin/rescue.
 #
-# ID, KIND (score, check, page, files, clone, repair), NAME, TITLE, ICON (a name of
-# Lucide), START (auto, open, ask), BUTTON, BUSY, IDLE and ABOUT, with one tab between.
+# ID, KIND (score, check, page, files, clone, repair, password), NAME, TITLE, ICON (a
+# name of Lucide), START (auto, open, ask), BUTTON, BUSY, IDLE and ABOUT, with one tab between.
 score	score	Health	Health of this PC	heart-pulse	ask		Counting		One number from 0 to 100 from all checks, and what lowers it.
 pc	check	This PC	This PC	monitor	auto	Check again	Checking		The model of this PC, its heat and its battery.
 hardware	check	Hardware	Hardware	cpu	auto	Check again	Looking		The parts of this PC: processor, memory, mainboard, battery, cards and devices.

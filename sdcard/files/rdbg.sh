@@ -1,19 +1,10 @@
 #!/bin/sh
-# Starts the rdbg agent from this drive, always visibly.
-#
-#   sh rdbg.sh            in a new terminal window, as the current user
-#   sh rdbg.sh --here     in this terminal or on this console
-#   ... --admin           as root, after the password prompt
-#
-# Nothing is copied to the PC. A password prompt is always answered by the
-# person at the PC. Runs in any POSIX shell with coreutils or BusyBox.
 
 directory=$(cd "$(dirname "$0")" && pwd)
 # VFAT drives are usually mounted with "showexec": only files named .exe, .com
 # or .bat can be started. This is a Linux program despite its name.
 agent=$directory/rdbg-linux.com
 
-# Every line is a program and the option before a command and its arguments.
 terminals="x-terminal-emulator -e
 xdg-terminal-exec
 konsole -e
@@ -93,8 +84,6 @@ run_agent() {
     fi
     if [ "$1" = --admin ]; then
         [ "$(id -u)" = 0 ] || echo "The agent will run as root. Please confirm with your password."
-        # pkexec and sudo do not pass these on, and the agent needs them to see
-        # the screen.
         set -- --serial
         [ -z "$DISPLAY" ] || set -- "$@" --display "$DISPLAY"
         [ -z "$XAUTHORITY" ] || set -- "$@" --xauthority "$XAUTHORITY"
@@ -122,9 +111,7 @@ main() {
     *) open_terminal "$@" ;;
     esac
     shift
-    # Do not keep the drive busy.
     cd /
-    # Ctrl+C ends the agent, not this script.
     trap : INT
     run_agent "$@"
     if [ "$mode" = --in-terminal ]; then

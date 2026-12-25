@@ -1,7 +1,4 @@
 #!/bin/sh
-# Makes a release with all files of the given directories:
-#   TOKEN=… SERVER=https://git.example.org REPOSITORY=owner/name release/publish.sh v0.1.0 dist/firmware dist/sdcard
-# The tag must be on the server. Forgejo and GitHub only differ in how files are uploaded.
 set -eu
 
 tag=$1

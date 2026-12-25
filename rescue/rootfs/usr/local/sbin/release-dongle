@@ -1,11 +1,8 @@
 #!/bin/sh
-# The system runs from memory. Ejecting the drive ends the dongle's boot mode:
-# it comes back with the serial port for the agent and the whole SD card.
 loadkeys -q /etc/rescue.kmap
 
 drive=/dev/disk/by-label/RDBG-RESCUE
 [ -e "$drive" ] || exit 0
-# Started from an ordinary USB drive there is nothing to end.
 udevadm info --query=property "$drive" | grep -qx ID_VENDOR_ID=303a || exit 0
-# Fails if the system still runs from the drive.
+# Ejecting the drive ends the dongle's boot mode. It fails while the system still runs from the drive.
 eject --scsi "$drive"

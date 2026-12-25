@@ -1,14 +1,4 @@
 #!/bin/sh
-# Puts the files of the dongle's microSD card into place.
-#
-#   make_card.sh DIRECTORY            fill a mounted card (or any directory)
-#   make_card.sh --image FILE         create a 1 GiB FAT32 image named RDBG
-#
-# The agents come from ../dist/agents and the rescue system from ../dist/rescue.
-# Your own tools for the rescue system go into the directory "tools" of the card.
-#
-# This script never formats or writes to a device: writing the image to a card,
-# or formatting a card, is up to you.
 set -eu
 
 label=RDBG
@@ -44,7 +34,6 @@ fill_directory() {
 
 create_image() {
     ! [ -e "$1" ] || fail "$1 already exists"
-    # Next to the image: /tmp is often in memory.
     work=$(mktemp -d "$1.XXXXXX")
     trap 'rm -rf "$work"' EXIT
     mkdir "$work/card"

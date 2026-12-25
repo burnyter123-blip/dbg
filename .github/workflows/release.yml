@@ -1,8 +1,3 @@
-# Builds everything that the website needs for a tag such as v0.1.0, and puts it into a release.
-#
-# Runs on Forgejo Actions and on GitHub Actions. All it needs is git, curl and docker with buildx:
-# the tools are in ../release.Dockerfile. If no runner has docker, do the same steps by hand, see
-# docs/development/building.md.
 name: Release
 
 on:

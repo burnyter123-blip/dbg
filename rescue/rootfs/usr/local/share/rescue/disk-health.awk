@@ -1,35 +1,16 @@
-# How a disk is, from "smartctl --json=g -iHA". Writes lines of emit, and at the
-# end "verdict COST STATE TEXT ADVICE" for the score; see score.sh for the costs.
-#
-# Where the limits come from:
-# - Bad, waiting and lost places are the values that a study of 100 000 disks
-#   found to say most about a failure soon: Pinheiro, Weber, Barroso, "Failure
-#   Trends in a Large Disk Drive Population", FAST 2007.
-# - Hard disks: Backblaze estimates that half of them live longer than 6 years
-#   and 9 months, "How Long Do Disk Drives Last?". An estimate, so the text says
-#   "about". There is no such number for SSDs.
-# - Percentage Used and Available Spare: NVM Express Base Specification, SMART /
-#   Health Information. 100 % used means that the promised writes are over, not
-#   that the disk fails.
-# - Heat: most data sheets allow 60 C for hard disks and 70 C for SSDs. If the
-#   disk tells its own limit, that one counts.
-
 function show(kind, a, b, c, d, e) {print kind "\t" a "\t" b "\t" c "\t" d "\t" e}
 function judge(points, state, text, advice) {
     if (points > cost) {cost = points; worst = state; finding = text; todo = advice}
 }
-# 1234567 -> 1,234,567
 function digits(number,   text, end) {
     text = sprintf("%.0f", number)
     for (end = length(text) - 3; end > 0; end -= 3) text = substr(text, 1, end) "," substr(text, end + 1)
     return text
 }
 function bytes(number,   unit) {
-    # As the makers count: 1 TB is 1000 GB.
     for (unit = 0; number >= 1000 && unit < 5; unit++) number /= 1000
     return sprintf(number < 10 && unit > 2 ? "%.1f %s" : "%.0f %s", number, substr("B KBMBGBTBPB", unit * 2 + 1, 2))
 }
-# The age in hours, unless the value beside it says the same.
 function switched_on(hours) {return hours < 48 ? "" : digits(hours) " hours switched on. "}
 function years(hours) {return hours < 48 ? digits(hours) (hours == 1 ? " hour" : " hours") : hours < 8760 ? digits(hours / 24) " days" : sprintf("%.1f years", hours / 8766)}
 function places(count) {return count == 1 ? "1 place" : digits(count) " places"}
@@ -59,7 +40,6 @@ END {
         exit
     }
 
-    # How much of the promised writes is used, in percent.
     worn = ""
     if (keys) worn = nvme["percentage_used"]
     # These count down from 100.
@@ -96,7 +76,6 @@ END {
     if (worn != "") show("meter", "Wear", worn "% used", worn, worn >= 90 ? "care" : "good", worn >= 100 ? "The writes the maker promised are over. It can go on, but nobody can say how long." : worn >= 90 ? "The writes the maker promised are nearly over." : "Counts what was written, against what the maker promised.")
     if (keys) {
         threshold = nvme["available_spare_threshold"] + 0; spare = nvme["available_spare"] + 0
-        # Both are 0 if the disk does not count them.
         if (spare || threshold) show("meter", "Reserve", spare "% left", spare, spare < threshold ? "fail" : spare < threshold + 10 ? "care" : "good", "Spare cells that take over when others wear out. Below " threshold "% the disk gives a warning.")
     }
     written = keys ? nvme["data_units_written"] * 512000 : has[241] ? raw[241] * unit_of() : 0
@@ -120,7 +99,6 @@ END {
     print "verdict\t" cost + 0 "\t" (cost ? worst : "good") "\t" finding "\t" todo
 }
 
-# Attribute 241 counts in the unit that its name tells.
 function unit_of(   row, name) {
     for (row = 0; row < rows; row++) if (id[row] == 241) name = attribute[row, "name"]
     return name ~ /32MiB/ ? 33554432 : name ~ /GiB|GB/ ? 1073741824 : name ~ /LBA/ ? 512 : 0

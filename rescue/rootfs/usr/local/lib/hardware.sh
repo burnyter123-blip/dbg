@@ -1,7 +1,3 @@
-# The parts of the PC, for "rescue hardware".
-
-# The values of one kind of dmidecode, one line for each: key, tab, value, and an
-# empty line between two devices.
 dmi_table() { dmidecode -t "$1" 2>/dev/null | awk -F': ' '/^\t[^\t]/ {print substr($1, 2) "\t" $2} /^$/ {print ""}'; }
 dmi_value() { awk -F'\t' -v key="$1" '$1 == key {print $2; exit}'; }
 known() { grep -v -x -i -E ' *|not (specified|available|provided)|unknown|none|to be filled by .*|default string|n/a|x+|0+'; }
@@ -58,7 +54,6 @@ show_board() {
     row TPM "${version:+version $version}$([ -e "$sys/class/tpm/tpm0" ] || echo "none, or off in the BIOS")"
 }
 
-# 02/09/2022 is written by month, day and year.
 dmi_date() { date -d "$(dmi bios_date)" '+%-d %b %Y' 2>/dev/null || dmi bios_date; }
 
 show_battery() {
@@ -75,7 +70,6 @@ show_battery() {
     done
 }
 
-# CLASS, tab, NAME of every PCI device.
 pci() { lspci -mm 2>/dev/null | awk -F'"' '{name = $4 " " $6; gsub(/ (Corporation|Co\.,? Ltd\.?|Inc\.?|Semiconductor|Limited|Technologies|\[AMD\/ATI\]|\[AMD\])/, "", name); print $2 "\t" name}'; }
 
 show_cards() {
@@ -83,7 +77,6 @@ show_cards() {
     cards=$(pci)
     emit part Graphics "" monitor
     awk -F'\t' '$1 ~ /VGA|3D|Display/ {print "row\tCard\t" $2}' <<<"$cards" | emit_all
-    # The drivers of graphics cards, which would know the screens, are not here.
     picture=$(cat "$sys/class/graphics/fb0/virtual_size" 2>/dev/null)
     row Screen "${picture:+${picture/,/ × }, as the BIOS has set it}"
     emit part Network "" network
@@ -96,7 +89,6 @@ show_cards() {
 show_devices() {
     local device name count=0 list=''
     for device in "$sys"/bus/usb/devices/*; do
-        # Hubs and the sockets themselves are no devices of anybody.
         [ -e "$device/product" ] && [ "$(cat "$device/bDeviceClass")" != 09 ] || continue
         [ "$(cat "$device/idVendor")" = 303a ] && continue
         name=$(cat "$device/manufacturer" "$device/product" 2>/dev/null | paste -sd' ' |

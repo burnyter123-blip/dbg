@@ -1,8 +1,4 @@
 #!/bin/bash
-# Installs the boot loader of a Linux on this PC again, with the tools of that
-# Linux and the way its distribution documents. The only tool of the rescue
-# system that writes to a disk of this PC, and only with "run". What it does not
-# know for sure it leaves alone and says so.
 . /usr/local/lib/rescue.sh
 
 place=/run/rescue-linux
@@ -18,10 +14,7 @@ END
 }
 
 refuse() { tell refused "$1"; exit 1; }
-step() { tell step "$1"; }
 
-# Where the root directory lies in a mounted volume. Btrfs has it in a
-# subvolume, which some systems name and others make the default one.
 root_in() {
     for part in "" root @ @rootfs; do
         [ -e "$1/$part/usr/lib/os-release" ] && [ -d "$1/$part/etc" ] && echo "$part" && return
@@ -55,8 +48,7 @@ find_systems() {
         print "note\t" name " is " ($6 == "locked" ? "locked" : "part of LVM or a RAID") ", so it was not looked into."}'
 }
 
-# The device that a line of fstab means, among the disks of this PC. A name such
-# as /dev/sda1 can mean another one tomorrow, so it does not count.
+# A name such as /dev/sda1 can mean another device tomorrow, so it does not count.
 device_of() {
     case $1 in
         UUID=*) field=UUID ;;
@@ -71,7 +63,6 @@ device_of() {
     [ "$(grep -c . <<<"$found")" = 1 ] && echo "$found"
 }
 
-# The volumes the boot loader needs, one per line: where, device, options.
 needed_volumes() {
     awk '$1 !~ /^#/ && $2 ~ /^\/(boot|efi|usr|var)(\/|$)/ && $3 !~ /swap|tmpfs|none|nfs|cifs/ {print $2, $1, $4}' "$1/etc/fstab" | sort |
         while read -r where name options; do
@@ -105,7 +96,6 @@ check_uefi() {
     has usr/lib/grub/x86_64-efi || has usr/share/grub2/x86_64-efi || [ "$family" = fedora ] || refuse "This Linux has no GRUB for UEFI. Nothing was changed."
 }
 
-# Sets what is known about the Linux on a volume, or refuses.
 inspect() {
     device=$1
     [ -b "$device" ] || refuse "There is no volume $device."
@@ -129,8 +119,7 @@ inspect() {
 
 choose_tools() {
     case $family in
-        debian) install=grub-install config=/boot/grub/grub.cfg ;;
-        arch) install=grub-install config=/boot/grub/grub.cfg ;;
+        debian | arch) install=grub-install config=/boot/grub/grub.cfg ;;
         *) install=grub2-install config=/boot/grub2/grub.cfg ;;
     esac
     if ! has "usr/sbin/$install" && ! has "usr/bin/$install"; then
@@ -171,7 +160,6 @@ show_plan() {
     step "Write the menu of GRUB again"
 }
 
-# The Linux with everything its tools expect, writable.
 mount_system() {
     mkdir -p $place
     set -e
@@ -187,14 +175,12 @@ mount_system() {
     mount -t tmpfs tmpfs $place/run
     mount -t tmpfs tmpfs $place/tmp
     set +e
-    # So that its package manager finds the network.
     mkdir -p $place/run/systemd/resolve $place/run/NetworkManager $place/run/udev
     mount --bind /run/udev $place/run/udev
     for file in systemd/resolve/stub-resolv.conf systemd/resolve/resolv.conf NetworkManager/resolv.conf; do cp /etc/resolv.conf "$place/run/$file"; done
     [ -L $place/etc/resolv.conf ] || [ ! -e $place/etc/resolv.conf ] || mount --bind /etc/resolv.conf $place/etc/resolv.conf
 }
 
-# In the Linux itself. The log tells what its tools said.
 inside() {
     echo "# $*" >>$log
     chroot $place /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 "$@" >>$log 2>&1
@@ -211,8 +197,6 @@ install_debian() {
         inside grub-install --target=i386-pc "$disk"
         return
     fi
-    # Some PCs only find the boot loader under the name for removable drives.
-    # Whether it goes there as well is a setting of the package.
     extra=
     grep -s -A3 '^Name: grub2/force_efi_extra_removable' $place/var/cache/debconf/config.dat | grep -qx 'Value: true' && extra=--force-extra-removable
     inside grub-install --target=x86_64-efi $extra
@@ -233,8 +217,8 @@ install_suse() {
     if [ "$firmware" = bios ]; then inside grub2-install --target=i386-pc "$disk"; else inside update-bootloader --reinit; fi
 }
 
-# The signed files of Fedora come from its packages; grub2-install would put
-# unsigned ones in their place.
+# The signed files of Fedora come from its packages; grub2-install would put unsigned ones in
+# their place.
 fedora_files_are_good() {
     changed=$(chroot $place rpm -V shim-x64 grub2-efi-x64 2>&1) || true
     printf '%s\n' "$changed" >>$log

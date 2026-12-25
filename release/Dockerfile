@@ -1,5 +1,3 @@
-# The tools of a release, see ../.github/workflows/release.yml. The context is the repository.
-
 FROM rust:1.99.0-trixie AS build-agents
 RUN apt-get update && apt-get install -y --no-install-recommends mingw-w64 musl-tools python3-pip \
     && pip install --break-system-packages ziglang==0.17.1 \

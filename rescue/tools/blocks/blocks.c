@@ -1,13 +1,3 @@
-/*
- * What rescue-clone needs and ddrescue does not have.
- *
- * rescue-blocks map SIZE FILE     reads lines of START LENGTH and writes the map
- *                                 of ddrescue that has them; says their bytes
- * rescue-blocks compare SOURCE TARGET MAP...
- *                                 compares what the maps call copied, and says
- *                                 compared BYTES twice a second, then
- *                                 differ PLACES BYTES, or unreadable NAME
- */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <linux/fs.h>
@@ -157,7 +147,6 @@ static bool compare_range(struct range range)
 {
     for (long long at = range.start; at < range.end; at += PIECE) {
         int length = range.end - at < PIECE ? range.end - at : PIECE;
-        /* Both disks read at the same time. */
         readahead(disks.file[1], at, length);
         if (!read_piece(0, at, length) || !read_piece(1, at, length)) {
             return false;

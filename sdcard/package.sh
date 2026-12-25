@@ -1,12 +1,9 @@
 #!/bin/sh
-# Writes the files of the card as assets of a release to dist/sdcard, with card.json, which says where
-# each belongs. The website sends them to the card, see website/flasher/card.mjs.
-# Needs the agents from ../release/agents.sh and the rescue system from ../rescue/build.sh.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 dist=$here/../dist/sdcard
-# Not in /tmp, which is often in memory.
+# Beside dist and not in /tmp: the files are renamed into dist, and /tmp is often in memory.
 card=$(mktemp -d "$here/card.XXXXXX")
 trap 'rm -rf "$card"' EXIT
 
@@ -22,7 +19,6 @@ import sys
 card, dist = map(pathlib.Path, sys.argv[1:])
 files = []
 for source in sorted(path for path in card.rglob("*") if path.is_file()):
-    # Assets have no directories.
     target = dist / source.name
     if target.exists() or source.name == "card.json":
         sys.exit(f"package.sh: two files are called {source.name}")

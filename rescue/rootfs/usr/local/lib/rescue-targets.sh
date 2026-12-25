@@ -1,14 +1,8 @@
-# What the tools share that write to a USB disk or a network share: rescue-files,
-# rescue-share and rescue-clone. It needs rescue.sh.
-
 target=/run/rescue-target
 shares=/run/rescue-shares
 
-refuse() { tell error "$1"; exit 1; }
-
 disk_of() { lsblk -nsrpo NAME,TYPE "$1" 2>/dev/null | awk '$2 == "disk" {print $1; exit}'; }
 
-# Volumes as lines: volume, device, name, what it is, state.
 tell_volume() {
     local name=$5
     [ "$name" = - ] && name=${1##*/}
@@ -31,7 +25,6 @@ show_target_volumes() {
     done
 }
 
-# A person may have opened it to look into it.
 forget_volume() {
     umount "/run/rescue/${1##*/}" 2>/dev/null
     rm -f "/run/rescue/${1##*/}.kept"
@@ -47,7 +40,6 @@ mount_target() {
     esac
 }
 
-# Mounts a USB volume to write to it, or refuses.
 take_target() {
     mkdir -p $target
     mountpoint -q $target && refuse "Another copy is running. Wait for its end."
@@ -56,14 +48,12 @@ take_target() {
     mount_target "$1" 2>/run/rescue/mount-error || refuse "The disk cannot be opened. If it comes from Windows, eject it there first."
 }
 
-# An address is always written as //server/share or server:/path.
 share_address() {
     address=${1//\\//}
     address=${address#smb:}
     echo "${address%/}"
 }
 
-# Where an open share can be read.
 share_place() {
     for file in $shares/*.address; do
         [ -e "$file" ] && [ "$(cat "$file")" = "$(share_address "$1")" ] && mountpoint -q "${file%.address}" &&

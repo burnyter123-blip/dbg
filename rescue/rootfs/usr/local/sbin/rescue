@@ -1,8 +1,4 @@
 #!/bin/bash
-# The tools of the rescue system. Without a word it shows a menu; with one, such
-# as "rescue disks", it prints the answer, for the app and for Claude.
-# All of them only look: none writes to a disk of this PC. "rescue fields disks"
-# prints it for programs, see emit in rescue.sh.
 lib=${RESCUE_LIB:-/usr/local/lib}
 . "$lib/rescue.sh"
 . "$lib/score.sh"
@@ -12,7 +8,6 @@ module_list=$shared/modules
 
 dmi() { cat "$sys/class/dmi/id/$1" 2>/dev/null; }
 
-# How the PC starts, in start_mode.
 start_words() {
     start_mode=BIOS
     [ -d "$sys/firmware/efi" ] || return
@@ -22,8 +17,6 @@ start_words() {
     esac
 }
 
-# Of a battery: charge, held in percent of when it was new, held_state, and
-# capacity in words. A battery that does not tell it is as good as none.
 battery_values() {
     local kind unit full new
     [ -d "$1" ] || return
@@ -35,7 +28,6 @@ battery_values() {
     [ $kind = energy ] && unit=Wh || unit=Ah
     charge=$(cat "$1/capacity" 2>/dev/null) held=$((full * 100 / new))
     [ $held -gt 100 ] && held=100
-    # 80 % is where makers call a battery used up.
     if [ $held -lt 50 ]; then held_state=fail; elif [ $held -lt 80 ]; then held_state=care; else held_state=good; fi
     capacity=$(awk -v full="$full" -v new="$new" -v unit=$unit 'BEGIN {printf "%.1f of %.1f %s.", full / 1e6, new / 1e6, unit}')
 }
@@ -60,7 +52,6 @@ show_batteries() {
     [ $count -gt 0 ] || judge battery 0 none -
 }
 
-# NAME, heat and limit in C of what has a sensor.
 heats() {
     local sensor name heat limit usual
     for sensor in "$sys"/class/hwmon/hwmon*; do
@@ -179,14 +170,12 @@ check_disks() {
 
 has_cable() { grep -qs 1 /sys/class/net/e*/carrier; }
 
-# The way to the internet stops at the first thing that does not work.
 network_ends() { judge network "$1" "$2" "$3" "${4-}"; summary "$5" "$3" "${4-}"; }
 
 check_network() {
     title "Network"
     # Just after the start of the PC, a card needs some seconds to see its cable.
     while ! has_cable && [ "$(cut -d. -f1 /proc/uptime)" -lt 40 ]; do sleep 1; done
-    # The card with a cable, or else the first one.
     card='' speed='' connected=''
     for path in "$sys"/class/net/*; do
         [ -e "$path/device" ] || continue
@@ -249,9 +238,6 @@ check_network() {
     fi
 }
 
-# What disks of a kind usually reach, in MB/s: SATA ends at about 550, a hard disk
-# at 100 to 250, and NVMe over PCIe 3.0 at about 3500. Far below means slower than
-# any healthy one that is still in use.
 usual_speed() {
     case $1 in
         hdd) usual=150 slow=40 kind_words="hard disk" ;;
@@ -336,7 +322,6 @@ check_memory() {
     fi
 }
 
-# The entries of the start list in their order: number, what it is, name.
 start_entries() {
     efibootmgr 2>/dev/null | sed -E 's/\t.*//' | awk '
         /^BootCurrent: / {current = $2}
@@ -345,7 +330,6 @@ start_entries() {
         END {
             for (i = 1; i <= count; i++) if (order[i] in names) {
                 kind = off[order[i]] ? "off" : "on"
-                # What the PC adds by itself, or where this system came from.
                 if (tolower(names[order[i]]) ~ /usb|rdbg|pxe|http|network|shell|firmware|setup|uiapp|cd\/dvd|misc device/) kind = kind == "on" ? "aside" : "off"
                 print ++place "\t" kind "\t" (order[i] == current) "\t" names[order[i]]
             }
@@ -378,7 +362,6 @@ check_starts() {
     fi
 }
 
-# Puts every line into its group and prints the groups, the worst first.
 message_groups() {
     awk -v known="$shared/kernel-messages" '
         BEGIN {
@@ -434,7 +417,6 @@ modules() {
     grep -v '^#' $module_list | sed 's/^/module\t/'
 }
 
-# The ID, NAME, START and the first sentence of ABOUT of what is a check.
 checks() {
     awk -F'\t' '$2 == "check" || $2 == "page" || $2 == "score" {sub(/\. .*|\.$/, "", $10); print $1 "\t" $3 "\t" $6 "\t" $10}' $module_list
 }
@@ -481,7 +463,6 @@ names+=("Command line" "Restart" "Switch off") hints+=("A shell as root" "" "")
 chosen=0
 
 trap : INT
-# The greys of the loading screen.
 [ "$TERM" = linux ] && printf '\e]P0111111\e]P88e8e8e\e]P7dcdcdc'
 while true; do
     printf '\e[H\e[2J\e[?25l\n   %srdbg%s  Rescue system\n   %sNothing here writes to a disk of this PC.%s\n\n' "$bold" "$plain" "$dim" "$plain"

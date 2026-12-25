@@ -1,9 +1,5 @@
-# Why Windows crashed, for "rescue crashes". Reads the System event log and the
-# first page of the crash files, and explains the usual causes.
-
 known=$shared
 
-# One line for each event that matters: seconds, source, number, stop code.
 log_events() {
     evtxexport -f xml "$1" 2>/dev/null | awk '
         function value(line) {sub(/^[^>]*>/, "", line); sub(/<.*/, "", line); return line}
@@ -24,7 +20,6 @@ log_events() {
 
 number_at() { od -An -v -t "u$3" -j "$2" -N "$3" "$1" 2>/dev/null | tr -d " "; }
 
-# The same line for a crash file. Only its header is read.
 dump_event() {
     case $(head -c 8 "$1" 2>/dev/null) in
         PAGEDU64) code=$(number_at "$1" 56 4) time=$(number_at "$1" 4008 8) ;;
@@ -35,8 +30,6 @@ dump_event() {
     printf '%s\tdump\t0\t%s\n' "$((time / 10000000 - 11644473600))" "$code"
 }
 
-# From all events to a line of time, the newest first: kind, how often it came in
-# a row, the last and the first time, and two keys to look it up with.
 group_events() {
     sort -n | awk -F'\t' -v known="$known/windows-events" '
         function hex(text,   sum, i) {
@@ -46,11 +39,10 @@ group_events() {
             return sum
         }
         function count(kind, first, second, time) {print time "\t" kind "\t" first "\t" second}
-        function crash(code, time) {count("crash", sprintf("%X", code), "-", time); crashed[code] = time; stopped = time}
+        function crash(code, time) {count("crash", sprintf("%X", code), "-", time); crashed[code] = time}
         BEGIN {while ((getline row < known) > 0) {split(row, part, "\t"); wanted[part[1], part[2]] = 1}}
         {event[NR] = $0}
         END {
-            # First what Windows wrote after a crash, then what only the others know.
             for (i = 1; i <= NR; i++) {
                 split(event[i], at, "\t")
                 if (at[3] == 1001 && at[2] ~ /BugCheck|SystemErrorReporting/) {crash(hex(at[4]), at[1]); reported[++reports] = at[1]}
@@ -79,7 +71,6 @@ how_often() {
     echo "$1 times$([ "$(day "$2")" = "$(day "$3")" ] || echo " since $(day "$3")")"
 }
 
-# The meaning only where a cause comes for the first time.
 tell_events() {
     local -A told=()
     local most=40

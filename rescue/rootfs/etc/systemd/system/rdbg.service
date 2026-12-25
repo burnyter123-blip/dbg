@@ -6,10 +6,9 @@ After=release-dongle.service
 Environment=HOME=/root TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/media/dongle/tools
 WorkingDirectory=/root
 ExecStart=/usr/local/bin/rdbg --serial
-# The agent ends when the dongle is unplugged, and is wanted again afterwards.
 Restart=always
 RestartSec=2
-# The interface shows this file, see agent.c.
+# The interface shows this file.
 StandardOutput=append:/run/rdbg.log
 StandardError=append:/run/rdbg.log
 ExecStopPost=/bin/echo "The agent has ended. It starts again by itself."

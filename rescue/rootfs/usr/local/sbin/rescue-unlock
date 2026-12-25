@@ -1,15 +1,5 @@
 #!/bin/bash
-# Opens an encrypted volume with the key its owner provides, so the other tools
-# of the rescue system can read it: Reset password, Rescue files and Clone disk.
-# It never guesses or searches for a key; without the right one it does nothing.
-#
-# The key comes only through a pipe that "rescue-share key" makes, so it is in no
-# command line, no file and no log. BitLocker, LUKS and FileVault are known.
 . /usr/local/lib/rescue.sh
-
-RESCUE_FIELDS=1
-
-refuse() { tell error "$1"; exit 1; }
 
 usage() {
     cat <<'END'
@@ -27,7 +17,6 @@ name_of() {
 }
 mapper_of() { echo "rescue-${1##*/}"; }
 
-# The kind of lock on a volume, for cryptsetup, or nothing.
 kind_of() {
     case $(lsblk -dno FSTYPE "$1" 2>/dev/null) in
         BitLocker) echo bitlk ;;
@@ -41,15 +30,6 @@ kind_of() {
     esac
 }
 
-kind_words() {
-    case $1 in
-        bitlk) echo BitLocker ;;
-        luks) echo LUKS ;;
-        fvault2) echo FileVault ;;
-    esac
-}
-
-# The file system that showed up once a volume was opened.
 opened_system() {
     sys=$(lsblk -dno FSTYPE "$1" 2>/dev/null)
     echo "$(system_name "${sys:--}")"
@@ -67,7 +47,6 @@ list_locked() {
     done
 }
 
-# What cryptsetup complained about, in words that help.
 unlock_error() {
     case $(cat /run/rescue/unlock-error 2>/dev/null) in
         *"No key available"* | *"not permitted"* | *"keyslot"* | *"Keyslot"* | *"wrong"* | *"passphrase"* | *"password"* | *"recovery"*)
@@ -89,7 +68,6 @@ open_locked() {
     [ -n "$kind" ] || refuse "This volume is not encrypted with BitLocker, LUKS or FileVault, or it is already open."
     read_secret key "$pipe" || refuse "The key did not arrive. Try it again."
     [ -n "$key" ] || refuse "No key was given. Type the key of the volume."
-    mkdir -p /run/rescue
     printf '%s' "$key" | cryptsetup "${kind}Open" --key-file=- "$device" "$mapper" 2>/run/rescue/unlock-error ||
         refuse "$(unlock_error)"
     udevadm settle -t 10

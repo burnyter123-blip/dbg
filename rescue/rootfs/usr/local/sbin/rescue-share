@@ -1,10 +1,4 @@
 #!/bin/bash
-# Opens network shares for Rescue files and Clone disk. A share is opened once and
-# stays open until it is closed or the PC restarts, for the interface on the
-# first screen, the app and the command line.
-#
-# A password comes only through the input, or through a pipe that "key" makes. It
-# is never an argument and never in a file.
 . /usr/local/lib/rescue.sh
 . /usr/local/lib/rescue-targets.sh
 
@@ -52,7 +46,6 @@ mount_share() {
     esac
 }
 
-# What went wrong, in words that help.
 share_error() {
     case $(cat /run/rescue/mount-error) in
         *"error(13)"* | *"error(1)"* | *"access denied"* | *"not permitted"*)

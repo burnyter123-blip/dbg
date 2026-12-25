@@ -1,15 +1,3 @@
-/*
- * Runs the tools of the rescue system as jobs that belong to nobody: the
- * interface and the app start them, watch the same ones, and may both be gone.
- *
- * rescue-job start NAME [ARGUMENT...] / stop NAME / follow [NAME...]
- *
- * A job is a module of the list, see /usr/local/share/rescue/modules. In its
- * directory in /run/rescue/jobs lie
- *   lock        held by the job as long as it runs, even if it is killed
- *   state       STATE, RUN, when it began, when it ended, its process
- *   output-RUN  what the tool wrote
- */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -141,7 +129,6 @@ static bool is_locked(const char *name)
     return locked;
 }
 
-/* The state as it is, also if the job was killed and could not write it. */
 static bool look_at(const char *name, struct state *state)
 {
     if (!read_state(name, state)) {
@@ -157,8 +144,6 @@ static bool look_at(const char *name, struct state *state)
     }
     return true;
 }
-
-/* start */
 
 static char **command_of(const struct module *module, char **arguments, int count)
 {
@@ -201,7 +186,6 @@ static const char *wrong_arguments(const struct module *module, char **arguments
     return NULL;
 }
 
-/* What writes to a disk runs alone. Its name, or NULL if nothing else does. */
 static const char *other_writer(const struct module *module)
 {
     for (int i = 0; i < module_count && !is_check(module); i++) {
@@ -212,7 +196,6 @@ static const char *other_writer(const struct module *module)
     return NULL;
 }
 
-/* They are waited for, also those that come before the job waits. */
 static sigset_t hold_signals(void)
 {
     sigset_t set;
@@ -242,7 +225,6 @@ static int run_tool(char **command, int output)
     return process;
 }
 
-/* Waits for the end of the tool and passes on the wish to stop it. */
 static int wait_for(int process, bool may_stop, bool *stopped)
 {
     sigset_t set = hold_signals();
@@ -257,7 +239,6 @@ static int wait_for(int process, bool may_stop, bool *stopped)
     return status;
 }
 
-/* The job itself, in a scope of systemd of its own. */
 static int run(const struct module *module, char **arguments, int count)
 {
     struct state state;
@@ -267,11 +248,10 @@ static int run(const struct module *module, char **arguments, int count)
     read_state(module->name, &state);
     int output = open(output_place(module->name, state.run), O_WRONLY | O_APPEND | O_CLOEXEC);
     int process = run_tool(command_of(module, arguments, count), output);
-    // A repair and a password reset must not be stopped in the middle of a write.
+    /* A repair and a password reset must not be stopped in the middle of a write. */
     bool may_stop = strcmp(module->kind, "repair") && strcmp(module->kind, "password");
     int status = wait_for(process, may_stop, &stopped);
     bool good = status == 0 && fstat(output, &written) == 0 && written.st_size > 0;
-    /* A copy says itself how far it came; a clone ends well only if all is there. */
     bool complete = good && !strcmp(module->kind, "clone");
     strcpy(state.word, stopped && !complete ? "stopped" : good ? "ended" : "failed");
     state.ended = seconds();
@@ -319,7 +299,6 @@ static bool take_lock(const char *name)
 {
     struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
     int file = open(place(name, "lock"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    /* The copy stays open in the job. */
     return file >= 0 && fcntl(file, F_OFD_SETLK, &lock) == 0 && dup3(file, LOCK, 0) == LOCK;
 }
 
@@ -356,7 +335,6 @@ static int start(const struct module *module, char **arguments, int count)
     if (process < 0) {
         return refuse("The job cannot be started. The memory of the rescue system may be full; restart it.");
     }
-    /* Until its state is written. */
     while (read(ends[0], &nothing, 1) < 0 && errno == EINTR) {
     }
     printf("started\t%s\n", module->name);
@@ -375,16 +353,12 @@ static int stop(const struct module *module)
     return 0;
 }
 
-/* follow */
-
 static struct followed {
     const char *name;
     struct state state;
     int output;
-    /* The begin of a line that is not all there yet. */
     char *partial;
     size_t length;
-    /* The newest progress that was not sent yet. */
     char *done;
     double done_at;
 } followed[MOST];
@@ -484,7 +458,6 @@ static void add_followed(int watch, const char *name)
     inotify_add_watch(watch, place(name, ""), IN_MODIFY | IN_MOVED_TO | IN_CLOSE_WRITE);
 }
 
-/* False when nobody reads any more. */
 static bool wait_for_change(int watch, double alive_at)
 {
     char events[4096];
