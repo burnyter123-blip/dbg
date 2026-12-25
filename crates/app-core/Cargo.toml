@@ -1,6 +1,6 @@
 [package]
 name = "rdbg-app-core"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "Core of the controller app: talks to the USB device over a byte link and offers the tools"
 
@@ -17,9 +17,9 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 base64 = "0.23.1"
 futures-util = { version = "0.3.34", default-features = false, optional = true }
 getrandom = { version = "0.4.4", optional = true }
-rdbg-agent = { version = "0.2.0", path = "../agent", optional = true }
-rdbg-proto = { version = "0.2.0", path = "../proto" }
-rdbg-screen = { version = "0.2.0", path = "../screen" }
+rdbg-agent = { version = "0.3.0", path = "../agent", optional = true }
+rdbg-proto = { version = "0.3.0", path = "../proto" }
+rdbg-screen = { version = "0.3.0", path = "../screen" }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "io-util", "sync", "time", "macros"] }
