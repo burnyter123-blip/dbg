@@ -1,0 +1,185 @@
+import { Theme, Faces, Words, Paragraph, State, Tones } from "theme.slint";
+import { Highlight, Picture, Icons } from "widgets.slint";
+
+export global Arcs {
+    pure callback arc(from: float, to: float) -> string;
+}
+
+export component Arc inherits Path {
+    in property <float> from;
+    in property <float> to;
+    in property <length> radius;
+    in property <length> center-x;
+    in property <length> center-y;
+    x: center-x - radius - self.stroke-width / 2;
+    y: center-y - radius - self.stroke-width / 2;
+    width: 2 * radius + self.stroke-width;
+    height: 2 * radius + self.stroke-width;
+    viewbox-x: -1;
+    viewbox-y: -1;
+    viewbox-width: 2;
+    viewbox-height: 2;
+    commands: Arcs.arc(from, to);
+    stroke-line-cap: round;
+}
+
+export struct Segment {
+    from: float,
+    to: float,
+    state: State,
+}
+
+export component ScoreRing {
+    in property <string> number;
+    in property <State> state;
+    in property <[Segment]> segments;
+    property <bool> known: number != "";
+    property <color> color: known ? Tones.of-state(state) : Theme.faint;
+    property <length> line: 5px;
+    property <length> radius: self.width / 2 - 4px;
+    property <float> gap: (line + 4px) / (2 * 3.14159265 * radius);
+    width: 148px;
+    height: 148px;
+
+    Rectangle {
+        x: 9px;
+        y: 9px;
+        width: parent.width - 18px;
+        height: parent.height - 18px;
+        border-radius: self.width / 2;
+        background: Tones.pale(color, 14);
+    }
+
+    for segment in segments: Arc {
+        center-x: parent.width / 2;
+        center-y: parent.height / 2;
+        radius: root.radius;
+        from: segment.from + gap / 2;
+        to: segment.to - gap / 2;
+        stroke: segment.state == State.unknown ? #4a4a4a : Tones.of-state(segment.state);
+        stroke-width: line;
+    }
+    Words {
+        x: 0;
+        y: parent.height / 2 - Theme.floored(self.height / 2);
+        width: parent.width;
+        text: known ? number : "-";
+        face: Faces.number;
+        color: known && state != State.unknown ? color : Theme.mute;
+        alignment: center;
+    }
+}
+
+export struct ScoreArea {
+    name: string,
+    state: State,
+    text: string,
+    cost: string,
+    index: int,
+}
+
+export global Score {
+    in property <bool> known;
+    in property <string> number;
+    in property <State> state;
+    in property <[Segment]> segments;
+    in property <string> text;
+    in property <string> advice;
+    in property <string> checked;
+    in property <[ScoreArea]> areas;
+    in property <string> hint;
+}
+
+component AreaLine {
+    in property <ScoreArea> area;
+    height: 40px;
+    if area.index >= 0: Highlight {
+        x: -12px;
+        width: parent.width + 24px;
+        height: parent.height;
+        index: area.index;
+    }
+    Picture {
+        x: 0;
+        y: 11px;
+        icon: Icons.sign(area.state);
+        stroke: Tones.of-state(area.state);
+    }
+
+    Words {
+        x: 30px;
+        y: Theme.centered(parent.height, self.height);
+        width: Math.min(self.text-width, 114px);
+        text: area.name;
+    }
+
+    Words {
+        x: 150px;
+        y: Theme.centered(parent.height, self.height);
+        width: Math.min(self.text-width, parent.width - 210px);
+        text: area.text;
+        color: Theme.mute;
+    }
+
+    Words {
+        x: parent.width - self.width;
+        y: Theme.centered(parent.height, self.height);
+        text: area.cost;
+        color: area.cost == "0" ? Theme.faint : Theme.ink;
+    }
+}
+
+export component ScoreView {
+    property <length> beside: 148px + 36px;
+    height: 148px + 22px + Score.areas.length * 40px + (Score.hint == "" ? 0 : 14px + hint.height);
+
+    ScoreRing {
+        x: 0;
+        y: 0;
+        number: Score.number;
+        state: Score.state;
+        segments: Score.segments;
+    }
+
+    text := Paragraph {
+        x: beside;
+        y: 38px;
+        width: parent.width - beside;
+        text: Score.text;
+        face: Faces.large;
+    }
+
+    advice := Paragraph {
+        x: beside;
+        y: text.y + text.height + 4px;
+        width: parent.width - beside;
+        visible: Score.advice != "";
+        text: Score.advice;
+        color: Theme.mute;
+    }
+
+    Paragraph {
+        x: beside;
+        y: Score.advice == "" ? advice.y : advice.y + advice.height + 4px;
+        width: parent.width - beside;
+        text: Score.checked;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+
+    for area[number] in Score.areas: AreaLine {
+        x: 0;
+        y: 170px + number * 40px;
+        width: parent.width;
+        area: area;
+    }
+    hint := Paragraph {
+        x: 0;
+        y: 170px + Score.areas.length * 40px + 14px;
+        width: parent.width;
+        visible: Score.hint != "";
+        text: Score.hint;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}

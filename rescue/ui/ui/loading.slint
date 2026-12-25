@@ -1,0 +1,70 @@
+import { Theme, Faces, Words } from "theme.slint";
+
+export global Loading {
+    in property <image> logo;
+    in property <float> percent;
+    in property <string> status: "Loading the rescue system";
+    in property <string> detail;
+}
+
+export component LoadingView inherits Rectangle {
+    in property <bool> with-logo: true;
+    in property <bool> with-bar: true;
+    in property <bool> with-hint: true;
+    property <length> middle: Theme.floored(self.height / 2);
+    property <length> full: 360px;
+    background: Theme.page;
+
+    if with-logo: Image {
+        x: Theme.floored((parent.width - self.width) / 2);
+        y: middle - 96px;
+        width: Loading.logo.width * 1px / Theme.scale;
+        height: Loading.logo.height * 1px / Theme.scale;
+        source: Loading.logo;
+    }
+    if with-bar: Rectangle {
+        x: Theme.floored((parent.width - full) / 2);
+        y: middle + 20px;
+        width: full;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.track;
+        Rectangle {
+            x: 0;
+            width: Math.max(parent.width * Loading.percent / 100, parent.height);
+            border-radius: 3px;
+            background: Theme.ink;
+        }
+    }
+    if with-bar: Words {
+        y: middle + 48px;
+        width: parent.width;
+        text: Loading.status;
+        face: Faces.large;
+        alignment: center;
+    }
+    if with-bar: Words {
+        y: middle + 76px;
+        width: parent.width;
+        text: Loading.detail;
+        face: Faces.small;
+        color: Theme.faint;
+        alignment: center;
+    }
+    if with-bar: Words {
+        y: parent.height - 60px;
+        width: parent.width;
+        text: "Nothing on this PC is changed. Keep the dongle plugged in.";
+        face: Faces.small;
+        color: Theme.faint;
+        alignment: center;
+    }
+    if with-hint: Words {
+        y: parent.height - 36px;
+        width: parent.width;
+        text: "Esc shows the details";
+        face: Faces.small;
+        color: Theme.faint;
+        alignment: center;
+    }
+}

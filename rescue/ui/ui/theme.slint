@@ -1,0 +1,109 @@
+import "../../../app/assets/fonts/Geist.ttf";
+import "../../../app/assets/fonts/GeistMono.ttf";
+
+export global Theme {
+    in property <int> scale: 1;
+
+    out property <color> page: #111111;
+    out property <color> side: #171717;
+    out property <color> chosen: #262626;
+    out property <color> track: #2c2c2c;
+    out property <color> faint: #8e8e8e;
+    out property <color> mute: #b0b0b0;
+    out property <color> ink: #fafafa;
+    out property <color> good: #4cc38a;
+    out property <color> warn: #f0b65a;
+    out property <color> bad: #ff8a80;
+
+    pure public function rounded(length: length) -> length {
+        return Math.round(length / 1px * scale) / scale * 1px;
+    }
+    pure public function floored(length: length) -> length {
+        return Math.floor(length / 1px * scale) / scale * 1px;
+    }
+    pure public function centered(room: length, size: length) -> length {
+        return floored((room - size) / 2);
+    }
+}
+
+export struct Face {
+    family: string,
+    size: length,
+    weight: int,
+    spacing: length,
+}
+
+export global Faces {
+    out property <Face> large: { family: "Geist", size: 18px, weight: 450, spacing: 0.1px };
+    out property <Face> small: { family: "Geist", size: 14px, weight: 450, spacing: 0.05px };
+    out property <Face> text: { family: "Geist", size: 15px, weight: 500, spacing: 0.14px };
+    out property <Face> heading: { family: "Geist", size: 26px, weight: 600, spacing: 0.22px };
+    out property <Face> mono: { family: "Geist Mono", size: 13px, weight: 450, spacing: 0.2px };
+    out property <Face> number: { family: "Geist Mono", size: 40px, weight: 500 };
+}
+
+export component Words {
+    in property <string> text;
+    in property <Face> face: Faces.text;
+    in property <brush> color: Theme.ink;
+    in property <TextHorizontalAlignment> alignment: left;
+    out property <length> text-width: inner.preferred-width;
+    width: inner.preferred-width;
+    height: Theme.rounded(face.size * 1.4);
+    inner := Text {
+        x: 0;
+        y: Theme.rounded(parent.face.size * 1.05) - parent.face.size * 1.005;
+        width: parent.width;
+        text: parent.text;
+        color: parent.color;
+        font-family: parent.face.family;
+        font-size: parent.face.size;
+        font-weight: parent.face.weight;
+        letter-spacing: parent.face.spacing;
+        horizontal-alignment: parent.alignment;
+        vertical-alignment: top;
+        overflow: elide;
+    }
+}
+
+export component Paragraph {
+    in property <string> text;
+    in property <Face> face: Faces.text;
+    in property <brush> color: Theme.ink;
+    property <length> line: Theme.rounded(face.size * 1.4) + 2px;
+    height: inner.preferred-height;
+    min-width: 0;
+    inner := Text {
+        x: 0;
+        y: Theme.rounded(parent.face.size * 1.05) - parent.face.size * 1.005 - (parent.line - parent.face.size * 1.3) / 2;
+        width: parent.width;
+        text: parent.text;
+        color: parent.color;
+        font-family: parent.face.family;
+        font-size: parent.face.size;
+        font-weight: parent.face.weight;
+        letter-spacing: parent.face.spacing;
+        vertical-alignment: top;
+        wrap: word-wrap;
+        line-height-factor: parent.line / (parent.face.size * 1.3);
+    }
+}
+
+export enum State { none, good, care, fail, unknown }
+
+export enum Tone { ink, mute, faint, good, warn, bad }
+
+export global Tones {
+    pure public function of(tone: Tone) -> color {
+        return tone == Tone.mute ? Theme.mute : tone == Tone.faint ? Theme.faint : tone == Tone.good ? Theme.good : tone == Tone.warn ? Theme.warn : tone == Tone.bad ? Theme.bad : Theme.ink;
+    }
+    pure public function of-state(state: State) -> color {
+        return state == State.fail ? Theme.bad : state == State.care ? Theme.warn : state == State.good ? Theme.good : Theme.faint;
+    }
+    pure public function is-bad(state: State) -> bool {
+        return state == State.fail || state == State.care;
+    }
+    pure public function pale(color: color, percent: float) -> color {
+        return color.mix(Theme.page, percent / 100);
+    }
+}

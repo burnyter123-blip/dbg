@@ -1,0 +1,25 @@
+import { Theme, Faces, Words, Paragraph } from "theme.slint";
+
+export global Activity {
+    in property <[string]> lines;
+}
+
+export component ActivityPage {
+    property <length> rows: 22px;
+    height: Activity.lines.length * rows + 40px;
+    for line[number] in Activity.lines: Words {
+        x: 0;
+        y: 20px + number * rows;
+        width: Math.min(self.text-width, parent.width);
+        text: line;
+        face: Faces.mono;
+        color: Theme.mute;
+    }
+    if Activity.lines.length == 0: Paragraph {
+        x: 0;
+        y: 20px;
+        width: parent.width;
+        text: "Nothing has happened yet.";
+        color: Theme.faint;
+    }
+}

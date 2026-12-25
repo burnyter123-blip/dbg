@@ -1,0 +1,284 @@
+import { Theme, Faces, Words, Paragraph } from "theme.slint";
+import { Zone, Choice, Highlight, Button, Picture, Icons } from "widgets.slint";
+import { IconSet } from "@lucide";
+
+export enum Link { none, waits, connected }
+
+export struct SideEntry {
+    icon: string,
+    words: string,
+    more: string,
+    here: bool,
+}
+
+export global Shell {
+    in property <image> logo;
+    in property <Link> link;
+    in property <[SideEntry]> places;
+    in property <string> action;
+
+    in property <string> title;
+    in property <bool> back;
+    in property <string> button;
+    in property <bool> button-main;
+
+    in property <bool> asks;
+    in property <string> question;
+    in property <string> details;
+    in property <string> yes;
+
+    in property <bool> leaving;
+    in property <length> scroll;
+}
+
+component Place {
+    in property <int> index;
+    in property <SideEntry> entry;
+    choice := Choice {
+        zone: Zone.side;
+        index: root.index;
+    }
+
+    if entry.here: Rectangle {
+        background: Theme.chosen;
+        border-radius: 8px;
+    }
+    if choice.chosen: Rectangle {
+        border-radius: 8px;
+        border-width: 1.5px;
+        border-color: Theme.faint;
+    }
+    Picture {
+        x: 10px;
+        y: Theme.centered(parent.height, self.height);
+        icon: Icons.named(entry.icon);
+        stroke: entry.here ? Theme.ink : Theme.mute;
+    }
+
+    Words {
+        x: 40px;
+        y: Theme.centered(parent.height, self.height);
+        text: entry.words;
+    }
+
+    Words {
+        x: parent.width - 12px - self.width;
+        y: Theme.centered(parent.height, self.height);
+        text: entry.more;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <bool> low;
+    in property <bool> with-logo: true;
+    property <length> rows: low ? 32px : 36px;
+    property <length> foot: self.height - (low ? 112px : 126px);
+    property <int> count: Shell.places.length;
+    background: Theme.side;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.chosen;
+    }
+
+    if with-logo: Image {
+        x: 22px;
+        y: 20px;
+        width: Shell.logo.width * 1px / Theme.scale;
+        height: Shell.logo.height * 1px / Theme.scale;
+        source: Shell.logo;
+    }
+    Rectangle {
+        x: 22px;
+        y: 58px + Theme.centered(20px, 7px);
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Shell.link == Link.connected ? Theme.good : Theme.faint;
+    }
+
+    Words {
+        x: 37px;
+        y: 58px;
+        text: Shell.link == Link.connected ? "The app is connected" : Shell.link == Link.waits ? "Waiting for the app" : "Dongle not connected";
+        face: Faces.small;
+        color: Shell.link == Link.connected ? Theme.ink : Theme.faint;
+    }
+
+    for entry[number] in Shell.places: Place {
+        x: 12px;
+        y: 94px + number * (rows + 2px);
+        width: parent.width - 24px;
+        height: rows;
+        index: number;
+        entry: entry;
+    }
+    Place {
+        x: 12px;
+        y: foot;
+        width: parent.width - 24px;
+        height: rows;
+        index: count;
+        entry: { icon: "square-terminal", words: "Command line" };
+    }
+
+    Place {
+        x: 12px;
+        y: foot + rows + 2px;
+        width: parent.width - 24px;
+        height: rows;
+        index: count + 1;
+        entry: { icon: "refresh-cw", words: "Restart" };
+    }
+
+    Place {
+        x: 12px;
+        y: foot + 2 * (rows + 2px);
+        width: parent.width - 24px;
+        height: rows;
+        index: count + 2;
+        entry: { icon: "power", words: "Switch off" };
+    }
+}
+
+export component Header {
+    in property <length> left;
+    property <length> start: left + (Shell.back ? 36px : 0);
+    property <length> end: self.width - 24px - (Shell.button == "" ? 0 : button.width);
+    height: 56px;
+
+    if Shell.back: Highlight {
+        x: left - 8px;
+        y: 11px;
+        width: 34px;
+        height: 34px;
+        zone: Zone.header;
+        index: 0;
+        Picture {
+            x: 8px;
+            y: 8px;
+            icon: IconSet.ArrowLeft;
+        }
+    }
+    button := Button {
+        x: end;
+        y: 11px;
+        visible: Shell.button != "";
+        zone: Zone.header;
+        index: Shell.button == "" ? -1 : Shell.back ? 1 : 0;
+        text: Shell.button;
+        main: Shell.button-main;
+    }
+
+    Words {
+        x: start;
+        y: Theme.centered(parent.height, self.height);
+        width: Math.min(self.text-width, end - start - 16px);
+        text: Shell.title;
+    }
+}
+
+export component Strip inherits Rectangle {
+    height: 40px;
+    background: Theme.page;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.chosen;
+    }
+
+    label := Words {
+        x: 24px;
+        y: Theme.centered(parent.height, self.height);
+        text: "Through the dongle";
+        face: Faces.small;
+        color: Theme.faint;
+    }
+
+    Words {
+        x: label.x + label.width + 12px;
+        y: label.y;
+        width: Math.min(self.text-width, parent.width - self.x - 24px);
+        text: Shell.action == "" ? "nothing yet" : Shell.action;
+        face: Faces.small;
+        color: Shell.action == "" ? Theme.faint : Theme.ink;
+    }
+}
+
+export component Dialog inherits Rectangle {
+    property <length> inner: 440px - 56px;
+    property <length> question-rows: (Math.floor(question-size.text-width / inner) + 1) * 27px;
+    property <length> rows: 126px + question-rows + 22px * Math.floor(details-size.text-width / inner);
+    background: #08080880;
+
+    question-size := Words {
+        visible: false;
+        text: Shell.question;
+        face: Faces.large;
+    }
+
+    details-size := Words {
+        visible: false;
+        text: Shell.details;
+    }
+
+    box := Rectangle {
+        x: Theme.centered(parent.width, self.width);
+        y: Theme.centered(parent.height, self.height);
+        width: 440px;
+        height: rows;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Theme.track;
+        background: #1c1c1c;
+
+        question := Paragraph {
+            x: 28px;
+            y: 24px;
+            width: inner;
+            text: Shell.question;
+            face: Faces.large;
+        }
+
+        Paragraph {
+            x: 28px;
+            y: question.y + question.height + 8px;
+            width: inner;
+            text: Shell.details;
+            color: Theme.mute;
+        }
+
+        Button {
+            x: yes.x - (Shell.yes == "" ? 0 : 12px) - self.width;
+            y: parent.height - 54px;
+            zone: Zone.dialog;
+            index: 0;
+            text: Shell.yes == "" ? "Close" : "Cancel";
+        }
+
+        yes := Button {
+            x: parent.width - 24px - (Shell.yes == "" ? 0 : self.width);
+            y: parent.height - 54px;
+            visible: Shell.yes != "";
+            zone: Zone.dialog;
+            index: Shell.yes == "" ? -1 : 1;
+            text: Shell.yes;
+            main: true;
+        }
+    }
+}
+
+export component Leaving inherits Rectangle {
+    background: Theme.page;
+    Words {
+        x: 0;
+        y: Theme.floored(parent.height / 2);
+        width: parent.width;
+        text: "Ending the rescue system";
+        face: Faces.large;
+        alignment: center;
+    }
+}

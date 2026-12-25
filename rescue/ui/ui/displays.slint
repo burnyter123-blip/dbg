@@ -1,0 +1,637 @@
+import { Theme, Faces, Words, Paragraph, State, Tones } from "theme.slint";
+import { Highlight, Fact, Progress, Picture, Icons } from "widgets.slint";
+import { Arc } from "score.slint";
+import { IconSet } from "@lucide";
+
+export enum DisplayKind { part, line, hint, fact, meter, scale, condition, map, way, entry, group, event, more, raw, progress }
+
+export enum PieceKind { windows, linux, data, boot, locked, free, other }
+
+export struct Piece {
+    kind: PieceKind,
+    left: length,
+    width: length,
+    measured: bool,
+    full: float,
+    label: string,
+    words: string,
+    used: string,
+    name: string,
+}
+
+export struct Hop {
+    name: string,
+    state: State,
+    value: string,
+}
+
+export struct Display {
+    kind: DisplayKind,
+    name: string,
+    value: string,
+    meaning: string,
+    hint: string,
+    state: State,
+    icon: string,
+    measured: bool,
+    part: float,
+    first: bool,
+    follows: bool,
+    open: bool,
+    index: int,
+    pieces: [Piece],
+    hops: [Hop],
+}
+
+export global Displays {
+    in property <image> stripes;
+}
+
+component PartLine {
+    in property <Display> display;
+    property <length> top: display.first ? 0 : 24px;
+    property <length> start: display.icon == "" ? 0 : 28px;
+    height: top + 32px;
+    if display.icon != "": Picture {
+        x: 0;
+        y: top + Theme.centered(21px, self.height);
+        icon: Icons.named(display.icon);
+    }
+    name := Words {
+        x: start;
+        y: top;
+        text: display.name;
+    }
+
+    Words {
+        x: name.x + name.width + 10px;
+        y: top;
+        width: Math.min(self.text-width, parent.width - self.x);
+        text: display.value;
+        color: Theme.faint;
+    }
+}
+
+component TextLine {
+    in property <Display> display;
+    height: display.name == "" ? 8px : words.height + 3px;
+    words := Paragraph {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        visible: display.name != "";
+        text: display.name;
+        face: Faces.mono;
+        color: Theme.mute;
+    }
+}
+
+component Hint {
+    in property <Display> display;
+    height: 14px + words.height;
+    words := Paragraph {
+        x: 0;
+        y: 14px;
+        width: parent.width;
+        text: display.name;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}
+
+component Meter {
+    in property <Display> display;
+    property <bool> compared: display.kind == DisplayKind.scale;
+    property <bool> wide: compared || name.text-width > 138px;
+    property <length> start: wide ? 0 : 150px;
+    property <length> below-bar: 26px + (display.measured ? 12px : 0);
+    property <bool> explained: display.meaning != "" && !compared;
+    height: below-bar + (explained ? meaning.height : 0) + 14px;
+
+    name := Words {
+        x: 0;
+        y: 0;
+        width: wide ? Math.min(self.text-width, parent.width - value.text-width - 20px) : self.text-width;
+        text: display.name;
+        color: wide && !compared ? Theme.ink : Theme.faint;
+    }
+
+    value := Words {
+        x: wide ? parent.width - self.width : 150px;
+        y: 0;
+        width: wide ? self.text-width : Math.min(self.text-width, parent.width - 174px);
+        text: display.value;
+        color: compared ? Theme.faint : Theme.ink;
+    }
+
+    if !wide && Tones.is-bad(display.state): Picture {
+        x: value.x + value.width + 8px;
+        y: Theme.centered(21px, self.height);
+        icon: IconSet.CircleAlert;
+        stroke: Tones.of-state(display.state);
+    }
+    if display.measured: Progress {
+        x: start;
+        y: 26px;
+        width: parent.width - start;
+        part: display.part;
+        fill: compared ? #6a6a6a : display.state == State.none ? Theme.mute : Tones.of-state(display.state);
+    }
+    meaning := Paragraph {
+        x: start;
+        y: below-bar;
+        width: parent.width - start;
+        visible: explained;
+        text: display.meaning;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}
+
+component Condition {
+    in property <Display> display;
+    property <color> color: Tones.of-state(display.state);
+    property <length> size: 64px;
+    property <length> beside: size + 20px;
+    height: Math.max(meaning.y + meaning.height, size) + 18px;
+
+    Rectangle {
+        x: 7px;
+        y: 7px;
+        width: size - 14px;
+        height: size - 14px;
+        border-radius: self.width / 2;
+        background: Tones.pale(color, 14);
+    }
+
+    Arc {
+        center-x: size / 2;
+        center-y: size / 2;
+        radius: size / 2 - 3px;
+        from: 0;
+        to: 0.9999;
+        stroke: display.part < 1 ? Theme.track : color;
+        stroke-width: 4px;
+    }
+
+    if display.part < 1 && display.part > 0: Arc {
+        center-x: size / 2;
+        center-y: size / 2;
+        radius: size / 2 - 3px;
+        from: 0;
+        to: display.part;
+        stroke: color;
+        stroke-width: 4px;
+    }
+    if display.value != "": Words {
+        x: 0;
+        y: size / 2 - Theme.floored(self.height / 2);
+        width: size;
+        text: display.value;
+        face: Faces.large;
+        color: root.color;
+        alignment: center;
+    }
+    if display.value == "": Picture {
+        x: size / 2 - 9px;
+        y: size / 2 - 9px;
+        icon: Tones.is-bad(display.state) ? IconSet.CircleAlert : display.state == State.good ? IconSet.Check : IconSet.CircleDashed;
+        stroke: color;
+    }
+    words := Paragraph {
+        x: beside;
+        y: 8px;
+        width: parent.width - beside;
+        text: display.name;
+        face: Faces.large;
+    }
+
+    meaning := Paragraph {
+        x: beside;
+        y: words.y + words.height;
+        width: parent.width - beside;
+        text: display.meaning;
+        face: Faces.small;
+        color: Theme.mute;
+    }
+}
+
+component PieceColor inherits Rectangle {
+    in property <PieceKind> kind;
+    in property <bool> measured;
+    in property <float> full;
+    property <color> tint: kind == PieceKind.windows ? #338ced : kind == PieceKind.linux ? #e24d8b : kind == PieceKind.data ? Theme.mute : kind == PieceKind.boot ? #7a7a7a : kind == PieceKind.locked ? Theme.faint : kind == PieceKind.free ? Theme.track : #565656;
+    property <bool> locked: kind == PieceKind.locked;
+    background: locked || measured ? Tones.pale(tint, 35) : tint;
+    clip: true;
+    if locked: Image {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        source: Displays.stripes;
+        colorize: tint;
+        horizontal-tiling: repeat;
+        vertical-tiling: repeat;
+        horizontal-alignment: left;
+        vertical-alignment: top;
+    }
+    if measured && !locked: Rectangle {
+        x: 0;
+        width: Math.max(Theme.floored(parent.width * full), 1px);
+        background: tint;
+    }
+}
+
+component PieceLine {
+    in property <Piece> piece;
+    property <length> words-room: self.width - 240px;
+    height: 28px;
+    PieceColor {
+        x: 0;
+        y: Theme.centered(21px, self.height);
+        width: 12px;
+        height: 12px;
+        kind: piece.kind;
+    }
+
+    if piece.label == "": Words {
+        x: 24px;
+        y: 0;
+        width: Math.min(self.text-width, parent.width - 24px);
+        text: piece.words;
+        color: Theme.faint;
+    }
+    if piece.label != "": Words {
+        x: 24px;
+        y: 0;
+        width: Math.min(self.text-width, 116px);
+        text: piece.label;
+    }
+    if piece.label != "": Words {
+        x: parent.width - self.width;
+        y: 0;
+        text: piece.used;
+    }
+    words := Words {
+        x: 150px;
+        y: 0;
+        width: Math.min(self.text-width, words-room);
+        visible: piece.label != "";
+        text: piece.words;
+        color: Theme.mute;
+    }
+
+    if piece.name != "" && words.x + words.width + 10px < 150px + words-room - 60px: Words {
+        x: words.x + words.width + 10px;
+        y: 0;
+        width: Math.min(self.text-width, 150px + words-room - self.x);
+        text: piece.name;
+        color: Theme.faint;
+    }
+}
+
+component Map {
+    in property <Display> display;
+    height: 36px + 14px + display.pieces.length * 28px + 4px;
+    for piece in display.pieces: PieceColor {
+        x: piece.left;
+        y: 0;
+        width: piece.width;
+        height: 36px;
+        kind: piece.kind;
+        measured: piece.measured;
+        full: piece.full;
+    }
+    for piece[number] in display.pieces: PieceLine {
+        x: 0;
+        y: 50px + number * 28px;
+        width: parent.width;
+        piece: piece;
+    }
+}
+
+component HopSign {
+    in property <Hop> hop;
+    in property <bool> first;
+    property <bool> known: hop.state != State.unknown;
+    property <bool> reached: known && hop.state != State.fail;
+    property <color> color: Tones.of-state(hop.state);
+    property <length> size: 38px;
+    property <length> middle: Theme.floored(self.width / 2);
+    property <length> line-start: middle - self.width + size / 2 + 8px;
+    property <length> line-width: self.width - size - 16px;
+
+    if !first && reached: Rectangle {
+        x: line-start;
+        y: size / 2 - 1px;
+        width: line-width;
+        height: 2px;
+        background: Theme.good;
+    }
+    for dash in first || reached ? 0 : Math.floor(line-width / 10px): Rectangle {
+        x: line-start + dash * 10px;
+        y: size / 2 - 1px;
+        width: 5px;
+        height: 2px;
+        background: #4a4a4a;
+    }
+    Rectangle {
+        x: middle - size / 2;
+        y: 0;
+        width: size;
+        height: size;
+        border-radius: size / 2;
+        border-width: 2px;
+        border-color: known ? color : #4a4a4a;
+        background: Tones.pale(color, 14);
+    }
+
+    if known: Picture {
+        x: middle - 9px;
+        y: size / 2 - 9px;
+        icon: Tones.is-bad(hop.state) ? IconSet.CircleAlert : IconSet.Check;
+        stroke: color;
+    }
+    Words {
+        x: middle - self.width / 2;
+        y: size + 16px - Theme.floored(self.height / 2);
+        text: hop.name;
+        color: known ? Theme.ink : Theme.faint;
+    }
+}
+
+component Way {
+    in property <Display> display;
+    property <length> step: Theme.floored(self.width / display.hops.length);
+    height: 86px + facts.preferred-height;
+    for hop[number] in display.hops: HopSign {
+        x: number * step;
+        y: 0;
+        width: step;
+        height: 86px;
+        hop: hop;
+        first: number == 0;
+    }
+    facts := VerticalLayout {
+        x: 0;
+        y: 86px;
+        width: parent.width;
+        height: self.preferred-height;
+        for hop in display.hops: VerticalLayout {
+            if hop.value != "": Fact {
+                name: hop.name;
+                value: hop.value;
+                value-color: Tones.is-bad(hop.state) ? Tones.of-state(hop.state) : Theme.ink;
+            }
+        }
+    }
+}
+
+component Entry {
+    in property <Display> display;
+    property <bool> first-choice: display.state == State.good;
+    property <bool> off: display.state == State.unknown;
+    height: 40px;
+    Rectangle {
+        x: 0;
+        y: 7px;
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        background: first-choice ? Tones.pale(Theme.good, 14) : Theme.chosen;
+    }
+
+    Words {
+        x: 0;
+        y: parent.height / 2 - Theme.floored(self.height / 2);
+        width: 26px;
+        text: display.value;
+        face: Faces.small;
+        color: first-choice ? Theme.good : off ? Theme.faint : Theme.ink;
+        alignment: center;
+    }
+
+    Words {
+        x: 40px;
+        y: Theme.centered(parent.height, self.height);
+        width: Math.min(self.text-width, parent.width - 40px - meaning.width - 16px);
+        text: display.name;
+        color: off ? Theme.faint : Theme.ink;
+    }
+
+    meaning := Words {
+        x: parent.width - self.width;
+        y: Theme.centered(parent.height, self.height);
+        text: display.meaning;
+        color: Theme.faint;
+    }
+}
+
+component Group {
+    in property <Display> display;
+    property <length> top: display.first ? 0 : 16px;
+    height: top + 24px + meaning.height + 2px;
+    Picture {
+        x: 0;
+        y: top + Theme.centered(21px, self.height);
+        icon: Tones.is-bad(display.state) ? IconSet.CircleAlert : IconSet.CircleCheck;
+        stroke: Tones.of-state(display.state);
+    }
+
+    name := Words {
+        x: 28px;
+        y: top;
+        text: display.name;
+    }
+
+    Words {
+        x: name.x + name.width + 10px;
+        y: top;
+        text: display.value;
+        color: Theme.faint;
+    }
+
+    meaning := Paragraph {
+        x: 28px;
+        y: top + 24px;
+        width: parent.width - 28px;
+        text: display.meaning;
+        color: Theme.mute;
+    }
+}
+
+component Event {
+    in property <Display> display;
+    property <length> line: 116px;
+    property <length> beside: line + 22px;
+    property <length> below-meaning: title.height + (display.meaning == "" ? 0 : meaning.height);
+    height: below-meaning + (display.hint == "" ? 0 : 2px + hint.height) + 18px;
+    Words {
+        x: 0;
+        y: 0;
+        width: Math.min(self.text-width, 100px);
+        text: display.value;
+        color: Theme.faint;
+    }
+
+    title := Paragraph {
+        x: beside;
+        y: 0;
+        width: parent.width - beside;
+        text: display.name;
+    }
+
+    meaning := Paragraph {
+        x: beside;
+        y: title.height;
+        width: parent.width - beside;
+        visible: display.meaning != "";
+        text: display.meaning;
+        color: Theme.mute;
+    }
+
+    hint := Paragraph {
+        x: beside;
+        y: below-meaning + 2px;
+        width: parent.width - beside;
+        visible: display.hint != "";
+        text: display.hint;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+
+    if display.follows: Rectangle {
+        x: Theme.floored(line - 0.5px);
+        y: Theme.floored(10.5px);
+        width: 1px;
+        height: parent.height;
+        background: #4a4a4a;
+    }
+    Rectangle {
+        x: line - 5.5px;
+        y: 5px;
+        width: 11px;
+        height: 11px;
+        border-radius: 5.5px;
+        background: Tones.of-state(display.state);
+    }
+}
+
+component More {
+    in property <Display> display;
+    height: 44px;
+    Highlight {
+        x: -10px;
+        y: 4px;
+        width: Theme.rounded(words.text-width) + 46px;
+        height: 34px;
+        index: display.index;
+    }
+
+    Picture {
+        x: 0;
+        y: 12px;
+        icon: display.open ? IconSet.ChevronDown : IconSet.ChevronRight;
+        stroke: Theme.faint;
+    }
+
+    words := Words {
+        x: 26px;
+        y: 4px + Theme.centered(34px, self.height);
+        text: display.name;
+        color: Theme.mute;
+    }
+}
+
+component Raw {
+    in property <Display> display;
+    property <length> first: Theme.floored(self.width * 0.45);
+    property <bool> alone: display.value == "";
+    height: words.height + 3px;
+    if !alone: Words {
+        x: 0;
+        y: 0;
+        width: Math.min(self.text-width, first - 10px);
+        text: display.name;
+        face: Faces.mono;
+        color: Theme.faint;
+    }
+    words := Paragraph {
+        x: alone ? 0 : first;
+        y: 0;
+        width: parent.width - self.x;
+        text: alone ? display.name : display.value;
+        face: Faces.mono;
+        color: Theme.mute;
+    }
+}
+
+component Running {
+    in property <Display> display;
+    height: 24px + words.height + 8px;
+    Progress {
+        x: 0;
+        y: 8px;
+        width: parent.width;
+        part: display.part;
+    }
+
+    words := Paragraph {
+        x: 0;
+        y: 24px;
+        width: parent.width;
+        text: display.name;
+        color: Theme.mute;
+    }
+}
+
+export component DisplayList inherits VerticalLayout {
+    in property <[Display]> displays;
+    for display in displays: VerticalLayout {
+        if display.kind == DisplayKind.part: PartLine {
+            display: display;
+        }
+        if display.kind == DisplayKind.line: TextLine {
+            display: display;
+        }
+        if display.kind == DisplayKind.hint: Hint {
+            display: display;
+        }
+        if display.kind == DisplayKind.fact: Fact {
+            name: display.name;
+            value: display.value;
+            value-color: Tones.is-bad(display.state) ? Tones.of-state(display.state) : Theme.ink;
+        }
+        if display.kind == DisplayKind.meter || display.kind == DisplayKind.scale: Meter {
+            display: display;
+        }
+        if display.kind == DisplayKind.condition: Condition {
+            display: display;
+        }
+        if display.kind == DisplayKind.map: Map {
+            display: display;
+        }
+        if display.kind == DisplayKind.way: Way {
+            display: display;
+        }
+        if display.kind == DisplayKind.entry: Entry {
+            display: display;
+        }
+        if display.kind == DisplayKind.group: Group {
+            display: display;
+        }
+        if display.kind == DisplayKind.event: Event {
+            display: display;
+        }
+        if display.kind == DisplayKind.more: More {
+            display: display;
+        }
+        if display.kind == DisplayKind.raw: Raw {
+            display: display;
+        }
+        if display.kind == DisplayKind.progress: Running {
+            display: display;
+        }
+    }
+}

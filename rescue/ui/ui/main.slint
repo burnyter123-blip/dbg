@@ -1,0 +1,92 @@
+import { Theme } from "theme.slint";
+import { Choices } from "widgets.slint";
+import { Loading, LoadingView } from "loading.slint";
+import { Shell, Sidebar, Header, Strip, Dialog, Leaving } from "shell.slint";
+import { Arcs, Score } from "score.slint";
+import { Start, StartPage } from "start.slint";
+import { Displays } from "displays.slint";
+import { Check, CheckPage } from "check.slint";
+import { Activity, ActivityPage } from "activity.slint";
+
+export { Theme, Choices, Loading, Shell, Arcs, Score, Start, Displays, Check, Activity }
+
+export component SplashWindow inherits Window {
+    in property <bool> with-bar <=> view.with-bar;
+    in property <bool> with-hint <=> view.with-hint;
+    background: Theme.page;
+    view := LoadingView { }
+}
+
+export enum PageKind { start, check, activity }
+
+export component InterfaceWindow inherits Window {
+    in property <PageKind> page;
+    in property <float> arrival: 1;
+    out property <length> view-top: view.y;
+    out property <length> view-height: view.height;
+    out property <length> page-length: column.preferred-height;
+
+    property <bool> low: self.height < 700px;
+    property <length> side-width: self.width >= 1100px ? 240px : 216px;
+    out property <length> columns: Math.min(self.width - side-width - 56px, 720px);
+    property <length> left: side-width + Theme.floored((self.width - side-width - columns) / 2);
+    property <float> eased: 1 - Math.pow(1 - arrival, 3);
+    background: Theme.page;
+
+    view := Rectangle {
+        x: 0;
+        y: 56px;
+        width: parent.width;
+        height: parent.height - 96px;
+        clip: true;
+        column := VerticalLayout {
+            x: left;
+            y: -Shell.scroll;
+            width: columns;
+            height: self.preferred-height;
+            if page == PageKind.start: StartPage {
+                low: root.low;
+            }
+            if page == PageKind.check: CheckPage { }
+            if page == PageKind.activity: ActivityPage { }
+        }
+    }
+
+    Sidebar {
+        x: 0;
+        width: side-width;
+        low: root.low;
+        with-logo: arrival == 1;
+    }
+
+    Header {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        left: root.left;
+    }
+
+    Strip {
+        x: side-width;
+        y: parent.height - self.height;
+        width: parent.width - side-width;
+    }
+
+    if Shell.asks: Dialog { }
+    if Shell.leaving: Leaving { }
+    if arrival < 1: LoadingView {
+        with-logo: false;
+        opacity: 1 - arrival * arrival;
+    }
+    if arrival < 1: Image {
+        property <length> from-x: Theme.floored((parent.width - Loading.logo.width * 1px / Theme.scale) / 2);
+        property <length> from-y: Theme.floored(parent.height / 2) - 96px;
+        property <length> from-width: Loading.logo.width * 1px / Theme.scale;
+        property <length> to-width: Shell.logo.width * 1px / Theme.scale;
+        x: from-x + (22px - from-x) * eased;
+        y: from-y + (20px - from-y) * eased;
+        width: from-width + (to-width - from-width) * eased;
+        height: self.width * Loading.logo.height / Loading.logo.width;
+        source: Loading.logo;
+    }
+}
