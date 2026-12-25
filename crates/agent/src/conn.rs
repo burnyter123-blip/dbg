@@ -189,10 +189,6 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             let result = conn.sessions.write(session, data);
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
-        Request::SessionResize { session, cols, rows } => {
-            let result = conn.sessions.resize(session, cols, rows);
-            reply(conn, id, result.map(|_| Response::Ok)).await;
-        }
         Request::SessionClose { session } => {
             log(Kind::Command, format!("shell session {session} closed"));
             let result = conn.sessions.close(session);

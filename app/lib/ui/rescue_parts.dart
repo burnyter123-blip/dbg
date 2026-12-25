@@ -28,6 +28,7 @@ IconData? partIcon(String name) => switch (name) {
   'hard-drive' => Lucide.hardDrive,
   'thermometer' => Lucide.thermometer,
   'gauge' => Lucide.gauge,
+  'heart-pulse' => Lucide.heartPulse,
   'file' => Lucide.file,
   _ => null,
 };
@@ -279,14 +280,8 @@ class RescueFrame extends StatelessWidget {
   }
 }
 
-String? rescueProblem(Rescue rescue) => switch (rescue.phase) {
-  RescuePhase.outdated =>
-    'The rescue system on the SD card is older than this app, so its tools '
-        'are only on the screen of the PC. Update the card with the web '
-        'flasher: choose “Only the SD card”.',
-  RescuePhase.failed => rescue.problem,
-  _ => null,
-};
+String? rescueProblem(Rescue rescue) =>
+    rescue.phase == RescuePhase.failed ? rescue.problem : null;
 
 class ConsoleLine extends StatelessWidget {
   const ConsoleLine(this.text, {super.key});

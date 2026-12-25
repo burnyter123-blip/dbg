@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 
 struct Session {
     input: std_mpsc::Sender<Vec<u8>>,
-    master: Box<dyn MasterPty + Send>,
+    _master: Box<dyn MasterPty + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
 }
 
@@ -106,7 +106,7 @@ impl Sessions {
             session,
             Session {
                 input,
-                master: pair.master,
+                _master: pair.master,
                 killer,
             },
         );
@@ -152,19 +152,6 @@ impl Sessions {
         let map = self.map.lock().unwrap();
         let s = map.get(&session).ok_or_else(|| no_session(session))?;
         s.input.send(data).map_err(|_| no_session(session))
-    }
-
-    pub fn resize(&self, session: u32, cols: u16, rows: u16) -> Result<(), String> {
-        let map = self.map.lock().unwrap();
-        let s = map.get(&session).ok_or_else(|| no_session(session))?;
-        s.master
-            .resize(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| e.to_string())
     }
 
     pub fn close(&self, session: u32) -> Result<(), String> {

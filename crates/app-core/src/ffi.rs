@@ -160,7 +160,7 @@ pub unsafe extern "C" fn rdbg_cancel(handle: *const Handle, id: u64) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn rdbg_tools(_handle: *const Handle, length: *mut usize) -> *mut u8 {
+pub unsafe extern "C" fn rdbg_tools(length: *mut usize) -> *mut u8 {
     let tools = json!({
         "tools": crate::tools::definitions(),
         "instructions": crate::tools::INSTRUCTIONS,

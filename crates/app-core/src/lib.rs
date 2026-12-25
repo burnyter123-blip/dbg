@@ -224,7 +224,7 @@ impl Core {
             "refresh_status" => self.refresh_status().await,
             "catalog" => Ok(catalog::all().clone()),
             "choose_system" => self.choose_system(&params).await.map(|()| Value::Null),
-            "console_open" | "console_clear" | "console_sign_in" | "console_password" => {
+            "console_open" | "console_sign_in" | "console_password" => {
                 self.console_request(method, &params).await
             }
             "share_open" => self.open_share(&params).await,

@@ -38,7 +38,7 @@ Future<void> main() async {
 }
 
 void _addFontLicences() => LicenseRegistry.addLicense(() async* {
-  for (final font in ['Geist', 'Lucide']) {
+  for (final font in ['Geist', 'Lucide', 'Logos']) {
     final text = await rootBundle.loadString('assets/fonts/$font-LICENSE.txt');
     yield LicenseEntryWithLineBreaks([font], text);
   }

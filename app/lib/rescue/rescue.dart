@@ -174,7 +174,7 @@ class RescueScore {
   final List<String> hints;
 }
 
-enum RescuePhase { none, checking, ready, outdated, failed }
+enum RescuePhase { none, checking, ready, failed }
 
 class Rescue extends ChangeNotifier {
   Rescue(this._backend) {
@@ -226,12 +226,10 @@ class Rescue extends ChangeNotifier {
         module.kind != RescueKind.check && module.kind != RescueKind.score,
   );
 
-  RescueModule? get scoreModule => ofKind(RescueKind.score);
+  RescueModule get scoreModule => ofKind(RescueKind.score)!;
 
-  RescueScore? get score => switch (scoreModule) {
-    final module? => RescueScore.of(result(module)?.records ?? const []),
-    null => null,
-  };
+  RescueScore? get score =>
+      RescueScore.of(result(scoreModule)?.records ?? const []);
 
   RescueModule? module(String id) =>
       modules.where((module) => module.id == id).firstOrNull;
@@ -326,9 +324,7 @@ class Rescue extends ChangeNotifier {
     final version = records.firstOrNull;
     if (code == 127) {
       phase = RescuePhase.none;
-    } else if (version?.kind != 'version') {
-      phase = RescuePhase.outdated;
-    } else if (version![0] != _version) {
+    } else if (version?.kind != 'version' || version![0] != _version) {
       phase = RescuePhase.failed;
       problem =
           'The rescue system on the SD card is newer than this app. Update '

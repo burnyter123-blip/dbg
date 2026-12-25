@@ -99,7 +99,6 @@ String describeArguments(Map<String, Object?> arguments) => [
       words: now('Opening the console', 'Opened the console'),
       object: text('console'),
     ),
-    'console_clear' => (words: 'Cleared the line on the console', object: ''),
     'console_sign_in' => (
       words: now('Signing in on the console as', 'Signed in on the console as'),
       object: text('user'),

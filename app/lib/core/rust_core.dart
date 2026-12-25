@@ -14,7 +14,7 @@ class RustCore implements Backend {
     _callback = _native.callback(_handle);
     _core = _native.coreNew(_callback.nativeFunction);
     final length = malloc<Size>();
-    final bytes = _native.tools(_core, length);
+    final bytes = _native.tools(length);
     final description =
         jsonDecode(utf8.decode(bytes.asTypedList(length.value)))
             as Map<String, Object?>;

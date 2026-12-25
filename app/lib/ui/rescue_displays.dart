@@ -149,7 +149,7 @@ class RescueHealth extends StatelessWidget {
     if (score == null) return const SizedBox.shrink();
     final ring = InkWell(
       customBorder: const CircleBorder(),
-      onTap: () => openRescue(context, rescue.scoreModule!),
+      onTap: () => openRescue(context, rescue.scoreModule),
       child: ScoreRing(score, isWaiting: rescue.isLooking),
     );
     return Inset(

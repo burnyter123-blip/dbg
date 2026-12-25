@@ -33,7 +33,6 @@ impl Core {
         let work = async {
             match method {
                 "console_open" => self.console_open(params).await,
-                "console_clear" => self.press_keys(&["ctrl", "u"]).await,
                 "console_sign_in" => self.console_sign_in(params).await,
                 "console_password" => self.type_password(field(params, "password")?).await,
                 _ => Err(format!("unknown method `{method}`")),

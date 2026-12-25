@@ -3,7 +3,7 @@ pub mod stall;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 pub const FILE_CHUNK: usize = 16 * 1024;
 pub const OUTPUT_CHUNK: usize = 4 * 1024;
@@ -57,7 +57,6 @@ pub enum Request {
         #[serde(with = "serde_bytes")]
         data: Vec<u8>,
     },
-    SessionResize { session: u32, cols: u16, rows: u16 },
     SessionClose { session: u32 },
     FsRead { path: String, offset: u64, len: u32 },
     FsWrite {

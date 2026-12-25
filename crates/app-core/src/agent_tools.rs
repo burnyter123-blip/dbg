@@ -290,7 +290,7 @@ async fn list_clients(hub: &Hub, args: &Value) -> Result<String, String> {
     let info = &client.info;
     let mut out = format!(
         "{}\n  OS: {} ({})\n  User: {}, {}: {}\n  Shells: {} (first is the default)\n  \
-         Address: USB device, connected {} s ago\n",
+         Connected {} s ago\n",
         info.hostname,
         info.os_version,
         info.arch,

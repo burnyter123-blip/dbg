@@ -88,8 +88,8 @@ class NativeLibrary {
       >('rdbg_cancel');
   late final tools = library
       .lookupFunction<
-        Pointer<Uint8> Function(Pointer<Void>, Pointer<Size>),
-        Pointer<Uint8> Function(Pointer<Void>, Pointer<Size>)
+        Pointer<Uint8> Function(Pointer<Size>),
+        Pointer<Uint8> Function(Pointer<Size>)
       >('rdbg_tools');
 
   late final simulatorNew = library
