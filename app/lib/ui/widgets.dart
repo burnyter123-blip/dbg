@@ -889,6 +889,7 @@ class Composer extends StatelessWidget {
     this.maxLines = 1,
     this.isMultiline = false,
     this.inputFormatters = const [],
+    this.header,
     this.footer,
   });
 
@@ -919,6 +920,9 @@ class Composer extends StatelessWidget {
   final bool isMultiline;
 
   final List<TextInputFormatter> inputFormatters;
+
+  /// Above the text.
+  final Widget? header;
 
   /// Below the text, next to the button.
   final Widget? footer;
@@ -1011,8 +1015,12 @@ class Composer extends StatelessWidget {
         boxShadow: palette.shadow,
         border: palette.outline,
       ),
-      child: footer == null
-          ? Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?header,
+          if (footer == null)
+            Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(child: field),
@@ -1020,22 +1028,21 @@ class Composer extends StatelessWidget {
                 send,
               ],
             )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
+          else ...[
+            Padding(
+              padding: EdgeInsets.only(right: isTouch ? 16 : 12),
+              child: field,
+            ),
+            Row(
               children: [
-                Padding(
-                  padding: EdgeInsets.only(right: isTouch ? 16 : 12),
-                  child: field,
-                ),
-                Row(
-                  children: [
-                    Expanded(child: footer!),
-                    const SizedBox(width: 6),
-                    send,
-                  ],
-                ),
+                Expanded(child: footer!),
+                const SizedBox(width: 6),
+                send,
               ],
             ),
+          ],
+        ],
+      ),
     );
   }
 }

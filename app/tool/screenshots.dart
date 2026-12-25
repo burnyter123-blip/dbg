@@ -293,6 +293,20 @@ void main() {
   }
 
   for (final isDark in [false, true]) {
+    testWidgets('phone home with a chat $isDark', (tester) async {
+      await show(
+        tester,
+        name: 'phone-home-chat-${isDark ? 'dark' : 'light'}',
+        isPhone: true,
+        isDark: isDark,
+        page: AppPage.first,
+        withChat: true,
+        prepare: (tester, state) async {
+          await tester.tap(find.byTooltip('Back').hitTestable());
+          await tester.pumpAndSettle();
+        },
+      );
+    });
     final theme = isDark ? 'dark' : 'light';
     for (final page in [
       AppPage.first,

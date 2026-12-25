@@ -1704,6 +1704,26 @@ steps:
       });
     }
 
+    testWidgets('are one tap away on the first page', (tester) async {
+      await start(tester, _phone, isPhone: true);
+      await connect(tester);
+      expect(find.text('Earlier chats'), findsNothing);
+      await fill(tester);
+      await tester.tap(find.text('Earlier chats').hitTestable());
+      await tester.pumpAndSettle();
+      await tapStored(tester, find.text('Slow printer').hitTestable());
+      expect(find.text('Stopped.').hitTestable(), findsOne);
+
+      // Back leads to the first page, and from there to the same chat.
+      await back(tester);
+      expect(find.text('Go on with this chat'), findsOne);
+      expect(find.byTooltip('Activity').hitTestable(), findsOne);
+      await tester.tap(find.text('Slow printer').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Stopped.').hitTestable(), findsOne);
+      expect(state.conversation.items, hasLength(2));
+    });
+
     testWidgets('are renamed and deleted', (tester) async {
       await start(tester, _desktop);
       await fill(tester);

@@ -23,11 +23,11 @@ class ChatsPage extends StatelessWidget {
       tooltip: 'New chat',
       onPressed: () async {
         if (await startNewChat(context) && context.mounted) {
-          context.pages.back();
+          context.pages.openAssistant();
         }
       },
     ),
-    child: ChatList(onOpened: context.pages.back),
+    child: ChatList(onOpened: context.pages.openAssistant),
   );
 }
 

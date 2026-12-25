@@ -38,7 +38,7 @@ The app keeps your chats.
 
 <Screenshot name="phone-chats" alt="The list of chats in the app, by day, each with the PC it was about" is-phone />
 
-The button with the clock shows them by day, and you can search for a title, a PC or something that you wrote. The three dots rename or delete a chat.
+On the phone, the current chat is above the message line of the first page: tap it to go back to it. The button with the speech bubble shows them by day, and you can search for a title, a PC or something that you wrote. The three dots rename or delete a chat.
 
 You can go on with an old chat, also on another PC. The assistant is then told how much time has passed and which PC is connected, so that it looks again instead of trusting old results. If something went wrong, “Try again” repeats the last request.
 

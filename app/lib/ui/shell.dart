@@ -158,7 +158,10 @@ class _ShellState extends State<Shell>
     if (page == AppPage.assistant && _isWide) return openAssistant();
     _show([
       for (final other in _stack)
-        if (other != page) other,
+        // The list has done its work when a chat opens.
+        if (other != page &&
+            !(page == AppPage.assistant && other == AppPage.chats))
+          other,
       page,
     ], isLeaving: false);
   }

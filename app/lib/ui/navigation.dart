@@ -20,7 +20,7 @@ enum AppPage {
   assistant('Assistant', Lucide.messageCircle),
 
   /// Earlier chats. On computers they are in the panel of the assistant.
-  chats('Chats', Lucide.history),
+  chats('Chats', Lucide.messageCircle),
   activity('Activity', Lucide.history),
 
   /// The dongle and the connection. Bears the name of the dongle.

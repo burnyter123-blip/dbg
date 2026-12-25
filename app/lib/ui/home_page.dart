@@ -8,6 +8,7 @@ import 'activity_page.dart';
 import 'connection_state.dart';
 import 'format.dart';
 import 'frame.dart';
+import 'icons.dart';
 import 'navigation.dart';
 import 'rescue_displays.dart';
 import 'rescue_overview.dart';
@@ -81,11 +82,33 @@ class _HomePageState extends State<HomePage> {
           ? null
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Composer(
-                controller: _question,
-                hint: 'Ask about this PC',
-                action: 'Ask the assistant',
-                onSubmit: _ask,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([state.conversation, state.chats]),
+                builder: (context, _) {
+                  final chat = state.conversation;
+                  final hasChat = chat.items.isNotEmpty;
+                  return Composer(
+                    controller: _question,
+                    hint: hasChat
+                        ? 'Go on with this chat'
+                        : 'Ask about this PC',
+                    action: 'Ask the assistant',
+                    onSubmit: _ask,
+                    header: hasChat
+                        ? _ChatLink(
+                            title: chat.title,
+                            label: 'Back to the chat',
+                            isRunning: chat.isRunning,
+                            onTap: context.pages.openAssistant,
+                          )
+                        : state.chats.chats.isNotEmpty
+                        ? _ChatLink(
+                            title: 'Earlier chats',
+                            onTap: () => open(AppPage.chats),
+                          )
+                        : null,
+                  );
+                },
               ),
             ),
       child: PageScroll(
@@ -226,6 +249,64 @@ class _RecentState extends State<_Recent> {
         builder: (context) => Inset(
           top: 8,
           child: ToolDetails(entry.tool, entry.arguments, entry.result),
+        ),
+      ),
+    );
+  }
+}
+
+/// Leads from the message line to the chat that it belongs to.
+class _ChatLink extends StatelessWidget {
+  const _ChatLink({
+    required this.title,
+    this.label,
+    this.isRunning = false,
+    required this.onTap,
+  });
+
+  final String title;
+
+  /// What a screen reader says before the title.
+  final String? label;
+  final bool isRunning;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: touchTarget),
+            padding: const EdgeInsets.only(right: 16),
+            child: Row(
+              children: [
+                if (isRunning)
+                  const Busy()
+                else
+                  Icon(Lucide.messageCircle, size: 18, color: palette.mute),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.bodyMedium!.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(Lucide.chevronRight, size: 18, color: palette.faint),
+              ],
+            ),
+          ),
         ),
       ),
     );
