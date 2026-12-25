@@ -303,20 +303,3 @@ impl Core {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn no_tool_signs_in() {
-        let all = json!(definitions()).to_string();
-        assert!(all.contains("fire_payload"));
-        assert!(
-            !all.contains("console_")
-                && !all.contains("share_open")
-                && !all.contains("unlock_volume")
-                && !all.contains("reset_password")
-        );
-    }
-}

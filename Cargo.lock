@@ -1386,14 +1386,11 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "rdbg-agent",
- "rdbg-app-core",
  "rdbg-proto",
  "rdbg-screen",
  "serde_json",
  "sha2 0.11.1",
- "tempfile",
  "tokio",
- "tokio-serial",
 ]
 
 [[package]]

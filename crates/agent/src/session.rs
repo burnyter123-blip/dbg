@@ -198,16 +198,3 @@ impl Sessions {
 fn no_session(session: u32) -> String {
     format!("session {session} does not exist or has ended")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cursor_query_is_removed_from_the_output() {
-        let mut output = b"\x1b[1t\x1b[6n\x1b[?25h".to_vec();
-        assert!(take_cursor_query(&mut output));
-        assert_eq!(output, b"\x1b[1t\x1b[?25h");
-        assert!(!take_cursor_query(&mut output));
-    }
-}

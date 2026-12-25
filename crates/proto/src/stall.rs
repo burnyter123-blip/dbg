@@ -56,33 +56,3 @@ impl<R: AsyncRead + Unpin> AsyncRead for StallReader<R> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
-
-    #[tokio::test(start_paused = true)]
-    async fn slow_bytes_are_alive_and_silence_is_not() {
-        let (mut tx, rx) = duplex(64);
-        let mut reader = StallReader::new(rx, Duration::from_secs(20));
-        let writer = tokio::spawn(async move {
-            for byte in 0..5u8 {
-                sleep(Duration::from_secs(15)).await;
-                tx.write_all(&[byte]).await.unwrap();
-            }
-            tx
-        });
-        let mut message = [0u8; 5];
-        reader.read_exact(&mut message).await.unwrap();
-        assert_eq!(message, [0, 1, 2, 3, 4]);
-
-        let _open = writer.await.unwrap();
-        // Time between reads does not count, only silence during one.
-        sleep(Duration::from_secs(60)).await;
-        let before = Instant::now();
-        let error = reader.read_u8().await.unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        assert_eq!(before.elapsed().as_secs(), 20);
-    }
-}

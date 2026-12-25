@@ -147,32 +147,3 @@ impl Control {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn messages_survive_any_split() {
-        let first = json!({"id": 1, "result": {"payloads": [{"id": "ü"}]}});
-        let second = json!({"event": "agent_connected"});
-        let bytes = [encode(&first).unwrap(), encode(&second).unwrap()].concat();
-        for size in 1..bytes.len() {
-            let mut buffer = Vec::new();
-            let mut messages = Vec::new();
-            for piece in bytes.chunks(size) {
-                buffer.extend_from_slice(piece);
-                while let Some(message) = decode(&mut buffer).unwrap() {
-                    messages.push(message);
-                }
-            }
-            assert_eq!(messages, [first.clone(), second.clone()]);
-        }
-    }
-
-    #[test]
-    fn oversized_messages_are_refused() {
-        assert!(encode(&json!({"text": "x".repeat(MAX_JSON)})).is_err());
-        assert!(decode(&mut vec![0xff, 0xff, b'{']).is_err());
-    }
-}

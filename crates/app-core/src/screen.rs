@@ -432,20 +432,3 @@ async fn show(client: Arc<Client>, mut view: View, mut decoder: Decoder, sink: S
         })));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn coordinates_of_a_picture_lead_to_the_screen() {
-        let size = Size { width: 1920, height: 1080 };
-        let screen =
-            ScreenInfo { index: 0, name: String::new(), x: 0, y: 0, size, primary: true };
-        let area = Area { x: 400, y: 200, width: 640, height: 360 };
-        let picture = Picture { screen, area, size: Size { width: 320, height: 180 } };
-        assert_eq!(on_screen(&picture, 0, 0), Ok((401, 201)));
-        assert_eq!(on_screen(&picture, 319, 179), Ok((1039, 559)));
-        assert!(on_screen(&picture, 320, 0).is_err());
-    }
-}

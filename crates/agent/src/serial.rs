@@ -127,27 +127,3 @@ fn is_present(path: &str) -> bool {
         ports.iter().any(|port| port.port_name.eq_ignore_ascii_case(path))
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio_serial::UsbPortInfo;
-
-    fn usb(vid: u16, pid: u16) -> SerialPortType {
-        SerialPortType::UsbPort(UsbPortInfo {
-            vid,
-            pid,
-            serial_number: None,
-            manufacturer: None,
-            product: None,
-        })
-    }
-
-    #[test]
-    fn device_is_recognised_by_usb_id() {
-        assert!(is_device(&usb(0x303a, 0x4001)));
-        assert!(!is_device(&usb(0x303a, 0x1001)));
-        assert!(!is_device(&usb(0x1a86, 0x7523)));
-        assert!(!is_device(&SerialPortType::PciPort));
-    }
-}

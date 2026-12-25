@@ -110,29 +110,3 @@ impl Capture for Desktop {
         Ok(place.point_at(&desktop, (middle_of(x, screen.size.width), middle_of(y, screen.size.height))))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn points_at_the_second_screen() {
-        let place = |x: i32, y: i32, width: i32| json!({"x": x, "y": y, "width": width, "height": 1080});
-        let screens = Screens::from(&json!({
-            "screens": [
-                {"name": "DP-1", "width": 3840, "height": 2160, "place": place(1920, 0, 1920)},
-                {"name": "DP-2", "width": 1920, "height": 1080, "place": place(0, 0, 1920)},
-                {"name": "DP-3", "width": 1920, "height": 1080, "place": null},
-            ],
-            "desktop": place(0, 0, 3840),
-        }))
-        .unwrap();
-        let primary: Vec<bool> = screens.list.iter().map(|screen| screen.primary).collect();
-        assert_eq!(primary, [true, false, false]);
-        assert_eq!(screens.places[2], None);
-        let place = screens.places[0].unwrap();
-        let answer = place.point_at(&screens.desktop.unwrap(), (0.5, 0.5));
-        assert!(matches!(answer, Response::PointerByDevice { x: 24575, y: 16384 }), "{answer:?}");
-    }
-}

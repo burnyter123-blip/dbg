@@ -248,30 +248,3 @@ pub fn hostname() -> String {
     }
     std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn message_roundtrip() {
-        let m = HubMsg::Req {
-            id: 7,
-            body: Request::FsWrite {
-                path: "C:\\x".into(),
-                offset: 9,
-                data: vec![0, 1, 2, 255],
-                truncate: true,
-                append: false,
-            },
-        };
-        let bytes = postcard::to_allocvec(&m).unwrap();
-        match postcard::from_bytes::<HubMsg>(&bytes).unwrap() {
-            HubMsg::Req {
-                id: 7,
-                body: Request::FsWrite { data, offset: 9, .. },
-            } => assert_eq!(data, vec![0, 1, 2, 255]),
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-}

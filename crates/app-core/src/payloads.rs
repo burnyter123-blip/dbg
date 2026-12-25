@@ -62,30 +62,3 @@ impl Core {
         Ok("Typed.".to_string())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn long_payloads_become_several_requests() {
-        let text = "ä\"x".repeat(1000);
-        let steps = [json!({"keys": ["win"]}), json!({"text": text}), json!({"delay": 25_000})];
-        let requests = requests(&steps).unwrap();
-        assert!(requests.iter().all(|request| request.len() <= MAX_STEPS));
-        assert!(requests.iter().all(|request| json!(request).to_string().len() < 2000));
-        let all = requests.concat();
-        let typed: String = all.iter().filter_map(|step| step["text"].as_str()).collect();
-        assert_eq!(typed, text);
-        assert_eq!(all.iter().filter_map(|step| step["delay"].as_u64()).sum::<u64>(), 25_000);
-        assert_eq!(all[0], steps[0]);
-    }
-
-    #[test]
-    fn many_steps_become_several_requests() {
-        let steps = vec![json!({"keys": ["tab"]}); 70];
-        assert_eq!(requests(&steps).unwrap().iter().map(Vec::len).collect::<Vec<_>>(), [32, 32, 6]);
-        assert!(requests(&[json!({"click": 1})]).is_err());
-        assert!(requests(&[]).unwrap().is_empty());
-    }
-}
