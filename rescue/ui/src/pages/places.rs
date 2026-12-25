@@ -143,6 +143,7 @@ impl Folder {
         action_of: impl Fn(usize) -> Action,
     ) {
         let listing = window.global::<Listing>();
+        listing.set_in_sight(ModelRc::from(self.in_sight.clone()));
         let failed = self.listing.output.find("error").is_some();
         let instead = if self.listing.running {
             "Reading the folder"
@@ -175,7 +176,7 @@ impl Folder {
     }
 }
 
-fn printable(name: &str) -> String {
+pub fn printable(name: &str) -> String {
     name.chars()
         .map(|letter| if letter.is_control() { '?' } else { letter })
         .collect()

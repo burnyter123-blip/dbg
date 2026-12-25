@@ -104,6 +104,20 @@ impl Text {
         }
     }
 
+    pub fn for_secret(room: usize) -> Text {
+        Text {
+            letters: Rc::new(RefCell::new(String::with_capacity(room))),
+            room,
+        }
+    }
+
+    pub fn wipe(&self) {
+        let mut letters = self.letters.borrow_mut();
+        let bytes = unsafe { letters.as_mut_vec() };
+        bytes.clear();
+        unsafe { libc::explicit_bzero(bytes.as_mut_ptr().cast(), bytes.capacity()) };
+    }
+
     pub fn get(&self) -> String {
         self.letters.borrow().clone()
     }

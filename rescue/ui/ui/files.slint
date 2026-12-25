@@ -1,8 +1,13 @@
-import { Theme, Faces, Paragraph } from "theme.slint";
-import { Heading, Line, Lines, Fact } from "widgets.slint";
+import { Theme, Faces, Words, Paragraph } from "theme.slint";
+import { Heading, Line, Lines, Fact, Progress, Button } from "widgets.slint";
 import { FolderView, ShareFormView } from "places.slint";
 
 export enum FilesStep { volumes, browse, targets, share }
+
+export struct SkippedFile {
+    path: string,
+    reason: string,
+}
 
 export global Files {
     in property <FilesStep> step;
@@ -12,6 +17,15 @@ export global Files {
     in property <string> note;
     in property <[Line]> lines;
     in property <[string]> locked;
+    in property <bool> shows-copy;
+    in property <bool> copy-runs;
+    in property <float> part;
+    in property <string> file;
+    in property <int> first-button;
+    in property <bool> offers-other-target;
+    in property <[SkippedFile]> skipped;
+    in property <length> view-top;
+    in property <length> view-bottom;
 }
 
 component Volumes inherits VerticalLayout {
@@ -69,11 +83,118 @@ component Targets inherits VerticalLayout {
     }
 }
 
+component LeftOut inherits VerticalLayout {
+    padding-top: 20px;
+    VerticalLayout {
+        padding-bottom: 4px;
+        Paragraph {
+            text: "Left out";
+            color: Theme.warn;
+        }
+    }
+
+    Rectangle {
+        property <length> each: 50px;
+        property <length> above: Files.view-top - 60px - self.absolute-position.y;
+        property <length> below: Files.view-bottom - self.absolute-position.y;
+        property <int> first: Math.min(Files.skipped.length, Math.max(0, Math.floor(above / each) + 1));
+        property <int> end: Math.min(Files.skipped.length, Math.max(first, Math.ceil(below / each)));
+        height: Files.skipped.length * each;
+        for number in end - first: Rectangle {
+            property <SkippedFile> skipped: Files.skipped[first + number];
+            x: 0;
+            y: (first + number) * each;
+            width: parent.width;
+            height: each;
+            Words {
+                x: 0;
+                y: 0;
+                width: Math.min(self.text-width, parent.width);
+                text: skipped.path;
+            }
+
+            Words {
+                x: 0;
+                y: 22px;
+                width: Math.min(self.text-width, parent.width);
+                text: skipped.reason;
+                face: Faces.small;
+                color: Theme.faint;
+            }
+        }
+    }
+}
+
+component RunningCopy inherits VerticalLayout {
+    Heading {
+        text: Files.title;
+        below: Files.about;
+    }
+
+    Rectangle {
+        height: 90px;
+        Progress {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            part: Files.part;
+        }
+
+        Words {
+            x: 0;
+            y: 18px;
+            width: Math.min(self.text-width, parent.width);
+            text: Files.file;
+            face: Faces.small;
+            color: Theme.faint;
+        }
+
+        Button {
+            x: 0;
+            y: 52px;
+            index: Files.first-button;
+            text: "Stop";
+        }
+    }
+
+    if Files.skipped.length > 0: LeftOut { }
+}
+
+component EndedCopy inherits VerticalLayout {
+    Heading {
+        text: Files.title;
+        below: Files.about;
+    }
+
+    Rectangle {
+        height: 34px;
+        first := Button {
+            x: 0;
+            y: 0;
+            index: Files.first-button;
+            text: Files.offers-other-target ? "Other target" : "Done";
+            main: true;
+        }
+
+        if Files.offers-other-target: Button {
+            x: first.width + 12px;
+            y: 0;
+            index: Files.first-button + 1;
+            text: "Cancel";
+        }
+    }
+
+    if Files.skipped.length > 0: LeftOut { }
+}
+
 export component FilesPage inherits VerticalLayout {
-    padding-top: Files.step == FilesStep.browse ? 20px : 28px;
+    property <FilesStep> step: Files.step;
+    padding-top: !Files.shows-copy && step == FilesStep.browse ? 20px : 28px;
     padding-bottom: 20px;
-    if Files.step == FilesStep.volumes: Volumes { }
-    if Files.step == FilesStep.browse: Browse { }
-    if Files.step == FilesStep.targets: Targets { }
-    if Files.step == FilesStep.share: ShareFormView { }
+    if Files.shows-copy && Files.copy-runs: RunningCopy { }
+    if Files.shows-copy && !Files.copy-runs: EndedCopy { }
+    if !Files.shows-copy && step == FilesStep.volumes: Volumes { }
+    if !Files.shows-copy && step == FilesStep.browse: Browse { }
+    if !Files.shows-copy && step == FilesStep.targets: Targets { }
+    if !Files.shows-copy && step == FilesStep.share: ShareFormView { }
 }
