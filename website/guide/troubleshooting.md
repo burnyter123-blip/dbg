@@ -86,6 +86,8 @@ Caps Lock is on at the PC, or the SD card is missing. The keyboard layouts are o
 
 Wait until the drive `RDBG` appears in the Explorer and start again. Some companies block USB drives. Ask the administrator there and do not work around it.
 
+You can also start the agent by hand: open the drive `RDBG` in the Explorer and open `rdbg.cmd`. It starts the agent for the processor of the PC.
+
 ### Nothing happens on Linux
 
 - Check the system and the desktop in the app. [Each desktop](/guide/systems#how-each-desktop-starts) has its own keys, and somebody may have changed them on the PC.
@@ -107,9 +109,9 @@ Add `--admin` to start it with administrator rights.
 
 The agent then does not start, and nothing is copied to the PC. Some companies set this up on purpose. Ask the administrator there.
 
-### The agent needs a 64-bit PC
+### There is no agent for this kind of PC
 
-The PC has another processor, such as ARM. The agent does not run there. Keyboard and mouse still work.
+The dongle has no agent for the processor of the PC. [Supported systems](/guide/systems) lists the ones it has. Keyboard and mouse still work.
 
 ## In a session
 

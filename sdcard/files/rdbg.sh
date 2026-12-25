@@ -1,7 +1,6 @@
 #!/bin/sh
 
 directory=$(cd "$(dirname "$0")" && pwd)
-agent=$directory/rdbg-linux.com
 
 terminals="x-terminal-emulator -e
 xdg-terminal-exec
@@ -68,10 +67,17 @@ find_port() {
 }
 
 run_agent() {
-    if [ "$(uname -m)" != x86_64 ]; then
-        echo "The agent needs a 64-bit PC (x86_64). This one is $(uname -m)."
+    case $(uname -m) in
+    x86_64 | amd64) kind=x86_64 ;;
+    aarch64 | arm64) kind=aarch64 ;;
+    armv7* | armv8l) kind=arm ;;
+    i?86) kind=x86 ;;
+    *)
+        echo "There is no agent for this kind of PC ($(uname -m))."
         return
-    fi
+        ;;
+    esac
+    agent=$directory/rdbg-linux-$kind.com
     if ! [ -x "$agent" ]; then
         echo "This PC does not allow programs to run from $directory:"
         grep -F " $directory " /proc/mounts

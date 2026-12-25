@@ -826,7 +826,7 @@ fn open(args: Args, elevated: bool) -> Result<&'static App> {
         }));
         app.create_controls()?;
         app.dress();
-        SetWindowLongPtrW(window, GWLP_USERDATA, app as *const App as isize);
+        SetWindowLongPtrW(window, GWLP_USERDATA, app as *const App as _);
 
         let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut screen);

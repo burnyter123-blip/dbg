@@ -1,10 +1,10 @@
 # Architecture
 
 ```
-PC                            Dongle                 Phone or Linux computer
+PC                            Dongle                 Phone or computer      
 ┌───────────────┐    USB    ┌──────────┐ Bluetooth ┌──────────────────────────────┐
 │ Agent         │ ◄───────► │ Firmware │ ◄───────► │ App                          │
-│ rdbg.exe      │           │ ESP32-S3 │           │ with the assistant and tools │
+│ Windows, Linux│           │ ESP32-S3 │           │ with the assistant and tools │
 └───────────────┘           └──────────┘           └──────────────────────────────┘
         ▲                                                      ▲
         └──────────────── encrypted end to end ────────────────┘

@@ -22,7 +22,7 @@ impl Drop for Helper {
 
 fn path() -> Result<PathBuf, String> {
     let agent = std::env::current_exe().map_err(|e| format!("cannot find my own program: {e}"))?;
-    ["rdbg-wayland.com", "rdbg-wayland"]
+    [format!("rdbg-wayland-{}.com", std::env::consts::ARCH), "rdbg-wayland".to_string()]
         .map(|name| agent.with_file_name(name))
         .into_iter()
         .find(|path| path.exists())

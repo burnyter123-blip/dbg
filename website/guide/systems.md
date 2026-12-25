@@ -2,7 +2,19 @@
 
 You choose the system of the PC in the app. The app then knows which keys open a place for the start command. The list below is the same one that the app uses.
 
-- **The PC needs a 64-bit processor from Intel or AMD** (x86_64). The agent does not run on ARM, so not on a Raspberry Pi either.
+- **The agent runs on these processors.** The dongle carries one agent for each, and the start chooses the right one.
+
+  | | Processor | Tried |
+  |---|---|---|
+  | Windows | Intel or AMD, 64-bit | Yes |
+  | Windows | Intel or AMD, 32-bit | Only that it starts, in Wine |
+  | Windows | ARM, 64-bit | Not yet |
+  | Linux | Intel or AMD, 64-bit | Yes |
+  | Linux | ARM, 64-bit, such as a Raspberry Pi 3 or newer | In an emulator |
+  | Linux | ARM, 32-bit (ARMv7) | In an emulator |
+  | Linux | Intel or AMD, 32-bit | In an emulator |
+
+  On Linux with Wayland, the screen can be seen only on 64-bit processors. The older Raspberry Pi 1 and Zero (ARMv6) have no agent.
 - **“Tested”** means that the start was tried with that version. Behind it is where, such as in a virtual machine.
 - **“From documentation”** means that the keys come from the documents or the source code of the system, and nobody has tried the start there.
 

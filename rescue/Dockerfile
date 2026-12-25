@@ -41,7 +41,7 @@ RUN apt-get install -y --no-install-recommends \
         nano less file tree htop pv xz-utils bzip2 unzip 7zip tmux procps psmisc \
     && apt-get clean
 COPY rootfs/ /
-COPY --from=agent rdbg /usr/local/bin/rdbg
+COPY --from=agent rdbg-linux-x86_64.com /usr/local/bin/rdbg
 COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \

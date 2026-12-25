@@ -5,6 +5,9 @@ label=RDBG
 here=$(cd "$(dirname "$0")" && pwd)
 agents=$here/../dist/agents
 rescue=$here/../dist/rescue/rescue.img
+programs="rdbg-amd64.exe rdbg-arm64.exe rdbg-x86.exe
+rdbg-linux-x86_64.com rdbg-linux-aarch64.com rdbg-linux-arm.com rdbg-linux-x86.com
+rdbg-wayland-x86_64.com rdbg-wayland-aarch64.com"
 
 fail() {
     echo "make_card.sh: $*" >&2
@@ -13,9 +16,9 @@ fail() {
 
 fill() {
     cp -r "$here/files/." "$1/"
-    cp "$agents/rdbg.exe" "$1/rdbg.exe"
-    cp "$agents/rdbg" "$1/rdbg-linux.com"
-    cp "$agents/rdbg-wayland" "$1/rdbg-wayland.com"
+    for file in $programs; do
+        cp "$agents/$file" "$1/$file"
+    done
     mkdir -p "$1/images" "$1/tools"
     cp "$rescue" "$1/images/rescue.img"
 }
@@ -44,7 +47,7 @@ create_image() {
     echo "Created $1"
 }
 
-for file in rdbg.exe rdbg rdbg-wayland; do
+for file in $programs; do
     [ -f "$agents/$file" ] || fail "$agents/$file is missing; build it with release/agents.sh"
 done
 

@@ -11,7 +11,7 @@ const INTRODUCTION_TIMEOUT: Duration = Duration::from_secs(10);
 
 const NO_AGENT: &str = "The rdbg agent is not running on the client, or not connected through \
     the USB device yet. Fire the start payload for the client's OS (list_payloads, \
-    fire_payload) or start it from the device's drive by hand: `rdbg.exe`, on Linux \
+    fire_payload) or start it from the device's drive by hand: `rdbg.cmd`, on Linux \
     `sh rdbg.sh`.";
 
 #[derive(Default)]
