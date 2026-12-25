@@ -13,7 +13,8 @@ RUN apt-get update \
 COPY Cargo.toml Cargo.lock /src/
 COPY crates/ /src/crates/
 COPY release/agents.sh /src/release/
-RUN /src/release/agents.sh
+ARG AGENTS=""
+RUN /src/release/agents.sh $AGENTS
 
 FROM scratch AS agents
 COPY --from=build-agents /src/dist/agents/ /
@@ -49,9 +50,10 @@ COPY crates/ /src/crates/
 COPY flasher/ /src/flasher/
 COPY app/ /src/app/
 COPY release/apps.sh /src/release/
+ARG APPS=""
 RUN --mount=type=secret,id=key,target=/src/app/android/key.properties \
     --mount=type=secret,id=keystore,target=/src/app/android/release.jks \
-    /src/release/apps.sh
+    /src/release/apps.sh $APPS
 
 FROM scratch AS apps
 COPY --from=build-apps /src/dist/apps/ /

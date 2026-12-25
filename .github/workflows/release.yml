@@ -40,6 +40,9 @@ jobs:
 
   agents:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        group: [windows, linux-common, linux-other, wayland]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,12 +50,16 @@ jobs:
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Build the agents
+        env:
+          GROUP: ${{ matrix.group }}
         run: |
-          docker buildx build -f release/Dockerfile --target agents --output dist/agents \
-            --cache-from type=gha,scope=agents --cache-to type=gha,mode=max,scope=agents .
+          keep=()
+          if [ "$GROUP" = windows ]; then keep=(--cache-to type=gha,mode=max,scope=agents); fi
+          docker buildx build -f release/Dockerfile --target agents --build-arg "AGENTS=$GROUP" \
+            --output dist/agents --cache-from type=gha,scope=agents "${keep[@]}" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: agents
+          name: agents-${{ matrix.group }}
           path: dist/agents
           if-no-files-found: error
 
@@ -65,8 +72,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: agents
+          pattern: agents-*
           path: dist/agents
+          merge-multiple: true
       - name: Build the rescue system
         run: |
           chmod +x dist/agents/*
@@ -81,6 +89,9 @@ jobs:
 
   apps:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        system: [android, linux]
     steps:
       - name: Make room on the disk
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL &
@@ -89,26 +100,30 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
-      - name: Build the apps for Android and Linux
+      - name: Build the app
         env:
           KEY: ${{ secrets.ANDROID_KEY_PROPERTIES }}
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          SYSTEM: ${{ matrix.system }}
         run: |
           set -euo pipefail
-          secrets=()
-          if [ -n "$KEYSTORE" ]; then
-            keys=$(mktemp -d)
-            printf '%s\n' "$KEY" > "$keys/key.properties"
-            printf '%s' "$KEYSTORE" | base64 -d > "$keys/release.jks"
-            secrets=(--secret "id=key,src=$keys/key.properties" --secret "id=keystore,src=$keys/release.jks")
-          else
-            echo 'There is no key for Android. The APK is signed with a key that is thrown away.'
+          options=()
+          if [ "$SYSTEM" = android ]; then
+            options=(--cache-to type=gha,mode=max,scope=apps)
+            if [ -n "$KEYSTORE" ]; then
+              keys=$(mktemp -d)
+              printf '%s\n' "$KEY" > "$keys/key.properties"
+              printf '%s' "$KEYSTORE" | base64 -d > "$keys/release.jks"
+              options+=(--secret "id=key,src=$keys/key.properties" --secret "id=keystore,src=$keys/release.jks")
+            else
+              echo 'There is no key for Android. The APK is signed with a key that is thrown away.'
+            fi
           fi
-          docker buildx build -f release/Dockerfile --target apps --output dist/apps "${secrets[@]}" \
-            --cache-from type=gha,scope=apps --cache-to type=gha,mode=max,scope=apps .
+          docker buildx build -f release/Dockerfile --target apps --build-arg "APPS=$SYSTEM" \
+            --output dist/apps --cache-from type=gha,scope=apps "${options[@]}" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: apps
+          name: apps-${{ matrix.system }}
           path: dist/apps
           if-no-files-found: error
 
@@ -149,7 +164,7 @@ jobs:
         with:
           path: dist
       - name: Publish
-        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps dist/windows
+        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps-android dist/apps-linux dist/windows
 
       - name: Build the website with the new files
         env:
