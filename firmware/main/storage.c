@@ -304,6 +304,9 @@ void storage_eject(void)
 
 void storage_host_configured(void)
 {
+    if (lock == NULL) {
+        return;
+    }
     xSemaphoreTake(lock, portMAX_DELAY);
     times_configured++;
     if (shown == SHOWN_TOOLS && times_configured > 1) {
