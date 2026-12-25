@@ -32,3 +32,4 @@ bool bridge_app_attached(void);
 
 bool bridge_request_alive(void);
 void bridge_queue_event(const char *json);
+void bridge_network_changed(void);

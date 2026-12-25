@@ -34,6 +34,9 @@ typedef struct {
     bool forgotten;
     bool agent_connected;
     bool app_attached;
+    bool network_enabled;
+    const char *network_state;
+    const char *network_name;
     bool sd_present;
     bool agents_missing;
     const char *msc_image;

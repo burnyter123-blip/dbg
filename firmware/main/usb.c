@@ -9,6 +9,7 @@
 #include "storage.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
+#include "usb_net.h"
 #include <stdatomic.h>
 #include <string.h>
 
@@ -35,6 +36,7 @@ static atomic_bool wake_pending;
 static _Atomic uint8_t keyboard_leds;
 static uint32_t sent_generation;
 static atomic_bool mode_changed;
+static atomic_bool net_wanted;
 
 static bool endpoint_busy(void)
 {
@@ -43,7 +45,7 @@ static bool endpoint_busy(void)
 
 static bool port_open(void)
 {
-    return tud_mounted() && (tud_cdc_get_line_state() & 1);
+    return tud_mounted() && usb_descriptors_mode() != USB_MODE_NET && (tud_cdc_get_line_state() & 1);
 }
 
 static void move_agent_to_app(void)
@@ -92,7 +94,7 @@ void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
 
 static usb_mode_t wanted_mode(void)
 {
-    return storage_boot_mode() ? USB_MODE_BOOT : USB_MODE_NORMAL;
+    return storage_boot_mode() ? USB_MODE_BOOT : net_wanted ? USB_MODE_NET : USB_MODE_NORMAL;
 }
 
 void usb_apply_mode(void)
@@ -100,6 +102,12 @@ void usb_apply_mode(void)
     if (wanted_mode() != usb_descriptors_mode()) {
         mode_changed = true;
     }
+}
+
+void usb_set_net(bool wanted)
+{
+    net_wanted = wanted;
+    usb_apply_mode();
 }
 
 static void reconnect(void)
@@ -144,6 +152,7 @@ static void usb_task(void *argument)
         bridge_set_dtr(port_open(), endpoint_busy());
         move_agent_to_app();
         move_app_to_agent();
+        usb_net_poll();
         if (mode_changed) {
             reconnect();
         }

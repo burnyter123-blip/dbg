@@ -1,5 +1,6 @@
 #include "ble.h"
 
+#include "net.h"
 #include "button.h"
 #include "clock.h"
 #include "driver/gpio.h"
@@ -143,6 +144,7 @@ static void on_button_poll(struct ble_npl_event *event)
         break;
     case BUTTON_HELD:
         forgotten = forget_devices();
+        net_forget_all();
         forgotten_at = now;
         break;
     case BUTTON_NOTHING:

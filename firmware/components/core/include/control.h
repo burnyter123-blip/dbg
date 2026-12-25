@@ -16,6 +16,45 @@ typedef struct {
     const char *board_problem;
 } control_status_t;
 
+#define NETWORK_NAME_SIZE 33
+#define NETWORK_ADDRESS_SIZE 16
+#define NETWORK_SAVED 4
+#define NETWORK_FOUND 20
+
+typedef struct {
+    bool enabled;
+    const char *state;
+    char ssid[NETWORK_NAME_SIZE];
+    bool has_signal;
+    int signal;
+    const char *problem;
+    char uplink[NETWORK_ADDRESS_SIZE];
+    char address[NETWORK_ADDRESS_SIZE];
+    int prefix;
+    bool dhcp;
+    char dns[NETWORK_ADDRESS_SIZE];
+    char saved[NETWORK_SAVED][NETWORK_NAME_SIZE];
+    int saved_count;
+} control_network_t;
+
+typedef struct {
+    bool has_enabled;
+    bool enabled;
+    const char *address;
+    bool has_prefix;
+    int prefix;
+    bool has_dhcp;
+    bool dhcp;
+    const char *dns;
+} control_network_change_t;
+
+typedef struct {
+    char ssid[NETWORK_NAME_SIZE];
+    int signal;
+    bool secured;
+    bool saved;
+} control_wifi_t;
+
 typedef struct {
     void (*get_status)(control_status_t *status);
     void (*set_mode)(os_mode_t os);
@@ -26,6 +65,11 @@ typedef struct {
     const char *(*move_mouse)(const mouse_input_t *input);
     const char *(*move_pointer)(const pointer_input_t *input);
     const char *(*set_msc_image)(const char *name);
+    void (*get_network)(control_network_t *network);
+    const char *(*set_network)(const control_network_change_t *change);
+    const char *(*scan_wifi)(control_wifi_t *found, int capacity, int *count);
+    const char *(*join_wifi)(const char *ssid, const char *password);
+    const char *(*forget_wifi)(const char *ssid);
 } control_operations_t;
 
 typedef struct {
@@ -33,4 +77,6 @@ typedef struct {
     json_t json;
 } control_t;
 
+void control_write_network(json_writer_t *writer, const control_network_t *network);
+size_t control_network_event(const control_network_t *network, char *event, size_t capacity);
 size_t control_handle(control_t *control, char *request, size_t length, char *reply, size_t capacity);

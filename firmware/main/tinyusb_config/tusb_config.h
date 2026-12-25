@@ -7,6 +7,9 @@
 #define CFG_TUD_CDC 1
 #define CFG_TUD_MSC 1
 #define CFG_TUD_HID 1
+#define CFG_TUD_NCM 1
+#define CFG_TUD_NCM_OUT_NTB_N 2
+#define CFG_TUD_NCM_IN_NTB_N 2
 
 #define CFG_TUD_CDC_RX_BUFSIZE 8192
 #define CFG_TUD_CDC_RX_EPSIZE 4096

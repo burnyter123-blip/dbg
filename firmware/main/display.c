@@ -15,6 +15,7 @@
 #include "rom/ets_sys.h"
 #include "screen.h"
 #include "soc/soc_caps.h"
+#include "net.h"
 #include "storage.h"
 #include <string.h>
 #include <sys/param.h>
@@ -274,6 +275,8 @@ static void set_ws2812(led_color_t color)
 
 void display_device_status(screen_t *screen, led_color_t *color)
 {
+    control_network_t network;
+    net_get(&network);
     const screen_status_t status = {
         .os = device_os(),
         .layout = device_layout(),
@@ -285,6 +288,9 @@ void display_device_status(screen_t *screen, led_color_t *color)
         .forgotten = ble_forgotten(),
         .agent_connected = bridge_agent_connected(),
         .app_attached = bridge_app_attached(),
+        .network_enabled = network.enabled,
+        .network_state = network.state,
+        .network_name = network.ssid,
         .sd_present = storage_present(),
         .agents_missing = storage_agents_missing(),
         .msc_image = storage_image(),

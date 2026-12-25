@@ -6,10 +6,12 @@
 #include "esp_app_desc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "net.h"
 #include "storage.h"
 #include "usb.h"
 #include "utf8.h"
 #include <stdatomic.h>
+#include <string.h>
 
 #define KEY_HOLD_MS 10
 #define CHORD_HOLD_MS 30
@@ -222,6 +224,9 @@ static const char *move_pointer(const pointer_input_t *input)
 
 static const char *set_msc_image(const char *name)
 {
+    if (net_enabled() && strcmp(name, "agent") != 0 && strcmp(name, "none") != 0) {
+        return "turn the network for the PC off first";
+    }
     const char *error = storage_set_image(name);
     usb_apply_mode();
     return error;
@@ -252,5 +257,10 @@ control_operations_t device_operations(void)
         .move_mouse = move_mouse,
         .move_pointer = move_pointer,
         .set_msc_image = set_msc_image,
+        .get_network = net_get,
+        .set_network = net_set,
+        .scan_wifi = net_scan,
+        .join_wifi = net_join,
+        .forget_wifi = net_forget,
     };
 }

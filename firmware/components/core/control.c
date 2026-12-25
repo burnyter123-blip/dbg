@@ -20,6 +20,46 @@ static char *string_param(control_t *control, int params, const char *name)
     return json_string(&control->json, json_member(&control->json, params, name));
 }
 
+static void write_optional(json_writer_t *writer, const char *text)
+{
+    if (text == NULL || text[0] == '\0') {
+        json_write(writer, "null");
+    } else {
+        json_write_string(writer, text);
+    }
+}
+
+void control_write_network(json_writer_t *writer, const control_network_t *network)
+{
+    json_write(writer, "{\"enabled\":%s,\"state\":\"%s\",\"ssid\":", network->enabled ? "true" : "false", network->state);
+    write_optional(writer, network->ssid);
+    if (network->has_signal) {
+        json_write(writer, ",\"signal\":%d", network->signal);
+    } else {
+        json_write(writer, ",\"signal\":null");
+    }
+    json_write(writer, ",\"problem\":");
+    write_optional(writer, network->problem);
+    json_write(writer, ",\"uplink\":");
+    write_optional(writer, network->uplink);
+    json_write(writer, ",\"address\":\"%s\",\"prefix\":%d,\"dhcp\":%s,\"dns\":\"%s\",\"saved\":[", network->address,
+               network->prefix, network->dhcp ? "true" : "false", network->dns);
+    for (int i = 0; i < network->saved_count; i++) {
+        json_write(writer, i > 0 ? "," : "");
+        json_write_string(writer, network->saved[i]);
+    }
+    json_write(writer, "]}");
+}
+
+size_t control_network_event(const control_network_t *network, char *event, size_t capacity)
+{
+    json_writer_t writer = {.data = event, .capacity = capacity};
+    json_write(&writer, "{\"event\":\"network_changed\",\"network\":");
+    control_write_network(&writer, network);
+    json_write(&writer, "}");
+    return writer.overflow ? 0 : writer.length;
+}
+
 static const char *get_status(control_t *control, int params, json_writer_t *result)
 {
     (void)params;
@@ -36,6 +76,10 @@ static const char *get_status(control_t *control, int params, json_writer_t *res
         json_write(result, ",\"board_problem\":");
         json_write_string(result, status.board_problem);
     }
+    control_network_t network;
+    control->operations.get_network(&network);
+    json_write(result, ",\"network\":");
+    control_write_network(result, &network);
     json_write(result, "}");
     return NULL;
 }
@@ -168,12 +212,113 @@ static const char *set_msc_image(control_t *control, int params, json_writer_t *
     return control->operations.set_msc_image(image);
 }
 
+static bool boolean_param(const control_t *control, int params, const char *name, bool *present, bool *value)
+{
+    int token = json_member(&control->json, params, name);
+    *present = token != JSON_NONE;
+    if (!*present) {
+        return true;
+    }
+    const jsmntok_t *found = &control->json.tokens[token];
+    const char *text = control->json.text + found->start;
+    size_t length = (size_t)(found->end - found->start);
+    if (found->type != JSMN_PRIMITIVE || (length != 4 && length != 5)) {
+        return false;
+    }
+    *value = length == 4 && strncmp(text, "true", 4) == 0;
+    return *value || (length == 5 && strncmp(text, "false", 5) == 0);
+}
+
+static const char *set_network(control_t *control, int params, json_writer_t *result)
+{
+    (void)result;
+    control_network_change_t change = {0};
+    if (!boolean_param(control, params, "enabled", &change.has_enabled, &change.enabled)) {
+        return "enabled must be true or false";
+    }
+    if (!boolean_param(control, params, "dhcp", &change.has_dhcp, &change.dhcp)) {
+        return "dhcp must be true or false";
+    }
+    int prefix = json_member(&control->json, params, "prefix");
+    long bits;
+    if (prefix != JSON_NONE) {
+        if (!json_integer(&control->json, prefix, 8, 30, &bits)) {
+            return "prefix must be a number from 8 to 30";
+        }
+        change.has_prefix = true;
+        change.prefix = (int)bits;
+    }
+    int address = json_member(&control->json, params, "address");
+    int dns = json_member(&control->json, params, "dns");
+    change.address = string_param(control, params, "address");
+    change.dns = string_param(control, params, "dns");
+    if ((address != JSON_NONE && change.address == NULL) || (dns != JSON_NONE && change.dns == NULL)) {
+        return "address and dns must be strings";
+    }
+    return control->operations.set_network(&change);
+}
+
+static const char *scan_wifi(control_t *control, int params, json_writer_t *result)
+{
+    (void)params;
+    static control_wifi_t found[NETWORK_FOUND];
+    int count = 0;
+    const char *error = control->operations.scan_wifi(found, NETWORK_FOUND, &count);
+    if (error != NULL) {
+        return error;
+    }
+    json_write(result, "{\"networks\":[");
+    for (int i = 0; i < count; i++) {
+        json_write(result, i > 0 ? ",{\"ssid\":" : "{\"ssid\":");
+        json_write_string(result, found[i].ssid);
+        json_write(result, ",\"signal\":%d,\"secured\":%s,\"saved\":%s}", found[i].signal,
+                   found[i].secured ? "true" : "false", found[i].saved ? "true" : "false");
+    }
+    json_write(result, "]}");
+    return NULL;
+}
+
+static const char *network_name(control_t *control, int params, const char **ssid)
+{
+    *ssid = string_param(control, params, "ssid");
+    if (*ssid == NULL || (*ssid)[0] == '\0' || strlen(*ssid) >= NETWORK_NAME_SIZE) {
+        return "ssid must be a name of 1 to 32 bytes";
+    }
+    return NULL;
+}
+
+static const char *join_wifi(control_t *control, int params, json_writer_t *result)
+{
+    (void)result;
+    const char *ssid;
+    const char *error = network_name(control, params, &ssid);
+    if (error != NULL) {
+        return error;
+    }
+    const char *password = string_param(control, params, "password");
+    if (json_member(&control->json, params, "password") != JSON_NONE &&
+        (password == NULL || strlen(password) < 8 || strlen(password) > 63)) {
+        return "a Wi-Fi password has 8 to 63 characters";
+    }
+    return control->operations.join_wifi(ssid, password);
+}
+
+static const char *forget_wifi(control_t *control, int params, json_writer_t *result)
+{
+    (void)result;
+    const char *ssid;
+    const char *error = network_name(control, params, &ssid);
+    return error != NULL ? error : control->operations.forget_wifi(ssid);
+}
+
 static const struct {
     const char *method;
     handler_t handle;
 } HANDLERS[] = {
     {"get_status", get_status},     {"set_mode", set_mode},     {"set_layout", set_layout},
     {"fire_payload", fire_payload}, {"inject_hid", inject_hid}, {"set_msc_image", set_msc_image},
+    {"set_network", set_network},   {"scan_wifi", scan_wifi},   {"join_wifi", join_wifi},
+    {"forget_wifi", forget_wifi},
 };
 
 static handler_t find_handler(const char *method)

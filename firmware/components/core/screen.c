@@ -43,6 +43,22 @@ static void compose_ble(const screen_status_t *status, screen_row_t *row)
     }
 }
 
+static void compose_agent(const screen_status_t *status, screen_row_t *row)
+{
+    if (!status->network_enabled) {
+        set_row(row, status->agent_connected ? GREEN : GREY, BLACK, "Agent: %s",
+                status->agent_connected ? "connected" : "none");
+    } else if (strcmp(status->network_state, "online") == 0) {
+        set_row(row, GREEN, BLACK, "Net: %.15s", status->network_name);
+    } else if (strcmp(status->network_state, "joining") == 0) {
+        set_row(row, YELLOW, BLACK, "Net: joining");
+    } else if (strcmp(status->network_state, "failed") == 0) {
+        set_row(row, YELLOW, BLACK, "Net: failed");
+    } else {
+        set_row(row, YELLOW, BLACK, "Net: no Wi-Fi");
+    }
+}
+
 static void compose_drive(const screen_status_t *status, screen_row_t *row)
 {
     if (!status->sd_present) {
@@ -71,8 +87,7 @@ void screen_compose(const screen_status_t *status, screen_t *screen)
     memset(screen, 0, sizeof(*screen));
     set_row(&screen->rows[0], BLACK, WHITE, "%s %s  %s", status->os == OS_WINDOWS ? "WINDOWS" : "LINUX",
             status->layout == LAYOUT_DE ? "DE" : "US", status->firmware);
-    set_row(&screen->rows[1], status->agent_connected ? GREEN : GREY, BLACK, "Agent: %s",
-            status->agent_connected ? "connected" : "none");
+    compose_agent(status, &screen->rows[1]);
     compose_ble(status, &screen->rows[2]);
     compose_drive(status, &screen->rows[3]);
     compose_input(status, &screen->rows[4]);

@@ -16,6 +16,7 @@ typedef enum {
     USB_MODE_NORMAL,
     USB_MODE_BOOT,
     USB_MODE_CARD_SETUP,
+    USB_MODE_NET,
 } usb_mode_t;
 
 void usb_descriptors_set_mode(usb_mode_t mode);

@@ -9,6 +9,7 @@
 #include "esp_partition.h"
 #include "layout.h"
 #include "nvs_flash.h"
+#include "net.h"
 #include "storage.h"
 #include "usb.h"
 #include <assert.h>
@@ -81,6 +82,7 @@ void app_main(void)
     }
     device_set_board(&board);
     start_nvs();
+    net_init();
     bridge_init();
     storage_init(&board.sd);
     layout_init(storage_present() ? STORAGE_ROOT : NULL);

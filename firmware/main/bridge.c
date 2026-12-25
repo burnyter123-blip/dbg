@@ -11,11 +11,13 @@
 #include "link.h"
 #include "uplink.h"
 #include "usb.h"
+#include <stdatomic.h>
 #include <assert.h>
 #include <string.h>
 
 #define CONTROL_BUFFER_SIZE 1024
 #define EVENT_SIZE 256
+#define NETWORK_EVENT_SIZE 640
 #define CONGESTED_WAIT_MS 2
 
 static StaticSemaphore_t lock_storage;
@@ -31,6 +33,8 @@ static frame_reader_t reader;
 static control_t control;
 static char reply[FRAME_MAX_PAYLOAD + 1];
 static char queued_event[EVENT_SIZE];
+static char network_event[NETWORK_EVENT_SIZE];
+static atomic_bool network_changed;
 static uint32_t request_connection;
 
 static TaskHandle_t uplink_task_handle;
@@ -256,10 +260,31 @@ static void handle_request(void)
     }
 }
 
+void bridge_network_changed(void)
+{
+    network_changed = true;
+    if (control_task_handle != NULL) {
+        xTaskNotifyGive(control_task_handle);
+    }
+}
+
+static void tell_network(void)
+{
+    control_network_t network;
+    control.operations.get_network(&network);
+    size_t length = control_network_event(&network, network_event, sizeof(network_event));
+    if (length > 0 && bridge_app_attached()) {
+        submit(network_event, length);
+    }
+}
+
 static void control_task(void *argument)
 {
     uint8_t piece[128];
     while (true) {
+        if (atomic_exchange(&network_changed, false)) {
+            tell_network();
+        }
         take();
         if (request_connection != uplink.connection) {
             request_connection = uplink.connection;
