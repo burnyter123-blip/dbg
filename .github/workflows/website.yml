@@ -3,7 +3,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['website/**', 'crates/app-core/catalog.json', '.github/workflows/website.yml']
+    paths: ['website/**', 'flasher/**', 'crates/app-core/catalog.json', '.github/workflows/website.yml']
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,11 @@ jobs:
         run: |
           corepack enable
           pnpm install --frozen-lockfile
+
+      - name: Install the compiler for the flasher
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends clang lld
 
       - name: Copy the files of the latest release
         run: pnpm firmware

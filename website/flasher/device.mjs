@@ -1,11 +1,15 @@
 import { decodeBoard, encodeBoard, isUnset, withCardRequest } from './board.mjs'
-import { boardPartition, readTable, TABLE, withFlashSize } from './image.mjs'
+import { CoreError, loadCore } from './core.mjs'
 import { FLASH_MINIMUM } from './release.mjs'
 
 const ESPRESSIF = 0x303a
 const RUNNING = [0x4007, 0x4008]
 const LISTED = [0x1001, 0x0009, ...RUNNING].map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
 const FASTER = 460800
+const SLOWER = 115200
+const BUFFER = 64 * 1024
+const TABLE = { offset: 0x8000, size: 0xc00 }
+const CHIPS = { 0: 'ESP32', 2: 'ESP32-S2', 5: 'ESP32-C3', 12: 'ESP32-C2', 13: 'ESP32-C6', 16: 'ESP32-H2', 18: 'ESP32-P4', 20: 'ESP32-C61', 23: 'ESP32-C5' }
 
 class FlashError extends Error {
   constructor(title, help, { cause, isPartial = false } = {}) {
@@ -39,6 +43,22 @@ function describe(error, isWriting) {
   if (error instanceof FlashError) return error
   const text = `${error?.name} ${error?.message}`
   const options = { cause: error, isPartial: isWriting }
+  if (error instanceof CoreError) {
+    if (error.code === 'wrongChip') {
+      const name = CHIPS[error.detail]
+      return new FlashError('This is not an ESP32-S3', `${name ? `The connected chip is an ${name}. ` : ''}The firmware only runs on the ESP32-S3. Nothing was written.`)
+    }
+    if (error.code === 'locked') {
+      return new FlashError('This chip is locked', 'Its maker has turned on secure download mode, so other firmware cannot be written.')
+    }
+    if (error.code === 'mismatch') {
+      return new FlashError('The written data is not correct', 'What was read back differs from the file. Try another USB port or cable, then repeat.', options)
+    }
+    if (isWriting) {
+      const said = error.code === 'refused' ? `The chip refused it (code ${error.detail}).` : 'The chip stopped answering.'
+      return new FlashError('Writing failed', `Bring the board into flashing mode again and repeat. ${said}`, options)
+    }
+  }
   if (/failed to open|already open|InvalidStateError|locked/i.test(text)) {
     return new FlashError(
       'The port is in use',
@@ -53,9 +73,6 @@ function describe(error, isWriting) {
       options,
     )
   }
-  if (/MD5/i.test(text)) {
-    return new FlashError('The written data is not correct', 'What was read back differs from the file. Try another USB port or cable, then repeat.', options)
-  }
   if (isWriting) return new FlashError('Writing failed', `Bring the board into flashing mode again and repeat. The tool said: ${error?.message}`, options)
   return new FlashError(
     'The board does not answer',
@@ -64,83 +81,115 @@ function describe(error, isWriting) {
   )
 }
 
-const WATCHDOG = { config0: 0x60008098, config1: 0x6000809c, protect: 0x600080b0, key: 0x50d83aa1 }
-const FORCE_DOWNLOAD = 0x6000812c
+const pause = (time) => new Promise((resolve) => setTimeout(resolve, time))
 
-async function restartByWatchdog(loader) {
-  await loader.writeReg(FORCE_DOWNLOAD, 0, 1)
-  await loader.writeReg(WATCHDOG.protect, WATCHDOG.key)
-  await loader.writeReg(WATCHDOG.config1, 2000)
-  await loader.writeReg(WATCHDOG.config0, ((1 << 31) | (5 << 28) | (1 << 8) | 2) >>> 0)
-  await loader.writeReg(WATCHDOG.protect, 0)
-  await new Promise((resolve) => setTimeout(resolve, 500))
+async function enterFlashingMode(port) {
+  await port.setSignals({ dataTerminalReady: false, requestToSend: true })
+  await pause(100)
+  await port.setSignals({ dataTerminalReady: true, requestToSend: false })
+  await pause(50)
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false })
 }
 
-const megabytes = (text) => (/^\d+MB$/.test(text ?? '') ? parseInt(text) * 1024 * 1024 : 0)
+let loading
 
 export async function connect(port, { log = () => {}, onLost = () => {} } = {}) {
-  const { ESPLoader, Transport } = await import('esptool-js')
-  const transport = new Transport(port, false)
-  transport.trace = () => {}
+  loading ??= loadCore()
+  loading.catch(() => (loading = undefined))
+  let session = null
+  let reader = null
+  let reading = null
   let isLost = false
-  let rejectLost
-  const lost = new Promise((_, reject) => (rejectLost = reject))
-  lost.catch(() => {})
+  let isClosing = false
+
   const lose = () => {
-    if (isLost) return
+    if (isLost || isClosing) return
     isLost = true
-    rejectLost(new Error('The device has been lost.'))
+    session?.fail(new Error('The device has been lost.'))
     onLost()
   }
-  transport.setDeviceLostCallback(lose)
-  port.addEventListener?.('disconnect', lose)
 
-  const orLost = (work) => Promise.race([work, lost])
-
-  const terminal = { clean() {}, write: (text) => text.trim() && log(text.trim()), writeLine: (text) => text.trim() && log(text.trim()) }
-  const loader = new ESPLoader({ transport, baudrate: FASTER, terminal })
-
-  async function close() {
-    port.removeEventListener?.('disconnect', lose)
-    try {
-      await transport.disconnect()
-    } catch {}
+  async function listen(baudRate) {
+    await port.open({ baudRate, bufferSize: BUFFER })
+    reader = port.readable.getReader()
+    const mine = reader
+    reading = (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await mine.read()
+          if (done) break
+          session.receive(value)
+        }
+      } catch {
+        if (reader === mine) lose()
+      } finally {
+        mine.releaseLock()
+      }
+    })()
   }
 
+  async function hush() {
+    const mine = reader
+    reader = null
+    await mine?.cancel().catch(() => {})
+    await reading
+    await port.close().catch(() => {})
+  }
+
+  async function send(data) {
+    const writer = port.writable.getWriter()
+    try {
+      await writer.write(data)
+    } finally {
+      writer.releaseLock()
+    }
+  }
+
+  async function setBaud(baudRate) {
+    await hush()
+    await listen(baudRate)
+  }
+
+  async function close() {
+    isClosing = true
+    port.removeEventListener?.('disconnect', lose)
+    await session?.close().catch(() => {})
+    await hush()
+  }
+
+  port.addEventListener?.('disconnect', lose)
+
   try {
-    const description = await orLost(loader.main())
-    if (loader.chip.CHIP_NAME !== 'ESP32-S3') {
-      throw new FlashError('This is not an ESP32-S3', `The connected chip is an ${loader.chip.CHIP_NAME}. The firmware only runs on the ESP32-S3. Nothing was written.`)
-    }
-    if (loader.secureDownloadMode) {
-      throw new FlashError('This chip is locked', 'Its maker has turned on secure download mode, so other firmware cannot be written.')
-    }
-    const flashSize = megabytes(await orLost(loader.detectFlashSize()))
+    const core = await loading
+    session = core.open({ send, setBaud })
+    await listen(SLOWER)
+    const isBridge = port.getInfo().usbVendorId !== ESPRESSIF
+    if (isBridge) await enterFlashingMode(port)
+    const { flashSize, isUsb } = await session.connect(isBridge ? FASTER : 0)
+    log(`ESP32-S3 with ${flashSize / 1024 / 1024} MB of flash, ${isUsb ? 'on its own USB port' : 'behind a serial adapter'}`)
     if (flashSize < FLASH_MINIMUM) {
       throw new FlashError('The flash memory is too small', 'The firmware needs an ESP32-S3 with at least 4 MB of flash. Nothing was written.')
     }
-    const partition = boardPartition(readTable(await orLost(loader.readFlash(TABLE.offset, TABLE.size))))
-    const settings = partition && (await orLost(loader.readFlash(partition.offset, partition.size)))
+    const partition = core.findBoard(await session.read(TABLE.offset, TABLE.size))
+    const settings = partition && (await session.read(partition.offset, partition.size))
 
     async function write(files, { eraseAll = false, onProgress = () => {} } = {}) {
-      if (eraseAll && !loader.IS_STUB) throw new FlashError('This board cannot be erased here', 'Untick "Erase everything first" and try again.')
-      const total = files.reduce((sum, file) => sum + file.data.length, 0)
+      let last = ''
       try {
-        await orLost(
-          loader.writeFlash({
-            fileArray: files.map(({ address, data }) => ({ address, data })),
-            flashMode: 'keep',
-            flashFreq: 'keep',
-            flashSize: 'keep',
-            eraseAll,
-            compress: true,
-            reportProgress(index, written, size) {
-              const before = files.slice(0, index).reduce((sum, file) => sum + file.data.length, 0)
-              onProgress((before + files[index].data.length * (size ? written / size : 0)) / total, files[index].name)
-            },
-          }),
-        )
+        if (eraseAll) {
+          log('Erasing the whole flash')
+          await session.erase(0, flashSize)
+        }
+        await session.write(files, ({ phase, done, total, part }) => {
+          const file = files[Math.min(part, files.length - 1)]
+          const step = `${phase} ${file.name}`
+          if (phase !== 'resting' && step !== last) log(`${step} at 0x${file.address.toString(16)}, ${file.data.length} bytes`)
+          last = step
+          onProgress(total ? done / total : 0, file.name)
+        })
+        log('Everything is written and compared')
       } catch (error) {
+        log(error?.message ?? String(error))
         throw describe(error, true)
       }
     }
@@ -150,7 +199,7 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
 
     return {
       info: {
-        chip: description,
+        chip: 'ESP32-S3',
         flashSize,
         hasSettings: partition !== null,
         hasDefaults,
@@ -161,9 +210,12 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
 
       async writeFirmware({ manifest, parts, board, fillsCard, eraseAll, onProgress }) {
         const settings = encodeBoard(board)
-        const files = await Promise.all(
-          parts.map(async (part) => (part.address === 0 ? { ...part, data: await withFlashSize(part.data, flashSize) } : part)),
-        )
+        const files = parts.map((part) => {
+          if (part.address !== 0) return part
+          const data = core.fitBootloader(part.data, flashSize)
+          if (!data) throw new Error('The bootloader of this release is damaged. Nothing was written.')
+          return { ...part, data }
+        })
         files.push({ name: 'board settings', address: manifest.board.offset, data: fillsCard ? withCardRequest(settings) : settings })
         await write(files, { eraseAll, onProgress })
       },
@@ -181,12 +233,13 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
 
       async restart() {
         try {
-          await orLost(restartByWatchdog(loader))
+          await session.restart()
         } catch {}
         await close()
       },
     }
   } catch (error) {
+    log(error?.message ?? String(error))
     await close()
     throw describe(error, false)
   }

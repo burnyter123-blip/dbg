@@ -24,6 +24,8 @@ enum AppPage {
 
   device('Dongle', Lucide.plug),
 
+  usb('Firmware over USB', Lucide.usb),
+
   start('Start the agent', Lucide.plug),
 
   systems('System of the PC', Lucide.monitor),

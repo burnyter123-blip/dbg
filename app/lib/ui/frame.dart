@@ -218,7 +218,8 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
           for (final page in AppPage.values)
             if (!AppPage.inner.contains(page) &&
                 (page != AppPage.device ||
-                    state.device != null && state.status != null))
+                    state.device != null && state.status != null) &&
+                (page != AppPage.usb || state.dongleUpdate != null))
               LineButton(
                 icon: page.icon,
                 title: page.titleIn(state),

@@ -44,3 +44,17 @@ Lists what has been done on the PC, by you, by the assistant and by Claude Code.
 ## Dongle
 
 Shows the version of the firmware, the state of the SD card and which drive the PC sees. Here you turn on the [rescue system](/guide/rescue) and the [network for the PC](/guide/network), and disconnect.
+
+## Firmware over USB
+
+On Linux and Android the app can write new firmware to a dongle over the cable. Open “Firmware over USB” in the menu.
+
+1. Hold the button of the dongle (BOOT on most boards).
+2. Plug it into the phone or the computer while you hold the button, then let go.
+3. The page shows the board, the firmware on it and the newest release. Tap “Write firmware”.
+
+The page tells you when the dongle is plugged in the usual way, and shows how to start it in flashing mode. The pairing, the saved Wi-Fi networks and the settings of the board stay. The app loads the firmware from the newest release, so it needs internet for that.
+
+Two things still need the [website](/flash): a board that was never set up, because the board is chosen there, and the files on the SD card.
+
+On Linux your user needs access to serial ports, usually through the group `dialout` or `uucp`. On Android, the system asks whether rdbg may use the dongle.

@@ -45,6 +45,7 @@ ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/opt/flutter/
 RUN rustup target add aarch64-linux-android x86_64-linux-android && flutter precache --android --linux
 COPY Cargo.toml Cargo.lock /src/
 COPY crates/ /src/crates/
+COPY flasher/ /src/flasher/
 COPY app/ /src/app/
 COPY release/apps.sh /src/release/
 RUN --mount=type=secret,id=key,target=/src/app/android/key.properties \

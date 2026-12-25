@@ -56,6 +56,8 @@ class SideList extends StatelessWidget {
                       children: [
                         if (state.phase == LinkPhase.connected)
                           const _PageLine(AppPage.device),
+                        if (state.dongleUpdate != null)
+                          const _PageLine(AppPage.usb),
                         const _PageLine(AppPage.settings),
                       ],
                     ),

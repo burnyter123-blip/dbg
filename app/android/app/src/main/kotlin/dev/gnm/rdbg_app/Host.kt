@@ -47,6 +47,8 @@ object Host {
         bluetooth.setMethodCallHandler(Bluetooth(context, bluetooth))
         val speech = MethodChannel(messenger, "dev.gnm.rdbg/speech")
         speech.setMethodCallHandler(Speech(context, speech))
+        val usb = MethodChannel(messenger, "dev.gnm.rdbg/usb")
+        usb.setMethodCallHandler(Usb(context, usb))
         engine = created
         return created
     }

@@ -5,6 +5,7 @@ mod client;
 mod console;
 mod control;
 mod ffi;
+mod flasher;
 #[cfg(feature = "http")]
 mod http;
 mod hub;
@@ -13,6 +14,7 @@ mod mcp;
 mod payloads;
 mod pipe;
 mod screen;
+mod serial;
 mod share;
 #[cfg(feature = "simulator")]
 pub mod simulator;

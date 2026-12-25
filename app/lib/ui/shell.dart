@@ -17,6 +17,7 @@ import 'first_page.dart';
 import 'input_page.dart';
 import 'navigation.dart';
 import 'network_page.dart';
+import 'usb_page.dart';
 import 'rescue_check_page.dart';
 import 'rescue_clone_page.dart';
 import 'rescue_files_page.dart';
@@ -249,6 +250,7 @@ class _ShellState extends State<Shell>
     AppPage.chats => const ChatsPage(),
     AppPage.activity => const ActivityPage(),
     AppPage.device => const DevicePage(),
+    AppPage.usb => UsbPage(isVisible: _page == AppPage.usb),
     AppPage.start => const StartPage(),
     AppPage.network => const NetworkPage(),
     AppPage.systems => const SystemsPage(),

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
 import 'app_state.dart';
 import 'core/native.dart';
@@ -16,6 +17,13 @@ import 'ui/scope.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/window_frame.dart';
+import 'usb/android_usb.dart';
+import 'usb/dongle_update.dart';
+import 'usb/firmware.dart';
+import 'usb/flasher.dart';
+import 'usb/flasher_native.dart';
+import 'usb/linux_usb.dart';
+import 'usb/usb.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,9 +40,28 @@ Future<void> main() async {
     settings: await Settings.load(SystemSecretStore()),
     platform: platformServices(),
     simulator: native.hasSimulator ? SimulatedTransport(native) : null,
+    dongleUpdate: _dongleUpdate(native),
     claudeEndpoint: claudeEndpoint == null ? null : Uri.parse(claudeEndpoint),
   );
   runApp(RdbgApp(state: state));
+}
+
+DongleUpdate? _dongleUpdate(NativeLibrary native) {
+  final flasher = FlasherNative(native.library);
+  final UsbDongles usb;
+  switch (Platform.operatingSystem) {
+    case 'linux':
+      usb = LinuxDongles(flasher);
+    case 'android':
+      usb = AndroidDongles();
+    default:
+      return null;
+  }
+  return DongleUpdate(
+    usb,
+    FirmwareSource(http.Client()),
+    (port) => Flasher(flasher, port),
+  )..start();
 }
 
 void _addFontLicences() => LicenseRegistry.addLicense(() async* {

@@ -17,6 +17,7 @@ import 'link/device_link.dart';
 import 'link/simulated_link.dart';
 import 'network.dart';
 import 'platform/platform_services.dart';
+import 'usb/dongle_update.dart';
 import 'rescue/rescue.dart';
 import 'screen/remote_screen.dart';
 import 'settings.dart';
@@ -127,6 +128,7 @@ class AppState extends ChangeNotifier {
     required this.settings,
     required this.platform,
     this.simulator,
+    this.dongleUpdate,
     http.Client? httpClient,
     this.claudeEndpoint,
   }) : _httpClient = httpClient ?? http.Client(),
@@ -177,6 +179,8 @@ class AppState extends ChangeNotifier {
   final DeviceTransport bluetooth;
 
   final SimulatedTransport? simulator;
+
+  final DongleUpdate? dongleUpdate;
   final Uri? claudeEndpoint;
   final http.Client _httpClient;
   late final providers = Providers(
