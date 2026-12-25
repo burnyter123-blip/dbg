@@ -11,3 +11,5 @@ app/linux/flutter/ephemeral
 app/windows/flutter/ephemeral
 **/*.jks
 **/*.keystore
+sdcard/*.img
+sdcard/card.*
