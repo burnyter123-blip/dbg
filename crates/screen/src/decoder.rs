@@ -1,9 +1,6 @@
-//! Puts the updates of a live view together.
-
 use crate::{LEVELS, TILE, jpeg, packed};
 use rdbg_proto::{ScreenPart, Size};
 
-/// More than any screen has. The other side's sizes are not trusted.
 const MOST_PIXELS: usize = 16 << 20;
 
 pub struct Decoder {
@@ -11,7 +8,6 @@ pub struct Decoder {
     height: usize,
     columns: usize,
     tile_count: usize,
-    /// Red, green, blue and 255.
     picture: Vec<u8>,
 }
 
@@ -65,12 +61,10 @@ impl Decoder {
         Ok(())
     }
 
-    /// Fill a tile, with soft steps between the coarse pixels.
     fn enlarge(&mut self, tile: usize, scale: usize, pixel: impl Fn(usize, usize) -> [u8; 3]) {
         let left = tile % self.columns * TILE;
         let top = tile / self.columns * TILE;
         let last = TILE / scale - 1;
-        // Neighbouring coarse pixels and the share of the second one.
         let between = |position: usize| {
             let doubled = (position * 2 + 1).saturating_sub(scale);
             let first = (doubled / (2 * scale)).min(last);

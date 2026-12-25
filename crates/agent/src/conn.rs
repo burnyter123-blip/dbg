@@ -1,5 +1,3 @@
-//! One connection to the hub: handshake, then serve requests until it drops.
-
 use crate::screen::Screen;
 use crate::session::Sessions;
 use crate::{Kind, UiEvent, UiSink};
@@ -13,13 +11,10 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
-/// Messages waiting for the link. Short, so that replies are not stuck behind
-/// minutes of command output when the link is slow.
 const SEND_QUEUE: usize = 16;
 
-/// The other end did not answer, or not to the end.
 #[derive(Debug)]
-pub struct NoHandshake;
+pub(crate) struct NoHandshake;
 
 impl std::fmt::Display for NoHandshake {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -27,17 +22,14 @@ impl std::fmt::Display for NoHandshake {
     }
 }
 
-/// For the simulated device: another computer than this one.
 #[derive(Debug, Clone)]
 pub struct Pretend {
     pub name: String,
-    /// Programs that are found before those of this computer.
     pub programs: PathBuf,
 }
 
 struct Conn {
     tx: mpsc::Sender<AgentMsg>,
-    /// Running commands by request id; sending or dropping the sender kills.
     execs: Mutex<HashMap<u64, oneshot::Sender<()>>>,
     sessions: Sessions,
     screen: Screen,
@@ -45,8 +37,7 @@ struct Conn {
     programs: Option<PathBuf>,
 }
 
-/// `port` names the other end for the user.
-pub async fn serve<S>(stream: S, port: String, ui: &UiSink) -> Result<()>
+pub(crate) async fn serve<S>(stream: S, port: String, ui: &UiSink) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -113,12 +104,9 @@ where
         }
     }
     .await;
-    // Dropping the kill senders stops running commands.
     conn.execs.lock().unwrap().clear();
     conn.sessions.close_all();
     write_task.abort();
-    // The task owns half of the stream. A serial port can only be opened again
-    // once both halves are gone.
     let _ = write_task.await;
     result
 }

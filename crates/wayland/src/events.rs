@@ -24,8 +24,6 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    /// Counts frame requests and turns failures into errors; everything else
-    /// is returned.
     pub fn next(&mut self, deadline: Option<Instant>) -> Result<Event> {
         let event = match deadline {
             None => self.events.recv()?,
@@ -53,7 +51,6 @@ pub fn watch_input(events: Sender<Event>) {
             return;
         }
         let _ = events.send(Event::InputClosed);
-        // The main thread may be stuck writing a frame that nobody reads.
         std::thread::sleep(EXIT_GRACE_PERIOD);
         std::process::exit(0);
     });

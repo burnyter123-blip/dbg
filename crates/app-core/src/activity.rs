@@ -1,6 +1,3 @@
-//! Every tool call, whoever made it, as events for the app's activity log.
-//! Each running call can be stopped from there.
-
 use crate::{Outgoing, Sink};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -9,21 +6,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use tokio::sync::oneshot;
 
-/// Longest string kept in a log entry.
 const LOG_TEXT: usize = 2000;
 
-/// The app itself, which only watches what happens on the PC. "Stop" ends what
-/// somebody does, not this.
 pub const WATCHER: &str = "app";
 
 pub struct Activity {
     sink: Sink,
     next_id: AtomicU64,
-    /// By id: who called, and the sender whose drop stops the call.
     running: Mutex<HashMap<u64, (String, oneshot::Sender<()>)>>,
 }
 
-/// Reports a call that is dropped before it ends (cancelled by its caller).
 struct Entry<'a> {
     activity: &'a Activity,
     id: u64,

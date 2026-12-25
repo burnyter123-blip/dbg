@@ -1,8 +1,5 @@
-//! Text helpers: bounded output capture, terminal clean-up, decoding, formatting.
-
 use std::collections::VecDeque;
 
-/// Keeps the first and last part of a byte stream within a size limit.
 pub struct Capture {
     head: Vec<u8>,
     tail: VecDeque<u8>,
@@ -53,14 +50,12 @@ impl Capture {
     }
 }
 
-/// Cuts a byte stream into lines.
 #[derive(Default)]
 pub struct Lines {
     rest: Vec<u8>,
 }
 
 impl Lines {
-    /// The lines that `data` completes.
     pub fn push(&mut self, data: &[u8]) -> Vec<String> {
         self.rest.extend_from_slice(data);
         let Some(end) = self.rest.iter().rposition(|&byte| byte == b'\n') else {
@@ -72,8 +67,6 @@ impl Lines {
     }
 }
 
-/// Turn raw terminal output into plain text: escape sequences are removed,
-/// cursor jumps become line breaks.
 pub fn clean_terminal(raw: &[u8]) -> String {
     let text = String::from_utf8_lossy(raw);
     let mut out = String::with_capacity(text.len());
@@ -87,7 +80,6 @@ pub fn clean_terminal(raw: &[u8]) -> String {
         match c {
             '\x1b' => match chars.next() {
                 Some('[') => {
-                    // CSI: parameters, then one final byte in @..~
                     let mut last = ' ';
                     for p in chars.by_ref() {
                         if ('@'..='~').contains(&p) {
@@ -95,13 +87,11 @@ pub fn clean_terminal(raw: &[u8]) -> String {
                             break;
                         }
                     }
-                    // Cursor positioning replaces line breaks in ConPTY output.
                     if matches!(last, 'H' | 'f' | 'E' | 'F') {
                         newline(&mut out);
                     }
                 }
                 Some(']') => {
-                    // OSC: ends with BEL or ESC \
                     while let Some(p) = chars.next() {
                         if p == '\x07' {
                             break;
@@ -133,7 +123,6 @@ pub fn clean_terminal(raw: &[u8]) -> String {
             c => out.push(c),
         }
     }
-    // Trailing spaces come from terminals padding lines.
     let mut cleaned = String::with_capacity(out.len());
     for (i, line) in out.split('\n').enumerate() {
         if i > 0 {
@@ -144,7 +133,6 @@ pub fn clean_terminal(raw: &[u8]) -> String {
     cleaned
 }
 
-/// Decode file content. Returns the text and a note when the file is not UTF-8.
 pub fn decode_text(bytes: &[u8]) -> Result<(String, Option<&'static str>), String> {
     let utf16 = |bytes: &[u8], le: bool| {
         let units: Vec<u16> = bytes
@@ -172,14 +160,12 @@ pub fn decode_text(bytes: &[u8]) -> Result<(String, Option<&'static str>), Strin
     if zeros == 0 {
         return Ok(match std::str::from_utf8(bytes) {
             Ok(s) => (s.to_string(), None),
-            // Not UTF-8: show every byte as the Latin-1 character.
             Err(_) => (
                 bytes.iter().map(|&b| b as char).collect(),
                 Some("not UTF-8, shown as Latin-1"),
             ),
         });
     }
-    // UTF-16 without a byte order mark: ASCII text has a zero in every odd byte.
     let odd_zeros = bytes.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
     if bytes.len() >= 4 && odd_zeros * 10 >= bytes.len() / 2 * 7 && zeros - odd_zeros <= bytes.len() / 40
     {
@@ -202,11 +188,9 @@ pub fn fmt_size(n: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// Seconds since the Unix epoch as "YYYY-MM-DD HH:MM" (UTC).
 pub fn fmt_time(secs: u64) -> String {
     let days = (secs / 86400) as i64;
     let rem = secs % 86400;
-    // Civil-from-days (Howard Hinnant).
     let z = days + 719468;
     let era = z.div_euclid(146097);
     let doe = z.rem_euclid(146097);
@@ -227,8 +211,6 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// PowerShell writes its errors as XML ("CLIXML") when nobody looks at a
-/// console, together with its progress bars. Leaves the text of the errors.
 pub fn readable_errors(raw: &str) -> String {
     const START: &str = "#< CLIXML";
     const END: &str = "</Objs>";
@@ -255,7 +237,6 @@ pub fn readable_errors(raw: &str) -> String {
     }
 }
 
-/// `_x000D_` is a UTF-16 unit, `&lt;` a character.
 fn unescape(xml: &str) -> String {
     let mut units: Vec<u16> = Vec::new();
     let mut rest = xml;

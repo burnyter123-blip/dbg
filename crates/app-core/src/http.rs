@@ -1,10 +1,3 @@
-//! MCP over streamable HTTP on 127.0.0.1.
-//!
-//! This endpoint runs commands on the client's machine, so every request needs
-//! the bearer token. Requests that a web page could have caused are refused
-//! before that: any `Origin` other than our own, and a foreign `Host` (DNS
-//! rebinding).
-
 use crate::Core;
 use crate::mcp::{Server, parse_error};
 use axum::Router;
@@ -26,7 +19,6 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
 const SESSION_HEADER: &str = "mcp-session-id";
-/// file_write takes its content in the request.
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
 pub struct HttpServer {
@@ -40,7 +32,6 @@ pub struct HttpServer {
 struct Guard {
     port: u16,
     token_hash: [u8; 32],
-    /// Connections outlive the listener; they must not outlive the permission.
     stopped: Arc<AtomicBool>,
 }
 
@@ -60,7 +51,6 @@ impl HttpServer {
         let stopped = Arc::new(AtomicBool::new(false));
         let guard = Guard { port, token_hash: hash(token), stopped: stopped.clone() };
         let router = Router::new()
-            // Other methods get 405: there is no server-initiated stream.
             .route("/mcp", post(message))
             .layer(DefaultBodyLimit::max(MAX_BODY))
             .with_state(Server::new(core.clone()))
@@ -71,8 +61,6 @@ impl HttpServer {
         Ok(HttpServer { port, core, stopped, task })
     }
 
-    /// Stop listening, refuse everything on open connections and stop the
-    /// calls that came through them.
     pub async fn stop(self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.core.activity.stop_from("mcp");
@@ -102,7 +90,6 @@ async fn check(State(guard): State<Guard>, request: Request, next: Next) -> Resp
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    // Comparing hashes: the time taken says nothing about the token.
     if !token.is_some_and(|token| hash(token) == guard.token_hash) {
         let mut response = refuse(StatusCode::UNAUTHORIZED, "missing or wrong token");
         response
@@ -111,7 +98,6 @@ async fn check(State(guard): State<Guard>, request: Request, next: Next) -> Resp
         return response;
     }
     if request.method() == Method::DELETE {
-        // End of a session. Nothing is kept for it.
         return StatusCode::NO_CONTENT.into_response();
     }
     next.run(request).await
@@ -135,9 +121,6 @@ async fn message(
     };
     let streams = header("accept").is_some_and(|accept| accept.contains("text/event-stream"));
     if method == "tools/call" && streams {
-        // A stream answers at once and keeps the connection alive during long
-        // calls. When the caller goes away the call is dropped with it: there
-        // is no way to fetch the result later.
         let events = futures_util::StreamExt::filter_map(
             futures_util::stream::once(reply),
             |reply| async move {
@@ -156,7 +139,6 @@ async fn message(
         && let Ok(id) = crate::new_token()
         && let Ok(id) = HeaderValue::from_str(&id[..32])
     {
-        // Only used to tell the request ids of several clients apart.
         response.headers_mut().insert(SESSION_HEADER, id);
     }
     response

@@ -1,7 +1,3 @@
-//! A device without hardware, for development and tests. It behaves like the
-//! firmware at the level of characteristics. The agent behind it is a real one:
-//! **commands run on this computer.**
-
 use crate::Channel;
 use crate::control::{decode, encode};
 use rdbg_agent::conn::{Pretend, serve_as};
@@ -13,17 +9,12 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::mpsc;
 
-/// What the device does towards the app.
 #[derive(Debug, Clone)]
 pub enum FromDevice {
     Notify { channel: Channel, bytes: Vec<u8> },
-    /// Response to the write with this id.
     Written(u64),
-    /// The device ended the connection.
     Closed,
-    /// What a serviced PC would have seen, such as typed keys.
     Log(String),
-    /// Text that was typed for the operator. It can be a password.
     Typed(String),
 }
 
@@ -31,24 +22,17 @@ pub type DeviceSink = Arc<dyn Fn(FromDevice) + Send + Sync>;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {
-    /// Largest notification.
     pub payload: usize,
-    /// Speed of the data channel in each direction.
     pub bytes_per_second: Option<u32>,
     pub sd_card: bool,
 }
 
-/// The most zero bytes needed to break any frame.
 const RESET_BYTES: usize = 65537;
-/// The real one buffers a few kilobytes.
 const USB_BUFFER: usize = 4096;
-/// Bytes for the agent that fit in the device.
 const DATA_BUFFER: u64 = 16384;
-/// The image that a PC can start from, and how long that takes here.
 const RESCUE_IMAGE: &str = "rescue";
 const RESCUE_TIME: Duration = Duration::from_secs(5);
 
-/// The names the firmware knows.
 fn is_key(name: &str) -> bool {
     const NAMES: &[&str] = &[
         "ctrl", "shift", "alt", "gui", "win", "super", "rctrl", "rshift", "altgr", "ralt", "rgui",
@@ -61,14 +45,12 @@ fn is_key(name: &str) -> bool {
         || name.strip_prefix('f').and_then(|n| n.parse().ok()).is_some_and(|n| (1..=12).contains(&n))
 }
 
-/// Answers for the tools of the rescue system, with invented results.
 const RESCUE_TOOLS: &str = include_str!("simulator/rescue.sh");
 const RESCUE_NAMES: [&str; 11] = [
     "rescue", "rescue-job", "rescue-files", "rescue-copy", "rescue-share", "rescue-clone",
     "rescue-repair", "rescue-unlock", "rescue-passwd", "reboot", "poweroff",
 ];
 
-/// A PC that runs the rescue system. Its directory goes with it.
 struct RescuePc(PathBuf);
 
 impl RescuePc {
@@ -108,21 +90,18 @@ pub struct Simulator {
     status: Mutex<Value>,
     subscribed: AtomicBool,
     resetting: AtomicBool,
-    /// A control write waits for its answer.
     unanswered: AtomicBool,
     data_written: AtomicU64,
     data_limit: AtomicU64,
     caps_lock: AtomicBool,
     control: mpsc::UnboundedSender<(u64, Vec<u8>)>,
     to_agent: mpsc::UnboundedSender<ToAgent>,
-    /// Present while the agent has the port open (DTR).
     port: tokio::sync::Mutex<Option<WriteHalf<DuplexStream>>>,
     agent: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rescue: Mutex<Option<RescuePc>>,
 }
 
 impl Simulator {
-    /// Plug in the device. Must be called inside a tokio runtime.
     pub fn new(sink: DeviceSink, options: Options) -> Arc<Simulator> {
         let (control, control_rx) = mpsc::unbounded_channel();
         let (to_agent, to_agent_rx) = mpsc::unbounded_channel();
@@ -177,7 +156,6 @@ impl Simulator {
         }
     }
 
-    /// The app is gone. It subscribes to everything again when it is back.
     pub fn disconnected(&self) {
         self.subscribe_data(false);
         self.data_written.store(0, Ordering::SeqCst);
@@ -199,7 +177,6 @@ impl Simulator {
         (self.sink)(FromDevice::Written(id));
     }
 
-    /// Subscribe to or unsubscribe from *data out*. Both reset the agent's link.
     pub fn subscribe_data(&self, subscribe: bool) {
         self.resetting.store(true, Ordering::SeqCst);
         self.subscribed.store(subscribe, Ordering::SeqCst);
@@ -209,7 +186,6 @@ impl Simulator {
         }
     }
 
-    /// Close the agent's window.
     pub async fn stop_agent(&self) {
         let agent = self.agent.lock().unwrap().take();
         if let Some(agent) = agent {
@@ -220,7 +196,6 @@ impl Simulator {
         }
     }
 
-    /// Run the agent on this computer, as the start payload would.
     pub fn start_agent(self: &Arc<Self>) {
         let mut agent = self.agent.lock().unwrap();
         if agent.is_none() {
@@ -352,7 +327,6 @@ impl Simulator {
         Ok(())
     }
 
-    /// The PC starts from the drive, ejects it, and runs the agent.
     async fn load_rescue_system(self: Arc<Self>) {
         tokio::time::sleep(RESCUE_TIME).await;
         {
@@ -374,7 +348,6 @@ impl Simulator {
             match write {
                 ToAgent::Write(bytes) => {
                     self.throttle(bytes.len()).await;
-                    // Without an agent the bytes have nowhere to go.
                     if let Some(port) = &mut *self.port.lock().await {
                         let _ = port.write_all(&bytes).await;
                     }

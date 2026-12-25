@@ -8,7 +8,6 @@ lto = true
 codegen-units = 1
 strip = true
 
-# These go through every pixel of the screen.
 [profile.release.package.rdbg-screen]
 opt-level = 3
 

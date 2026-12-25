@@ -1,5 +1,3 @@
-//! Facts about the machine, sent to the hub when connecting.
-
 use rdbg_proto::AgentInfo;
 
 pub fn collect() -> AgentInfo {
@@ -28,7 +26,6 @@ fn user() -> String {
 #[cfg(windows)]
 fn os_version() -> String {
     use std::os::windows::process::CommandExt;
-    // "Microsoft Windows [Version 10.0.19045.3803]"
     std::process::Command::new("cmd")
         .args(["/d", "/c", "ver"])
         .creation_flags(crate::platform::CREATE_NO_WINDOW)

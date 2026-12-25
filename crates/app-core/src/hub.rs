@@ -1,5 +1,3 @@
-//! The hub's side of the agent protocol, and the agent that is connected.
-
 use crate::client::Client;
 use anyhow::{Context, Result, bail};
 use rdbg_proto::stall::StallReader;
@@ -11,7 +9,6 @@ use tokio::sync::watch;
 
 const INTRODUCTION_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Told to the caller of a tool when there is no client.
 const NO_AGENT: &str = "The rdbg agent is not running on the client, or not connected through \
     the USB device yet. Fire the start payload for the client's OS (list_payloads, \
     fire_payload) or start it from the device's drive by hand: `rdbg.exe`, on Linux \
@@ -22,7 +19,6 @@ pub struct Hub {
     client: watch::Sender<Option<Arc<Client>>>,
 }
 
-/// Forgets the client when its session ends in any way.
 struct Connected<'a>(&'a Hub, Arc<Client>);
 
 impl Drop for Connected<'_> {
@@ -33,8 +29,6 @@ impl Drop for Connected<'_> {
 }
 
 impl Hub {
-    /// Serve one agent over a byte stream until the link drops. Dropping the
-    /// future closes the stream.
     pub async fn serve<S>(&self, mut stream: S) -> Result<()>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send,
@@ -65,12 +59,10 @@ impl Hub {
         connected.1.run(reader, writer, messages).await
     }
 
-    /// The connected client, or what to do to get one.
     pub fn client(&self) -> Result<Arc<Client>, String> {
         self.client.borrow().clone().ok_or_else(|| NO_AGENT.to_string())
     }
 
-    /// Wait until a client is connected.
     pub async fn connected(&self) -> Arc<Client> {
         let mut client = self.client.subscribe();
         let client = client.wait_for(Option::is_some).await.expect("the sender is in self");

@@ -1,5 +1,3 @@
-//! Screens of an X11 desktop.
-
 use super::{Capture, Grab};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;

@@ -1,11 +1,8 @@
-//! The one tool layer: the agent's tools plus the device's own.
-
 use crate::{Core, agent_tools, screen};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
-/// The result of a tool.
 #[derive(Debug)]
 pub struct Output {
     pub text: String,
@@ -18,8 +15,6 @@ pub struct Image {
     pub base64: String,
 }
 
-/// Characters per `inject_hid` message; the rest of the 4096 bytes is room for
-/// JSON escapes and multi-byte characters.
 const TEXT_PIECE: usize = 500;
 
 const ELEVATION: &str = "Never use this to answer a UAC, sudo, polkit or other elevation prompt: \
@@ -105,7 +100,6 @@ pub fn tool(
     })
 }
 
-/// All tools, as MCP and the Claude API describe them.
 pub fn definitions() -> Vec<Value> {
     let mut all = agent_tools::definitions();
     all.extend(device_definitions());
@@ -219,14 +213,12 @@ fn text<'a>(arguments: &'a Value, key: &str) -> Result<&'a str, String> {
 }
 
 impl Core {
-    /// Run a tool for `source` ("assistant", "mcp" or "operator").
     pub async fn call_tool(
         &self,
         source: &str,
         name: &str,
         arguments: &Value,
     ) -> Result<Output, String> {
-        // The log keeps the text only.
         let images = Mutex::new(Vec::new());
         let work = async {
             if name == "screenshot" {
@@ -295,7 +287,6 @@ impl Core {
         Ok(format!("Typed {} characters.", characters.len()))
     }
 
-    /// The device holds mouse buttons until it is told otherwise.
     pub(crate) async fn release_mouse(&self) -> Result<(), String> {
         if self.buttons_held.load(Ordering::SeqCst) != 0 {
             self.inject_hid(&json!({"mouse": {"buttons": 0}})).await?;

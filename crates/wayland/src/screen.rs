@@ -1,6 +1,3 @@
-//! Receives the shared screen. The newest frame stays in its PipeWire buffer
-//! and is only copied when somebody asks for it.
-
 use std::cell::{Cell, UnsafeCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::io::Error;
@@ -36,9 +33,6 @@ struct ReceivedFrame {
     stride: usize,
 }
 
-/// The memory of a buffer, kept in its `user_data`. PipeWire could map it
-/// itself, but does so without read access when the compositor forgets to mark
-/// it as readable, as xdg-desktop-portal-wlr 0.7 does.
 struct Mapping {
     address: *mut c_void,
     length: usize,
@@ -47,7 +41,6 @@ struct Mapping {
 impl Mapping {
     fn new(data: &Data) -> Result<Self> {
         let length = data.map_offset as usize + data.maximum_size as usize;
-        // SAFETY: a new read-only mapping of a file descriptor.
         let address = unsafe {
             libc::mmap(
                 null_mut(),
@@ -67,13 +60,10 @@ impl Mapping {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
-        // SAFETY: nothing reads a buffer after it was removed.
         unsafe { libc::munmap(self.address, self.length) };
     }
 }
 
-/// Everything in here is used by one thread at a time: by the PipeWire thread
-/// in callbacks, by others while they hold the lock of the thread loop.
 struct State {
     pipewire: PipeWire,
     stream: *mut Stream,
@@ -120,15 +110,11 @@ fn stream_properties(pipewire: &PipeWire) -> *mut Properties {
         item_count: items.len() as u32,
         items: items.as_ptr(),
     };
-    // SAFETY: the library copies the dictionary.
     unsafe { (pipewire.pw_properties_new_dict)(&dictionary) }
 }
 
 impl ScreenStream {
-    /// On an error the program ends, so nothing is torn down here.
     pub fn connect(pipewire: PipeWire, remote: OwnedFd, node_id: u32, events: Sender<Event>) -> Result<Self> {
-        // SAFETY: the thread loop starts last, so until then this thread is the
-        // only one that uses these objects.
         unsafe {
             let thread_loop = check(
                 (pipewire.pw_thread_loop_new)(c"rdbg-wayland".as_ptr(), std::ptr::null()),
@@ -180,9 +166,7 @@ impl ScreenStream {
         }
     }
 
-    /// Copies the newest frame, unless there is none or it was already taken.
     pub fn take_newest_frame(&self, frame: &mut Frame) -> bool {
-        // SAFETY: the lock keeps the PipeWire thread from recycling the buffer.
         unsafe {
             let state = &*self.state;
             (state.pipewire.pw_thread_loop_lock)(self.thread_loop);
@@ -199,8 +183,6 @@ impl ScreenStream {
 
 impl Drop for ScreenStream {
     fn drop(&mut self) {
-        // SAFETY: no callback runs any more once the thread has stopped, except
-        // those that destroying the stream causes on this thread.
         unsafe {
             let pipewire = &(*self.state).pipewire;
             (pipewire.pw_thread_loop_stop)(self.thread_loop);
@@ -219,7 +201,6 @@ unsafe fn copy_frame(source: &ReceivedFrame, frame: &mut Frame) {
     frame.height = source.format.height;
     frame.pixels.resize(row_length * height, 0);
     for (index, row) in frame.pixels.chunks_exact_mut(row_length).enumerate() {
-        // SAFETY: `read_frame` checked that all rows lie within the buffer.
         let pixels =
             unsafe { std::slice::from_raw_parts(source.pixels.add(index * source.stride), row_length) };
         row.copy_from_slice(pixels);
@@ -232,7 +213,6 @@ unsafe fn copy_frame(source: &ReceivedFrame, frame: &mut Frame) {
 }
 
 unsafe fn first_data<'a>(buffer: *mut Buffer) -> Result<&'a Data> {
-    // SAFETY: PipeWire keeps the contents until the buffer is removed.
     unsafe {
         let contents = &*(*buffer).contents;
         ensure!(
@@ -243,11 +223,7 @@ unsafe fn first_data<'a>(buffer: *mut Buffer) -> Result<&'a Data> {
     }
 }
 
-/// Returns nothing for buffers without a picture, which compositors send when
-/// only the pointer has moved or when copying the screen has failed.
 unsafe fn read_frame(buffer: *mut Buffer, format: VideoFormat) -> Result<Option<ReceivedFrame>> {
-    // SAFETY: a dequeued buffer and what it points to stay valid until it is
-    // queued again or removed.
     let (data, chunk, mapping) = unsafe {
         let data = first_data(buffer)?;
         (data, &*data.chunk, (*buffer).user_data.cast::<Mapping>().as_ref())
@@ -256,7 +232,6 @@ unsafe fn read_frame(buffer: *mut Buffer, format: VideoFormat) -> Result<Option<
         return Ok(None);
     }
     let memory = match mapping {
-        // SAFETY: the mapping starts at the beginning of the file.
         Some(mapping) => unsafe { mapping.address.cast::<u8>().add(data.map_offset as usize) },
         None => data.memory.cast_mut(),
     };
@@ -277,7 +252,6 @@ unsafe fn read_frame(buffer: *mut Buffer, format: VideoFormat) -> Result<Option<
     Ok(Some(ReceivedFrame {
         buffer,
         format,
-        // SAFETY: the offset is within the buffer.
         pixels: unsafe { memory.add(offset) },
         stride,
     }))
@@ -285,13 +259,10 @@ unsafe fn read_frame(buffer: *mut Buffer, format: VideoFormat) -> Result<Option<
 
 impl State {
     unsafe fn from_callback<'a>(data: *mut c_void) -> &'a Self {
-        // SAFETY: `connect` registered this pointer, and it lives as long as
-        // the stream.
         unsafe { &*data.cast::<Self>() }
     }
 
     fn send(&self, event: Event) {
-        // The receiver is only gone when the program is ending.
         let _ = self.events.send(event);
     }
 
@@ -321,7 +292,6 @@ unsafe extern "C" fn on_parameter_changed(data: *mut c_void, parameter: u32, val
     if parameter != pod::PARAM_FORMAT || value.is_null() {
         return;
     }
-    // SAFETY: a pod starts with the length of its body in bytes and its type.
     let body = unsafe { std::slice::from_raw_parts(value.add(2), *value as usize / 4) };
     let Some(format) = pod::parse_format(body) else {
         state.fail("the desktop chose an unknown video format".to_string());

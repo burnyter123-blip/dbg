@@ -1,6 +1,3 @@
-//! The monitors in the logical coordinates of the compositor. The portal gives
-//! the chosen monitor in the same space.
-
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -25,7 +22,6 @@ pub struct Place {
 
 #[derive(Clone, Debug, Default)]
 pub struct Output {
-    /// The name of the connector, such as `DP-1`.
     pub name: String,
     pub area: Place,
     pub transform: Transform,
@@ -33,14 +29,11 @@ pub struct Output {
 
 struct Outputs(Vec<Output>);
 
-/// The area that all monitors cover together.
 pub fn read_area() -> Result<Place> {
     let outputs = read_outputs(&Connection::connect_to_env()?)?;
     enclosing_area(&outputs).context("the compositor has no monitors")
 }
 
-/// The outputs of the desktop that is shown on monitors with these names. Empty
-/// on the text console and with an X server.
 pub fn find_layout(names: &[&str]) -> Vec<Output> {
     sockets()
         .into_iter()
@@ -52,7 +45,6 @@ pub fn find_layout(names: &[&str]) -> Vec<Output> {
         .unwrap_or_default()
 }
 
-/// Several people can be logged in. The one at the screen comes first.
 fn sockets() -> Vec<PathBuf> {
     let seat = std::fs::read_to_string("/run/systemd/seats/seat0").unwrap_or_default();
     let active = seat.lines().find_map(|line| line.strip_prefix("ACTIVE_UID=")?.parse::<u32>().ok());

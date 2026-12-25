@@ -8,9 +8,7 @@ description = "Core of the controller app: talks to the USB device over a byte l
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# MCP over HTTP on 127.0.0.1. Desktop only.
 http = ["dep:axum", "dep:futures-util", "dep:getrandom", "tokio/net"]
-# A device without hardware, with a real agent on this computer. Development only.
 simulator = ["dep:rdbg-agent"]
 
 [dependencies]

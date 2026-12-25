@@ -1,5 +1,3 @@
-//! File operations. All functions block; call them from `spawn_blocking`.
-
 use rdbg_proto::{DirEntry, FILE_CHUNK, FileStat, Request, Response};
 use sha2::{Digest, Sha256};
 use std::fs::{self, Metadata, OpenOptions};
@@ -7,7 +5,6 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
-/// Expand a leading `~` to the user's home directory.
 pub fn expand(path: &str) -> PathBuf {
     let home = || std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
     if path == "~" {
@@ -38,12 +35,10 @@ fn stat_of(meta: &Metadata, is_symlink: bool) -> FileStat {
 fn stat(path: &PathBuf) -> std::io::Result<FileStat> {
     let link = fs::symlink_metadata(path)?;
     let is_symlink = link.file_type().is_symlink();
-    // Follow the link for size and type; a dangling link reports itself.
     let meta = fs::metadata(path).unwrap_or(link);
     Ok(stat_of(&meta, is_symlink))
 }
 
-/// Handle one `Fs*` request.
 pub fn handle(req: Request) -> Result<Response, String> {
     let with_path = |path: &str, e: std::io::Error| format!("{path}: {e}");
     match req {

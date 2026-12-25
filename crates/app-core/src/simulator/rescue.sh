@@ -1,6 +1,4 @@
 #!/bin/bash
-# The rescue system of the simulated device: answers like the real tools, with
-# invented results, and touches nothing. Works under each of their names.
 here=$(dirname "$0")
 jobs=$here/jobs
 
@@ -163,7 +161,6 @@ check() {
     esac
 }
 
-# Like the real one, it counts only what was checked: 100 less the points.
 score() {
     local number=100 known=0 all=0 missing='' areas='' name size state cost module text
     while IFS='|' read -r name size state cost module text; do
@@ -229,7 +226,6 @@ clone_disk() {
 internal=("Example SSD" "512 GB, disk 1, serial number S4EVNX0" /dev/nvme0n1)
 outer=("Example USB SSD" "2 TB, disk 3 on USB, serial number 0123AB" /dev/sdc)
 
-# The pieces before the free end, with linux at the size of $1 bytes.
 pieces() {
     say piece nvme0n1p1 104857600 boot "FAT, 100 MB, starts the PC" 31 SYSTEM
     say piece nvme0n1p2 300000000000 windows "NTFS, 279 GB" 64 Windows
@@ -278,7 +274,6 @@ plan_clone() {
     say agree S4EVNX0-0123AB
 }
 
-# Every share is there. One called public needs no password, and "wrong" is wrong.
 open_share() {
     address=$1 user=$2 password=
     if [ -n "$3" ]; then
@@ -307,7 +302,6 @@ make_key() {
     key=$(mktemp -u "$here/key.XXXXXX") && mkfifo -m 600 "$key" && say key "$key"
 }
 
-# The one locked disk opens with any key but "wrong"; then its accounts appear.
 sim_unlock() {
     local device=$1 key=
     [ -z "$2" ] || { IFS= read -r -t 20 key <>"$2"; rm -f "$2"; }
@@ -367,8 +361,6 @@ mend() {
     say ready "Debian GNU/Linux 13 (trixie)"
 }
 
-# Reads and discards the new password, so the app's send does not wait, then
-# clears a Windows password or sets a Linux one. The password is used nowhere.
 reset_pw() {
     set -- $(cat "$jobs/password/args" 2>/dev/null)
     local system=$1 account=$2 pipe=$3 password=
@@ -393,7 +385,6 @@ work() {
     echo ended >"$jobs/$name/state"
     case $name in
         score | files | clone | repair | password | crashes) ;;
-        # Each check gives a new score, also if another one is just at it.
         *) while [[ $(start score) == running* ]]; do sleep .1; done ;;
     esac
 }

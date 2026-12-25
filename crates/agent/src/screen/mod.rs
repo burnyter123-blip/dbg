@@ -1,5 +1,3 @@
-//! Pictures of the screen, single or live, and the place of the pointer.
-
 #[cfg(unix)]
 mod helper;
 #[cfg(unix)]
@@ -18,39 +16,30 @@ use std::sync::mpsc as std_mpsc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-/// Readable text at a size the Bluetooth link can carry in a few seconds.
 const SCREENSHOT_QUALITY: u8 = 55;
-/// How often to look at a screen on which nothing moves.
 const IDLE_INTERVAL: Duration = Duration::from_millis(200);
-/// Without a confirmation for this long, look whether there is other work.
 const LONGEST_WAIT: Duration = Duration::from_millis(500);
 const HIDDEN: &str = "the PC shows a confirmation prompt or the lock screen, which programs \
     cannot see; the person at the PC has to answer it";
 
 enum Grab {
     New(Pixels),
-    /// The same as last time.
-    #[cfg_attr(all(windows, not(test)), expect(dead_code))]
+    #[cfg_attr(windows, expect(dead_code))]
     Same,
     #[cfg_attr(unix, expect(dead_code))]
     Hidden,
 }
 
-/// A way to see the screens of this desktop.
 trait Capture {
-    /// Get everything that a picture needs, even if the person at the PC has to
-    /// be asked for it.
     fn prepare(&mut self) -> Result<(), String> {
         Ok(())
     }
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String>;
-    /// `fresh` asks for the pixels even if they are the same as last time.
     fn grab(&mut self, screen: &ScreenInfo, area: Area, fresh: bool) -> Result<Grab, String>;
     fn pointer(&mut self, screen: &ScreenInfo) -> Option<(u32, u32)>;
     fn move_pointer(&mut self, screen: &ScreenInfo, x: u32, y: u32) -> Result<Response, String>;
 }
 
-/// Look at the desktop, without a question to the person at the PC.
 fn open() -> Result<Box<dyn Capture>, String> {
     #[cfg(windows)]
     {
@@ -71,7 +60,6 @@ enum Command {
     Confirmed { view: u32, seq: u32 },
 }
 
-/// Handles the screen requests of one connection on a thread of its own.
 pub struct Screen(std_mpsc::Sender<Command>);
 
 impl Screen {
@@ -116,14 +104,11 @@ struct Worker {
     commands: std_mpsc::Receiver<Command>,
     tx: mpsc::Sender<AgentMsg>,
     ui: UiSink,
-    /// Kept until the connection ends: on Wayland the person at the PC would be
-    /// asked again each time.
     capture: Option<Box<dyn Capture>>,
     view: Option<View>,
     screenshot: Vec<u8>,
 }
 
-/// The connection is gone.
 struct Closed;
 
 impl Worker {
@@ -203,7 +188,6 @@ impl Worker {
                 let size = fit(area, limit);
                 let picture = Picture { screen, area, size };
                 let now = Instant::now();
-                // What was learned about the link still holds.
                 let pace = match self.view.take() {
                     Some(old) => old.pace.restarted(frames_per_second),
                     None => {
@@ -257,13 +241,11 @@ impl Worker {
         }
     }
 
-    /// Send what has changed on the watched screen.
     fn look(&mut self) -> Result<(), Closed> {
         let (Some(view), Some(capture)) = (&mut self.view, &mut self.capture) else {
             return Ok(());
         };
         if view.pace.wait(Instant::now()).is_none() {
-            // The link is still busy; a confirmation may also be lost.
             return Ok(());
         }
         match view.look(capture.as_mut()) {
@@ -289,7 +271,6 @@ impl View {
             Some(looked) if is_quiet => {
                 wait.max((looked + IDLE_INTERVAL).saturating_duration_since(now))
             }
-            // Nothing was sent last time, so the pace does not hold it back.
             Some(looked) => {
                 wait.max((looked + self.pace.interval()).saturating_duration_since(now))
             }

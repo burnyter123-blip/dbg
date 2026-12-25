@@ -1,6 +1,3 @@
-//! The status window shown on Windows. Its parts are ordinary Windows controls,
-//! so that the keyboard and screen readers work; [`paint`] gives them the look.
-
 mod paint;
 
 use crate::Args;
@@ -25,29 +22,24 @@ use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, Result, w};
 
-/// What Windows makes of the Enter key.
 const ENTER: usize = IDOK.0 as usize;
 const ADMIN: usize = 10;
 const QUIT: usize = 11;
 const LOG: usize = 12;
-/// Texts: the status, the line below it, and the values of the card.
 const STATUS: usize = 20;
 const DETAIL: usize = 21;
 const COMPUTER: usize = 22;
 const RIGHTS: usize = 23;
 const WATCHED: usize = 24;
 
-/// STATIC controls that their parent draws.
 const SS_OWNERDRAW: u32 = 13;
 
 const WM_EVENTS: u32 = WM_APP;
 const TIMER: usize = 1;
-/// Lines the log keeps.
 const LOG_LINES: usize = 2000;
 
 const MARGIN: f32 = 16.0;
 const ROW: f32 = 44.0;
-/// The height of a line of the log at least.
 const ENTRY: f32 = 34.0;
 const SIZE: (f32, f32) = (540.0, 640.0);
 const SMALLEST: (f32, f32) = (460.0, 420.0);
@@ -80,7 +72,6 @@ struct Entry {
     time: String,
 }
 
-/// Where everything is, in units.
 struct Layout {
     width: f32,
     badge: Rect,
@@ -112,7 +103,6 @@ struct App {
     status: RefCell<Status>,
     watched: Cell<bool>,
     entries: RefCell<VecDeque<Entry>>,
-    /// The button under the pointer.
     hovered: Cell<HWND>,
     log_brush: Cell<HBRUSH>,
     started: Instant,
@@ -191,7 +181,6 @@ impl App {
         }
     }
 
-    /// The value of a row of the card, right of its name.
     fn value_area(&self, layout: &Layout, row: usize) -> Rect {
         let x = layout.card.x + 172.0;
         let right = if row == 2 && !self.elevated { layout.admin.x - 8.0 } else { layout.card.x + layout.card.w - 16.0 };
@@ -237,7 +226,6 @@ impl App {
         }
     }
 
-    /// Everything but the buttons and the log.
     fn draw_page(&self, canvas: &Canvas) {
         let (layout, theme, fonts) = (self.layout(), canvas.theme, canvas.fonts());
         self.draw_badge(canvas, layout.badge);
@@ -297,7 +285,6 @@ impl App {
             }
             Status::Searching | Status::Connecting => {
                 canvas.stroke(area, area.w / 2.0, theme.control_stroke, 3.0);
-                // A quarter of a ring stands still where nothing should move.
                 let turns = if self.animated.get() { self.started.elapsed().as_secs_f32() } else { 0.0 };
                 let length = 0.25 + if self.animated.get() { 0.15 * (turns * 2.0).sin() } else { 0.0 };
                 canvas.arc(area, turns * 0.7 % 1.0, length, theme.accent, 3.0);
@@ -306,7 +293,6 @@ impl App {
         }
     }
 
-    /// The log is opaque: Windows draws parts of it.
     fn log_color(&self) -> Color {
         let theme = self.painter.theme.get();
         mix(theme.card, theme.solid)
@@ -356,7 +342,6 @@ impl App {
         let scale = self.painter.scale.get();
         let width = self.entry_text_area(client(controls.log).right as f32 / scale).w;
         let height = self.painter.measure(&entry.text, self.entry_font(entry.kind), width);
-        // More is not possible in a list of Windows.
         (((height + 14.0).max(ENTRY) * scale).ceil() as u32).min(255)
     }
 
@@ -432,7 +417,6 @@ impl App {
                 RIGHTS => self.value_area(&layout, 1),
                 _ => Rect::new(layout.watched.x + 48.0, layout.watched.y + 4.0, layout.watched.w - 64.0, 40.0),
             };
-            // Leaves the lines of the card to the page.
             self.place(window, Rect::new(area.x, area.y + 2.0, area.w, area.h - 4.0), id != WATCHED || self.watched.get());
         }
         let (width, at_end) = (client(controls.log).right, self.log_at_end());
@@ -446,7 +430,6 @@ impl App {
         self.redraw();
     }
 
-    /// Lines break elsewhere when the width or the scale changes.
     fn measure_entries(&self) {
         let Some(controls) = self.controls.get() else { return };
         let at_end = self.log_at_end();
@@ -567,7 +550,6 @@ impl App {
         let _ = unsafe { RedrawWindow(Some(self.window), Some(&area), None, RDW_INVALIDATE | RDW_ALLCHILDREN) };
     }
 
-    /// Takes over the colours and the scale of Windows.
     fn dress(&self) {
         let theme = Theme::current();
         self.painter.theme.set(theme);
@@ -612,8 +594,6 @@ impl App {
         let admin = button("Restart as administrator", ADMIN)?;
         let list = LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL;
         let log = child(w!("LISTBOX"), "Activity", (WS_TABSTOP | WS_VSCROLL).0 | list as u32, LOG, WS_EX_LAYERED)?;
-        // Windows draws in it without opacity. Layered, it is opaque even in
-        // front of Mica.
         unsafe {
             let _ = SetLayeredWindowAttributes(log, COLORREF(0), 255, LWA_ALPHA);
             let _ = SetWindowSubclass(log, Some(control_proc), LOG, self as *const Self as usize);
@@ -626,7 +606,6 @@ impl App {
     fn command(&self, id: usize) {
         let Some(controls) = self.controls.get() else { return };
         match id {
-            // Enter arrives here from wherever the focus is.
             ENTER => match unsafe { GetFocus() } {
                 focus if focus == controls.quit => self.command(QUIT),
                 focus if focus == controls.admin => self.command(ADMIN),
@@ -745,7 +724,6 @@ impl App {
     }
 }
 
-/// The size of the window around a page of this size.
 fn outer_size(units: (f32, f32), dpi: u32) -> (i32, i32) {
     let pixels = |units: f32| (units * dpi as f32 / 96.0) as i32;
     let mut area = RECT { left: 0, top: 0, right: pixels(units.0), bottom: pixels(units.1) };
@@ -760,7 +738,6 @@ extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM)
         .unwrap_or_else(|| unsafe { DefWindowProcW(window, message, w, l) })
 }
 
-/// What the buttons and the log do beyond the ordinary.
 extern "system" fn control_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM, id: usize, app: usize) -> LRESULT {
     let app = unsafe { &*(app as *const App) };
     let repaint = || {
@@ -831,7 +808,6 @@ fn open(args: Args, elevated: bool) -> Result<&'static App> {
         )?;
         let dpi = GetDpiForWindow(window);
         painter.scale.set(dpi as f32 / 96.0);
-        // Lives as long as the program.
         let app: &'static App = Box::leak(Box::new(App {
             window,
             painter,
@@ -852,7 +828,6 @@ fn open(args: Args, elevated: bool) -> Result<&'static App> {
         app.dress();
         SetWindowLongPtrW(window, GWLP_USERDATA, app as *const App as isize);
 
-        // In the middle of the screen, and never larger than it.
         let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut screen);
         let (room, size) = (screen.rcWork, outer_size(SIZE, dpi));
@@ -869,8 +844,6 @@ fn open(args: Args, elevated: bool) -> Result<&'static App> {
 
 pub fn run(args: Args) {
     let elevated = platform::is_elevated();
-    // The person at the PC answers the prompt. Without the rights the agent
-    // still starts, and its window says so.
     let refused = args.admin && !elevated;
     if refused && platform::relaunch_elevated(&relaunch_args(&args)) {
         return;
@@ -888,8 +861,6 @@ pub fn run(args: Args) {
         app.log(Kind::Problem, "Administrator rights were not given; continuing without them");
     }
 
-    // Events travel from the connection's thread to the window through a queue;
-    // the message wakes the window.
     let sink: UiSink = {
         let (events, window) = (app.events.clone(), app.window.0 as usize);
         Arc::new(move |event| {
@@ -900,8 +871,6 @@ pub fn run(args: Args) {
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
         runtime.block_on(rdbg_agent::serial::run(serial, sink));
-        // The device was unplugged; the job object ends everything the agent
-        // started.
         std::process::exit(0);
     });
 
@@ -914,6 +883,5 @@ pub fn run(args: Args) {
             }
         }
     }
-    // Ends the connection's thread; the job object ends everything it started.
     std::process::exit(0);
 }

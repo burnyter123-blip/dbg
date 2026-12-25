@@ -1,5 +1,3 @@
-//! Screens through GDI, which works on every Windows and in virtual machines.
-
 use super::{Capture, Grab, HIDDEN};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;
@@ -21,13 +19,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, MONITORINFOF_PRIMARY, SetCursorPos,
 };
 
-/// Without this, Windows gives enlarged desktops in made-up pixels.
 pub fn use_real_pixels() {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE) };
 }
 
-/// Windows shows UAC prompts and the lock screen on a desktop of their own,
-/// which programs of the user may not open.
 fn is_hidden() -> bool {
     let desktop = unsafe { OpenInputDesktop(0, 0, DESKTOP_READOBJECTS) };
     if desktop.is_null() {
@@ -42,7 +37,6 @@ pub struct Desktop {
     canvas: Option<Canvas>,
 }
 
-/// Memory that GDI can draw into.
 struct Canvas {
     context: HDC,
     bitmap: HBITMAP,
@@ -58,7 +52,6 @@ impl Canvas {
         info.bmiHeader = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: width as i32,
-            // Negative: the first row is the top one.
             biHeight: -(height as i32),
             biPlanes: 1,
             biBitCount: 32,
@@ -161,7 +154,6 @@ impl Capture for Desktop {
             copied
         };
         if copied == 0 {
-            // It fails while Windows is switching to such a desktop.
             return Ok(Grab::Hidden);
         }
         let length = width as usize * height as usize * 4;
@@ -170,8 +162,6 @@ impl Capture for Desktop {
     }
 
     fn pointer(&mut self, screen: &ScreenInfo) -> Option<(u32, u32)> {
-        // Also while Windows hides it, for example after typing: this is where
-        // a click goes.
         let mut place = POINT { x: 0, y: 0 };
         if unsafe { GetCursorPos(&mut place) } == 0 {
             return None;

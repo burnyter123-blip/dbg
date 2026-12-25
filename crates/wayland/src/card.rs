@@ -1,6 +1,3 @@
-//! What a graphics card shows right now, as the kernel knows it. Only root may
-//! read the pictures of other programs.
-
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -28,10 +25,8 @@ pub struct Card {
     pub path: PathBuf,
 }
 
-/// A monitor that is switched on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monitor {
-    /// The name that compositors use too, such as `DP-1`.
     pub name: String,
     pub size: (u32, u32),
     crtc: crtc::Handle,
@@ -50,10 +45,8 @@ pub struct Image {
     pub planes: Vec<ImagePlane>,
 }
 
-/// An image on a monitor: the desktop, a video or the mouse cursor.
 pub struct Layer {
     pub image: Image,
-    /// The shown part of the image, in pixels.
     pub source: Rectangle,
     pub place: Rectangle,
     pub rotation: PlaneRotation,
@@ -77,18 +70,14 @@ impl Card {
             .open(path)
             .with_context(|| format!("opening {}", path.display()))?;
         let node = Node(file);
-        // Whoever opens a card first gets control over it. That belongs to the
-        // desktop; it fails if this program does not have it.
         let _ = node.release_master_lock();
         Ok(Self { node, path: path.to_owned() })
     }
 
-    /// Empty for a card without outputs, such as the second one of a laptop.
     pub fn monitors(&self) -> Result<Vec<Monitor>> {
         let Ok(resources) = self.node.resource_handles() else {
             return Ok(Vec::new());
         };
-        // Without these the kernel hides the cursor and the places of planes.
         for capability in [ClientCapability::UniversalPlanes, ClientCapability::Atomic] {
             self.node
                 .set_client_capability(capability, true)
@@ -134,7 +123,6 @@ impl Card {
             .collect()
     }
 
-    /// From the bottom to the top. Empty while the monitor is asleep.
     pub fn layers(&self, monitor: &Monitor) -> Result<Vec<Layer>> {
         let mut layers = Vec::new();
         for handle in self.node.plane_handles().context("reading the graphics card")? {
@@ -142,7 +130,6 @@ impl Card {
             if plane.crtc() != Some(monitor.crtc) {
                 continue;
             }
-            // The desktop may replace the image right now.
             let Some(image) = plane.framebuffer().and_then(|image| self.image(image).transpose()) else {
                 continue;
             };
@@ -155,7 +142,6 @@ impl Card {
     fn layer(&self, handle: plane::Handle, image: Image) -> Result<((u64, u64), Layer)> {
         let properties = self.properties(handle)?;
         let value = |name: &str| properties.get(name).copied().unwrap_or(0);
-        // Source places have 16 bits after the point, others may be negative.
         let fraction = |name: &str| value(name) as f64 / 65536.0;
         let kind = match value("type") {
             kind if kind == PlaneType::Primary as u64 => 0,
@@ -181,7 +167,6 @@ impl Card {
         Ok(((properties.get("zpos").copied().unwrap_or(kind), kind), layer))
     }
 
-    /// None if the image does not exist any more.
     fn image(&self, handle: framebuffer::Handle) -> Result<Option<Image>> {
         let info = match self.node.get_planar_framebuffer(handle) {
             Err(GetPlanarFramebufferError::Io(error)) if error.raw_os_error() == Some(libc::ENOENT) => {

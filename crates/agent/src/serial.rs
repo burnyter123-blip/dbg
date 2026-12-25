@@ -1,27 +1,18 @@
-//! Serial transport: reach the hub through the USB device's CDC port.
-
 use crate::{Kind, UiEvent, UiSink, conn};
 use anyhow::{Context, Result, bail};
 use std::time::Duration;
 use tokio_serial::{SerialPortBuilderExt, SerialPortType, SerialStream};
 
 const ESPRESSIF_VENDOR_ID: u16 = 0x303a;
-/// The debug port built into the ESP32-S3 itself. Development boards show it;
-/// the device's own firmware does not.
 const USB_JTAG_SERIAL_PRODUCT_ID: u16 = 0x1001;
-/// USB CDC ignores the baud rate, but opening a port requires one.
 const BAUD_RATE: u32 = 115_200;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SerialTarget {
-    /// Find the device by its USB vendor and product id.
     Detect,
-    /// "/dev/ttyACM0", "COM3", or a pseudo terminal.
     Path(String),
 }
 
-/// Serve the hub over the serial port, reconnecting when the link drops.
-/// Returns once a port that was in use is gone: the device was unplugged.
 pub async fn run(target: SerialTarget, ui: UiSink) {
     let mut opened: Option<String> = None;
     let mut waiting = false;
@@ -50,7 +41,6 @@ pub async fn run(target: SerialTarget, ui: UiSink) {
             }
             Err(e) => Err(e),
         };
-        // Nobody has connected to the device yet, which is no problem.
         waiting = result.as_ref().is_err_and(|e| e.is::<conn::NoHandshake>());
         if !waiting {
             let reason = match result {
@@ -68,9 +58,6 @@ fn open(path: &str) -> Result<SerialStream> {
     let mut port = tokio_serial::new(path, BAUD_RATE)
         .open_native_async()
         .with_context(|| format!("cannot open {path}"))?;
-    // DTR tells the device that the agent is there. Linux raises it by itself.
-    // `dtr_on_open` is no help: on Windows the port is opened twice, and the
-    // second time drops DTR again.
     #[cfg(windows)]
     tokio_serial::SerialPort::write_data_terminal_ready(&mut port, true)
         .with_context(|| format!("cannot signal the device on {path}"))?;

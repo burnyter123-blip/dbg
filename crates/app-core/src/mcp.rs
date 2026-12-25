@@ -1,5 +1,3 @@
-//! Minimal MCP server: the JSON-RPC messages, without their transport.
-
 use crate::Core;
 use crate::tools::{self, INSTRUCTIONS, Output};
 use serde_json::{Value, json};
@@ -11,18 +9,14 @@ use tokio::sync::oneshot;
 
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 
-/// A connection and a request id on it. Two connections can use the same ids.
 type CallKey = (String, String);
-/// `None` when the request was cancelled and must not be answered.
 pub type Reply = Pin<Box<dyn Future<Output = Option<Value>> + Send>>;
 
 pub struct Server {
     core: Arc<Core>,
-    /// Running tool calls. Dropping the sender cancels the call.
     running: Mutex<HashMap<CallKey, oneshot::Sender<()>>>,
 }
 
-/// Forgets the call when it ends in any way.
 struct Running {
     server: Arc<Server>,
     key: CallKey,
@@ -44,8 +38,6 @@ impl Server {
         Arc::new(Server { core, running: Mutex::default() })
     }
 
-    /// Take one message from `connection`. A request gives the future of its
-    /// reply; a notification is handled at once and gives `None`.
     pub fn accept(self: &Arc<Self>, connection: &str, message: Value) -> Option<Reply> {
         let method = message.get("method").and_then(Value::as_str).unwrap_or("");
         let params = message.get("params").cloned().unwrap_or(Value::Null);

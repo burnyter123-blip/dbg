@@ -1,19 +1,10 @@
-//! The systems a PC can run and how the agent is started on each of them.
-//! `catalog.json` is the one source for the app, Claude and the website.
-//!
-//! What a system needs depends on its desktop: the keys that open a run dialog
-//! or a terminal, and the command that is typed there.
-
 use crate::Core;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 const CATALOG: &str = include_str!("../catalog.json");
-/// The desktop of a system that has none.
 const CONSOLE: &str = "console";
-/// More than this is no answer to a search.
 const MAX_FOUND: usize = 12;
-/// Between the text and Enter. Run dialogs look for suggestions first.
 const SETTLE_MS: u64 = 1500;
 
 static ALL: LazyLock<Value> =
@@ -37,12 +28,9 @@ fn texts(value: &'static Value) -> impl Iterator<Item = &'static str> {
 
 pub struct Start {
     pub os: &'static str,
-    /// Null on a console, where somebody has to sign in first.
     pub steps: Value,
 }
 
-/// How to start the agent on `system`. Any desktop is allowed, because people
-/// install others; without one it is the usual one of the system.
 pub fn start(system: &str, desktop: Option<&str>, admin: bool) -> Result<Start, String> {
     let system = find("systems", system).ok_or_else(|| {
         format!("there is no system `{system}`; list_payloads finds the right id")
@@ -72,7 +60,6 @@ pub fn command_text(command: &str, admin: bool) -> String {
     text.replace("{admin}", if admin { " --admin" } else { "" })
 }
 
-/// Short, for a model: without a search only the ids, otherwise what fits.
 fn list(search: &str, chosen: &Value) -> Value {
     let words: Vec<String> = search.to_lowercase().split_whitespace().map(str::to_string).collect();
     if words.is_empty() {
@@ -120,7 +107,6 @@ impl Core {
         serde_json::to_string_pretty(&found).expect("JSON value")
     }
 
-    /// The operator says what the PC runs.
     pub(crate) async fn choose_system(&self, params: &Value) -> Result<(), String> {
         let system = params["system"].as_str().ok_or("missing `system`")?;
         let desktop = params["desktop"].as_str();
@@ -129,7 +115,6 @@ impl Core {
         self.set_mode(start.os).await
     }
 
-    /// The device shows the name of the system on its screen.
     async fn set_mode(&self, os: &str) -> Result<(), String> {
         if self.refresh_status().await?["os"] != os {
             self.device_request("set_mode", json!({"os": os})).await?;

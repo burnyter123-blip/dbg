@@ -1,5 +1,3 @@
-//! The tools that the agent carries out: definitions and implementations.
-
 use crate::client::{Client, SessionOutput, unexpected};
 use crate::hub::Hub;
 use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex, readable_errors};
@@ -182,8 +180,6 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
-// ---- argument helpers ----
-
 fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args.get(key)
         .and_then(Value::as_str)
@@ -210,9 +206,6 @@ fn session_arg(args: &Value) -> Result<u32, String> {
         .ok_or_else(|| "missing argument `session`".to_string())
 }
 
-// ---- implementations ----
-
-/// Run a tool. `Err` becomes an MCP tool error.
 pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String> {
     if name == "list_clients" {
         return list_clients(hub, args).await;
@@ -453,7 +446,6 @@ async fn write_all(
 ) -> Result<(), String> {
     let mut offset = 0u64;
     let mut chunks = data.chunks(FILE_CHUNK);
-    // An empty file still needs one request to create or truncate it.
     let mut chunk = chunks.next().unwrap_or(&[]);
     loop {
         client
@@ -515,7 +507,6 @@ async fn file_edit(client: &Client, args: &Value) -> Result<String, String> {
              e.g. PowerShell Get-Content/Set-Content"
         )
     })?;
-    // Windows files use CRLF; accept LF in the arguments.
     if !text.contains(&old) && text.contains("\r\n") && !old.contains('\r') {
         old = old.replace('\n', "\r\n");
         new = new.replace('\n', "\r\n");
@@ -613,7 +604,6 @@ async fn upload(client: &Client, args: &Value) -> Result<String, String> {
 async fn download(client: &Client, args: &Value) -> Result<String, String> {
     let remote = str_arg(args, "remote_path")?;
     let local = str_arg(args, "local_path")?;
-    // Fail early when the remote file is missing, before creating the local one.
     match client.request(Request::FsStat { path: remote.into() }).await? {
         Response::Stat(s) if s.is_dir => {
             return Err(format!("{remote} is a directory; archive it on the client first"));

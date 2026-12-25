@@ -1,22 +1,16 @@
-//! Chooses which tiles to send, and how sharp.
-
 use crate::{LEVELS, TILE, jpeg, packed};
 use rdbg_proto::{ScreenPart, Size};
 use std::time::{Duration, Instant};
 
-/// A tile that has not changed for this long is worth sending sharp.
 const STILL: Duration = Duration::from_millis(250);
-/// The last level costs the most and adds the least.
 const STILL_FOR_BEST: Duration = Duration::from_millis(1200);
 const SHARP: usize = LEVELS.len() - 2;
 const BEST: usize = LEVELS.len() - 1;
 
 #[derive(Clone, Copy)]
 struct Tile {
-    /// The level the hub has of the current content.
     sent: Option<usize>,
     changed: Instant,
-    /// Number of the update that last contained it.
     update: u64,
 }
 
@@ -25,7 +19,6 @@ pub struct Encoder {
     columns: usize,
     picture: Vec<u8>,
     tiles: Vec<Tile>,
-    /// Average bytes per tile and level so far.
     cost: [f64; LEVELS.len()],
     updates: u64,
 }
@@ -44,8 +37,6 @@ impl Encoder {
         }
     }
 
-    /// Take the newest picture: red, green and blue in the size of [`Self::new`].
-    /// Returns whether it differs from the last one.
     pub fn update(&mut self, picture: Vec<u8>, now: Instant) -> bool {
         assert_eq!(picture.len(), self.picture.len());
         let stride = self.size.width as usize * 3;
@@ -72,8 +63,6 @@ impl Encoder {
         differs
     }
 
-    /// The most useful tiles that fit into about `budget` bytes. Changes come
-    /// first, all of them if possible; sharper versions use what is left.
     pub fn encode(&mut self, budget: usize, now: Instant) -> Vec<ScreenPart> {
         self.updates += 1;
         let mut left = budget as f64;
@@ -85,7 +74,6 @@ impl Encoder {
                 .rev()
                 .find(|&level| self.cost[level] * count <= left)
                 .unwrap_or(0);
-            // Even the coarsest is too much for one update: take turns.
             let most = ((left * 1.5 / self.cost[level]) as usize).max(16);
             if changed.len() > most {
                 changed.sort_by_key(|&index| self.tiles[index].update);
@@ -111,7 +99,6 @@ impl Encoder {
         parts
     }
 
-    /// Whether the hub has everything in the best quality.
     pub fn is_finished(&self) -> bool {
         self.tiles.iter().all(|tile| tile.sent == Some(BEST))
     }
@@ -127,7 +114,6 @@ impl Encoder {
         let width = columns * side;
         let mut image = vec![0u8; width * rows * side * 3];
         for place in 0..columns * rows {
-            // Repeating the last tile fills the image at almost no cost.
             let tile = tiles[place.min(tiles.len() - 1)];
             let left = place % columns * side;
             let top = place / columns * side;
@@ -155,8 +141,6 @@ impl Encoder {
         bytes
     }
 
-    /// Average `scale` x `scale` pixels each. Pixels beyond the edge of the
-    /// picture repeat the last ones.
     fn shrink(&self, tile: usize, scale: usize, mut put: impl FnMut(usize, usize, [u8; 3])) {
         let (width, height) = (self.size.width as usize, self.size.height as usize);
         let left = tile % self.columns * TILE;

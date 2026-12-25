@@ -1,7 +1,3 @@
-//! Reads the screens from the kernel. This needs root and works with every
-//! desktop, on the login screen and on the text console. The desktop does not
-//! ask anybody: whoever is at the PC agreed by starting the agent as root.
-
 use std::cmp::Reverse;
 use std::io::{BufReader, Read, Write};
 
@@ -22,7 +18,6 @@ struct Screen {
 
 struct Source {
     card: Card,
-    /// None for drivers that only the processor draws for.
     gpu: Option<Gpu>,
 }
 
@@ -94,7 +89,6 @@ fn list(sources: &[Source], output: &mut impl Write) -> Result<Vec<Screen>> {
             found.push((card, monitor));
         }
     }
-    // Nobody says which one is the main one; most likely it is the largest.
     found.sort_by_key(|(_, monitor)| Reverse(monitor.size.0 * monitor.size.1));
     ensure!(!found.is_empty(), "no monitor of this PC is switched on");
     let names: Vec<&str> = found.iter().map(|(_, monitor)| monitor.name.as_str()).collect();

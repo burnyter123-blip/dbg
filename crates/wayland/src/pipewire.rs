@@ -1,8 +1,3 @@
-//! The part of libpipewire that is used here, opened at run time so that a PC
-//! without it gives an error message instead of a loader failure. All of it
-//! exists since PipeWire 0.3.48, and the structures are part of its stable
-//! binary interface.
-
 use std::ffi::{c_char, c_int, c_void};
 
 use anyhow::{Context, Result};
@@ -39,7 +34,6 @@ pub struct Dictionary {
     pub items: *const DictionaryItem,
 }
 
-/// `struct spa_hook`, filled in by the library.
 #[repr(C)]
 #[derive(Default)]
 pub struct Hook([usize; 6]);
@@ -77,7 +71,6 @@ pub struct Chunk {
     pub flags: i32,
 }
 
-/// `struct pw_stream_events`, version 0.
 #[repr(C)]
 pub struct StreamEvents {
     pub version: u32,
@@ -103,7 +96,6 @@ macro_rules! library_functions {
         impl PipeWire {
             pub fn load() -> Result<Self> {
                 let missing = "the PipeWire library of this PC cannot be used, so its Wayland screen cannot be read";
-                // SAFETY: the signatures below are those of the PipeWire headers.
                 unsafe {
                     let library = Library::new(LIBRARY_NAME).context(missing)?;
                     $(let $name = *library.get(stringify!($name)).context(missing)?;)*

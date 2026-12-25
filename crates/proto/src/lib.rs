@@ -1,10 +1,3 @@
-//! Wire protocol shared by the rdbg agent (client machine) and hub (in the app).
-//!
-//! Transport: any byte stream, such as the one through the USB device. The agent
-//! runs a Noise NN handshake as initiator. Afterwards both sides exchange
-//! postcard-encoded [`HubMsg`] / [`AgentMsg`] values in encrypted frames (see
-//! [`secure`]).
-
 pub mod secure;
 pub mod stall;
 
@@ -12,27 +5,20 @@ use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 2;
 
-/// Chunk size used for file transfers. The USB device's Bluetooth
-/// link carries about 25 to 60 KB/s and every other message waits for the chunk.
 pub const FILE_CHUNK: usize = 16 * 1024;
-/// Largest piece of command or shell output in one message, for the same reason.
 pub const OUTPUT_CHUNK: usize = 4 * 1024;
 
-/// Seconds between keepalive pings from the hub.
 pub const PING_INTERVAL_SECS: u64 = 5;
-/// A side that hears nothing for this long considers the link dead.
 pub const DEAD_AFTER_SECS: u64 = 20;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AgentInfo {
     pub hostname: String,
-    /// "windows" or "linux"
     pub os: String,
     pub os_version: String,
     pub arch: String,
     pub user: String,
     pub elevated: bool,
-    /// Shells that exist on the machine; the first one is the default.
     pub shells: Vec<String>,
     pub agent_version: String,
 }
@@ -43,28 +29,22 @@ pub enum Stream {
     Stderr,
 }
 
-/// Hub → agent.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum HubMsg {
     Hello { hostname: String, version: u32 },
     Req { id: u64, body: Request },
     Ping(u64),
-    /// The hub has shown update `seq` of live view `view`.
     ScreenAck { view: u32, seq: u32 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Request {
-    /// Run a command to completion. Output arrives as `AgentMsg::ExecOutput`
-    /// with the same id, followed by `Response::ExecExit`.
     Exec {
-        /// Empty string selects the default shell.
         shell: String,
         command: String,
         cwd: Option<String>,
         timeout_ms: u64,
     },
-    /// Kill the running `Exec` with request id `target`.
     Kill { target: u64 },
     SessionOpen {
         shell: String,
@@ -80,8 +60,6 @@ pub enum Request {
     SessionResize { session: u32, cols: u16, rows: u16 },
     SessionClose { session: u32 },
     FsRead { path: String, offset: u64, len: u32 },
-    /// `truncate` creates or empties the file before writing at `offset`.
-    /// `append` ignores `offset` and writes at the end.
     FsWrite {
         path: String,
         offset: u64,
@@ -95,15 +73,11 @@ pub enum Request {
     FsRemove { path: String, recursive: bool },
     FsMkdir { path: String },
     FsRename { from: String, to: String },
-    /// SHA-256 of a file.
     FsHash { path: String },
     ScreenList,
-    /// Take a picture and keep it for `ScreenshotRead`.
     Screenshot { screen: u32, area: Option<Area>, limit: Size },
     ScreenshotRead { offset: u32, len: u32 },
-    /// Start sending `AgentMsg::Screen`, instead of any earlier live view.
     ScreenStart {
-        /// Number of this live view, chosen by the hub.
         view: u32,
         screen: u32,
         area: Option<Area>,
@@ -111,7 +85,6 @@ pub enum Request {
         frames_per_second: u32,
     },
     ScreenStop,
-    /// Put the pointer on a pixel of a screen.
     PointerMove { screen: u32, x: u32, y: u32 },
 }
 
@@ -121,7 +94,6 @@ pub struct Size {
     pub height: u32,
 }
 
-/// Part of a screen, in its pixels.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Area {
     pub x: u32,
@@ -134,14 +106,12 @@ pub struct Area {
 pub struct ScreenInfo {
     pub index: u32,
     pub name: String,
-    /// Position on the desktop.
     pub x: i32,
     pub y: i32,
     pub size: Size,
     pub primary: bool,
 }
 
-/// What a picture shows, and its own size.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Picture {
     pub screen: ScreenInfo,
@@ -149,30 +119,23 @@ pub struct Picture {
     pub size: Size,
 }
 
-/// Changes of a live view.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ScreenUpdate {
     pub view: u32,
     pub seq: u32,
-    /// Position on the screen. `None` if it is elsewhere, unknown, or already
-    /// part of the picture.
     pub pointer: Option<(u32, u32)>,
-    /// The screen shows something no program may see, such as a UAC prompt.
     pub hidden: bool,
     pub parts: Vec<ScreenPart>,
 }
 
-/// Tiles of the same sharpness, see the crate `rdbg-screen`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ScreenPart {
     pub level: u8,
-    /// Runs of tiles in reading order: how many to skip, how many follow.
     pub tiles: Vec<(u16, u16)>,
     #[serde(with = "serde_bytes")]
     pub data: Vec<u8>,
 }
 
-/// Agent → hub.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum AgentMsg {
     Hello(AgentInfo),
@@ -191,7 +154,6 @@ pub enum AgentMsg {
     SessionExit { session: u32, code: Option<i32> },
     Pong(u64),
     Screen(ScreenUpdate),
-    /// Live view `view` ended by itself.
     ScreenEnded { view: u32, reason: String },
 }
 
@@ -209,12 +171,9 @@ pub enum Response {
     Stat(FileStat),
     Hash(#[serde(with = "serde_bytes")] Vec<u8>),
     Screens(Vec<ScreenInfo>),
-    /// A JPEG of `length` bytes is ready.
     Screenshot { picture: Picture, length: u32 },
     ScreenStarted(Picture),
     PointerMoved,
-    /// Programs may not move the pointer on this desktop. The USB device can:
-    /// this is the position on the whole desktop, from 0 to 32767.
     PointerByDevice { x: u16, y: u16 },
 }
 
@@ -223,7 +182,6 @@ pub struct FileStat {
     pub is_dir: bool,
     pub is_symlink: bool,
     pub size: u64,
-    /// Seconds since the Unix epoch.
     pub modified: Option<u64>,
     pub readonly: bool,
 }
@@ -234,7 +192,6 @@ pub struct DirEntry {
     pub stat: Option<FileStat>,
 }
 
-/// Best-effort name of this machine.
 pub fn hostname() -> String {
     if let Ok(h) = std::env::var("COMPUTERNAME")
         && !h.is_empty() {

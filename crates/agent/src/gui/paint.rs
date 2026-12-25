@@ -1,6 +1,3 @@
-//! Draws in the style of Fluent 2 (WinUI 3) with what Windows itself brings:
-//! Direct2D, DirectWrite, the Segoe fonts and the colours of the user.
-
 use std::cell::Cell;
 use std::ffi::c_void;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
@@ -17,7 +14,6 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
-/// Red, green, blue and opacity.
 pub type Color = D2D1_COLOR_F;
 
 const fn rgba(color: u32) -> Color {
@@ -29,12 +25,10 @@ const fn rgba(color: u32) -> Color {
     }
 }
 
-/// The names are those of the WinUI theme resources.
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub dark: bool,
     pub high_contrast: bool,
-    /// Behind everything where there is no Mica.
     pub solid: Color,
     pub text: Color,
     pub text_secondary: Color,
@@ -108,7 +102,6 @@ impl Theme {
         }
     }
 
-    /// The user's own colours, and no others.
     fn high_contrast() -> Self {
         let system = |index| {
             let color = unsafe { GetSysColor(index) };
@@ -166,7 +159,6 @@ fn registry_flag(name: PCWSTR, otherwise: bool) -> bool {
 }
 
 fn accent(dark: bool) -> Color {
-    // The shades WinUI uses for its accent on light and on dark.
     let shade = if dark { UIColorType::AccentLight2 } else { UIColorType::AccentDark1 };
     match UISettings::new().and_then(|settings| settings.GetColorValue(shade)) {
         Ok(color) => rgba(u32::from_be_bytes([color.R, color.G, color.B, 255])),
@@ -174,7 +166,6 @@ fn accent(dark: bool) -> Color {
     }
 }
 
-/// Whether the user wants things to move.
 pub fn animations() -> bool {
     let mut on = windows::core::BOOL(1);
     let _ = unsafe {
@@ -212,7 +203,6 @@ pub enum Align {
     Right,
 }
 
-/// The steps of the Fluent type ramp that the window uses.
 pub struct Fonts {
     pub caption: IDWriteTextFormat,
     pub body: IDWriteTextFormat,
@@ -230,7 +220,6 @@ pub struct Painter {
     round: ID2D1StrokeStyle,
     pub fonts: Fonts,
     pub theme: Cell<Theme>,
-    /// Pixels per unit.
     pub scale: Cell<f32>,
     pub mica: Cell<bool>,
 }
@@ -241,7 +230,6 @@ impl Painter {
             let d2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let target = d2d.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
-                // Remote desktops and virtual machines have no better one.
                 r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
                 pixelFormat: D2D1_PIXEL_FORMAT {
                     format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -273,8 +261,6 @@ impl Painter {
         }
     }
 
-    /// Draws `area` (in pixels) of a page whose corner is at `origin`, without
-    /// flicker and with its opacity, which lets Mica shine through.
     pub fn paint(&self, dc: HDC, area: RECT, origin: (i32, i32), draw: impl FnOnce(&Canvas)) -> Result<()> {
         let (width, height) = (area.right - area.left, area.bottom - area.top);
         if width <= 0 || height <= 0 {
@@ -351,7 +337,6 @@ impl Painter {
         }
     }
 
-    /// How high the text becomes in a column of this width.
     pub fn measure(&self, text: &str, font: &IDWriteTextFormat, width: f32) -> f32 {
         let mut size = DWRITE_TEXT_METRICS::default();
         match self.layout(text, font, width, 10_000.0, true) {
@@ -365,7 +350,6 @@ fn fonts(write: &IDWriteFactory) -> Result<Fonts> {
     unsafe {
         let mut installed = None;
         write.GetSystemFontCollection(&mut installed, false)?;
-        // Windows 10 has the older of each pair.
         let first = |names: [PCWSTR; 2]| {
             let (mut index, mut exists) = (0, windows::core::BOOL(0));
             let found = installed
@@ -401,7 +385,6 @@ fn fonts(write: &IDWriteFactory) -> Result<Fonts> {
     }
 }
 
-/// A page being drawn, in units of 1/96 inch.
 pub struct Canvas<'a> {
     painter: &'a Painter,
     brush: ID2D1SolidColorBrush,
@@ -423,7 +406,6 @@ impl Canvas<'_> {
         unsafe { self.painter.target.FillRoundedRectangle(&shape, self.color(color)) };
     }
 
-    /// A line of the given width just inside the area.
     pub fn stroke(&self, area: Rect, radius: f32, color: Color, width: f32) {
         let shape = D2D1_ROUNDED_RECT { rect: area.inset(width / 2.0).d2d(), radiusX: radius, radiusY: radius };
         unsafe { self.painter.target.DrawRoundedRectangle(&shape, self.color(color), width, None) };
@@ -457,12 +439,10 @@ impl Canvas<'_> {
         }
     }
 
-    /// One line in the middle of the height, with dots where it is too long.
     pub fn text(&self, text: &str, font: &IDWriteTextFormat, area: Rect, color: Color, align: Align) {
         self.place(self.painter.layout(text, font, area.w, area.h, false), area, color, align, true);
     }
 
-    /// As many lines as it takes, from the top.
     pub fn paragraph(&self, text: &str, font: &IDWriteTextFormat, area: Rect, color: Color) {
         self.place(self.painter.layout(text, font, area.w, area.h, true), area, color, Align::Left, false);
     }
@@ -475,7 +455,6 @@ impl Canvas<'_> {
         self.text(glyph.encode_utf8(&mut [0; 4]), &self.fonts().icon_large, area, color, Align::Center);
     }
 
-    /// Part of a circle, in turns from the top: the ring of something under way.
     pub fn arc(&self, area: Rect, from: f32, length: f32, color: Color, width: f32) {
         let radius = (area.w - width) / 2.0;
         let point = |turns: f32| {
@@ -507,13 +486,11 @@ impl Canvas<'_> {
     }
 }
 
-/// An opaque colour as GDI writes it.
 pub fn gdi_color(color: Color) -> COLORREF {
     let byte = |part: f32| (part * 255.0).round() as u32;
     COLORREF(byte(color.r) | byte(color.g) << 8 | byte(color.b) << 16)
 }
 
-/// The frame of the window: Mica, and a title bar in the same colours.
 pub fn dress(window: HWND, theme: &Theme) -> bool {
     use windows::Win32::Graphics::Dwm::*;
     use windows::Win32::UI::Controls::MARGINS;
@@ -523,7 +500,6 @@ pub fn dress(window: HWND, theme: &Theme) -> bool {
     set(DWMWA_USE_IMMERSIVE_DARK_MODE, theme.dark as i32);
     let wanted = !theme.high_contrast && registry_flag(w!("EnableTransparency"), true);
     let backdrop = if wanted { DWMSBT_MAINWINDOW } else { DWMSBT_NONE };
-    // Fails before Windows 11 22H2, which then keeps the plain colour.
     let mica = set(DWMWA_SYSTEMBACKDROP_TYPE, backdrop.0) && wanted;
     let all = if mica { -1 } else { 0 };
     let margins = MARGINS { cxLeftWidth: all, cxRightWidth: all, cyTopHeight: all, cyBottomHeight: all };

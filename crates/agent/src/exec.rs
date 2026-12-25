@@ -1,5 +1,3 @@
-//! One-shot command execution.
-
 use rdbg_proto::{AgentMsg, OUTPUT_CHUNK, Response, Stream};
 use std::path::Path;
 use std::process::Stdio;
@@ -9,14 +7,9 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-/// After the command has ended, its output is read until the pipe is empty.
-/// A background process it started can keep the pipe open and even keep
-/// writing, so both the waiting time and the amount are limited. Time spent
-/// sending over a slow link does not count.
 const DRAIN_WAIT: Duration = Duration::from_secs(2);
 const DRAIN_BYTES: usize = 128 * 1024;
 
-/// Find a program in PATH.
 fn find_in_path(name: &str) -> Option<std::path::PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
@@ -24,7 +17,6 @@ fn find_in_path(name: &str) -> Option<std::path::PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Shells present on this machine. The first one is the default.
 pub fn available_shells() -> Vec<String> {
     let mut shells = Vec::new();
     if cfg!(windows) {
@@ -46,7 +38,6 @@ pub fn available_shells() -> Vec<String> {
     shells
 }
 
-/// Resolve an empty or requested shell name to one that exists.
 pub fn pick_shell(requested: &str) -> Result<String, String> {
     let shells = available_shells();
     if requested.is_empty() {
@@ -63,8 +54,6 @@ pub fn pick_shell(requested: &str) -> Result<String, String> {
     }
 }
 
-/// PowerShell's -EncodedCommand wants base64 of the UTF-16LE script. Passing
-/// the script this way avoids every quoting problem.
 fn powershell_encoded(command: &str) -> Result<String, String> {
     use base64::Engine;
     let script = format!(
@@ -74,7 +63,6 @@ fn powershell_encoded(command: &str) -> Result<String, String> {
     );
     let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
     let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
-    // The Windows command line is limited to 32767 characters.
     if encoded.len() > 30000 {
         return Err("command too long for one call; write it to a .ps1 file with file_write \
                     and run that file"
@@ -103,8 +91,6 @@ fn build(shell: &str, command: &str) -> Result<Command, String> {
         #[cfg(windows)]
         "cmd" => {
             cmd = Command::new("cmd.exe");
-            // cmd has its own quoting rules, so the line is passed verbatim.
-            // chcp 65001 makes the output UTF-8 instead of the OEM code page.
             cmd.raw_arg(format!("/d /s /c \"chcp 65001>nul & {command}\""));
         }
         "bash" | "sh" => {
@@ -116,8 +102,6 @@ fn build(shell: &str, command: &str) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// Kills the process group if the task running the command is dropped (agent
-/// shutting down). On Windows the job object does this job.
 struct TreeGuard(Option<u32>);
 
 impl Drop for TreeGuard {
@@ -179,9 +163,6 @@ async fn pump<R: AsyncRead + Unpin>(
     }
 }
 
-/// Run `command` and stream its output to `tx`. The process and its children
-/// are killed on timeout, when `kill` fires, or when `kill`'s sender is
-/// dropped (connection lost).
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
     id: u64,
@@ -243,7 +224,6 @@ pub async fn run(
         }
     };
     if killed {
-        // Nobody reads the rest.
         out.abort();
         err.abort();
     } else {

@@ -1,9 +1,3 @@
-//! The controller side of the USB device: one [`Core`] per app.
-//!
-//! The app owns the Bluetooth connection and moves bytes between it and the
-//! core. The core runs the control channel, the encrypted agent protocol and
-//! the tools. `ffi` is the C interface for the Flutter app.
-
 mod activity;
 mod agent_tools;
 mod catalog;
@@ -45,18 +39,11 @@ pub enum Channel {
     Data,
 }
 
-/// What the core asks of the app.
 #[derive(Debug, Clone)]
 pub enum Outgoing {
-    /// Write to a characteristic with response, then call [`Core::written`].
-    /// There is at most one unfinished write per channel.
     Write { channel: Channel, id: u64, bytes: Vec<u8> },
-    /// (Re)subscribe to *data out*, then call [`Core::data_started`]. The
-    /// device then makes the agent start over.
     StartData,
-    /// Something for the UI.
     Event(Value),
-    /// The live view: red, green, blue and 255 for every pixel.
     Picture { width: u32, height: u32, rgba: Vec<u8> },
 }
 
@@ -70,11 +57,8 @@ pub struct Core {
     pipe: Pipe,
     activity: Activity,
     status: Mutex<Value>,
-    /// What the operator says the PC runs: `system` and `desktop`.
     chosen_system: Mutex<Value>,
-    /// Mouse buttons the device holds down on the client.
     buttons_held: AtomicU32,
-    /// Whether Claude may see the screen and use the pointer.
     screen_access: AtomicBool,
     seen: Mutex<Vec<Seen>>,
     watching: Mutex<Option<Watching>>,
@@ -83,7 +67,6 @@ pub struct Core {
 }
 
 impl Core {
-    /// Must be called inside a tokio runtime.
     pub fn new(sink: Sink) -> Arc<Core> {
         let hub = Arc::new(Hub::default());
         let data = Writer::new(Channel::Data, sink.clone());
@@ -105,8 +88,6 @@ impl Core {
         })
     }
 
-    /// The device is connected, paired and subscribed to *control*. `payload`
-    /// is the largest value one characteristic write can carry.
     pub fn link_up(self: &Arc<Self>, payload: usize) {
         self.control.up(payload);
         self.data.up(payload);
@@ -136,7 +117,6 @@ impl Core {
         self.data.written(id, success);
     }
 
-    /// Must be called inside the tokio runtime.
     pub fn received(self: &Arc<Self>, channel: Channel, bytes: &[u8]) {
         match channel {
             Channel::Data => self.pipe.send(PipeEvent::Bytes(bytes.to_vec())),
@@ -174,7 +154,6 @@ impl Core {
                     self.set_status(status);
                 }
                 if connected {
-                    // The PC may have ended the boot mode, which has no event.
                     let core = self.clone();
                     tokio::spawn(async move { core.refresh_status().await });
                 }
@@ -192,7 +171,6 @@ impl Core {
                     self.data.allow(bytes);
                 }
             }
-            // The reply to a request the device could not read has no id.
             None if event.get("error").is_some() => {
                 self.event(json!({"event": "device_problem", "message": event["error"]}));
             }
@@ -210,8 +188,6 @@ impl Core {
         Ok(status)
     }
 
-    /// Calls from the app's own UI. `call_tool` reaches the same tools as the
-    /// MCP server; the others return structured data that tools give as text.
     pub async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, String> {
         let text = |key: &str| {
             params
@@ -240,7 +216,6 @@ impl Core {
                     .collect();
                 Ok(json!({"text": output.text, "images": images}))
             }
-            // Keys and pointer movements of the operator. Too many for the log.
             "live_input" => self.inject_hid(&params).await.map(Value::from),
             "screens" | "screen_start" | "screen_stop" | "screen_pointer" | "set_screen_access" => {
                 self.screen_request(method, &params).await
@@ -255,7 +230,6 @@ impl Core {
             "share_open" => self.open_share(&params).await,
             "unlock_volume" => self.unlock_volume(&params).await,
             "reset_password" => self.reset_password(&params).await,
-            // The keystrokes of an action of the operator.
             "type_steps" => {
                 let work = self.type_steps(&params["steps"]);
                 self.activity
@@ -263,7 +237,6 @@ impl Core {
                     .await
                     .map(Value::from)
             }
-            // Its output arrives as events `lines` with the number `stream`.
             "follow_command" => {
                 let command = text("command")?;
                 let (stream, sink) = (number("stream")?, self.sink.clone());
@@ -335,7 +308,6 @@ impl Core {
                     .read_session(session, Duration::from_millis(60), wait)
                     .await?;
                 let mut text = clean_terminal(&out.data);
-                // More can follow on this line, for example after a prompt.
                 if out.data.ends_with(b" ") {
                     text.push(' ');
                 }
@@ -361,7 +333,6 @@ impl Core {
                 let port = u16::try_from(number("port")?).map_err(|_| "bad port".to_string())?;
                 let token = text("token")?;
                 let mut http = self.http.lock().await;
-                // The old one must be gone first: it can hold the same port.
                 if let Some(old) = http.take() {
                     old.stop().await;
                 }

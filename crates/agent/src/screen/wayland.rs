@@ -1,6 +1,3 @@
-//! The screen of a Wayland desktop that the person at the PC has chosen in the
-//! dialog of the desktop, through the helper program.
-
 use super::helper::{Helper, Place, middle_of, read_frame};
 use super::{Capture, Grab};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
@@ -12,13 +9,11 @@ pub fn is_running() -> bool {
 
 struct Sharing {
     helper: Helper,
-    /// The chosen screen on the desktop, and the whole desktop.
     place: Option<(Place, Place)>,
     newest: Pixels,
 }
 
 impl Sharing {
-    /// Waits for the answer of the person at the PC.
     fn start() -> Result<Sharing, String> {
         let mut helper = Helper::start(&[])?;
         let started = helper.receive_json(b'S')?;
@@ -31,7 +26,6 @@ impl Sharing {
         Ok(sharing)
     }
 
-    /// Get the newest picture. Returns whether it is another one.
     fn refresh(&mut self) -> Result<bool, String> {
         self.helper.send(b"f");
         match self.helper.receive()? {
@@ -62,7 +56,6 @@ impl Capture for Desktop {
         Ok(())
     }
 
-    /// The size is 0 x 0 until the person at the PC has chosen a screen.
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String> {
         let size = self.0.as_ref().map_or(Size { width: 0, height: 0 }, |sharing| Size {
             width: sharing.newest.width as u32,
@@ -91,7 +84,6 @@ impl Capture for Desktop {
         Ok(Grab::New(Pixels { width, height, bytes }))
     }
 
-    /// The desktop draws it into the picture.
     fn pointer(&mut self, _screen: &ScreenInfo) -> Option<(u32, u32)> {
         None
     }

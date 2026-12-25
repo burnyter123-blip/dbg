@@ -1,20 +1,3 @@
-//! Messages on stdout: `u8 kind | u32 LE length | payload`.
-//!
-//! - `S` sharing started, JSON
-//! - `F` frame: `u32 LE width | u32 LE height | BGRx pixels`
-//! - `N` nothing new since the last frame
-//! - `E` error text for the technician; the program ends
-//!
-//! Every byte `f` on stdin is answered with one `F` or `N`, the first one
-//! always with `F`: it waits for the desktop to send a picture.
-//!
-//! With `--root` the first message is `L`, a JSON list of the screens with the
-//! main one first, and the requests are:
-//!
-//! - `l` list the screens again
-//! - `g` `u32 LE screen | x | y | width | height`, answered with an `F` of that
-//!   part of the screen
-
 use std::io::{Result, Write};
 
 use serde_json::json;
@@ -22,7 +5,6 @@ use serde_json::json;
 use crate::desktop::Place;
 use crate::portal::Sharing;
 
-/// A part of a screen, in pixels.
 #[derive(Clone, Copy)]
 pub struct Area {
     pub x: u32,

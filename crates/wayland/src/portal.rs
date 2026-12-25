@@ -1,6 +1,3 @@
-//! The ScreenCast portal. The desktop asks the person at the PC which screen
-//! may be seen; without that answer there is no stream.
-
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::sync::mpsc::Sender;
@@ -45,8 +42,6 @@ impl Sharing {
     }
 }
 
-/// Runs on its own thread, because the answer can take minutes. Afterwards the
-/// thread watches for the desktop ending the session.
 pub fn ask_for_permission(events: Sender<Event>) {
     std::thread::spawn(move || {
         let (sharing, mut closed) = match start_sharing() {
@@ -152,9 +147,6 @@ impl Portal {
         desktop_proxy(&self.connection, path, interface)
     }
 
-    /// Portal methods answer with a signal on a request object, whose path is
-    /// known beforehand. Listening starts before the call so that no answer is
-    /// missed.
     fn request(
         &self,
         method: &str,

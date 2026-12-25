@@ -1,5 +1,3 @@
-//! One connected agent, seen from the hub.
-
 use crate::text::Capture;
 use anyhow::{Context, Result};
 use rdbg_proto::secure::{FrameReader, FrameWriter};
@@ -14,11 +12,8 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
-/// Session output kept on the hub until a tool call fetches it.
 const SESSION_BUFFER: usize = 2 * 1024 * 1024;
-/// Kept of each output stream of a command.
 const OUTPUT_LIMIT: usize = 40_000;
-/// A command that is only watched can run as long as the PC does.
 const LIVE_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 
 pub struct ExecCapture {
@@ -34,10 +29,8 @@ pub struct ExecResult {
 
 type Show = Box<dyn FnMut(&[u8]) + Send>;
 
-/// Where the output of a command goes.
 enum Output {
     Capture(ExecCapture),
-    /// Standard output as it arrives.
     Live(Show),
 }
 
@@ -48,7 +41,6 @@ struct Pending {
     output: Option<Output>,
 }
 
-/// Kills the command if its call is dropped (cancelled) before it ends.
 struct KillOnDrop<'a>(&'a Client, Option<u64>);
 
 impl Drop for KillOnDrop<'_> {
@@ -64,19 +56,16 @@ impl Drop for KillOnDrop<'_> {
 #[derive(Default)]
 struct SessionBuf {
     data: Vec<u8>,
-    /// Bytes thrown away because nobody read the output in time.
     dropped: usize,
     last_output: Option<Instant>,
     exited: Option<Option<i32>>,
 }
 
-/// What happens in a live view of the screen.
 pub enum ViewEvent {
     Update(ScreenUpdate),
     Ended(String),
 }
 
-/// Numbers and settings of a live view, see [`Client::watch`].
 pub struct View {
     pub number: u32,
     pub picture: Picture,
@@ -86,7 +75,6 @@ pub struct View {
 pub struct SessionOutput {
     pub data: Vec<u8>,
     pub dropped: usize,
-    /// `Some(code)` once the shell has ended.
     pub exited: Option<Option<i32>>,
 }
 
@@ -98,9 +86,7 @@ pub struct Client {
     next_id: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     sessions: Mutex<HashMap<u32, SessionBuf>>,
-    /// Ended sessions; late messages for them are ignored.
     ended: Mutex<HashSet<u32>>,
-    /// Live view: its number, and who gets the updates.
     view: Mutex<Option<(u32, mpsc::UnboundedSender<ViewEvent>)>>,
     next_view: AtomicU32,
 }
@@ -110,7 +96,6 @@ pub fn unexpected(response: Response) -> String {
 }
 
 impl Client {
-    /// Also gives the messages that [`Self::run`] sends.
     pub fn new(info: AgentInfo, session: String) -> (Arc<Client>, mpsc::Receiver<HubMsg>) {
         let (tx, messages) = mpsc::channel(64);
         let client = Arc::new(Client {
@@ -128,7 +113,6 @@ impl Client {
         (client, messages)
     }
 
-    /// Exchange messages with the agent until the link drops.
     pub async fn run<R, W>(
         &self,
         reader: FrameReader<R>,
@@ -145,7 +129,6 @@ impl Client {
                     break;
                 }
             }
-            // What the agent has sent before is still read.
             drop(messages);
             std::future::pending().await
         };
@@ -164,7 +147,6 @@ impl Client {
         }
     }
 
-    /// Nothing answers any more.
     pub fn fail_requests(&self) {
         self.pending.lock().unwrap().clear();
         *self.view.lock().unwrap() = None;
@@ -245,7 +227,6 @@ impl Client {
         Ok((id, rx))
     }
 
-    /// Send a request and wait for its response.
     pub async fn request(&self, body: Request) -> Result<Response, String> {
         let (id, rx) = self.send_request(body, None).await?;
         match tokio::time::timeout(Duration::from_secs(300), rx).await {
@@ -258,8 +239,6 @@ impl Client {
         }
     }
 
-    /// Run a command to completion. Dropping the returned future (tool call
-    /// cancelled) kills the command on the client.
     pub async fn exec(
         &self,
         shell: &str,
@@ -277,8 +256,6 @@ impl Client {
         Ok(ExecResult { code, timed_out, output })
     }
 
-    /// Run a command and pass on its standard output while it runs. Gives its
-    /// exit code. Dropping the returned future kills the command.
     pub async fn exec_live(
         &self,
         shell: &str,
@@ -306,8 +283,6 @@ impl Client {
         };
         let (id, rx) = self.send_request(body, Some(output)).await?;
         let mut guard = KillOnDrop(self, Some(id));
-        // The agent enforces the timeout. The extra time covers output that is
-        // still queued on a slow link.
         let reply = tokio::time::timeout(timeout + Duration::from_secs(60), rx).await;
         match reply {
             Ok(Ok((result, output))) => {
@@ -327,8 +302,6 @@ impl Client {
         }
     }
 
-    /// Watch a screen live. Replaces an earlier view. Every update must be
-    /// confirmed with [`Self::confirm`], or the agent stops sending.
     pub async fn watch(
         &self,
         screen: u32,
@@ -359,7 +332,6 @@ impl Client {
         self.request(Request::ScreenStop).await.map(|_| ())
     }
 
-    /// Take a picture. Gives what it shows, and a JPEG file.
     pub async fn screenshot(
         &self,
         screen: u32,
@@ -433,8 +405,6 @@ impl Client {
         ids
     }
 
-    /// Collect session output. Returns once output has arrived and then
-    /// paused for `idle`, when the shell ends, or after `timeout`.
     pub async fn read_session(
         &self,
         session: u32,

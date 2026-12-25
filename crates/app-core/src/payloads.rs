@@ -1,19 +1,12 @@
-//! What the device types, in steps: `{"keys": ["win", "r"]}`,
-//! `{"text": "..."}` and `{"delay": 500}`.
-
 use crate::Core;
 use serde_json::{Value, json};
 
-/// Limits of the firmware for one request.
 const MAX_STEPS: usize = 32;
 const MAX_DELAY_MS: u64 = 10_000;
-/// One request types for a few seconds at most, so that stopping works between
-/// two of them, and its JSON stays far below 4096 bytes.
 const MAX_REQUEST_MS: u64 = 5_000;
 const KEY_MS: u64 = 20;
 const TEXT_PIECE: usize = 200;
 
-/// Splits long texts and delays, and groups the steps into requests.
 fn requests(steps: &[Value]) -> Result<Vec<Vec<Value>>, String> {
     let mut pieces = Vec::new();
     for step in steps {
@@ -53,7 +46,6 @@ fn requests(steps: &[Value]) -> Result<Vec<Vec<Value>>, String> {
 }
 
 impl Core {
-    /// Type the steps on the PC's keyboard.
     pub(crate) async fn type_steps(&self, steps: &Value) -> Result<String, String> {
         let steps = steps.as_array().ok_or("steps must be a list")?;
         for request in requests(steps)? {

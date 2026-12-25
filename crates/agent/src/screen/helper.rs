@@ -1,7 +1,3 @@
-//! The program `rdbg-wayland`. This static program cannot load the libraries
-//! of the PC that a picture of the screen needs, so the helper does. It ends
-//! when its standard input is closed.
-
 use rdbg_proto::Response;
 use rdbg_screen::Pixels;
 use serde_json::Value;
@@ -9,7 +5,6 @@ use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-/// 8K, with four bytes per pixel.
 const LARGEST_MESSAGE: usize = 7680 * 4320 * 4 + 8;
 
 pub struct Helper {
@@ -27,7 +22,6 @@ impl Drop for Helper {
 
 fn path() -> Result<PathBuf, String> {
     let agent = std::env::current_exe().map_err(|e| format!("cannot find my own program: {e}"))?;
-    // On the USB drive programs need a name that ends in .com, see rdbg.sh.
     ["rdbg-wayland.com", "rdbg-wayland"]
         .map(|name| agent.with_file_name(name))
         .into_iter()
@@ -56,7 +50,6 @@ impl Helper {
 
     pub fn send(&mut self, request: &[u8]) {
         let requests = self.requests.as_mut().expect("open while in use");
-        // If the helper has ended, its last message says why.
         let _ = requests.write_all(request).and_then(|()| requests.flush());
     }
 
@@ -85,7 +78,6 @@ impl Helper {
     }
 }
 
-/// The payload of an `F` message.
 pub fn read_frame(mut payload: Vec<u8>) -> Result<Pixels, String> {
     let bad = || "bad picture from rdbg-wayland".to_string();
     let header: [u8; 8] = payload.get(..8).ok_or_else(bad)?.try_into().expect("8 bytes");
@@ -98,8 +90,7 @@ pub fn read_frame(mut payload: Vec<u8>) -> Result<Pixels, String> {
     Ok(Pixels { width, height, bytes: payload })
 }
 
-/// An area of the desktop, in the units of the compositor.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy)]
 pub struct Place {
     pub x: f64,
     pub y: f64,
@@ -118,8 +109,6 @@ impl Place {
         })
     }
 
-    /// Lets the dongle move the pointer to a point of this place, given from 0
-    /// to 1: desktops do not let programs do it.
     pub fn point_at(&self, desktop: &Place, (across, below): (f64, f64)) -> Response {
         let position = |point: f64, start: f64, length: f64, from: f64, whole: f64| {
             ((start + point * length - from) / whole * 32767.0).round().clamp(0.0, 32767.0) as u16
@@ -131,7 +120,6 @@ impl Place {
     }
 }
 
-/// The middle of a pixel, from 0 to 1.
 pub fn middle_of(pixel: u32, pixels: u32) -> f64 {
     (f64::from(pixel) + 0.5) / f64::from(pixels)
 }

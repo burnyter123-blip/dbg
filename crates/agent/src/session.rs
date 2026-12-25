@@ -1,5 +1,3 @@
-//! Persistent interactive shells running in a pseudo terminal.
-
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use rdbg_proto::{AgentMsg, OUTPUT_CHUNK};
 use std::collections::HashMap;
@@ -21,12 +19,9 @@ pub struct Sessions {
     next: AtomicU32,
 }
 
-/// The Windows console asks its terminal for the cursor position and shows
-/// nothing until it knows. A session starts on an empty screen.
 const CURSOR_QUERY: &[u8] = b"\x1b[6n";
 const CURSOR_AT_START: &[u8] = b"\x1b[1;1R";
 
-/// Remove the console's question from `output`. Returns whether it was there.
 fn take_cursor_query(output: &mut Vec<u8>) -> bool {
     let found = output.windows(CURSOR_QUERY.len()).position(|bytes| bytes == CURSOR_QUERY);
     if let Some(at) = found {
@@ -40,8 +35,6 @@ fn command_for(shell: &str) -> CommandBuilder {
     match shell {
         "powershell" | "pwsh" => {
             cmd = CommandBuilder::new(if shell == "pwsh" { "pwsh" } else { "powershell.exe" });
-            // PSReadLine redraws the input line constantly, which turns the
-            // captured output into noise. Plain console input is enough here.
             cmd.args([
                 "-NoLogo",
                 "-NoProfile",
@@ -63,7 +56,6 @@ fn command_for(shell: &str) -> CommandBuilder {
         }
     }
     if cfg!(unix) {
-        // Keeps programs from emitting colours and cursor movement.
         cmd.env("TERM", "dumb");
     }
     cmd
@@ -149,9 +141,7 @@ impl Sessions {
         let map = self.map.clone();
         std::thread::spawn(move || {
             let code = child.wait().ok().map(|s| s.exit_code() as i32);
-            // Dropping the master closes the terminal, which ends the reader.
             drop(map.lock().unwrap().remove(&session));
-            // Give the last output a moment to be sent before the exit notice.
             std::thread::sleep(Duration::from_millis(200));
             let _ = tx.blocking_send(AgentMsg::SessionExit { session, code });
         });

@@ -1,6 +1,3 @@
-//! The few SPA "plain old data" values that a video stream needs. Everything
-//! in them is a 32-bit word; every value is padded to 8 bytes.
-
 use crate::pipewire::{DATA_MEMORY_FILE, DATA_MEMORY_POINTER};
 
 const TYPE_ID: u32 = 3;
@@ -48,7 +45,6 @@ pub struct VideoFormat {
     pub red_first: bool,
 }
 
-/// `u64` because PipeWire reads these at 8-byte boundaries.
 pub type Pod = Vec<u64>;
 
 fn value(kind: u32, body: &[u32]) -> Vec<u32> {
@@ -83,12 +79,6 @@ fn object(kind: u32, parameter: u32, properties: &[(u32, Vec<u32>)]) -> Pod {
         .collect()
 }
 
-/// The formats in order of preference. Without a "modifier" property the
-/// compositor must use shared memory instead of graphics memory.
-///
-/// The limit saves the PC from copying more frames than anybody looks at. It is
-/// left out of the second offer, because wlroots portals announce an impossible
-/// range for monitors without a refresh rate.
 pub fn offered_formats() -> [Pod; 2] {
     let maximum_framerates = [MAXIMUM_FRAMES_PER_SECOND, 1, 1, 1, MAXIMUM_FRAMES_PER_SECOND, 1];
     let limit = (
@@ -99,7 +89,6 @@ pub fn offered_formats() -> [Pod; 2] {
 }
 
 fn offered_format(limit: Option<(u32, Vec<u32>)>) -> Pod {
-    // The first value of a choice is the preferred one.
     let formats = [VIDEO_BGRX, VIDEO_BGRX, VIDEO_BGRA, VIDEO_RGBX, VIDEO_RGBA];
     let sizes = [1920, 1080, 1, 1, 16384, 16384];
     let framerates = [0, 1, 0, 1, 1000, 1];
@@ -117,9 +106,6 @@ fn offered_format(limit: Option<(u32, Vec<u32>)>) -> Pod {
     object(TYPE_OBJECT_FORMAT, PARAM_ENUM_FORMAT, &properties)
 }
 
-/// One buffer is always held as the newest frame, and PipeWire 0.3.48 gives a
-/// recycled one back only with the next frame. The compositor needs a third, or
-/// it has none left for the last change on the screen.
 pub fn wanted_buffers() -> Pod {
     let data_types = (1 << DATA_MEMORY_FILE) | (1 << DATA_MEMORY_POINTER);
     object(
@@ -135,7 +121,6 @@ pub fn wanted_buffers() -> Pod {
     )
 }
 
-/// Reads a negotiated format, given as the words after the pod header.
 pub fn parse_format(body: &[u32]) -> Option<VideoFormat> {
     let mut format = None;
     let mut size = None;

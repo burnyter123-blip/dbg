@@ -1,19 +1,13 @@
-//! All screens of a PC, read from the kernel by the helper program. This works
-//! with every desktop and on the login screen, but only as root.
-
 use super::helper::{Helper, Place, middle_of, read_frame};
 use super::{Capture, Grab};
 use crate::platform::is_elevated;
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use serde_json::Value;
 
-/// Programs of root cannot take part in a Wayland desktop. An X server is
-/// better asked directly.
 pub fn is_needed() -> bool {
     is_elevated() && active_session_type().as_deref() != Some("x11")
 }
 
-/// What is on the monitors right now, according to systemd.
 fn active_session_type() -> Option<String> {
     let value = |path: String, key: &str| {
         let text = std::fs::read_to_string(path).ok()?;
@@ -23,10 +17,8 @@ fn active_session_type() -> Option<String> {
     value(format!("/run/systemd/sessions/{session}"), "TYPE")
 }
 
-#[derive(Debug, PartialEq)]
 struct Screens {
     list: Vec<ScreenInfo>,
-    /// Where each one is on the desktop, if that is known.
     places: Vec<Option<Place>>,
     desktop: Option<Place>,
 }
@@ -97,7 +89,6 @@ impl Capture for Desktop {
         }
     }
 
-    /// It is part of the picture.
     fn pointer(&mut self, _screen: &ScreenInfo) -> Option<(u32, u32)> {
         None
     }

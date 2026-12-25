@@ -1,11 +1,3 @@
-//! The data channel: runs the hub's side of the agent protocol over it.
-//!
-//! The byte pipe itself has no connections, so sessions are bounded by what
-//! else is known. A session starts with the first byte from the agent, which
-//! always speaks first. It ends when the device reports that the agent closed
-//! the port, or when the protocol fails; in the second case the agent may not
-//! know, and subscribing again makes the device tell it.
-
 use crate::client::Client;
 use crate::hub::Hub;
 use crate::writer::Writer;
@@ -18,20 +10,15 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-/// A waiting agent repeats its handshake every 11 s. Longer silence means it
-/// still believes in an old session.
 const SILENCE: Duration = Duration::from_secs(15);
 const RESTART_PAUSE: Duration = Duration::from_secs(1);
 
 pub enum PipeEvent {
     Up,
     Down,
-    /// *data out* is subscribed (again).
     Started,
     Bytes(Vec<u8>),
-    /// The agent has just opened the port, so what follows is a new session.
     Opened,
-    /// Whether the agent has the serial port open.
     Agent(bool),
 }
 
@@ -52,7 +39,6 @@ impl Pipe {
 #[derive(PartialEq)]
 enum State {
     Down,
-    /// Waiting for the app to subscribe; what arrives now is left over.
     Starting,
     Started,
 }
@@ -131,7 +117,6 @@ async fn run(
             Next::Event(PipeEvent::Agent(connected)) => {
                 agent = connected;
                 quiet_since = Instant::now();
-                // An agent that opens the port starts over by itself.
                 restart_at = None;
                 if !connected && let Some(session) = session.take() {
                     session.end().await;
@@ -214,7 +199,6 @@ async fn serve(
         _ = outbound => false,
         _ = announce => false,
     };
-    // Without its other end the hub ends the session and forgets the client.
     drop((from_hub, to_hub));
     if !ended {
         let _ = serving.await;

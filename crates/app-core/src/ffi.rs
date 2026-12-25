@@ -1,9 +1,3 @@
-//! C interface for the Flutter app.
-//!
-//! Everything the core has to say arrives through one callback, on any thread.
-//! The callback owns the bytes and returns them with [`rdbg_free`]. All other
-//! functions return immediately and may be called from any thread.
-
 use crate::{Channel, Core, Outgoing};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -11,23 +5,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::runtime::Runtime;
 
-/// `kind` is one of the `KIND_*` constants, `id` depends on it.
 pub type Callback = extern "C" fn(kind: u32, id: u64, bytes: *mut u8, length: usize);
 
-/// Write `bytes` to the *control* characteristic, then `rdbg_written(id)`.
 pub const KIND_WRITE_CONTROL: u32 = 1;
-/// Write `bytes` to *data in*, then `rdbg_written(id)` once the system has
-/// taken them.
 pub const KIND_WRITE_DATA: u32 = 2;
-/// (Re)subscribe to *data out*, then `rdbg_data_started`.
 pub const KIND_START_DATA: u32 = 3;
-/// `bytes` is a JSON event for the UI.
 pub const KIND_EVENT: u32 = 4;
-/// `bytes` is the JSON reply to request `id`: `{"ok": …}` or `{"error": "…"}`.
 pub const KIND_REPLY: u32 = 5;
-/// `bytes` is the newest picture of the live view, 4 bytes per pixel: red,
-/// green, blue, 255. `id` is its width in the upper and height in the lower
-/// half. The callback should return quickly.
 pub const KIND_PICTURE: u32 = 11;
 
 pub struct Handle {
@@ -50,8 +34,6 @@ fn runtime() -> Runtime {
         .expect("tokio runtime")
 }
 
-/// # Safety
-/// `bytes` and `length` must come from a callback, once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_free(bytes: *mut u8, length: usize) {
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(bytes, length)) });
@@ -91,18 +73,12 @@ pub extern "C" fn rdbg_core_new(callback: Callback) -> *mut Handle {
     }))
 }
 
-/// Stop everything. No callback comes after this returns.
-///
-/// # Safety
-/// `handle` must come from [`rdbg_core_new`] and not be used again.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_core_free(handle: *mut Handle) {
     let handle = unsafe { Box::from_raw(handle) };
     handle.runtime.shutdown_timeout(Duration::from_secs(2));
 }
 
-/// # Safety
-/// `handle` must be valid. The same holds for every function below.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_link_up(handle: *const Handle, payload: usize) {
     let handle = unsafe { &*handle };
@@ -110,31 +86,21 @@ pub unsafe extern "C" fn rdbg_link_up(handle: *const Handle, payload: usize) {
     handle.core.link_up(payload);
 }
 
-/// # Safety
-/// See [`rdbg_link_up`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_link_down(handle: *const Handle) {
     unsafe { &*handle }.core.link_down();
 }
 
-/// # Safety
-/// See [`rdbg_link_up`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_data_started(handle: *const Handle) {
     unsafe { &*handle }.core.data_started();
 }
 
-/// # Safety
-/// See [`rdbg_link_up`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_written(handle: *const Handle, id: u64, success: bool) {
     unsafe { &*handle }.core.written(id, success);
 }
 
-/// A notification: `data` selects *data out* instead of *control*.
-///
-/// # Safety
-/// `bytes` must point to `length` bytes. They are copied.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_received(
     handle: *const Handle,
@@ -149,11 +115,6 @@ pub unsafe extern "C" fn rdbg_received(
     handle.core.received(channel, &bytes);
 }
 
-/// Call [`Core::request`] with `{"method": …, "params": …}`. The reply comes as
-/// `KIND_REPLY` with the caller's `id`.
-///
-/// # Safety
-/// `json` must point to `length` bytes. They are copied.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_request(
     handle: *const Handle,
@@ -173,7 +134,6 @@ pub unsafe extern "C" fn rdbg_request(
             }
             Err(e) => Err(format!("bad request: {e}")),
         };
-        // Whoever takes the entry out answers.
         if requests.lock().unwrap().remove(&id).is_some() {
             reply(callback, id, result);
         }
@@ -189,10 +149,6 @@ fn reply(callback: Callback, id: u64, result: Result<Value, String>) {
     give(callback, KIND_REPLY, id, reply.to_string().into_bytes());
 }
 
-/// Stop a request. It is answered with an error.
-///
-/// # Safety
-/// See [`rdbg_link_up`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_cancel(handle: *const Handle, id: u64) {
     let handle = unsafe { &*handle };
@@ -203,11 +159,6 @@ pub unsafe extern "C" fn rdbg_cancel(handle: *const Handle, id: u64) {
     }
 }
 
-/// The tool list and instructions as JSON: `{"tools": […], "instructions": "…"}`.
-/// The caller owns the bytes and returns them with [`rdbg_free`].
-///
-/// # Safety
-/// `length` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_tools(_handle: *const Handle, length: *mut usize) -> *mut u8 {
     let tools = json!({
@@ -219,21 +170,15 @@ pub unsafe extern "C" fn rdbg_tools(_handle: *const Handle, length: *mut usize) 
     bytes.as_mut_ptr()
 }
 
-/// Only in builds with the simulator. The app offers it when these exist.
 #[cfg(feature = "simulator")]
 mod simulated {
     use super::*;
     use crate::simulator::{FromDevice, Options, Simulator};
 
-    /// Notification from *control*.
     pub const KIND_SIMULATED_CONTROL: u32 = 6;
-    /// Notification from *data out*.
     pub const KIND_SIMULATED_DATA: u32 = 7;
-    /// Write `id` has been answered.
     pub const KIND_SIMULATED_WRITTEN: u32 = 8;
-    /// `bytes` is a line of text about what the PC saw.
     pub const KIND_SIMULATED_LOG: u32 = 9;
-    /// The device ended the connection.
     pub const KIND_SIMULATED_CLOSED: u32 = 10;
 
     pub struct SimulatorHandle {
@@ -241,7 +186,6 @@ mod simulated {
         device: Arc<Simulator>,
     }
 
-    /// `bytes_per_second` 0 means unlimited.
     #[unsafe(no_mangle)]
     pub extern "C" fn rdbg_simulator_new(
         callback: Callback,
@@ -277,16 +221,12 @@ mod simulated {
         Box::into_raw(Box::new(SimulatorHandle { runtime, device }))
     }
 
-    /// # Safety
-    /// `handle` must come from [`rdbg_simulator_new`] and not be used again.
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn rdbg_simulator_free(handle: *mut SimulatorHandle) {
         let handle = unsafe { Box::from_raw(handle) };
         handle.runtime.shutdown_timeout(Duration::from_secs(2));
     }
 
-    /// # Safety
-    /// `handle` must be valid.
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn rdbg_simulator_subscribe_data(
         handle: *const SimulatorHandle,
@@ -295,8 +235,6 @@ mod simulated {
         unsafe { &*handle }.device.subscribe_data(subscribe);
     }
 
-    /// # Safety
-    /// `bytes` must point to `length` bytes. They are copied.
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn rdbg_simulator_write(
         handle: *const SimulatorHandle,

@@ -1,10 +1,3 @@
-//! Shares the screen of a Wayland desktop with the rdbg agent, after the
-//! person at the PC has agreed in the desktop's own permission dialog. With
-//! `--root` it reads all screens from the kernel instead.
-//!
-//! The agent is a static binary and cannot load the PipeWire library, so it
-//! starts this program and talks to it over stdin and stdout, see `protocol`.
-
 mod card;
 mod desktop;
 mod events;
@@ -36,8 +29,6 @@ const FORMAT_TIMEOUT: Duration = Duration::from_secs(10);
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
-    // `std::io::stdout` would split the pixels at every byte that looks like a
-    // line break.
     let output = std::io::stdout()
         .as_fd()
         .try_clone_to_owned()
@@ -59,7 +50,6 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// Like `{error:#}`, but without the causes that an error already mentions.
 fn describe(error: &anyhow::Error) -> String {
     let mut text = String::new();
     for cause in error.chain().map(ToString::to_string) {
@@ -73,7 +63,6 @@ fn describe(error: &anyhow::Error) -> String {
 }
 
 fn run(output: &mut impl Write) -> Result<()> {
-    // Before anybody is asked for permission.
     let pipewire = PipeWire::load()?;
 
     let (sender, events) = channel();
@@ -86,7 +75,6 @@ fn run(output: &mut impl Write) -> Result<()> {
 
     let mut sharing = loop {
         match inbox.next(None)? {
-            // The desktop closes the dialog when this program is gone.
             Event::InputClosed => return Ok(()),
             Event::PermissionAnswered(answer) => break answer?,
             _ => {}

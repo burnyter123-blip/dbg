@@ -1,24 +1,20 @@
-//! OS-specific pieces: elevation, killing process trees, cleanup on exit.
-
 #[cfg(windows)]
-pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[cfg(unix)]
 pub fn is_elevated() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
-/// Kill a process started by [`crate::exec`] together with its children.
 #[cfg(unix)]
-pub fn kill_tree(pid: u32) {
-    // Exec children are started as leaders of their own process group.
+pub(crate) fn kill_tree(pid: u32) {
     unsafe {
         libc::kill(-(pid as i32), libc::SIGKILL);
     }
 }
 
 #[cfg(windows)]
-pub fn kill_tree(pid: u32) {
+pub(crate) fn kill_tree(pid: u32) {
     use std::os::windows::process::CommandExt;
     let _ = std::process::Command::new("taskkill")
         .args(["/T", "/F", "/PID", &pid.to_string()])
@@ -55,8 +51,6 @@ pub fn is_elevated() -> bool {
     }
 }
 
-/// The job of [`kill_children_on_exit`]. Its handle is never closed: that
-/// happens when the process ends.
 #[cfg(windows)]
 static JOB: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 
@@ -79,9 +73,6 @@ fn limit_job(flags: u32) {
     }
 }
 
-/// Put this process into a job object that kills every member when the last
-/// handle closes. Children inherit the job, so everything the agent started
-/// dies with it, however it exits.
 #[cfg(windows)]
 pub fn kill_children_on_exit() {
     use windows_sys::Win32::System::JobObjects::{
@@ -99,8 +90,6 @@ pub fn kill_children_on_exit() {
     }
 }
 
-/// Start a second, elevated copy of this program (UAC prompt). Returns true
-/// when it was started; the caller should then exit.
 #[cfg(windows)]
 pub fn relaunch_elevated(args: &str) -> bool {
     use std::os::windows::ffi::OsStrExt;
@@ -116,7 +105,6 @@ pub fn relaunch_elevated(args: &str) -> bool {
     let exe = wide(exe.as_os_str());
     let verb = wide(std::ffi::OsStr::new("runas"));
     let args = wide(std::ffi::OsStr::new(args));
-    // The new copy counts as a child of this one, but has to outlive it.
     limit_job(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK);
     let result = unsafe {
         ShellExecuteW(

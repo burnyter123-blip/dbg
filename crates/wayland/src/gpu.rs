@@ -1,6 +1,3 @@
-//! Puts the layers of a monitor together on the graphics card that shows them.
-//! Only the card can read its own images: they are tiled and often compressed.
-
 use std::ffi::{CStr, c_char, c_void};
 use std::os::fd::AsRawFd;
 use std::path::Path;
@@ -20,7 +17,6 @@ const PLATFORM_DEVICE: egl::Enum = 0x313F;
 const DRM_DEVICE_FILE: egl::Int = 0x3233;
 const LINUX_DMA_BUF: egl::Enum = 0x3270;
 const LINUX_DRM_FOURCC: egl::Int = 0x3271;
-/// Descriptor, offset, pitch and the halves of the modifier, for each plane.
 const PLANE_ATTRIBUTES: [[egl::Int; 5]; 4] = [
     [0x3272, 0x3273, 0x3274, 0x3443, 0x3444],
     [0x3275, 0x3276, 0x3277, 0x3445, 0x3446],
@@ -46,7 +42,6 @@ void main() {
     gl_Position = vec4(place, 0.0, 1.0);
 }";
 
-/// The agent wants blue first.
 const FRAGMENT_SHADER: &str = "
 #extension GL_OES_EGL_image_external : require
 precision highp float;
@@ -57,7 +52,6 @@ void main() {
 }";
 
 pub struct Gpu {
-    // Dropped last: it contains the library.
     display: egl::Display,
     gl: glow::Context,
     create_image: CreateImage,
@@ -68,20 +62,15 @@ pub struct Gpu {
     egl: Egl,
 }
 
-/// # Safety
-/// `F` has to be the type of the function.
 unsafe fn function<F: Copy>(egl: &Egl, name: &str) -> Result<F> {
     let address = egl
         .get_proc_address(name)
         .with_context(|| format!("the graphics driver has no {name}"))?;
     assert_eq!(size_of::<F>(), size_of_val(&address));
-    // SAFETY: both are function pointers.
     Ok(unsafe { std::mem::transmute_copy(&address) })
 }
 
 fn find_display(egl: &Egl, card: &Path) -> Result<egl::Display> {
-    // SAFETY: the types are those of EGL_EXT_device_enumeration,
-    // EGL_EXT_device_query and EGL_EXT_platform_base.
     unsafe {
         let query_devices: QueryDevices = function(egl, "eglQueryDevicesEXT")?;
         let query_string: QueryDeviceString = function(egl, "eglQueryDeviceStringEXT")?;
@@ -100,7 +89,6 @@ fn find_display(egl: &Egl, card: &Path) -> Result<egl::Display> {
                 !file.is_null() && Path::new(&*CStr::from_ptr(file).to_string_lossy()) == card
             })
             .with_context(|| format!("no graphics driver for {}", card.display()))?;
-        // An unknown string is an error that would be found later.
         egl.get_error();
         let display = get_display(PLATFORM_DEVICE, device, null());
         ensure!(!display.is_null(), "the graphics driver does not work without a desktop");
@@ -110,7 +98,6 @@ fn find_display(egl: &Egl, card: &Path) -> Result<egl::Display> {
 
 impl Gpu {
     pub fn open(card: &Path) -> Result<Self> {
-        // SAFETY: runs the initialization of the graphics library of this PC.
         let egl = unsafe { Egl::load_required() }
             .map_err(|error| anyhow::anyhow!("{error}"))
             .context("loading the graphics driver")?;
@@ -124,8 +111,6 @@ impl Gpu {
         let context =
             egl.create_context(display, config, None, &[egl::CONTEXT_CLIENT_VERSION, 2, egl::NONE])?;
         egl.make_current(display, None, None, Some(context))?;
-        // SAFETY: the context stays current on this thread. The types are those
-        // of EGL_KHR_image_base and GL_OES_EGL_image.
         unsafe {
             let gl = glow::Context::from_loader_function(|name| {
                 egl.get_proc_address(name).map_or(null(), |address| address as *const c_void)
@@ -152,12 +137,10 @@ impl Gpu {
         area: Area,
         frame: &mut Frame,
     ) -> Result<()> {
-        // SAFETY: the context is current, and `pixels` has room for the area.
         unsafe {
             self.resize(area.width, area.height)?;
             self.gl.clear(glow::COLOR_BUFFER_BIT);
             for (index, layer) in layers.iter().enumerate() {
-                // The lowest one has nothing below, whatever its alpha says.
                 if index == 0 {
                     self.gl.disable(glow::BLEND);
                 } else {
@@ -260,7 +243,6 @@ impl Drop for Gpu {
     }
 }
 
-/// Everything that stays the same for all pictures.
 unsafe fn prepare(gl: &glow::Context) -> Result<glow::Texture, String> {
     unsafe {
         let program = gl.create_program()?;
@@ -287,14 +269,12 @@ unsafe fn prepare(gl: &glow::Context) -> Result<glow::Texture, String> {
             gl.vertex_attrib_pointer_f32(attribute, 2, glow::FLOAT, false, 16, attribute as i32 * 8);
         }
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(gl.create_framebuffer()?));
-        // Colours of planes are already multiplied with their alpha.
         gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
         gl.clear_color(0.0, 0.0, 0.0, 1.0);
         gl.create_texture()
     }
 }
 
-/// Place in the picture and in the image, for each corner.
 fn vertices(layer: &Layer, corners: &Corners, area: Area) -> [f32; 16] {
     let Corners { origin, right, down } = *corners;
     let opposite = (right.0 + down.0 - origin.0, right.1 + down.1 - origin.1);
@@ -302,7 +282,6 @@ fn vertices(layer: &Layer, corners: &Corners, area: Area) -> [f32; 16] {
     let points = [(origin, 0.0, 0.0), (right, 1.0, 0.0), (down, 0.0, 1.0), (opposite, 1.0, 1.0)];
     for (vertex, ((x, y), across, below)) in vertices.as_chunks_mut::<4>().0.iter_mut().zip(points) {
         let (width, height) = (f64::from(layer.image.size.0), f64::from(layer.image.size.1));
-        // The first row that is read is the one at -1.
         vertex[0] = ((x - f64::from(area.x)) / f64::from(area.width) * 2.0 - 1.0) as f32;
         vertex[1] = ((y - f64::from(area.y)) / f64::from(area.height) * 2.0 - 1.0) as f32;
         vertex[2] = ((layer.source.x + across * layer.source.width) / width) as f32;

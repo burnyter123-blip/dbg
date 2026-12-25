@@ -1,5 +1,3 @@
-//! JPEG images with and without their headers.
-
 use jpeg_encoder::{ColorType, Encoder, EncodingError, SamplingFactor};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
@@ -24,12 +22,10 @@ fn encode_with(
     Ok(out)
 }
 
-/// A complete JPEG file.
 pub fn encode(rgb: &[u8], width: usize, height: usize, quality: u8) -> Result<Vec<u8>, String> {
     encode_with(rgb, width, height, quality, true).map_err(|e| format!("cannot encode the picture: {e}"))
 }
 
-/// Where the compressed pixels start: after the "start of scan" segment.
 fn header_length(jpeg: &[u8]) -> usize {
     let mut at = 2;
     loop {
@@ -41,7 +37,6 @@ fn header_length(jpeg: &[u8]) -> usize {
     }
 }
 
-/// Only the compressed pixels.
 pub fn encode_bare(
     rgb: &[u8],
     width: usize,
@@ -56,7 +51,6 @@ pub fn encode_bare(
     jpeg
 }
 
-/// Undo [`encode_bare`]. Gives red, green and blue.
 pub fn decode_bare(
     data: &[u8],
     width: usize,
@@ -64,7 +58,6 @@ pub fn decode_bare(
     quality: u8,
     halved_colour: bool,
 ) -> Result<Vec<u8>, String> {
-    // The headers depend on the settings and the size, not on the pixels.
     let mut jpeg = encode_with(&vec![0; width * height * 3], width, height, quality, halved_colour)
         .map_err(|e| e.to_string())?;
     jpeg.truncate(header_length(&jpeg));

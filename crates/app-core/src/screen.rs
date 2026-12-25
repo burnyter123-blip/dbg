@@ -1,6 +1,3 @@
-//! The client's screen: the live view of the operator, and the tools with
-//! which Claude looks and points.
-
 use crate::client::{Client, View, ViewEvent, unexpected};
 use crate::tools::{Image, Output};
 use crate::{Core, Outgoing, Sink};
@@ -16,18 +13,14 @@ use tokio::task::AbortHandle;
 const LEFT: u32 = 1;
 const RIGHT: u32 = 2;
 const MIDDLE: u32 = 4;
-/// Buttons whose state on the client is not certain.
 const UNKNOWN: u32 = u32::MAX;
-/// How long a button is down in a click. Programs miss shorter ones.
 const PRESS: Duration = Duration::from_millis(40);
 
 const NO_ACCESS: &str = "The technician has not allowed the assistant to see the screen and \
     use the pointer. They can allow it in the settings of the app; ask them if you need it.";
 
-/// The last picture a source has seen. Its coordinates refer to that.
 pub(crate) struct Seen {
     source: String,
-    /// Another session is maybe another PC.
     session: String,
     picture: Picture,
 }
@@ -72,7 +65,6 @@ fn describe(screen: &ScreenInfo) -> Value {
     })
 }
 
-/// The screen pixel in the middle of a pixel of `picture`.
 fn on_screen(picture: &Picture, x: u32, y: u32) -> Result<(u32, u32), String> {
     let Picture { area, size, .. } = picture;
     if x >= size.width || y >= size.height {
@@ -151,7 +143,6 @@ impl Core {
         }
     }
 
-    /// Requests of the app's own UI.
     pub(crate) async fn screen_request(
         &self,
         method: &str,
@@ -201,8 +192,6 @@ impl Core {
         }
     }
 
-    /// Put the pointer on a pixel of a screen. The agent knows the exact place;
-    /// the buttons are always those of the USB mouse, which every program takes.
     async fn point(
         &self,
         screen: u32,
@@ -225,10 +214,8 @@ impl Core {
         }
     }
 
-    /// Send a report of the USB mouse or pointer, and remember its buttons.
     pub(crate) async fn press(&self, kind: &str, report: Value) -> Result<(), String> {
         let buttons = report.get("buttons").and_then(Value::as_u64).unwrap_or(0);
-        // Before sending: a call that is stopped may still arrive.
         self.buttons_held.store(UNKNOWN, Ordering::SeqCst);
         self.device_request("inject_hid", json!({kind: report})).await?;
         self.buttons_held.store(buttons as u32, Ordering::SeqCst);
@@ -330,7 +317,6 @@ impl Core {
                 let end = on_screen(&seen, number(arguments, "to_x")?, number(arguments, "to_y")?)?;
                 self.point(screen, place, 0, 0).await?;
                 self.point(screen, place, LEFT, 0).await?;
-                // Programs recognise a drag by the movement in between.
                 for step in 1..=4 {
                     let along = |from: u32, to: u32| {
                         (i64::from(from) + (i64::from(to) - i64::from(from)) * step / 4) as u32
@@ -354,7 +340,6 @@ impl Core {
     }
 }
 
-/// A running live view. Dropping it stops the pictures.
 pub(crate) struct Watching(AbortHandle);
 
 impl Drop for Watching {
@@ -363,7 +348,6 @@ impl Drop for Watching {
     }
 }
 
-/// What is reported next to the pictures.
 #[derive(Default)]
 struct Report {
     pointer: Option<(u32, u32)>,
@@ -390,7 +374,6 @@ async fn show(client: Arc<Client>, mut view: View, mut decoder: Decoder, sink: S
             Err(_) => None,
         };
         let mut changed = false;
-        // What has piled up is worth one picture only.
         while let Some(ScreenUpdate { seq, pointer, hidden, parts, .. }) = next.take() {
             for part in &parts {
                 if let Err(problem) = decoder.apply(part) {

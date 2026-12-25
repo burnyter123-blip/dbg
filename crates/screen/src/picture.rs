@@ -1,16 +1,11 @@
-//! Scaling of captured pixels.
-
 use rdbg_proto::{Area, Size};
 
-/// Captured pixels: blue, green, red and an unused byte.
 pub struct Pixels {
     pub width: usize,
     pub height: usize,
     pub bytes: Vec<u8>,
 }
 
-/// The largest size with the proportions of `area` that fits into `limit`,
-/// never larger than `area` itself.
 pub fn fit(area: Area, limit: Size) -> Size {
     let (width, height) = (u64::from(area.width), u64::from(area.height));
     let (most_wide, most_high) = (u64::from(limit.width.max(1)), u64::from(limit.height.max(1)));
@@ -25,8 +20,6 @@ pub fn fit(area: Area, limit: Size) -> Size {
     Size { width: wide.max(1) as u32, height: high.max(1) as u32 }
 }
 
-/// Which source pixels one target pixel covers, and how much of the first and
-/// last, in 256ths.
 struct Cover {
     first: usize,
     weights: Vec<u32>,
@@ -46,8 +39,6 @@ fn covers(length: usize, target: usize) -> Vec<Cover> {
         .collect()
 }
 
-/// `pixels` as red, green and blue in the given size. Every source
-/// pixel counts, so thin lines and small text stay visible.
 pub fn scale(pixels: &Pixels, size: Size) -> Vec<u8> {
     let (width, height) = (size.width as usize, size.height as usize);
     let mut out = vec![0u8; width * height * 3];
@@ -78,7 +69,6 @@ pub fn scale(pixels: &Pixels, size: Size) -> Vec<u8> {
                     colour[2] += u32::from(from[0]) * weight;
                 }
                 for (sum, colour) in sum.iter_mut().zip(colour) {
-                    // Four extra bits against rounding errors.
                     *sum += colour * 16 / total * row_weight;
                 }
             }

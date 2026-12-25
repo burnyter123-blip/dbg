@@ -1,20 +1,9 @@
-//! A PC without a desktop: the operator signs in on a text console and the
-//! device types it. Requests of the app only, never tools: Claude and MCP
-//! clients can neither call this nor see any of it.
-//!
-//! The password is a parameter of one request. It is not kept, and it is in no
-//! event, no result and no error.
-
 use crate::{Core, catalog};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// Differs between the keyboard layouts, and does nothing at a login prompt or
-/// in a shell as long as nobody presses Enter.
-pub const PROBE: &str = "yz/";
-/// logind starts the login prompt when the console is opened.
+const PROBE: &str = "yz/";
 const CONSOLE_OPENS: Duration = Duration::from_millis(2000);
-/// What is typed before the PC asks for the password would be readable.
 const PASSWORD_PROMPT: Duration = Duration::from_millis(3000);
 const SIGNING_IN: Duration = Duration::from_millis(5000);
 const PAUSE: Duration = Duration::from_millis(300);
@@ -36,7 +25,6 @@ fn field<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
 
 impl Core {
     pub(crate) async fn console_request(&self, method: &str, params: &Value) -> Result<Value, String> {
-        // What the activity list may show, picked one by one.
         let shown: Value = ["console", "user"]
             .into_iter()
             .filter_map(|key| Some((key.to_string(), params.get(key)?.clone())))
@@ -64,16 +52,12 @@ impl Core {
         self.press_keys(&["enter"]).await
     }
 
-    /// Shows console `console` with the probe at its login prompt. `again` ends
-    /// what an earlier try has left there: a prompt for a password would take
-    /// the user name, and the next login prompt would show the password.
     async fn console_open(&self, params: &Value) -> Result<(), String> {
         let console = params["console"].as_u64().filter(|n| (1..=LAST_CONSOLE).contains(n));
         let console = console.ok_or("bad `console`")?;
         self.press_keys(&["ctrl", "alt", &format!("f{console}")]).await?;
         tokio::time::sleep(CONSOLE_OPENS).await;
         if params["again"] == true {
-            // First sudo or login, then the pause in which its error is shown.
             for _ in 0..2 {
                 self.press_keys(&["ctrl", "c"]).await?;
                 tokio::time::sleep(CONSOLE_OPENS).await;
@@ -101,7 +85,6 @@ impl Core {
     async fn type_password(&self, password: &str) -> Result<(), String> {
         check(password, "password")?;
         self.type_line(password).await.map_err(|problem| {
-            // The device names the character that its layout does not have.
             if problem.contains("U+") {
                 "the keyboard layout lacks a character of the password".to_string()
             } else {

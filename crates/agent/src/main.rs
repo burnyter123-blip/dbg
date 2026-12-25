@@ -9,7 +9,6 @@ use rdbg_agent::{UiEvent, UiSink};
 
 struct Args {
     serial: SerialTarget,
-    /// Ask for administrator rights first.
     #[cfg(windows)]
     admin: bool,
 }
@@ -31,13 +30,10 @@ fn parse_args() -> Args {
                     None => SerialTarget::Detect,
                 };
             }
-            // Administrator rights are requested through programs that do not
-            // pass these variables on.
             #[cfg(unix)]
             "--display" | "--xauthority" => {
                 let name = if arg == "--display" { "DISPLAY" } else { "XAUTHORITY" };
                 if let Some(value) = it.next() {
-                    // Safe: there is only one thread yet.
                     unsafe { std::env::set_var(name, value) };
                 }
             }
@@ -87,7 +83,6 @@ fn run_console(args: Args) {
             _ = tokio::signal::ctrl_c() => eprintln!("Quit."),
         }
     });
-    // Dropping the runtime drops every running command, which kills it.
     drop(runtime);
 }
 

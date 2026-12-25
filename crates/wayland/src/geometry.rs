@@ -1,5 +1,3 @@
-//! Where the pixels of a plane end up in the upright picture of a monitor.
-
 pub type Point = (f64, f64);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -10,9 +8,6 @@ pub struct Rectangle {
     pub height: f64,
 }
 
-/// How the compositor turns the desktop for a monitor, `wl_output.transform`:
-/// the lower two bits are quarter turns counter-clockwise, after mirroring if
-/// the third bit is set.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform(pub u32);
 
@@ -37,7 +32,6 @@ impl Transform {
     }
 }
 
-/// The `rotation` property of a plane: mirrored, then turned counter-clockwise.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlaneRotation(pub u64);
 
@@ -60,8 +54,6 @@ impl PlaneRotation {
     }
 }
 
-/// The places of the top left, top right and bottom left corner of the image of
-/// a plane in the upright picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Corners {
     pub origin: Point,
@@ -82,7 +74,6 @@ impl Corners {
         }
     }
 
-    /// Which part of the image, from 0 to 1, is at a point of the picture.
     pub fn image_position(&self, point: Point) -> Point {
         let along = |end: Point| {
             let axis = (end.0 - self.origin.0, end.1 - self.origin.1);

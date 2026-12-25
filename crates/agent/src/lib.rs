@@ -1,6 +1,3 @@
-//! rdbg agent: runs on the client machine, reaches the hub in the app through
-//! the USB device and executes its requests.
-
 pub mod conn;
 mod exec;
 mod fs;
@@ -12,7 +9,6 @@ mod sysinfo;
 
 use std::sync::Arc;
 
-/// What the agent reports to its window / console.
 #[derive(Debug, Clone)]
 pub enum UiEvent {
     Searching,
@@ -22,19 +18,15 @@ pub enum UiEvent {
         port: String,
     },
     Disconnected(String),
-    /// Whether the screen is being watched live.
     Watched(bool),
-    /// One line for the activity log.
     Log(Kind, String),
 }
 
-/// What a line of the activity log is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Note,
     Problem,
     Command,
-    /// How a command ended.
     Done,
     Failed,
     Read,

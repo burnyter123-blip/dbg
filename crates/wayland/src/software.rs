@@ -1,7 +1,3 @@
-//! Puts the layers of a monitor together without a graphics card, for the
-//! simple drivers of virtual machines and of PCs without a proper one. Their
-//! images are plain rows of pixels.
-
 use std::os::fd::AsRawFd;
 use std::ptr::null_mut;
 
@@ -24,7 +20,6 @@ struct Memory {
 
 impl Drop for Memory {
     fn drop(&mut self) {
-        // SAFETY: mapped by `Pixels::open`.
         unsafe { libc::munmap(self.address, self.length) };
     }
 }
@@ -49,8 +44,6 @@ impl Pixels {
         };
         let (offset, pitch) = (plane.offset as usize, plane.pitch as usize);
         let length = offset + pitch * image.size.1 as usize;
-        // SAFETY: a new read-only mapping. The kernel checks the length against
-        // the size of the image.
         let address = unsafe {
             libc::mmap(null_mut(), length, libc::PROT_READ, libc::MAP_SHARED, plane.memory.as_raw_fd(), 0)
         };
@@ -66,8 +59,6 @@ impl Pixels {
         }
         let start = self.offset + y as usize * self.pitch + x as usize * 4;
         assert!(start + 4 <= self.memory.length);
-        // SAFETY: inside of the mapping. The desktop may write there at the same
-        // time, which only makes the colour a mix.
         Some(unsafe { self.memory.address.cast::<u8>().add(start).cast::<[u8; 4]>().read_volatile() })
     }
 }

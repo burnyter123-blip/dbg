@@ -1,10 +1,3 @@
-//! Dead-link detection by bytes instead of by messages.
-//!
-//! On a slow link one large message can take longer than [`DEAD_AFTER_SECS`].
-//! The link is alive as long as parts of it keep arriving.
-//!
-//! [`DEAD_AFTER_SECS`]: crate::DEAD_AFTER_SECS
-
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -12,8 +5,6 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, ReadBuf};
 use tokio::time::{Instant, Sleep, sleep};
 
-/// Fails a read with [`io::ErrorKind::TimedOut`] when no byte arrives for `limit`.
-/// Only time spent waiting in a read counts.
 pub struct StallReader<R> {
     inner: R,
     limit: Duration,

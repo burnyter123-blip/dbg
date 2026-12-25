@@ -1,6 +1,3 @@
-//! The control channel: requests to the device's firmware and its events.
-//! Messages are `u16 BE length | JSON`, split over writes and notifications.
-
 use crate::writer::Writer;
 use crate::{Channel, Outgoing, Sink};
 use serde_json::{Value, json};
@@ -12,7 +9,6 @@ use tokio::sync::{mpsc, oneshot};
 
 pub const MAX_JSON: usize = 4096;
 const MAX_ID: u64 = i32::MAX as u64;
-/// Typing takes the device a while, everything else is immediate.
 const TYPING_TIMEOUT: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -37,7 +33,6 @@ pub fn encode(message: &Value) -> Result<Vec<u8>, String> {
     Ok(frame)
 }
 
-/// Take the next complete message out of `buffer`.
 pub fn decode(buffer: &mut Vec<u8>) -> Result<Option<Value>, String> {
     let [high, low, ..] = buffer[..] else { return Ok(None) };
     let length = u16::from_be_bytes([high, low]) as usize;
@@ -58,8 +53,6 @@ impl Control {
         let writer = Writer::new(Channel::Control, sink.clone());
         let (queue, mut frames) = mpsc::unbounded_channel::<Vec<u8>>();
         let pending = Pending::default();
-        // A task of its own: a request that is given up in the middle of its
-        // frame would break the framing.
         let (task_writer, task_pending) = (writer.clone(), pending.clone());
         tokio::spawn(async move {
             while let Some(frame) = frames.recv().await {
@@ -80,7 +73,6 @@ impl Control {
 
     pub fn up(&self, payload: usize) {
         self.writer.up(payload);
-        // The answer to a write is the only limit.
         self.writer.allow(u64::MAX);
     }
 
@@ -90,7 +82,6 @@ impl Control {
         self.received.lock().unwrap().clear();
     }
 
-    /// Feed a notification. Returns the events it completed.
     pub fn received(&self, bytes: &[u8]) -> Vec<Value> {
         let mut buffer = self.received.lock().unwrap();
         buffer.extend_from_slice(bytes);
@@ -114,8 +105,6 @@ impl Control {
                 }
                 Ok(None) => return events,
                 Err(problem) => {
-                    // The position in the stream is lost; only a new
-                    // connection helps.
                     buffer.clear();
                     (self.sink)(Outgoing::Event(json!({"event": "link_broken", "message": problem})));
                     return events;
