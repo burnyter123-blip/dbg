@@ -9,6 +9,7 @@ import '../link/android_link.dart';
 import '../link/device_link.dart';
 import 'app_window.dart';
 import 'platform_services.dart';
+import 'speech.dart';
 
 class AndroidServices implements PlatformServices {
   AndroidServices() {
@@ -25,6 +26,9 @@ class AndroidServices implements PlatformServices {
 
   @override
   AppWindow? get window => null;
+
+  @override
+  final SpeechInput speech = AndroidSpeech();
 
   @override
   bool get isPhone => true;

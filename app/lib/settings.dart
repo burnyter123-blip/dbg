@@ -198,6 +198,17 @@ class Settings extends ChangeNotifier {
 
   bool get keepsChats => _preferences.getBool('keep_chats') ?? true;
 
+  String? get speechLanguage => _preferences.getString('speech_language');
+
+  void setSpeechLanguage(String? tag) {
+    if (tag == null) {
+      _preferences.remove('speech_language');
+    } else {
+      _preferences.setString('speech_language', tag);
+    }
+    notifyListeners();
+  }
+
   set keepsChats(bool keeps) {
     _preferences.setBool('keep_chats', keeps);
     notifyListeners();

@@ -45,6 +45,8 @@ object Host {
         }
         val bluetooth = MethodChannel(messenger, "dev.gnm.rdbg/bluetooth")
         bluetooth.setMethodCallHandler(Bluetooth(context, bluetooth))
+        val speech = MethodChannel(messenger, "dev.gnm.rdbg/speech")
+        speech.setMethodCallHandler(Speech(context, speech))
         engine = created
         return created
     }

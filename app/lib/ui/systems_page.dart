@@ -16,9 +16,7 @@ class SystemLogo extends StatelessWidget {
 
   final PcSystem system;
 
-  static const _own = {
-    'terminal': Lucide.squareTerminal,
-  };
+  static const _own = {'terminal': Lucide.squareTerminal};
 
   @override
   Widget build(BuildContext context) {

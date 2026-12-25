@@ -884,6 +884,7 @@ class Composer extends StatelessWidget {
     this.inputFormatters = const [],
     this.header,
     this.footer,
+    this.instead,
   });
 
   final TextEditingController controller;
@@ -911,6 +912,8 @@ class Composer extends StatelessWidget {
   final Widget? header;
 
   final Widget? footer;
+
+  final Widget? instead;
 
   @override
   Widget build(BuildContext context) {
@@ -941,21 +944,23 @@ class Composer extends StatelessWidget {
       child: Align(
         alignment: Alignment.centerLeft,
         heightFactor: 1,
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          autofocus: autofocus,
-          style: style,
-          autocorrect: !isCode && !isPlain,
-          enableSuggestions: !isCode && !isPlain,
-          decoration: decoration,
-          minLines: 1,
-          maxLines: maxLines,
-          keyboardType: isMultiline ? TextInputType.multiline : null,
-          inputFormatters: inputFormatters,
-          onSubmitted: (_) => onSubmit(),
-          onEditingComplete: keepsKeyboard ? () {} : null,
-        ),
+        child:
+            instead ??
+            TextField(
+              controller: controller,
+              focusNode: focusNode,
+              autofocus: autofocus,
+              style: style,
+              autocorrect: !isCode && !isPlain,
+              enableSuggestions: !isCode && !isPlain,
+              decoration: decoration,
+              minLines: 1,
+              maxLines: maxLines,
+              keyboardType: isMultiline ? TextInputType.multiline : null,
+              inputFormatters: inputFormatters,
+              onSubmitted: (_) => onSubmit(),
+              onEditingComplete: keepsKeyboard ? () {} : null,
+            ),
       ),
     );
     final send = Semantics(

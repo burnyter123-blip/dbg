@@ -166,11 +166,7 @@ class ActionLibrary extends ChangeNotifier {
       );
     }
     if (link != officialActions) return place;
-    return RemoteFolder(
-      name: officialName,
-      url: place.url,
-      files: place.files,
-    );
+    return RemoteFolder(name: officialName, url: place.url, files: place.files);
   }
 
   Future<ActionSource> addSource(RemoteFolder folder) async {

@@ -32,6 +32,18 @@ Your messages go to the provider of the chosen model, together with the output o
 
 The button below the message shows which model answers. Choose it to pick another one, also in the middle of a chat. The new model then gets the whole chat, even if another provider answered before. If your server does not list a model, search for its name and choose “Use”.
 
+## Speak instead of typing
+
+On Android, the button of the message field is a microphone while the field is empty. Tap it and say what you want.
+
+- You see the words while you speak.
+- When you stop speaking, the message is sent after two seconds. In that time, tap the text to change it first, or “Cancel” to throw it away. The button sends it at once.
+- “Automatic” listens for the languages that are set on the phone. To speak another one, tap the language button and choose it.
+
+The app uses the speech recognition of Android, so Android decides whether your voice is handled on the phone or sent to its speech service. The app itself does not record or keep any sound. Android asks for the permission “Microphone” the first time.
+
+There is no microphone button in the apps for Linux and Windows yet.
+
 ## Chats
 
 The app keeps your chats.

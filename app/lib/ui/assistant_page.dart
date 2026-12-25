@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../assistant/conversation.dart';
+import '../assistant/voice.dart';
+import '../platform/speech.dart';
 import 'activity_page.dart';
 import 'chat_list.dart';
 import 'chat_text.dart';
@@ -17,6 +19,7 @@ import 'navigation.dart';
 import 'provider_setup.dart';
 import 'scope.dart';
 import 'theme.dart';
+import 'voice_box.dart';
 import 'tool_text.dart';
 import 'widgets.dart';
 
@@ -65,8 +68,62 @@ class _AssistantPageState extends State<AssistantPage> {
     unawaited(state.say(text));
   }
 
+  VoiceInput? _voice;
+  SpeechInput? _speech;
+  bool _canSpeak = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final speech = AppScope.read(context).platform.speech;
+    if (speech == null || _voice != null) return;
+    _speech = speech;
+    _voice = VoiceInput(speech, onSay: _say, onEdit: _edit)
+      ..addListener(_onVoice);
+    unawaited(_findSpeech(speech));
+  }
+
+  Future<void> _findSpeech(SpeechInput speech) async {
+    final canSpeak = await speech.isAvailable();
+    if (mounted) setState(() => _canSpeak = canSpeak);
+  }
+
+  void _onVoice() {
+    final problem = _voice!.problem;
+    if (problem == null || !mounted) return;
+    _voice!.problem = null;
+    showMessage(context, problem);
+  }
+
+  void _speak() {
+    context.tick();
+    _focus.unfocus();
+    _voice!.start(language: AppScope.read(context).settings.speechLanguage);
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    if (state.conversation.isRunning) return _edit(text);
+    context.tick();
+    unawaited(state.say(text));
+  }
+
+  void _edit(String text) {
+    if (!mounted) return;
+    final before = widget.message.text.trim();
+    widget.message.text = before.isEmpty ? text : '$before $text';
+    _focus.requestFocus();
+  }
+
+  void _setLanguage(String? tag) {
+    AppScope.read(context).settings.setSpeechLanguage(tag);
+    _voice!.start(language: tag);
+  }
+
   @override
   void dispose() {
+    _voice?.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -178,27 +235,69 @@ class _AssistantPageState extends State<AssistantPage> {
     double height,
   ) => Padding(
     padding: EdgeInsets.symmetric(horizontal: context.isWide ? 14 : 16),
-    child: Composer(
+    child: ListenableBuilder(
+      listenable: Listenable.merge([widget.message, _voice]),
+      builder: (context, _) => _buildComposer(context, conversation, height),
+    ),
+  );
+
+  Widget _buildComposer(
+    BuildContext context,
+    Conversation conversation,
+    double height,
+  ) {
+    final voice = _voice;
+    final modelButton = height < 420
+        ? null
+        : const Align(alignment: Alignment.centerLeft, child: ModelButton());
+    if (voice != null && voice.isActive) {
+      final isSending = voice.phase == VoicePhase.sending;
+      return Composer(
+        controller: widget.message,
+        hint: 'Message',
+        instead: VoiceText(voice),
+        action: isSending ? 'Send now' : 'Done',
+        icon: isSending ? Lucide.arrowUp : Lucide.check,
+        footer: VoiceFooter(
+          voice: voice,
+          speech: _speech!,
+          settings: AppScope.read(context).settings,
+          onLanguage: _setLanguage,
+        ),
+        onSubmit: voice.sayNow,
+      );
+    }
+    final offersVoice =
+        _canSpeak && !conversation.isRunning && widget.message.text.isEmpty;
+    return Composer(
       controller: widget.message,
       focusNode: _focus,
       hint: 'Message',
       inputFormatters: [if (!context.isPhone) _enterSends],
       maxLines: (height ~/ 90).clamp(1, 6),
       isMultiline: true,
-      action: conversation.isRunning ? 'Stop the assistant' : 'Send',
-      icon: conversation.isRunning ? Lucide.square : Lucide.arrowUp,
-      footer: height < 420
-          ? null
-          : const Align(alignment: Alignment.centerLeft, child: ModelButton()),
+      action: conversation.isRunning
+          ? 'Stop the assistant'
+          : offersVoice
+          ? 'Speak'
+          : 'Send',
+      icon: conversation.isRunning
+          ? Lucide.square
+          : offersVoice
+          ? Lucide.mic
+          : Lucide.arrowUp,
+      footer: modelButton,
       onSubmit: _send,
       onAction: conversation.isRunning
           ? () {
               context.thud();
               conversation.stop();
             }
+          : offersVoice
+          ? _speak
           : null,
-    ),
-  );
+    );
+  }
 
   Widget _buildChat(BuildContext context, Conversation conversation) {
     final items = conversation.items;

@@ -8,11 +8,14 @@ import '../link/device_link.dart';
 import '../link/windows_link.dart';
 import 'android_services.dart';
 import 'app_window.dart';
+import 'speech.dart';
 
 abstract interface class PlatformServices {
   DeviceTransport createBluetooth();
 
   AppWindow? get window;
+
+  SpeechInput? get speech;
 
   bool get isPhone;
 
@@ -60,6 +63,9 @@ PlatformServices platformServices() => switch (Platform.operatingSystem) {
 };
 
 abstract class _ComputerServices implements PlatformServices {
+  @override
+  SpeechInput? get speech => null;
+
   @override
   bool get isPhone => false;
 
