@@ -33,7 +33,7 @@ Do the same again. Paired devices stay, and files on the card that have not chan
 
 ## Get the app
 
-There is no finished download of the app yet. [Build from source](/development/building#app) explains how to make it for Android and Linux.
+There is no finished download of the app yet.
 
 ## Pair
 

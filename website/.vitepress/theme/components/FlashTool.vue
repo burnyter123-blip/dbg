@@ -47,7 +47,6 @@ const hasForgottenDevices = ref(false)
 const megabytes = (files) => Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1e6)
 const allCardFiles = computed(() => release.value?.card?.files ?? [])
 const cardFiles = computed(() => allCardFiles.value.filter((file) => wantsRescue.value || file.path !== RESCUE))
-/** Whether this board gets its card filled when the firmware is written. */
 const canFillCard = computed(() => allCardFiles.value.length > 0 && Boolean(board.value.sd))
 const fillsCard = computed(() => target.value === 'card' || (target.value === 'firmware' && canFillCard.value && wantsCard.value))
 const cardOnlyProblem = computed(() => {
@@ -90,7 +89,6 @@ async function fail(error) {
 
 function choose() {
   isEditing.value = chosen.value === CUSTOM
-  // Custom settings stay when somebody goes back and forth.
   if (!isEditing.value) board.value = structuredClone(entry.value.board)
   go(1)
 }
@@ -141,7 +139,6 @@ async function write() {
     activity.value = `Writing ${name}`
   }
   try {
-    // A copy, so that nothing can change while it is written.
     const settings = JSON.parse(JSON.stringify(board.value))
     if (target.value === 'firmware') {
       const { manifest } = release.value
@@ -186,7 +183,7 @@ function finishCard(result) {
   cardResult.value = result
   go(5)
 }
-/** The board only takes files once after it was asked to, so it has to be asked again. */
+// The board only takes files once after it was asked to, so it has to be asked again.
 function restartCard(isErased) {
   target.value = 'card'
   if (isErased) eraseCard.value = false
@@ -218,7 +215,7 @@ const canWrite = computed(
     </div>
     <div v-if="releaseState === 'none'" class="notice" role="note">
       <strong>There is no firmware release yet</strong>
-      <p>Until there is one, you can <a :href="withBase('/development/building#firmware')">build the firmware yourself</a>. Changing only the board settings of a dongle works.</p>
+      <p>Changing only the board settings of a dongle works.</p>
     </div>
 
     <ol class="steps" aria-label="Steps">
@@ -543,7 +540,6 @@ const canWrite = computed(
 .tool .choice .state.tested {
   color: var(--state-ok);
 }
-/* Pictures are white in both themes, so the mark on them is as well. */
 .tool .choice:not(.other) input {
   accent-color: #171716;
   color-scheme: light;

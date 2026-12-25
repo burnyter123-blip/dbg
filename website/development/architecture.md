@@ -1,13 +1,11 @@
 # Architecture
 
-This is a short overview. The whole description, with the protocols, is in <Source path="ARCHITECTURE.md" />.
-
 ```
 PC                            Dongle                 Phone or Linux computer
-┌───────────────┐    USB    ┌──────────┐ Bluetooth ┌───────────────────────┐
-│ Agent         │ ◄───────► │ Firmware │ ◄───────► │ App                   │
-│ rdbg.exe      │           │ ESP32-S3 │           │ with Claude and tools │
-└───────────────┘           └──────────┘           └───────────────────────┘
+┌───────────────┐    USB    ┌──────────┐ Bluetooth ┌──────────────────────────────┐
+│ Agent         │ ◄───────► │ Firmware │ ◄───────► │ App                          │
+│ rdbg.exe      │           │ ESP32-S3 │           │ with the assistant and tools │
+└───────────────┘           └──────────┘           └──────────────────────────────┘
         ▲                                                      ▲
         └──────────────── encrypted end to end ────────────────┘
 ```
@@ -37,7 +35,7 @@ The live view splits the screen into tiles and sends those that have changed. Th
 
 ## App
 
-The surface is written in Flutter. Below it is a library in Rust that talks to the dongle and the agent, and defines the tools. The pages of the app, Claude in the app and Claude Code all use the same tools.
+The surface is written in Flutter. Below it is a library in Rust that talks to the dongle and the agent, and defines the tools. The pages of the app, the assistant in the app and Claude Code all use the same tools.
 
 ## Flash memory
 
@@ -59,4 +57,4 @@ Only somebody who can put the board into flashing mode can start this. The reque
 
 ## Releases
 
-A release has the parts of the firmware with `firmware.json`, which lists their offsets, sizes and SHA-256 checksums. It also has the files of the SD card with `card.json`, which lists their paths, sizes and checksums. When this website is built, it copies the files of the latest release, because browsers may not load them from the release itself. The flasher compares size and checksum of the firmware before it writes. For the files of the card, the dongle does that.
+A release has the parts of the firmware with `firmware.json`, which lists their offsets, sizes and SHA-256 checksums. It also has the files of the SD card with `card.json`, which lists their paths, sizes and checksums. This website holds a copy of the files of the latest release, because browsers may not load them from the release itself. The flasher compares size and checksum of the firmware before it writes. For the files of the card, the dongle does that.

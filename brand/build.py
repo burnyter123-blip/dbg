@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Draws all logos, app icons and marketing images from mark.py.
-
-    python3 -m venv VENV && VENV/bin/pip install skia-pathops fonttools
-    (cd ../app && flutter test tool/screenshots.dart)     # the pictures of the app
-    VENV/bin/python build.py
-
-Also needs ImageMagick and Google Chrome or Chromium (set $CHROME).
-"""
+# Needs skia-pathops, fonttools, ImageMagick and Google Chrome or Chromium (set $CHROME).
 
 import os
 import subprocess
@@ -40,8 +33,8 @@ def shape(path, colour, place=""):
     return f'<path{place} fill="{colour}" fill-rule="evenodd" d="{svg_path(path)}"/>'
 
 
-def mark(colour, width=100):
-    return svg(100, 100, shape(outline(100, width), colour))
+def mark(colour):
+    return svg(100, 100, shape(outline(100, 100), colour))
 
 
 def icon(width=58, radius=23):
@@ -56,7 +49,6 @@ def logo(colour):
 
 
 def render(jobs):
-    """Pages of HTML as PNG files: (path, width, height, HTML)."""
     with tempfile.TemporaryDirectory() as directory:
         for number, (path, width, height, html) in enumerate(jobs):
             page = Path(directory) / f"{number}.html"
@@ -102,13 +94,11 @@ def phone(x, y, width, name):
 
 
 def pointer(x, y, width):
-    """With its tip at a point."""
     layers = shape(outline(has_holes=False), YELLOW) + shape(outline(), INK)
     return f'<div class="pointer" style="left:{x}px;top:{y}px;width:{width}px">{svg(100, 100, layers)}</div>'
 
 
 def wide(width, height, unit, body, headline=7.1):
-    """The logo, the headline and the description at the left."""
     return page(
         f".text{{position:absolute;left:{6 * unit}px;top:0;height:{height}px;width:{52 * unit}px;"
         f"display:flex;flex-direction:column;justify-content:center}}"
@@ -121,20 +111,17 @@ def marketing():
     output = HERE / "marketing"
     jobs = []
 
-    # Google Play: 1024 x 500. Social media and code hosts: 1280 x 640.
     for name, width, height in [("feature-graphic", 1024, 500), ("social-preview", 1280, 640)]:
         unit = width / 100
         body = phone(63.5 * unit, 5 * unit, 27 * unit, "phone-home-light") + pointer(79.5 * unit, 27.6 * unit, 15 * unit)
         jobs.append((output / f"{name}.png", width, height, wide(width, height, unit, body)))
 
-    # Videos and articles, with the app on a computer.
     unit = 19.2
     desktop = (f'<div class="screen" style="left:{54 * unit}px;top:{8.6 * unit}px;width:{62 * unit}px;'
                f'border-radius:{.9 * unit}px;box-shadow:0 0 0 {.45 * unit}px {INK}">{screenshot("desktop-light")}</div>')
     body = desktop + phone(79 * unit, 17.5 * unit, 17 * unit, "phone-assistant-light") + pointer(62.4 * unit, 15.4 * unit, 10.5 * unit)
     jobs.append((output / "thumbnail.png", 1920, 1080, wide(1920, 1080, unit, body, 6)))
 
-    # Google Play: pictures of the app.
     captions = [
         ("home", "Everything on the PC, on your phone"),
         ("terminal", "Type in its terminal"),
@@ -187,7 +174,6 @@ def app_icons():
 
     icons = LINUX / "icons/hicolor"
     write(icons / f"scalable/apps/{APPLICATION}.svg", icon())
-    # The mark is larger where there are few pixels.
     sizes = {16: 74, 24: 72, 32: 68, 48: 64, 64: 60, 128: 58, 256: 58}
     return [(icons / f"{size}x{size}/apps/{APPLICATION}.png", size, size, picture(icon(width), size))
             for size, width in sizes.items()]

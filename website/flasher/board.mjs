@@ -1,13 +1,9 @@
-/**
- * The board settings: which pins and which display a board has. The firmware reads them from the
- * flash partition "board" and refuses the same things (firmware/components/core/board.c).
- */
+// The firmware refuses the same things: keep this in step with firmware/components/core/board.c.
 
 export const PARTITION_SIZE = 4096
-export const JSON_MAX = 2048
+const JSON_MAX = 2048
 export const NAME_MAX = 40
 export const NO_PIN = -1
-/** Behind the settings. With it, the firmware starts once to fill the SD card, see card.mjs. */
 const CARD_REQUEST = { offset: 3072, text: 'CARD' }
 
 const ERASED = 0xff
@@ -39,7 +35,6 @@ const DISPLAY = [
   choice('backlight_on', 'Backlight is on at', { 0: 'Low', 1: 'High' }),
 ]
 
-/** The fields of each part, by its type. The form, the pin table and the checks all come from here. */
 export const PARTS = {
   display: { label: 'Display', kinds: { '': DISPLAY } },
   led: {
@@ -72,14 +67,12 @@ export const KIND_LABELS = {
   spi: 'SPI',
 }
 
-/** The fields of a part as it is set now. Empty for a type that does not exist. */
 export function fieldsOf(part, value) {
   const { kinds } = PARTS[part]
   return (kinds[''] ?? kinds[value?.type]) || []
 }
 
-/** Why nothing can be connected to this pin, or null. */
-export function pinProblem(value) {
+function pinProblem(value) {
   if (!Number.isInteger(value) || value < 0 || value > 48) return 'Enter a GPIO from 0 to 48.'
   if (value === 19 || value === 20) return `GPIO ${value} belongs to USB.`
   if (value >= 22 && value <= 25) return `GPIO ${value} does not exist on the ESP32-S3.`
@@ -99,10 +92,6 @@ function pinWarning(value, path) {
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 const bytes = (text) => new TextEncoder().encode(text).length
 
-/**
- * Checks everything at once.
- * @returns {{errors: {path: string, message: string}[], warnings: {path: string, message: string}[]}}
- */
 export function checkBoard(board) {
   const errors = []
   const warnings = []
@@ -195,7 +184,6 @@ export function checkBoard(board) {
   return { errors, warnings }
 }
 
-/** Reads settings that somebody has pasted or chosen as a file. A file from website/boards works too. */
 export function parseBoard(text) {
   let value
   try {
@@ -208,7 +196,6 @@ export function parseBoard(text) {
   return value
 }
 
-/** The content of the flash partition. */
 export function encodeBoard(board) {
   const { errors } = checkBoard(board)
   if (errors.length) throw new Error(`These board settings are not valid. ${errors[0].message}`)
@@ -217,7 +204,6 @@ export function encodeBoard(board) {
   return partition
 }
 
-/** The same partition with the request to fill the SD card at the next start. */
 export function withCardRequest(partition) {
   const next = partition.slice()
   next.fill(ERASED, CARD_REQUEST.offset)
@@ -225,7 +211,6 @@ export function withCardRequest(partition) {
   return next
 }
 
-/** What a device has now: its settings, or null when the partition is empty or unreadable. */
 export function decodeBoard(partition) {
   const end = partition.indexOf(ERASED)
   const text = new TextDecoder().decode(partition.subarray(0, end < 0 ? partition.length : end))
@@ -237,10 +222,8 @@ export function decodeBoard(partition) {
   }
 }
 
-/** Whether settings were never written, so that the firmware uses its built-in ones. */
 export const isUnset = (partition) => partition.subarray(0, CARD_REQUEST.offset).every((byte) => byte === ERASED)
 
-/** Every pin of the board, in the order of the form. Unconnected ones have the pin -1. */
 export function listPins(board) {
   const rows = [{ part: 'Button', label: 'Button', path: 'button', pin: board.button }]
   for (const [part, { label }] of Object.entries(PARTS)) {
@@ -252,7 +235,6 @@ export function listPins(board) {
   return rows
 }
 
-/** A part with usable starting values, for when it is switched on or changes its type. */
 export function emptyPart(part, type, previous = {}) {
   const value = part === 'display' ? {} : { type }
   for (const field of fieldsOf(part, value)) {

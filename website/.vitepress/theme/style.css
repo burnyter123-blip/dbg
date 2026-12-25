@@ -133,7 +133,6 @@ html:not(.dark) .only-dark {
   color: var(--state-ok);
 }
 
-/* Only pages with a sidebar have something to show in it. */
 .VPLocalNav:not(.has-sidebar) {
   display: none;
 }

@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Puts the firmware and the files of the SD card that the flasher offers into public/firmware.
- *
- *   node scripts/fetch-firmware.mjs                         the latest release of the repository
- *   node scripts/fetch-firmware.mjs --from ../dist/firmware ../dist/sdcard
- *                                                          files that you have built yourself
- *
- * Browsers cannot load the files from the release: neither Forgejo nor GitHub allows it (CORS).
- * A private repository needs a token in FORGEJO_TOKEN or GITHUB_TOKEN. It is only sent to the
- * server in site.config.mjs and never written anywhere.
- */
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -27,7 +16,6 @@ async function request(url, { accept, token }) {
   return fetch(url, { headers, signal: AbortSignal.timeout(120_000) })
 }
 
-/** Reads a release. Null if there is none, or none that can be seen without a token. */
 export async function fromServer({ api, slug, kind }, token) {
   const response = await request(`${api}/repos/${slug}/releases/latest`, { accept: 'application/json', token })
   if (response.status === 404) return null
@@ -58,7 +46,6 @@ export async function fromDirectories(directories) {
   return { read, has, date: mtime.toISOString(), url: null }
 }
 
-/** Checks all files first, then puts them into place together. */
 export async function install(source, target) {
   const next = `${target}.new`
   await rm(next, { recursive: true, force: true })

@@ -3,17 +3,11 @@ import { boardPartition, readTable, TABLE, withFlashSize } from './image.mjs'
 import { FLASH_MINIMUM } from './release.mjs'
 
 const ESPRESSIF = 0x303a
-/** The dongle while its firmware runs. */
 const RUNNING = [0x4007, 0x4008]
-/**
- * The chip in flashing mode, as its built-in USB serial port or the USB port of its ROM. A running
- * dongle is listed too: an empty list would not tell anybody what to do.
- */
 const LISTED = [0x1001, 0x0009, ...RUNNING].map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
 const FASTER = 460800
 
-/** A problem with a title, what to do about it, and whether the flash may be half written. */
-export class FlashError extends Error {
+class FlashError extends Error {
   constructor(title, help, { cause, isPartial = false } = {}) {
     super(help, { cause })
     this.title = title
@@ -23,7 +17,6 @@ export class FlashError extends Error {
 
 export const hasWebSerial = () => typeof navigator !== 'undefined' && 'serial' in navigator
 
-/** Asks which port to use. Null if the question was closed without an answer. */
 export async function choosePort({ showAll = false } = {}) {
   let port
   try {
@@ -71,14 +64,12 @@ function describe(error, isWriting) {
   )
 }
 
-/** Of the RTC watchdog of the ESP32-S3, as in targets/esp32s3.py of esptool. */
+// Of the RTC watchdog of the ESP32-S3, as in targets/esp32s3.py of esptool.
 const WATCHDOG = { config0: 0x60008098, config1: 0x6000809c, protect: 0x600080b0, key: 0x50d83aa1 }
 const FORCE_DOWNLOAD = 0x6000812c
 
-/**
- * Starts the firmware. The usual reset over USB leaves the chip in flashing mode when the button was
- * held while plugging in, because it does not look at the button again. A watchdog does.
- */
+// The usual reset over USB leaves the chip in flashing mode when the button was held while
+// plugging in, because it does not look at the button again. A watchdog reset does.
 async function restartByWatchdog(loader) {
   await loader.writeReg(FORCE_DOWNLOAD, 0, 1)
   await loader.writeReg(WATCHDOG.protect, WATCHDOG.key)
@@ -90,15 +81,9 @@ async function restartByWatchdog(loader) {
 
 const megabytes = (text) => (/^\d+MB$/.test(text ?? '') ? parseInt(text) * 1024 * 1024 : 0)
 
-/**
- * Connects to a board and looks at it. Nothing is written to its flash.
- * @param {SerialPort} port
- * @param {{log?: (line: string) => void, onLost?: () => void}} options
- */
 export async function connect(port, { log = () => {}, onLost = () => {} } = {}) {
   const { ESPLoader, Transport } = await import('esptool-js')
   const transport = new Transport(port, false)
-  // The transport writes its notes to the console of the browser.
   transport.trace = () => {}
   let isLost = false
   let rejectLost
@@ -113,7 +98,6 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
   transport.setDeviceLostCallback(lose)
   port.addEventListener?.('disconnect', lose)
 
-  /** Without this, a command to an unplugged board waits for its whole timeout. */
   const orLost = (work) => Promise.race([work, lost])
 
   const terminal = { clean() {}, write: (text) => text.trim() && log(text.trim()), writeLine: (text) => text.trim() && log(text.trim()) }
@@ -123,9 +107,7 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
     port.removeEventListener?.('disconnect', lose)
     try {
       await transport.disconnect()
-    } catch {
-      // The board is already gone.
-    }
+    } catch {}
   }
 
   try {
@@ -174,20 +156,13 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
       info: {
         chip: description,
         flashSize,
-        /** Whether the firmware on it knows board settings. */
         hasSettings: partition !== null,
         hasDefaults,
-        /** Whether its present settings have an SD card. The built-in ones do. */
         hasCard: hasDefaults || Boolean(present?.sd),
-        /** Its present settings, or null if there are none that can be read. */
         board: present,
       },
       close,
 
-      /**
-       * Writes the firmware and the board settings. Paired devices stay unless everything is erased.
-       * With fillsCard, the board starts to take the files for its SD card.
-       */
       async writeFirmware({ manifest, parts, board, fillsCard, eraseAll, onProgress }) {
         const settings = encodeBoard(board)
         const files = await Promise.all(
@@ -197,7 +172,6 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
         await write(files, { eraseAll, onProgress })
       },
 
-      /** Writes only the board settings, where the firmware on the device looks for them. */
       async writeSettings({ board, onProgress }) {
         if (!partition) {
           throw new FlashError('This firmware has no board settings', 'Write the firmware first. After that the settings can be changed alone.')
@@ -205,18 +179,14 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
         await write([{ name: 'board settings', address: partition.offset, data: encodeBoard(board) }], { onProgress })
       },
 
-      /** Asks the firmware on the device to take files for its card. Its settings stay as they are. */
       async requestCard({ onProgress }) {
         await write([{ name: 'the request to fill the card', address: partition.offset, data: withCardRequest(settings) }], { onProgress })
       },
 
-      /** Starts the firmware. Where that fails, plugging the board in again does the same. */
       async restart() {
         try {
           await orLost(restartByWatchdog(loader))
-        } catch {
-          // The page says what to do if the board does not start.
-        }
+        } catch {}
         await close()
       },
     }

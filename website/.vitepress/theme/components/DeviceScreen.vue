@@ -1,17 +1,11 @@
 <script setup>
-/** The display of the dongle, with the rows of firmware/components/core/screen.c. */
-defineProps({
-  rows: {
-    type: Array,
-    default: () => [
-      { text: 'WINDOWS US  0.1.0', tone: 'title' },
-      { text: 'Agent: connected', tone: 'green' },
-      { text: 'App: in session', tone: 'green' },
-      { text: 'Drive: agent' },
-      { text: '>> PRESSING KEYS <<', tone: 'alert' },
-    ],
-  },
-})
+const rows = [
+  { text: 'WINDOWS US  0.1.0', tone: 'title' },
+  { text: 'Agent: connected', tone: 'green' },
+  { text: 'App: in session', tone: 'green' },
+  { text: 'Drive: agent' },
+  { text: '>> PRESSING KEYS <<', tone: 'alert' },
+]
 </script>
 
 <template>
@@ -21,7 +15,6 @@ defineProps({
 </template>
 
 <style scoped>
-/* 160 x 80 pixels: 20 characters in each of 5 rows. */
 .device-screen {
   width: 100%;
   max-width: 460px;
@@ -41,7 +34,7 @@ defineProps({
 .device-screen div {
   display: flex;
   align-items: center;
-  /* Geist Mono is 0.6 em wide. */
+  /* 20 characters fill a row, and Geist Mono is 0.6 em wide. */
   font-size: 8.2cqw;
   line-height: 1;
 }

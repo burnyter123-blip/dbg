@@ -1,4 +1,3 @@
-/** Turns the catalog of the app into what the page about systems shows. */
 
 const KEYS = { alt: 'Alt', ctrl: 'Ctrl', super: 'Super', win: 'Windows', enter: 'Enter' }
 const STARTS = {
@@ -10,7 +9,6 @@ const STARTS = {
 
 const keyName = (key) => KEYS[key] ?? key.toUpperCase()
 
-/** "Debian 13 with KDE Plasma and Xfce (virtual machine, 2026-12-24)", one line for each version. */
 function describeTests(tests, nameOf) {
   const groups = new Map()
   for (const { desktop, version, on } of tests) {
@@ -40,7 +38,6 @@ export function describeCatalog({ families, desktops, systems }) {
         keys: keys?.map(keyName).join('+') ?? null,
         start: STARTS[command],
         note: note ?? null,
-        // Which system it was tried on does not matter for the keys and the command.
         tested: [...new Set(allTests.filter((test) => test.desktop === id).map(({ version }) => version))],
         read,
       }
@@ -64,7 +61,6 @@ export function describeCatalog({ families, desktops, systems }) {
   }
 }
 
-/** As in the app: every word has to be somewhere. */
 export function matches(system, search) {
   return search
     .toLowerCase()

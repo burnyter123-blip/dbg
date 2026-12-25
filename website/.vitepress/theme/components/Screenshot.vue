@@ -2,7 +2,6 @@
 import { withBase } from 'vitepress'
 
 defineProps({
-  /** As in public/images, without -light.webp and -dark.webp. */
   name: { type: String, required: true },
   alt: { type: String, required: true },
   isPhone: Boolean,

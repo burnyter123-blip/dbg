@@ -3,7 +3,7 @@ import { presets } from '../boards.mjs'
 
 const { display, sd } = presets.find((entry) => entry.id === 'diy-devkitc-1').board
 
-/** The left row of the ESP32-S3-DevKitC-1 with the USB sockets at the bottom, top to bottom. */
+// The left row of the ESP32-S3-DevKitC-1 with the USB sockets at the bottom, top to bottom.
 const HEADER = ['3V3', '3V3', 'RST', 4, 5, 6, 7, 15, 16, 17, 18, 8, 3, 46, 9, 10, 11, 12, 13, 14, '5V', 'G']
 const STEP = 20
 const TOP = 34
@@ -32,7 +32,6 @@ let lane = 0
 const wires = modules.flatMap((module, block) =>
   module.signals.map(([name, target], row) => {
     const index = target === '3V3' ? block : HEADER.indexOf(target)
-    // Each wire turns at its own place, so that no two lie on top of each other.
     const x = 300 + (lane++ * 11)
     return { name, target, x, from: module.top + 30 + row * STEP, to: pinY(index), kind: POWER[target] ?? 'signal' }
   }),

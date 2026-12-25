@@ -1,17 +1,14 @@
-/** Formats of ESP-IDF that the flasher reads or changes. */
 
 const IMAGE_MAGIC = 0xe9
 const HEADER_LENGTH = 24
 const HASH_LENGTH = 32
 const MEGABYTE = 1024 * 1024
-/** Upper half of byte 3 of the image header. */
 const SIZE_CODES = [
   [16 * MEGABYTE, 0x40],
   [8 * MEGABYTE, 0x30],
   [4 * MEGABYTE, 0x20],
 ]
 
-/** Where the appended SHA-256 of an image begins. */
 function hashOffset(image) {
   const view = new DataView(image.buffer, image.byteOffset, image.byteLength)
   let offset = HEADER_LENGTH
@@ -24,10 +21,7 @@ function hashOffset(image) {
   return offset + HASH_LENGTH <= image.length ? offset : -1
 }
 
-/**
- * Writes the real flash size into the header of the bootloader, and renews its SHA-256.
- * esptool-js can do the first but leaves an outdated hash (0.8.0), so it is told to keep the image.
- */
+// esptool-js 0.8.0 can set the flash size too but leaves an outdated SHA-256, so it is told to keep the image.
 export async function withFlashSize(bootloader, flashBytes) {
   const [, code] = SIZE_CODES.find(([size]) => flashBytes >= size) ?? []
   if (code === undefined) throw new Error('The flash memory is smaller than 4 MB.')
@@ -44,7 +38,6 @@ export async function withFlashSize(bootloader, flashBytes) {
 
 export const TABLE = { offset: 0x8000, size: 0xc00 }
 
-/** The entries of a partition table, or an empty list if there is none. */
 export function readTable(table) {
   const view = new DataView(table.buffer, table.byteOffset, table.byteLength)
   const entries = []
@@ -60,5 +53,4 @@ export function readTable(table) {
   return entries
 }
 
-/** The partition with the board settings, if the firmware on the device has one. */
 export const boardPartition = (entries) => entries.find((entry) => entry.type === 1 && entry.subtype === 0x40 && entry.name === 'board') ?? null

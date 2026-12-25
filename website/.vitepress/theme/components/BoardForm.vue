@@ -3,7 +3,6 @@ import { computed, nextTick, ref } from 'vue'
 import { checkBoard, emptyPart, fieldsOf, KIND_LABELS, NAME_MAX, NO_PIN, parseBoard, PARTS } from '../../../flasher/board.mjs'
 import { presets } from '../boards.mjs'
 
-/** Edits board settings. `board` is changed in place by its fields and replaced by presets and imports. */
 const board = defineModel({ type: Object, required: true })
 const emit = defineEmits(['submit', 'back'])
 
@@ -16,7 +15,6 @@ const copied = ref(false)
 const result = computed(() => checkBoard(board.value))
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`
 
-/** Pins, switches and the rest get rows of their own. The level of the backlight belongs to its pin. */
 const kindOf = (field) => (field.type === 'flag' ? 'flag' : field.type === 'pin' || field.key === 'backlight_on' ? 'pin' : 'value')
 function groupsOf(fields) {
   const groups = []
@@ -60,7 +58,6 @@ function applyPreset() {
   board.value = entry ? structuredClone(entry.board) : { name: '', button: 0, display: null, led: null, sd: null }
 }
 
-/** Takes over whatever the form can show. Mistakes in single fields can be corrected there. */
 function takeOver(text) {
   importError.value = ''
   try {

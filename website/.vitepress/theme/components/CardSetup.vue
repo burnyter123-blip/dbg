@@ -2,18 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { chooseCardPort, describeTime, fillCard, knownCardPort, openCard } from '../../../flasher/card.mjs'
 
-/** Sends the files of the release to the SD card in the board, which has just restarted for it. */
 const props = defineProps({
   files: { type: Array, required: true },
   erase: Boolean,
 })
 const emit = defineEmits(['done', 'restart', 'skip'])
 
-/** How long the board may take to come back when the browser already has the permission. */
 const RETURN_TIME = 10_000
 const PHASES = { compare: 'Comparing', write: 'Writing', check: 'Checking' }
 
-/** 'port', 'working', 'missing', 'unreadable' or 'problem'. */
 const state = ref('port')
 const isWaiting = ref(true)
 const wasAsked = ref(false)
@@ -26,7 +23,7 @@ const activity = ref('')
 let port = null
 let card = null
 let isGone = false
-/** The tick is for the first try. Erasing again would throw away what is already there. */
+// Erasing again on a later try would throw away the files that are already written.
 const hasErased = ref(false)
 
 const size = computed(() => (info.value?.size ? `${(info.value.size / 1e9).toFixed(info.value.size < 1e10 ? 1 : 0)} GB` : ''))
@@ -66,7 +63,6 @@ async function choose() {
   run()
 }
 
-/** Every try opens the port anew, which also ends what is left of the last one. */
 async function run({ format = false } = {}) {
   status.value = null
   activity.value = 'Looking at the card'

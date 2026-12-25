@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitepress'
 import { repository } from '../site.config.mjs'
 
-/** Set DOCS_BASE when the site is not at the root of its domain, such as /dbg-device/. */
 const base = process.env.DOCS_BASE || '/'
 
 export default defineConfig({
@@ -10,7 +9,6 @@ export default defineConfig({
   title: 'rdbg',
   description: 'Plug in the dongle and get the screen, terminal, files, keyboard and mouse of the PC on your phone. For IT support on computers you may maintain.',
   cleanUrls: true,
-  srcExclude: ['README.md'],
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}images/icon.svg` }],
     ['link', { rel: 'preload', as: 'font', type: 'font/woff2', href: `${base}fonts/Geist.woff2`, crossorigin: '' }],
@@ -63,7 +61,6 @@ export default defineConfig({
       {
         text: 'Development',
         items: [
-          { text: 'Build from source', link: '/development/building' },
           { text: 'Architecture', link: '/development/architecture' },
         ],
       },

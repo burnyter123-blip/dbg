@@ -1,9 +1,3 @@
-"""The logo: a mouse pointer whose end is a USB plug.
-
-The only place with its geometry. `outline()` gives one path without strokes, so
-that every format (SVG, Android vectors, fonts) draws the same shape.
-"""
-
 import math
 
 import pathops
@@ -45,7 +39,6 @@ def _rectangle(x, y, width, height, radius):
 
 
 def _upright(has_holes):
-    """Points up, on the axis x = 0."""
     shape = _polygon([(0, 0), (27, 51), (0, 41), (-27, 51)], ROUNDING)
     plug = _rectangle(-14, 34, 28, 50, 3)
     shape = pathops.op(shape, plug, pathops.PathOp.UNION)
@@ -55,7 +48,6 @@ def _upright(has_holes):
 
 
 def outline(size=100, width=100, has_holes=True):
-    """The mark in the middle of a square of `size`, `width` wide."""
     angle = math.radians(-45)
     cosine, sine = math.cos(angle), math.sin(angle)
     turned = _transformed(_upright(has_holes), (cosine, sine, -sine, cosine, 0, 0))
@@ -106,7 +98,6 @@ def svg_path(path):
 
 
 def text(font_path, words, size, weight, spacing=0.0):
-    """The outline of a text with its baseline at y = 0, and its width."""
     font = instantiateVariableFont(TTFont(font_path), {"wght": weight})
     glyphs, names, scale = font.getGlyphSet(), font.getBestCmap(), size / font["head"].unitsPerEm
     path, x = pathops.Path(), 0.0

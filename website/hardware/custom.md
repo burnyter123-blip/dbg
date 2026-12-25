@@ -71,4 +71,4 @@ All keys must be there, and unknown ones are refused. Together they may have 204
 
 ## Add a board to this website
 
-Add a file to <Source path="docs/boards" />. It holds the settings, the picture, the links and the sources of the values. `pnpm test` checks it, and so do the tests of the firmware.
+Add a file to <Source path="website/boards" />. It holds the settings, the picture, the links and the sources of the values.

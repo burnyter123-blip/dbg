@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { presets } from '../boards.mjs'
 
-/** The settings of a file in website/boards, as a block of code. */
 const props = defineProps({ id: { type: String, required: true } })
 const json = computed(() => JSON.stringify(presets.find((entry) => entry.id === props.id).board, null, 2))
 </script>

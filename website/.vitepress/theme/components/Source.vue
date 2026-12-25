@@ -1,10 +1,9 @@
 <script setup>
 import { repository } from '../../../site.config.mjs'
 
-/** A link to a file of the repository, or to the repository itself. */
-defineProps({ path: { type: String, default: '' } })
+defineProps({ path: { type: String, required: true } })
 </script>
 
 <template>
-  <a :href="path ? repository.fileUrl(path) : repository.url"><slot><code>{{ path }}</code></slot></a>
+  <a :href="repository.fileUrl(path)"><code>{{ path }}</code></a>
 </template>

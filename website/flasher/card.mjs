@@ -1,22 +1,14 @@
-/**
- * Fills the SD card in the board. After it was asked to (encodeBoard, withCardRequest), the firmware
- * starts once as a serial port that takes files: messages are a length of two bytes and JSON, and
- * the content of a file follows its "write" as it is.
- */
 
-export const CARD_PORT = { usbVendorId: 0x303a, usbProductId: 0x4012 }
+const CARD_PORT = { usbVendorId: 0x303a, usbProductId: 0x4012 }
 
-/** Large, and only needed to start a PC that does not start by itself. */
 export const RESCUE = 'images/rescue.img'
 
 const BUFFER = 64 * 1024
 const PIECE = 16 * 1024
-/** The device says something at least every second while it works. */
 const SILENCE = 30_000
 const FORMAT_TIME = 120_000
 
-/** What went wrong with the card. isLost: only a new start of the board helps. */
-export class CardError extends Error {
+class CardError extends Error {
   constructor(title, message, { isLost = false } = {}) {
     super(message)
     this.title = title
@@ -37,12 +29,10 @@ const isCardPort = (port) => {
   return usbVendorId === CARD_PORT.usbVendorId && usbProductId === CARD_PORT.usbProductId
 }
 
-/** The port, if the browser still has the permission from an earlier time. */
 export async function knownCardPort() {
   return (await navigator.serial.getPorts()).find(isCardPort) ?? null
 }
 
-/** Asks for the port. Needs a click. Null if the question was closed without an answer. */
 export async function chooseCardPort() {
   try {
     return await navigator.serial.requestPort({ filters: [CARD_PORT] })
@@ -52,11 +42,10 @@ export async function chooseCardPort() {
   }
 }
 
-/** One conversation with the device. Closing and opening again always leads to a clean start. */
 export async function openCard(port) {
   try {
     await port.open({ baudRate: 115200, bufferSize: BUFFER })
-    // The device takes this as the beginning.
+    // The device takes this as the beginning of a conversation.
     await port.setSignals({ dataTerminalReady: true })
   } catch (error) {
     throw new CardError(
@@ -120,7 +109,6 @@ export async function openCard(port) {
     return messages.shift()
   }
 
-  /** A write ends when the device takes the data, so it is as fast as the card. */
   async function send(bytes) {
     let timer
     const tooLong = new Promise((_, reject) => (timer = setTimeout(() => reject(silent()), SILENCE)))
@@ -155,10 +143,6 @@ export async function openCard(port) {
     hash: (path, onProgress) => call('hash', { path }, { onProgress }),
     finish: () => call('finish'),
 
-    /**
-     * Stores a file. Its content comes in pieces from `content`, so that it is never in memory as a
-     * whole. The device compares the checksum before it replaces an older file.
-     */
     async write({ path, size, sha256 }, content, onProgress) {
       await call('write', { path, size, sha256 })
       const failed = (text) => new CardError(`${path} could not be stored`, text)
@@ -186,11 +170,8 @@ export async function openCard(port) {
       isClosed = true
       port.removeEventListener('disconnect', onDisconnect)
       try {
-        // Whatever the device still does with this conversation ends here.
         await port.setSignals({ dataTerminalReady: false })
-      } catch {
-        // The board is gone.
-      }
+      } catch {}
       await Promise.allSettled([reader.cancel(), writer.abort()])
       await reading
       reader.releaseLock()
@@ -220,7 +201,6 @@ async function* download(base, { file, size, sha256 }, fetchFile) {
   }
 }
 
-/** How long the rest takes at the speed measured so far. Null while it is too early to tell. */
 export function remainingSeconds(startedAt, now, done, total) {
   const seconds = (now - startedAt) / 1000
   if (seconds < 3 || done <= 0) return null
@@ -234,11 +214,6 @@ export function describeTime(seconds) {
   return `about ${minutes} minutes left`
 }
 
-/**
- * Compares the files with those on the card and sends the ones that differ.
- * onProgress gets {phase: 'compare'|'write'|'check', path, done, total, seconds}.
- * @returns {Promise<{written: number, unchanged: number}>}
- */
 export async function fillCard(card, files, { base, onProgress, fetchFile = fetch, now = () => performance.now() }) {
   const sum = (list) => list.reduce((bytes, file) => bytes + file.size, 0)
 
@@ -252,7 +227,6 @@ export async function fillCard(card, files, { base, onProgress, fetchFile = fetc
     compared += file.size
   }
 
-  // Small ones first: the agent is then there even if somebody has no patience for the large one.
   different.sort((a, b) => a.size - b.size)
   const total = sum(different)
   const startedAt = now()
