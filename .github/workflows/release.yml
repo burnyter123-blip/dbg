@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,37 +15,80 @@ env:
   SERVER: ${{ github.server_url }}
   REPOSITORY: ${{ github.repository }}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  release:
+  firmware:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
     steps:
-      - name: Check out
-        run: |
-          set -euo pipefail
-          git init -q .
-          credentials=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          git -c "http.extraHeader=Authorization: Basic $credentials" \
-            fetch -q --depth 1 "$SERVER/$REPOSITORY" "$GITHUB_SHA"
-          git checkout -q FETCH_HEAD
-
-      - name: Make room on the disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Build the firmware
-        run: docker build -f release/Dockerfile --target firmware --output dist/firmware .
+        run: |
+          docker buildx build -f release/Dockerfile --target firmware --output dist/firmware \
+            --cache-from type=gha,scope=firmware --cache-to type=gha,mode=max,scope=firmware .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: firmware
+          path: dist/firmware
+          if-no-files-found: error
 
+  agents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Build the agents
-        run: docker build -f release/Dockerfile --target agents --output dist/agents .
+        run: |
+          docker buildx build -f release/Dockerfile --target agents --output dist/agents \
+            --cache-from type=gha,scope=agents --cache-to type=gha,mode=max,scope=agents .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: agents
+          path: dist/agents
+          if-no-files-found: error
 
+  card:
+    needs: agents
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: agents
+          path: dist/agents
       - name: Build the rescue system
-        run: rescue/build.sh --no-cache
-
+        run: |
+          chmod +x dist/agents/*
+          rescue/build.sh --no-cache
       - name: Collect the files of the SD card
         run: docker build -f release/Dockerfile --target card --output dist/sdcard .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sdcard
+          path: dist/sdcard
+          if-no-files-found: error
 
+  apps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make room on the disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL &
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Build the apps for Android and Linux
         env:
           KEY: ${{ secrets.ANDROID_KEY_PROPERTIES }}
@@ -60,36 +104,20 @@ jobs:
           else
             echo 'There is no key for Android. The APK is signed with a key that is thrown away.'
           fi
-          docker build -f release/Dockerfile --target apps --output dist/apps "${secrets[@]}" .
-
-      - name: Publish
-        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps
-
-      - name: Build the website with the new files
-        env:
-          API: ${{ github.api_url }}/repos/${{ github.repository }}
-        run: |
-          curl -fsS -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
-            -d '{"ref": "${{ github.event.repository.default_branch }}"}' \
-            "$API/actions/workflows/website.yml/dispatches" ||
-            echo 'The website was not started. Run the workflow "Website" by hand.'
+          docker buildx build -f release/Dockerfile --target apps --output dist/apps "${secrets[@]}" \
+            --cache-from type=gha,scope=apps --cache-to type=gha,mode=max,scope=apps .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apps
+          path: dist/apps
+          if-no-files-found: error
 
   windows:
-    needs: release
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
     steps:
-      - name: Check out
-        run: |
-          set -euo pipefail
-          git init -q .
-          credentials=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          git -c "http.extraHeader=Authorization: Basic $credentials" \
-            fetch -q --depth 1 "$SERVER/$REPOSITORY" "$GITHUB_SHA"
-          git checkout -q FETCH_HEAD
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Build the app for Windows
         run: |
           set -euo pipefail
@@ -101,7 +129,33 @@ jobs:
           bundle=build/windows/x64/runner/Release
           cp "$(cygpath "$SYSTEMROOT")"/System32/{msvcp140,vcruntime140,vcruntime140_1}.dll "$bundle/"
           mv "$bundle" rdbg
-          powershell -Command "Compress-Archive -Path rdbg -DestinationPath rdbg-windows-x64.zip"
+          mkdir -p ../dist/windows
+          powershell -Command "Compress-Archive -Path rdbg -DestinationPath ../dist/windows/rdbg-windows-x64.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows
+          path: dist/windows
+          if-no-files-found: error
 
-      - name: Add it to the release
-        run: release/attach.sh "$TAG" app/rdbg-windows-x64.zip
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [firmware, card, apps, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: dist
+      - name: Publish
+        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps dist/windows
+
+      - name: Build the website with the new files
+        env:
+          API: ${{ github.api_url }}/repos/${{ github.repository }}
+        run: |
+          curl -fsS -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"ref": "${{ github.event.repository.default_branch }}"}' \
+            "$API/actions/workflows/website.yml/dispatches" ||
+            echo 'The website was not started. Run the workflow "Website" by hand.'
