@@ -37,20 +37,20 @@ jobs:
           git checkout -q FETCH_HEAD
 
       - name: Build the firmware
-        run: docker build -f .github/release.Dockerfile --target firmware --output firmware/dist .
+        run: docker build -f release/Dockerfile --target firmware --output dist/firmware .
 
       - name: Build the agents
-        run: docker build -f .github/release.Dockerfile --target agents --output rdbg/dist .
+        run: docker build -f release/Dockerfile --target agents --output dist/agents .
 
       # Without the cache of docker, so that it has the present packages of Debian.
       - name: Build the rescue system
         run: rescue/build.sh --no-cache
 
       - name: Collect the files of the SD card
-        run: docker build -f .github/release.Dockerfile --target card --output sdcard/dist .
+        run: docker build -f release/Dockerfile --target card --output dist/sdcard .
 
       - name: Publish
-        run: .github/publish.sh "$TAG" firmware/dist sdcard/dist
+        run: release/publish.sh "$TAG" dist/firmware dist/sdcard
 
       # A release that a workflow has made may not start other workflows by itself.
       - name: Build the website with the new files

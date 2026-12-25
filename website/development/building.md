@@ -107,7 +107,7 @@ firmware/package.sh
 sdcard/package.sh
 cd docs
 pnpm install
-pnpm firmware --from ../firmware/dist ../sdcard/dist
+pnpm firmware --from ../dist/firmware ../dist/sdcard
 pnpm dev
 ```
 
@@ -125,7 +125,7 @@ rescue/build.sh --no-cache
 firmware/package.sh
 sdcard/package.sh
 TOKEN=… SERVER=https://git.example.org REPOSITORY=owner/name \
-  .github/publish.sh v0.1.0 firmware/dist sdcard/dist
+  release/publish.sh v0.1.0 firmware/dist sdcard/dist
 ```
 
 Run the workflow “Website” afterwards, if the release has not started it.

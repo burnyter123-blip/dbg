@@ -6,5 +6,5 @@ description = "Live screen pictures for a slow link: changed tiles first coarse,
 
 [dependencies]
 jpeg-encoder = "0.7.1"
-rdbg-proto = { version = "0.1.0", path = "../rdbg-proto" }
+rdbg-proto = { version = "0.1.0", path = "../proto" }
 zune-jpeg = "0.5.19"

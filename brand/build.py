@@ -195,7 +195,7 @@ def app_icons():
 
 def windows_icon():
     pictures = [LINUX / f"icons/hicolor/{size}x{size}/apps/{APPLICATION}.png" for size in (16, 24, 32, 48, 64, 256)]
-    subprocess.run(["convert", *pictures, ROOT / "rdbg/crates/rdbg-agent/rdbg.ico"], check=True)
+    subprocess.run(["convert", *pictures, ROOT / "crates/agent/rdbg.ico"], check=True)
 
 
 if __name__ == "__main__":

@@ -161,8 +161,8 @@ mod tests {
     /// Every character of `text` is on the keyboard of the dongle.
     fn assert_typeable(text: &str) {
         for layout in [
-            include_str!("../../../../sdcard/card/layouts/de.txt"),
-            include_str!("../../../../sdcard/card/layouts/us.txt"),
+            include_str!("../../../sdcard/files/layouts/de.txt"),
+            include_str!("../../../sdcard/files/layouts/us.txt"),
         ] {
             let keys: HashSet<char> = layout
                 .lines()

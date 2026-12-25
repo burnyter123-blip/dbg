@@ -11,14 +11,14 @@ pnpm build
 pnpm test:flow       # the flasher in headless Chrome with a simulated board, after a build
 ```
 
-`pnpm firmware --from ../firmware/dist ../sdcard/dist` offers what you have built with
+`pnpm firmware --from ../dist/firmware ../dist/sdcard` offers what you have built with
 `../firmware/package.sh` and `../sdcard/package.sh`. For a private repository, put a token into `FORGEJO_TOKEN`
 or `GITHUB_TOKEN`. Without a release the site still builds, and the flasher says so.
 
 - `site.config.mjs`: the server and the name of the repository. Change only this
   file to move from Forgejo to GitHub.
 - `boards/*.json`: the boards of the website. The tests of the firmware read them too.
-- `../rdbg/crates/rdbg-app-core/catalog.json`: the systems on the page “Supported systems”,
+- `../crates/app-core/catalog.json`: the systems on the page “Supported systems”,
   shared with the app. The site does not build without it.
 - `flasher/`: checks, formats and the access to the board, without any interface.
 - `.vitepress/theme/`: the look, the home page and the interface of the flasher.

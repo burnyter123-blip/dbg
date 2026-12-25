@@ -3,7 +3,7 @@
  * Puts the firmware and the files of the SD card that the flasher offers into public/firmware.
  *
  *   node scripts/fetch-firmware.mjs                         the latest release of the repository
- *   node scripts/fetch-firmware.mjs --from ../firmware/dist ../sdcard/dist
+ *   node scripts/fetch-firmware.mjs --from ../dist/firmware ../dist/sdcard
  *                                                          files that you have built yourself
  *
  * Browsers cannot load the files from the release: neither Forgejo nor GitHub allows it (CORS).
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { CARD_NAME, checkCard, checkManifest, checkPart, MANIFEST_NAME } from '../flasher/release.mjs'
 import { repository } from '../site.config.mjs'
 
-const docs = dirname(dirname(fileURLToPath(import.meta.url)))
+const website = dirname(dirname(fileURLToPath(import.meta.url)))
 
 async function request(url, { accept, token }) {
   const isOurs = [repository.api, repository.url].some((known) => new URL(known).origin === new URL(url).origin)
@@ -89,7 +89,7 @@ async function main([option, ...directories]) {
   const source = option
     ? await fromDirectories(directories.map((directory) => resolve(directory)))
     : await fromServer(repository, process.env.FORGEJO_TOKEN || process.env.GITHUB_TOKEN)
-  const release = await install(source, join(docs, 'public/firmware'))
+  const release = await install(source, join(website, 'public/firmware'))
   console.log(
     release
       ? `Firmware ${release.version} is in public/firmware, ${release.card ? 'with' : 'without'} the files for the SD card`

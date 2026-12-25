@@ -59,7 +59,7 @@ LCD screens as images into an existing directory.
 
 FAT32 with the volume label `RDBG`. The web flasher fills it in the board, see
 *Card setup* in `../ARCHITECTURE.md`, section 4.5; otherwise the device never writes
-to it. For a card in a reader, the script copies the files in `../sdcard/card`, the agents from `../rdbg/build.sh` and the
+to it. For a card in a reader, the script copies the files in `../sdcard/files`, the agents from `../rdbg/build.sh` and the
 rescue system from `../rescue/build.sh`; build those two first:
 
 ```sh

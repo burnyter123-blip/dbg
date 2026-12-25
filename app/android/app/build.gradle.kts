@@ -145,7 +145,7 @@ androidComponents {
     onVariants { variant ->
         val isDebug = variant.buildType == "debug"
         val task = tasks.register<BuildCore>("buildCore${variant.name.replaceFirstChar { it.uppercase() }}") {
-            workspace = rootProject.layout.projectDirectory.dir("../../rdbg")
+            workspace = rootProject.layout.projectDirectory.dir("../..")
             targetDir = rootProject.layout.buildDirectory.dir("rdbg_app_core")
             toolchain = sdkComponents.ndkDirectory.map { it.dir("toolchains/llvm/prebuilt/linux-x86_64/bin") }
             targets = coreTargets

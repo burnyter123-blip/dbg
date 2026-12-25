@@ -19,7 +19,7 @@ class FakeBackend implements Backend {
 
   /// The real one of the core.
   static final _catalog = jsonDecode(
-    File('../rdbg/crates/rdbg-app-core/catalog.json').readAsStringSync(),
+    File('../crates/app-core/catalog.json').readAsStringSync(),
   );
 
   final Map<String, Answer> answers;

@@ -1,4 +1,4 @@
-# Tests and builds the website in docs/, with the files of the latest release.
+# Tests and builds the website, with the files of the latest release.
 #
 # The result is the artifact "website". Nothing is published yet: add a job for that here once it is
 # clear where the website will be. Set DOCS_BASE if it is not at the root of its domain.
@@ -7,7 +7,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'rdbg/crates/rdbg-app-core/catalog.json', '.github/workflows/website.yml']
+    paths: ['website/**', 'crates/app-core/catalog.json', '.github/workflows/website.yml']
   release:
     types: [published]
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: docs
+        working-directory: website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,5 +63,5 @@ jobs:
       - uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
           name: website
-          path: docs/.vitepress/dist
+          path: website/.vitepress/dist
           if-no-files-found: error

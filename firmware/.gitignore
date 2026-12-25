@@ -3,4 +3,3 @@ build_host/
 managed_components/
 sdkconfig
 sdkconfig.old
-dist/

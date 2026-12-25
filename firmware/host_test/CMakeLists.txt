@@ -18,10 +18,10 @@ foreach(name link uplink control pointing frame screen bootstrap layout medium b
     add_test(NAME ${name} COMMAND test_${name})
 endforeach()
 
-get_filename_component(card ${CMAKE_CURRENT_SOURCE_DIR}/../../sdcard/card ABSOLUTE)
-get_filename_component(catalog ${CMAKE_CURRENT_SOURCE_DIR}/../../rdbg/crates/rdbg-app-core/catalog.json ABSOLUTE)
+get_filename_component(card ${CMAKE_CURRENT_SOURCE_DIR}/../../sdcard/files ABSOLUTE)
+get_filename_component(catalog ${CMAKE_CURRENT_SOURCE_DIR}/../../crates/app-core/catalog.json ABSOLUTE)
 target_compile_definitions(test_layout PRIVATE CARD="${card}" CATALOG="${catalog}")
-get_filename_component(boards ${CMAKE_CURRENT_SOURCE_DIR}/../../docs/boards ABSOLUTE)
+get_filename_component(boards ${CMAKE_CURRENT_SOURCE_DIR}/../../website/boards ABSOLUTE)
 target_compile_definitions(test_board PRIVATE BOARDS="${boards}")
 # Decodes the key strokes with the keymaps of a real desktop.
 find_library(xkbcommon xkbcommon REQUIRED)

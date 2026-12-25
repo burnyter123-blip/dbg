@@ -1,18 +1,18 @@
 #!/bin/sh
-# Writes the files of the card as assets of a release to dist/, with card.json, which says where
-# each belongs. The website sends them to the card, see docs/flasher/card.mjs.
-# Needs the agents from ../rdbg/build.sh and the rescue system from ../rescue/build.sh.
+# Writes the files of the card as assets of a release to dist/sdcard, with card.json, which says where
+# each belongs. The website sends them to the card, see website/flasher/card.mjs.
+# Needs the agents from ../release/agents.sh and the rescue system from ../rescue/build.sh.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-dist=$here/dist
+dist=$here/../dist/sdcard
 # Not in /tmp, which is often in memory.
 card=$(mktemp -d "$here/card.XXXXXX")
 trap 'rm -rf "$card"' EXIT
 
 "$here/make_card.sh" "$card"
 rm -rf "$dist"
-mkdir "$dist"
+mkdir -p "$dist"
 python3 - "$card" "$dist" <<'PYTHON'
 import hashlib
 import json

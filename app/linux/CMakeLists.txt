@@ -58,7 +58,7 @@ set_target_properties(${BINARY_NAME}
 # The Rust library with the tools and the MCP server. The simulated
 # device is only in debug builds, or with RDBG_SIMULATOR=1 in the environment.
 find_program(CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
-get_filename_component(CORE_WORKSPACE "${CMAKE_SOURCE_DIR}/../../rdbg" ABSOLUTE)
+get_filename_component(CORE_WORKSPACE "${CMAKE_SOURCE_DIR}/../.." ABSOLUTE)
 set(CORE_TARGET_DIR "${CMAKE_BINARY_DIR}/rdbg_app_core")
 set(CORE_FEATURES "http")
 if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR "$ENV{RDBG_SIMULATOR}" STREQUAL "1")

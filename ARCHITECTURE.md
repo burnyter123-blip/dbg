@@ -368,7 +368,7 @@ repairs exclude each other, and a repair cannot be stopped. Lines for programs h
 escaped. The first field is what to draw: a `meter` with its value, percentage,
 state and meaning, a `map` of a disk with a `piece` for each partition, a `hop` on
 the way to the internet, and so on. The comment of `emit` in
-`rescue/files/usr/local/lib/rescue.sh` lists them all. The interface
+`rescue/rootfs/usr/local/lib/rescue.sh` lists them all. The interface
 (`displays.c`) and the app (`rescue_displays.dart`) draw the same lines, leave out
 kinds they do not know, and calculate nothing.
 

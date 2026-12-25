@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
-LOCAL = HERE.parent / "files/usr/local"
+LOCAL = HERE.parent / "rootfs/usr/local"
 GB = 10**9
 
 FAKES = {

@@ -1,5 +1,5 @@
-# Made by sdcard/make_card.sh --image
+/dist/
+/target/
 /sdcard/*.img
-# Made by rescue/build.sh
-/rescue/dist/
+/sdcard/card.*/
 __pycache__/

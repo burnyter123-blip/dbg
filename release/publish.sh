@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes a release with all files of the given directories:
-#   TOKEN=… SERVER=https://git.example.org REPOSITORY=owner/name .github/publish.sh v0.1.0 firmware/dist sdcard/dist
+#   TOKEN=… SERVER=https://git.example.org REPOSITORY=owner/name release/publish.sh v0.1.0 dist/firmware dist/sdcard
 # The tag must be on the server. Forgejo and GitHub only differ in how files are uploaded.
 set -eu
 
@@ -15,7 +15,7 @@ esac
 call() { printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsS --config - "$@"; }
 json='Content-Type: application/json'
 
-version=$(sed -n 's/^ *"version": "\(.*\)".*/\1/p' firmware/dist/firmware.json)
+version=$(sed -n 's/^ *"version": "\(.*\)".*/\1/p' dist/firmware/firmware.json)
 if [ "v$version" != "$tag" ]; then
     echo "The tag is $tag, but the firmware says $version." >&2
     exit 1

@@ -26,14 +26,14 @@ void main() {
       'build',
       '--package=rdbg-app-core',
       '--features=http,simulator',
-    ], workingDirectory: '../rdbg');
+    ], workingDirectory: '..');
     if (build.exitCode != 0) fail(build.stderr as String);
   });
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     final native = NativeLibrary(
-      DynamicLibrary.open('../rdbg/target/debug/librdbg_app_core.so'),
+      DynamicLibrary.open('../target/debug/librdbg_app_core.so'),
     );
     core = RustCore(native);
     state = AppState(

@@ -195,7 +195,7 @@ export function checkBoard(board) {
   return { errors, warnings }
 }
 
-/** Reads settings that somebody has pasted or chosen as a file. A file from docs/boards works too. */
+/** Reads settings that somebody has pasted or chosen as a file. A file from website/boards works too. */
 export function parseBoard(text) {
   let value
   try {

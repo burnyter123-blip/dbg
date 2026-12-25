@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { describeCatalog, matches } from '../.vitepress/theme/systems.mjs'
 
-const catalog = JSON.parse(await readFile(new URL('../../rdbg/crates/rdbg-app-core/catalog.json', import.meta.url)))
+const catalog = JSON.parse(await readFile(new URL('../../crates/app-core/catalog.json', import.meta.url)))
 
 test('shows every system and desktop of the catalog', () => {
   const { families, desktops } = describeCatalog(catalog)
