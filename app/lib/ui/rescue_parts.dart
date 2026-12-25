@@ -28,7 +28,6 @@ IconData? partIcon(String name) => switch (name) {
   'hard-drive' => Lucide.hardDrive,
   'thermometer' => Lucide.thermometer,
   'gauge' => Lucide.gauge,
-  'heart-pulse' => Lucide.heartPulse,
   'file' => Lucide.file,
   _ => null,
 };
