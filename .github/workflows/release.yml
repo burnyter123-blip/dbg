@@ -8,17 +8,18 @@ permissions:
   contents: write
   actions: write
 
+env:
+  TAG: ${{ github.ref_name }}
+  TOKEN: ${{ github.token }}
+  SERVER: ${{ github.server_url }}
+  REPOSITORY: ${{ github.repository }}
+
 jobs:
   release:
-    runs-on: ${{ vars.DOCKER_RUNNER || 'docker' }}
+    runs-on: ${{ vars.DOCKER_RUNNER || (github.server_url == 'https://github.com' && 'ubuntu-latest') || 'docker' }}
     defaults:
       run:
         shell: bash
-    env:
-      TAG: ${{ github.ref_name }}
-      TOKEN: ${{ github.token }}
-      SERVER: ${{ github.server_url }}
-      REPOSITORY: ${{ github.repository }}
     steps:
       - name: Check out
         run: |
@@ -41,8 +42,25 @@ jobs:
       - name: Collect the files of the SD card
         run: docker build -f release/Dockerfile --target card --output dist/sdcard .
 
+      - name: Build the apps for Android and Linux
+        env:
+          KEY: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          secrets=()
+          if [ -n "$KEYSTORE" ]; then
+            keys=$(mktemp -d)
+            printf '%s\n' "$KEY" > "$keys/key.properties"
+            printf '%s' "$KEYSTORE" | base64 -d > "$keys/release.jks"
+            secrets=(--secret "id=key,src=$keys/key.properties" --secret "id=keystore,src=$keys/release.jks")
+          else
+            echo 'There is no key for Android. The APK is signed with a key that is thrown away.'
+          fi
+          docker build -f release/Dockerfile --target apps --output dist/apps "${secrets[@]}" .
+
       - name: Publish
-        run: release/publish.sh "$TAG" dist/firmware dist/sdcard
+        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps
 
       - name: Build the website with the new files
         env:
@@ -52,3 +70,36 @@ jobs:
             -d '{"ref": "${{ github.event.repository.default_branch }}"}' \
             "$API/actions/workflows/website.yml/dispatches" ||
             echo 'The website was not started. Run the workflow "Website" by hand.'
+
+  windows:
+    needs: release
+    if: vars.WINDOWS_RUNNER != '' || github.server_url == 'https://github.com'
+    runs-on: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        run: |
+          set -euo pipefail
+          git init -q .
+          credentials=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraHeader=Authorization: Basic $credentials" \
+            fetch -q --depth 1 "$SERVER/$REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Build the app for Windows
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ARG FLUTTER=//p' release/Dockerfile)
+          flutter=$(mktemp -d)/flutter
+          git clone -q --depth 1 --branch "$version" https://github.com/flutter/flutter.git "$flutter"
+          cd app
+          "$flutter/bin/flutter.bat" build windows --release
+          bundle=build/windows/x64/runner/Release
+          cp "$(cygpath "$SYSTEMROOT")"/System32/{msvcp140,vcruntime140,vcruntime140_1}.dll "$bundle/"
+          mv "$bundle" rdbg
+          powershell -Command "Compress-Archive -Path rdbg -DestinationPath rdbg-windows-x64.zip"
+
+      - name: Add it to the release
+        run: release/attach.sh "$TAG" app/rdbg-windows-x64.zip
