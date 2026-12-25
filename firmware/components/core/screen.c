@@ -92,7 +92,6 @@ led_color_t screen_led(const screen_status_t *status)
     return status->agent_connected ? (led_color_t){0, 90, 90} : (led_color_t){30, 30, 30};
 }
 
-/* Breaks the text between words. */
 static void set_text(screen_row_t *rows, int count, uint16_t color, const char *text)
 {
     for (int i = 0; i < count && *text != '\0'; i++) {

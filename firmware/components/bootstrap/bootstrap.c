@@ -78,7 +78,6 @@ static bool find_kind(const json_t *json, int step, step_kind_t *kind, int *valu
     return false;
 }
 
-/* Decodes the step's strings in place, so it runs once per step. */
 static const char *prepare(json_t *json, int step, keyboard_layout_t layout, action_t *action)
 {
     int value;
@@ -102,6 +101,8 @@ static const char *prepare(json_t *json, int step, keyboard_layout_t layout, act
     return NULL;
 }
 
+/* Ctrl+Shift+Enter asks for administrator rights. Nothing may follow it: the person at the PC
+ * answers the prompt, never a payload. */
 static bool opens_prompt(const action_t *action)
 {
     return action->kind == STEP_KEYS && action->chord.usage == USAGE_ENTER &&

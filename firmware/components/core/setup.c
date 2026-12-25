@@ -44,7 +44,6 @@ static bool receive_all(setup_t *setup, uint8_t *data, size_t length)
     return true;
 }
 
-/* The message starts after the two bytes for its length. */
 static json_writer_t begin_message(setup_t *setup)
 {
     return (json_writer_t){.data = setup->message + 2, .capacity = SETUP_MESSAGE_MAX + 1};
@@ -118,8 +117,6 @@ static void send_progress(setup_t *setup, uint32_t bytes, uint32_t *sent_at)
     send_message(setup, &writer);
 }
 
-/* Hashes the file that was opened. With `reported` set, the browser is told that
- * number of bytes instead of the progress. */
 static const char *hash_file(setup_t *setup, const uint32_t *reported, char hex[2 * SETUP_HASH_SIZE + 1])
 {
     const setup_operations_t *operations = &setup->operations;
@@ -145,7 +142,6 @@ static const char *hash_file(setup_t *setup, const uint32_t *reported, char hex[
     return error != NULL ? error : close_error;
 }
 
-/* NULL, or why the path cannot be used. */
 static const char *read_path(setup_t *setup, int params, const char **path)
 {
     *path = json_string(&setup->json, json_member(&setup->json, params, "path"));
@@ -218,7 +214,6 @@ static const char *hash(setup_t *setup, int params, long id)
     return NULL;
 }
 
-/* Receives the content into the temporary file. False if the connection ended. */
 static bool store(setup_t *setup, uint32_t size)
 {
     uint32_t sent_at = setup->operations.now_ms();
@@ -234,7 +229,7 @@ static bool store(setup_t *setup, uint32_t size)
         }
         error = setup->operations.write(setup->buffer, length);
         if (error != NULL) {
-            /* The rest still comes. */
+            /* The browser still sends the rest. */
             show_problem(setup, error);
             send_event(setup, "failed", "error", error);
             continue;
@@ -285,7 +280,7 @@ static const char *write_file(setup_t *setup, int params, long id)
         strspn(expected, "0123456789abcdef") != 2 * SETUP_HASH_SIZE) {
         return "sha256 must be 64 lowercase hexadecimal digits";
     }
-    /* They are in the buffer of the messages, which the next event overwrites. */
+    /* Both are in the buffer of the messages, which the next event overwrites. */
     char path_copy[SETUP_PATH_MAX + 1], expected_copy[2 * SETUP_HASH_SIZE + 1];
     strcpy(path_copy, path);
     strcpy(expected_copy, expected);
@@ -313,7 +308,6 @@ static const char *write_file(setup_t *setup, int params, long id)
     return NULL;
 }
 
-/* True if this was the last request. */
 static bool handle(setup_t *setup, size_t length)
 {
     long id;
@@ -363,7 +357,6 @@ bool setup_serve(setup_t *setup)
     while (!finished && receive_all(setup, header, sizeof(header))) {
         size_t length = (size_t)header[0] << 8 | header[1];
         if (length == 0 || length > SETUP_MESSAGE_MAX) {
-            /* Where the next message starts is unknown from here on. */
             show_problem(setup, "The browser sent something unreadable");
             send_error(setup, -1, "a message has 1 to 1024 bytes; close and open the port");
             while (setup->operations.receive(setup->buffer, setup->buffer_size) > 0) {

@@ -1,7 +1,6 @@
 #include "control.h"
 
 #include <assert.h>
-#include <limits.h>
 #include <string.h>
 
 typedef const char *(*handler_t)(control_t *control, int params, json_writer_t *result);
@@ -187,7 +186,6 @@ static handler_t find_handler(const char *method)
     return NULL;
 }
 
-/* Writes the result, or returns the error and leaves the writer untouched. */
 static const char *run(control_t *control, json_writer_t *writer)
 {
     const char *method = string_param(control, 0, "method");

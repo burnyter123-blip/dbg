@@ -32,10 +32,8 @@
 #define MADCTL_MIRROR_X 0x40
 #define MADCTL_MIRROR_Y 0x80
 
-/* One row of the screen, or a part of it if the picture is enlarged. */
 #define BUFFER_BYTES (SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2)
 #define REFRESH_MS 50
-/* Out of 31. */
 #define LED_BRIGHTNESS 6
 #define WS2812_TICKS_PER_US 10
 
@@ -45,9 +43,8 @@ typedef struct {
     uint8_t data[16];
 } lcd_command_t;
 
-/* INVON and MADCTL stand for what the board needs there. */
-
-/* LILYGO's, from examples/lcd in github.com/Xinyuan-LilyGO/T-Dongle-S3 (MIT License). */
+/* INVON and MADCTL stand for what the board needs there.
+ * This sequence is LILYGO's, from examples/lcd in github.com/Xinyuan-LilyGO/T-Dongle-S3 (MIT License). */
 static const lcd_command_t START_ST7735[] = {
     {0xb1, 3, {0x05, 0x3a, 0x3a}},
     {0xb2, 3, {0x05, 0x3a, 0x3a}},
@@ -60,23 +57,21 @@ static const lcd_command_t START_ST7735[] = {
     {0xc4, 2, {0x8d, 0xee}},
     {0xc5, 1, {0x0e}},
     {LCD_INVON, 0, {0}},
-    {0x3a, 1, {0x05}}, /* 16 bits per pixel */
+    {0x3a, 1, {0x05}},
     {0xe0, 16, {0x10, 0x0e, 0x02, 0x03, 0x0e, 0x07, 0x02, 0x07, 0x0a, 0x12, 0x27, 0x37, 0x00, 0x0d, 0x0e, 0x10}},
     {0xe1, 16, {0x10, 0x0e, 0x03, 0x03, 0x0f, 0x06, 0x02, 0x08, 0x0a, 0x13, 0x26, 0x36, 0x00, 0x0d, 0x0e, 0x10}},
     {LCD_MADCTL, 0, {0}},
-    {0x13, 0, {0}}, /* normal mode */
-    {0x29, 0, {0}}, /* display on */
+    {0x13, 0, {0}},
+    {0x29, 0, {0}},
 };
 
-/* As in esp_lcd_panel_st7789.c of ESP-IDF. Voltages and gamma stay as the
- * controller has them after its reset, because they differ between panels. */
 static const lcd_command_t START_ST7789[] = {
     {LCD_MADCTL, 0, {0}},
-    {0x3a, 1, {0x55}}, /* 16 bits per pixel */
-    {0xb0, 2, {0x00, 0xf0}}, /* high byte first */
+    {0x3a, 1, {0x55}},
+    {0xb0, 2, {0x00, 0xf0}},
     {LCD_INVON, 0, {0}},
-    {0x13, 0, {0}}, /* normal mode */
-    {0x29, 0, {0}}, /* display on */
+    {0x13, 0, {0}},
+    {0x29, 0, {0}},
 };
 
 static const board_display_t *display;
@@ -174,8 +169,8 @@ static void start_lcd(void)
     ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &io, &lcd));
 
     if (always_selected) {
-        /* The clock only goes high with the first command. The controller would
-         * count that as a bit, so it must come before the reset. */
+        /* The clock only goes high with the first command. The controller would count that as a
+         * bit, so it must come before the reset. */
         send_command(0x00, NULL, 0);
     }
     if (display->reset != BOARD_NO_PIN) {
@@ -201,7 +196,7 @@ static void start_lcd(void)
 
 static void draw_row(const screen_t *screen, int row)
 {
-    /* The display is at most 320 pixels wide, so the scale is 1 or 2. */
+    /* The display is at most 320 pixels wide, so the scale is 1 or 2 and the buffer holds a step. */
     int step = SCREEN_ROW_HEIGHT / area.scale;
     int top = row * SCREEN_ROW_HEIGHT * area.scale;
     for (int y = top; y < top + SCREEN_ROW_HEIGHT * area.scale; y += step) {
@@ -242,7 +237,6 @@ static void start_led(void)
             .trans_queue_depth = 1,
         };
         ESP_ERROR_CHECK(rmt_new_tx_channel(&channel, &ws2812));
-        /* 0.3 and 0.9 us, as in ESP-IDF's led_strip example. */
         const rmt_bytes_encoder_config_t encoder = {
             .bit0 = {.level0 = 1, .duration0 = 3, .level1 = 0, .duration1 = 9},
             .bit1 = {.level0 = 1, .duration0 = 9, .level1 = 0, .duration1 = 3},
@@ -275,8 +269,8 @@ static void set_apa102(led_color_t color)
 
 static void set_ws2812(led_color_t color)
 {
-    /* The driver reads it in the background, long before the next refresh. The
-     * pause until then also ends the frame for the LED. */
+    /* Static, because the driver reads it in the background. The pause until the next refresh
+     * also ends the frame for the LED. */
     static uint8_t frame[3];
     frame[0] = color.green * LED_BRIGHTNESS / 31;
     frame[1] = color.red * LED_BRIGHTNESS / 31;
@@ -343,6 +337,5 @@ void display_start(const board_display_t *board_display, const board_led_t *boar
     }
     static StaticTask_t tcb;
     static StackType_t stack[3584];
-    /* Above the control task, so that typing cannot keep it off the screen. */
     xTaskCreateStaticPinnedToCore(display_task, "display", sizeof(stack), NULL, 5, stack, &tcb, 1);
 }

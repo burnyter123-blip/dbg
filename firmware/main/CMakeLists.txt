@@ -6,6 +6,5 @@ idf_component_register(SRCS "main.c" "bridge.c" "ble.c" "device.c" "display.c"
                        # TinyUSB calls back into files that nothing else refers to.
                        WHOLE_ARCHIVE)
 
-# TinyUSB is configured by the application that uses it.
 idf_component_get_property(tinyusb_library espressif__tinyusb COMPONENT_LIB)
 target_include_directories(${tinyusb_library} PUBLIC "tinyusb_config")

@@ -17,15 +17,9 @@
 #include <stdatomic.h>
 #include <stdio.h>
 
-/*
- * NimBLE has no call for answering a write later, but its source allows it:
- * ble_att_svr_write() keeps the low byte of the access callback's result as the
- * ATT error, and ble_att_svr_tx_rsp() sends nothing at all if the write failed
- * with ATT error 0. So a result of 0x100 suppresses the answer, and
- * ble_answer_write() sends it once there is room. Without this the host task
- * would have to block, which also stops notifications, and with the agent
- * waiting for those the two directions would lock each other.
- */
+/* NimBLE has no call for answering a write later. An access result of 0x100 has ATT error 0 in its
+ * low byte, for which ble_att_svr_tx_rsp() sends nothing; ble_answer_write() sends the answer once
+ * there is room. Blocking the host task instead would stop notifications and lock both directions. */
 #if ESP_IDF_VERSION_MAJOR != 5 || ESP_IDF_VERSION_MINOR != 5
 #error "Check ble_att_svr_write() and ble_att_svr_tx_rsp() before using another ESP-IDF"
 #endif
@@ -44,7 +38,6 @@ void ble_store_config_init(void);
 #define BUTTON_POLL_MS 50
 #define PAIRING_WINDOW_MS 60000
 #define FORGOTTEN_VISIBLE_MS 5000
-/* Buffers left for the stack itself while notifications queue up. */
 #define RESERVED_BUFFERS 12
 
 #define UUID(number)                                                                                              \
@@ -103,7 +96,6 @@ bool ble_forgotten(void)
     return forgotten;
 }
 
-/* A device that the operator has paired, over an encrypted link. */
 static bool is_paired(uint16_t connection)
 {
     struct ble_gap_conn_desc description;
@@ -117,20 +109,14 @@ static bool knows_devices(void)
     return ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &paired) != 0 || paired > 0;
 }
 
-/*
- * Pairing needs no code, so the dongle decides when it is possible: as long as
- * it knows no device, and for a while after its button was pressed. At any other
- * time security level 1 makes the stack refuse to pair; devices that are paired
- * already are not affected. Runs in the host task, as the stack does.
- */
+/* Pairing needs no code, so security level 1 refuses it unless no device is known or the button was
+ * pressed a moment ago. Runs in the host task, as the stack does. */
 static void update_pairing(void)
 {
     pairing_open = !knows_devices() || (button_window && ble_npl_time_get() - button_pressed_at < button_window);
     ble_hs_cfg.sm_sec_lvl = pairing_open ? 0 : 1;
 }
 
-/* For a lost phone: ends its connection and deletes the keys of all devices.
- * Runs in the host task. */
 static bool forget_devices(void)
 {
     /* The stack does not remove a device while it advertises. */
@@ -147,7 +133,6 @@ static bool forget_devices(void)
     if (current_connection == BLE_HS_CONN_HANDLE_NONE) {
         advertise();
     } else {
-        /* Advertising starts again when the connection has ended. */
         ble_disconnect("all devices are forgotten");
     }
     return !knows_devices();
@@ -183,8 +168,7 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     if (context->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
         return BLE_ATT_ERR_UNLIKELY;
     }
-    /* The characteristic flags already demand this. It is what decides who may
-     * type on the PC, so it does not rest on the flags alone. */
+    /* This decides who may type on the PC, so it does not rest on the characteristic flags alone. */
     if (!is_paired(connection)) {
         return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
     }
@@ -200,7 +184,6 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     case BRIDGE_NO_ROOM: break;
     }
     if (channel == BRIDGE_DATA) {
-        /* Such a write has no answer, and a lost byte breaks the session. */
         ble_disconnect("the app wrote more than it may");
     }
     return BLE_ATT_ERR_INSUFFICIENT_RES;
@@ -243,7 +226,6 @@ static const struct ble_gatt_svc_def SERVICES[] = {
 size_t ble_max_payload(void)
 {
     uint16_t connection = current_connection;
-    /* The uplink task already asks before the stack is initialized. */
     uint16_t mtu = connection != BLE_HS_CONN_HANDLE_NONE ? ble_att_mtu(connection) : 0;
     if (mtu < BLE_ATT_MTU_DFLT) {
         mtu = BLE_ATT_MTU_DFLT;
@@ -312,9 +294,8 @@ static void on_encryption_changed(uint16_t connection, int status)
     update_pairing();
     ble_gap_set_prefered_le_phy(connection, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
     ble_gap_set_data_len(connection, 251, 2120);
-    /* The shortest there is: some adapters send only a few small packets per
-     * interval. Systems with a higher minimum use that. Given a range, BlueZ
-     * takes the longest. */
+    /* The shortest interval: some adapters send only a few small packets per interval. Given a
+     * range, BlueZ takes the longest. */
     const struct ble_gap_upd_params fast = {
         .itvl_min = BLE_HCI_CONN_ITVL_MIN,
         .itvl_max = BLE_HCI_CONN_ITVL_MIN,
@@ -365,7 +346,6 @@ static int on_gap_event(struct ble_gap_event *event, void *argument)
         on_subscribed(event->subscribe.conn_handle, event->subscribe.attr_handle, event->subscribe.cur_notify);
         return 0;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
-        /* The app lost its keys and pairs again. */
         struct ble_gap_conn_desc description;
         if (!pairing_open || ble_gap_conn_find(event->repeat_pairing.conn_handle, &description) != 0) {
             return BLE_GAP_REPEAT_PAIRING_IGNORE;
@@ -386,7 +366,6 @@ static void advertise(void)
         .num_uuids128 = 1,
         .uuids128_is_complete = 1,
     };
-    /* The name does not fit next to the UUID. */
     const struct ble_hs_adv_fields scan_response = {
         .name = (const uint8_t *)device_name,
         .name_len = strlen(device_name),
@@ -412,8 +391,6 @@ static void on_sync(void)
     advertise();
 }
 
-/* Subscriptions are not remembered for the next connection: subscribing starts
- * a session, so it has to happen when the app is ready for one. */
 static int store_without_subscriptions(int type, const union ble_store_value *value)
 {
     return type == BLE_STORE_OBJ_TYPE_CCCD ? 0 : write_store(type, value);

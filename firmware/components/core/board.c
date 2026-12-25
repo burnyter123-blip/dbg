@@ -8,7 +8,7 @@
 #define PIN_BOOT 0
 #define LAST_PIN 48
 
-/* Marks a key as read, so that what is left over can be found. */
+/* Stored as the size of a key that was read, so that unknown keys can be found. */
 #define KEY_READ (-1)
 
 /* Pins, offsets and orientation are LILYGO's, from examples/lcd in
@@ -21,13 +21,11 @@ static const char T_DONGLE_S3[] =
     "\"led\":{\"type\":\"apa102\",\"data\":40,\"clock\":39},"
     "\"sd\":{\"type\":\"sdmmc\",\"clk\":12,\"cmd\":16,\"d0\":14,\"d1\":17,\"d2\":21,\"d3\":18}}";
 
-/* Reading goes on after a problem; the first one is kept. */
 typedef struct {
     json_t *json;
     char *problem;
     size_t problem_size;
     uint64_t used_pins;
-    /* The object being read, and its name with a dot. */
     int object;
     const char *prefix;
 } reader_t;
@@ -83,7 +81,6 @@ static bool read_boolean(reader_t *reader, const char *key)
     return value;
 }
 
-/* Index of the text among the two choices. */
 static int read_choice(reader_t *reader, const char *key, const char *first, const char *second)
 {
     const char *text = json_string(reader->json, read_member(reader, key));
@@ -143,7 +140,6 @@ static void end_object(reader_t *reader)
     reader->prefix = "";
 }
 
-/* False if the member is null. */
 static bool begin_object(reader_t *reader, const char *key, const char *prefix)
 {
     int token = read_member(reader, key);
@@ -243,7 +239,6 @@ void board_set_problem(board_t *board, const char *problem)
     board_t broken = {.button = PIN_BOOT};
     strcpy(broken.name, board->name[0] != '\0' ? board->name : "unknown");
     snprintf(broken.problem, sizeof(broken.problem), "%s", problem);
-    /* It may quote a damaged key. */
     for (char *c = broken.problem; *c != '\0'; c++) {
         if (*c < ' ' || *c > '~') {
             *c = '?';

@@ -21,15 +21,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The card is the only drive. */
 #define DRIVE_NUMBER 0
 #define DRIVE "0:"
 #define TEMPORARY DRIVE "/" SETUP_TEMPORARY
-/* The largest cluster of FAT32, which FatFs writes at once. */
 #define BUFFER_SIZE (32 * 1024)
-/* Below that FAT32 gets clusters that make no sense. */
 #define SMALLEST_CARD_SECTORS (64 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
-/* Cards are written in units of 4 MB. The files start at such a boundary. */
 #define ALIGNMENT_SECTORS (4 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define TASK_STACK 8192
 /* So that the PC gets the last answer. */
@@ -37,7 +33,6 @@
 
 static const char *TAG = "card setup";
 
-/* On the heap, because the normal operation does without it. */
 typedef struct {
     setup_t setup;
     const board_sd_t *sd;
@@ -69,7 +64,7 @@ static const char *describe(FRESULT result)
     return "The file system of the SD card is damaged";
 }
 
-/* Path on the card, for one call. */
+/* The result is valid until the next call. */
 static const char *on_card(const char *path)
 {
     static char full[sizeof(DRIVE "/") + SETUP_PATH_MAX];
@@ -111,7 +106,6 @@ static void look_for_card(void)
     if (state->sd->type == SD_NONE) {
         return;
     }
-    /* Another card needs a new start. */
     if (state->card_open && sdmmc_get_status(&state->card) != ESP_OK) {
         close_card();
     }
@@ -125,7 +119,6 @@ static void look_for_card(void)
         state->card_open = true;
     }
     if (!state->mounted && mount() == FR_OK) {
-        /* Left over if the power was lost during a transfer. */
         f_unlink(TEMPORARY);
     }
 }
@@ -159,8 +152,7 @@ static const char *format(void)
         return "The SD card is too small for FAT32. It needs at least 64 MB";
     }
     unmount();
-    /* Two FATs as everywhere. FatFs takes clusters of 32 KB above 2 GB, and
-     * makes an MBR with one partition as long as FM_SFD is not given. */
+    /* FatFs makes an MBR with one partition as long as FM_SFD is not given. */
     const MKFS_PARM options = {.fmt = FM_FAT32, .n_fat = 2, .align = ALIGNMENT_SECTORS};
     FRESULT result = f_mkfs(DRIVE, &options, state->setup.buffer, state->setup.buffer_size);
     if (result == FR_OK) {
@@ -255,11 +247,10 @@ static const char *create_file(const char *path, uint32_t size)
     }
     state->file_open = true;
     if (size > 0) {
-        /* One piece saves looking for clusters while writing. A fragmented card
-         * may have none, then the file grows piece by piece. */
+        /* One piece saves looking for clusters while writing. A fragmented card may have none
+         * (FR_DENIED); the file then grows as it is written. */
         result = f_expand(&state->file, size, 1);
         if (result == FR_OK) {
-            /* If the power is lost now, deleting the file frees all of it. */
             result = f_sync(&state->file);
         } else if (result == FR_DENIED) {
             result = FR_OK;

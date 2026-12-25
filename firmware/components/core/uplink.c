@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Often enough that the app never waits while the agent keeps reading. */
 #define LIMIT_STEP (LINK_BUFFER_SIZE / 4)
 
 static void drop_messages(uplink_t *uplink)
@@ -67,8 +66,8 @@ static void start_event(uplink_t *uplink, const char *json)
 
 bool uplink_limit_due(const uplink_t *uplink, const link_t *link)
 {
-    /* Not before the app subscribed to the data as well: BlueZ loses what comes
-     * before it has finished subscribing to the first characteristic. */
+    /* Not before the app subscribed to the data as well: BlueZ loses what comes before it has
+     * finished subscribing to the first characteristic. */
     return uplink->control_subscribed && link->app_subscribed &&
            link_app_limit(link) - uplink->announced_limit >= LIMIT_STEP;
 }

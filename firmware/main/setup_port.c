@@ -9,7 +9,6 @@
 #include <assert.h>
 #include <stdatomic.h>
 
-/* Covers most pauses of a card. During longer ones the PC waits. */
 #define RECEIVE_BUFFER (64 * 1024)
 #define SEND_BUFFER 2048
 #define TASK_PERIOD_MS 5
@@ -20,8 +19,8 @@
 static StreamBufferHandle_t received, to_send;
 /* Odd while the port is open. Only the USB task changes it. */
 static _Atomic uint32_t opened;
-/* The value of `opened` that is being served. The USB task leaves the buffers
- * alone while it is another one, so they can be emptied. */
+/* The value of `opened` being served. While it differs, the USB task leaves the buffers alone,
+ * so they can be emptied. */
 static _Atomic uint32_t accepted;
 
 bool setup_port_connected(void)

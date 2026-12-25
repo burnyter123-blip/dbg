@@ -28,7 +28,6 @@ static const char *TAG = "storage";
 
 static sdmmc_card_t *card;
 
-/* Read before the PC asks for it. */
 #define AHEAD_BLOCKS (CFG_TUD_MSC_EP_BUFSIZE / STORAGE_BLOCK_SIZE)
 static struct {
     uint32_t block, blocks;
@@ -96,7 +95,8 @@ void storage_init(const board_sd_t *sd)
         card = NULL;
         return;
     }
-    char label[34] = ""; /* the most f_getlabel() writes */
+    /* The most that f_getlabel() writes. */
+    char label[34] = "";
     label_wrong = !read_label(label) || strcmp(label, STORAGE_VOLUME_LABEL) != 0;
     strcpy(image_name, "agent");
     block_count = card->csd.capacity;
@@ -123,7 +123,6 @@ bool storage_label_wrong(void)
 
 const char *storage_image(void)
 {
-    /* Readers may see a name that is being replaced, never one without end. */
     return image_name;
 }
 
@@ -156,6 +155,7 @@ static void show(const char *name, int file, uint32_t blocks)
     block_count = blocks;
     ahead.ready = false;
     ahead.blocks = 0;
+    /* Readers without the lock may see a name that is being replaced, never one without end. */
     memset(image_name, 0, sizeof(image_name));
     strcpy(image_name, name);
     medium_replace(&medium, blocks > 0);
@@ -245,7 +245,6 @@ static bool read_blocks(uint32_t block, void *buffer, uint32_t blocks)
            read(image_file, buffer, length) == (ssize_t)length;
 }
 
-/* While the USB sends one piece, the next one already comes from the card. */
 static void read_ahead(void *argument)
 {
     while (true) {

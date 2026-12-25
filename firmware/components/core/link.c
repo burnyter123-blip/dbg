@@ -2,24 +2,18 @@
 
 #include <string.h>
 
-/*
- * The zeros go out in bursts, and each burst waits until the PC has read the
- * one before. Without the pauses a packet of zeros would nearly always sit in
- * the endpoint when the agent closes the port, and spoil its next handshake.
- *
- * Two zeros end a session that waits for a frame, or one that has already read
- * a leftover packet. Such an agent gets ample time to close the port; if the
- * next burst could meet it, sessions could spoil each other forever. The other
- * bursts are for an agent in the middle of a frame; 1023 also avoids a trailing
- * empty packet.
- */
+/* Each burst of zeros waits until the PC has read the one before, or a packet of zeros would sit
+ * in the endpoint when the agent closes the port and spoil its next handshake. */
+
+/* Two zeros end a session that waits for a frame. Its agent gets the long pause to close the port. */
 #define FIRST_BURST 2
 #define FIRST_PAUSE_MS 500
+/* Avoids a trailing empty packet. */
 #define BURST 1023
 #define BURST_PAUSE_MS 20
 
-/* The agent waits one second before it opens the port again. A packet that is
- * read sooner went to the session that just ended. */
+/* The agent waits one second before it opens the port again. A packet that is read sooner went to
+ * the session that just ended. */
 #define LEFTOVER_AFTER_MS 200
 
 static bool forwarding(const link_t *link)

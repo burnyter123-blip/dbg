@@ -15,8 +15,6 @@
 /* Also the clock of the link reset, whose pauses are 20 ms. */
 #define TASK_PERIOD_MS 5
 #define REPORT_TIMEOUT_MS 1000
-/* Time for the PC to get the answer to the command that changed the mode, and
- * to notice that the device is gone. */
 #define BEFORE_RECONNECT_MS 200
 #define DISCONNECTED_MS 500
 
@@ -80,8 +78,6 @@ static void move_app_to_agent(void)
     tud_cdc_write_flush();
 }
 
-/* Runs in the USB task right when the PC changes DTR, before any byte of the
- * new session is handled. */
 void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
 {
     if (!dtr) {

@@ -11,8 +11,6 @@
 #define JSMN_PARENT_LINKS
 #include "../vendor/jsmn.h"
 
-/* Reading: a fixed number of tokens and no allocation. */
-
 /* Enough for a payload of 32 steps. */
 #define JSON_MAX_TOKENS 192
 #define JSON_NONE (-1)
@@ -23,17 +21,12 @@ typedef struct {
     jsmntok_t tokens[JSON_MAX_TOKENS];
 } json_t;
 
-/* The text must be a single object. It is modified by json_string(). */
 bool json_parse(json_t *json, char *text, size_t length);
-/* Token of the named member, or JSON_NONE. `object` may be JSON_NONE. */
 int json_member(const json_t *json, int object, const char *name);
 int json_element(const json_t *json, int array, int index);
-/* The unescaped, terminated string, decoded in place: call it once per token.
- * NULL if the token is not a valid string. */
+/* Decodes the string in place: call it once per token. */
 char *json_string(json_t *json, int token);
 bool json_integer(const json_t *json, int token, long minimum, long maximum, long *value);
-
-/* Writing. After an overflow the text is incomplete and `overflow` is set. */
 
 typedef struct {
     char *data;

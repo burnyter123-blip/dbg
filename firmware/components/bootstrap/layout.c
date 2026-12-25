@@ -13,7 +13,6 @@ typedef struct {
     keystroke_t strokes[LAYOUT_MAX_STROKES];
 } entry_t;
 
-/* The same on every layout. */
 static const entry_t COMMON[] = {
     {'\n', {{0, 0x28}}},
     {'\t', {{0, 0x2b}}},
@@ -64,7 +63,7 @@ static bool read_hex_digit(const char **text, uint8_t *value)
     return true;
 }
 
-/* Only keys that print something: no Enter, no function or cursor keys. */
+/* A layout file must not make text press Enter, function or cursor keys. */
 static bool prints(uint8_t usage)
 {
     return (usage >= 0x04 && usage <= 0x27) || (usage >= 0x2c && usage <= 0x38) || usage == 0x64;
@@ -144,7 +143,6 @@ static const char *load(keyboard_layout_t layout)
         if (next != NULL) {
             *next++ = '\0';
         }
-        /* Windows editors end lines with \r\n. */
         line[strcspn(line, "\r")] = '\0';
         error = add_line(line);
         if (error != NULL) {

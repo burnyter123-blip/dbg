@@ -32,8 +32,7 @@ static void start_nvs(void)
     ESP_ERROR_CHECK(error);
 }
 
-/* Whether the web flasher asks for the card setup. The request is gone before
- * anything else happens, so that it can never come back after a crash. */
+/* The request is cleared before anything else happens, so that it cannot come back after a crash. */
 static bool take_card_request(const esp_partition_t *partition)
 {
     char request[CARD_REQUEST_SIZE];
@@ -55,7 +54,6 @@ static bool take_card_request(const esp_partition_t *partition)
 
 static void read_board(board_t *board, const esp_partition_t *partition)
 {
-    /* On the heap, because both are only needed here. */
     json_t *json = malloc(sizeof(*json));
     char *text = malloc(BOARD_TEXT_SIZE);
     assert(json != NULL && text != NULL);
@@ -87,7 +85,6 @@ void app_main(void)
     bridge_init();
     storage_init(&board.sd);
     layout_init(storage_present() ? STORAGE_ROOT : NULL);
-    /* The screen comes first: from here on it shows everything that happens. */
     display_start(&board.display, &board.led, display_device_status);
     bridge_start();
     usb_start();

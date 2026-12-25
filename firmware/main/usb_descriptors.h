@@ -14,12 +14,9 @@
 void usb_descriptors_init(void);
 typedef enum {
     USB_MODE_NORMAL,
-    /* Only a drive and a keyboard, which is what a BIOS can handle. */
     USB_MODE_BOOT,
-    /* Only a serial port, for the web flasher. */
     USB_MODE_CARD_SETUP,
 } usb_mode_t;
 
-/* Takes effect when the PC connects the next time. */
 void usb_descriptors_set_mode(usb_mode_t mode);
 usb_mode_t usb_descriptors_mode(void);

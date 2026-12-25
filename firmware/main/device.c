@@ -151,7 +151,6 @@ static const char *fire_payload(json_t *json, int steps)
     return error;
 }
 
-/* With `type` unset, only checks that the layout has every character. */
 static const char *each_character(const char *text, bool type)
 {
     while (*text != '\0') {

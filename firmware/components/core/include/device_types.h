@@ -10,6 +10,5 @@ typedef enum {
     LAYOUT_US,
 } keyboard_layout_t;
 
-/* Names as they appear in control messages. */
 const char *os_name(os_mode_t os);
 const char *layout_name(keyboard_layout_t layout);

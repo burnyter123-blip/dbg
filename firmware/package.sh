@@ -1,5 +1,4 @@
 #!/bin/sh
-# Builds the firmware from scratch and writes the files of a release to dist/firmware.
 set -eu
 
 command -v idf.py > /dev/null || { echo "Run ESP-IDF's export.sh first." >&2; exit 1; }

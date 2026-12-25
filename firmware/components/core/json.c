@@ -92,7 +92,6 @@ static char *write_utf8(char *out, uint32_t c)
     return out;
 }
 
-/* Reads what follows "\u". The result is never longer than its escape. */
 static const char *read_unicode_escape(const char *in, const char *end, uint32_t *c)
 {
     if (!read_hex(in, end, c)) {

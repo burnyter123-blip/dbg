@@ -26,7 +26,6 @@ static link_t link_state;
 static uplink_t uplink;
 static ring_t requests;
 static uint8_t requests_storage[CONTROL_BUFFER_SIZE];
-/* A control write is answered once there is room for the next one. */
 static bool answer_owed;
 
 /* Used by the control task only. */
@@ -232,7 +231,6 @@ void bridge_queue_event(const char *json)
     assert(length < sizeof(queued_event));
 }
 
-/* Waits until the previous message is on its way. */
 static void submit(const char *json, size_t length)
 {
     while (bridge_request_alive()) {
