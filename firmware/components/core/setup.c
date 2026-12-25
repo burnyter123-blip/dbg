@@ -194,16 +194,23 @@ static const char *hash(setup_t *setup, int params, long id)
     if (error != NULL) {
         return error;
     }
+    long expected;
+    bool differs = found && json_integer(&setup->json, json_member(&setup->json, params, "size"), 0, INT32_MAX, &expected) &&
+                   (uint32_t)expected != size;
     char hex[2 * SETUP_HASH_SIZE + 1];
-    if (found) {
+    if (differs) {
+        error = setup->operations.close();
+    } else if (found) {
         show_step(setup, SETUP_COMPARING, path, size);
         error = hash_file(setup, NULL, hex);
-        if (error != NULL) {
-            return error;
-        }
+    }
+    if (error != NULL) {
+        return error;
     }
     json_writer_t writer = begin_message(setup);
-    if (found) {
+    if (differs) {
+        json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":%" PRIu32 ",\"sha256\":null}}", id, size);
+    } else if (found) {
         json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":%" PRIu32 ",\"sha256\":\"%s\"}}", id, size, hex);
     } else {
         json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":null}}", id);

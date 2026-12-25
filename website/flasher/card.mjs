@@ -138,7 +138,7 @@ export async function openCard(port) {
   return {
     info: () => call('info'),
     format: () => call('format', {}, { time: FORMAT_TIME }),
-    hash: (path, onProgress) => call('hash', { path }, { onProgress }),
+    hash: (path, size, onProgress) => call('hash', { path, size }, { onProgress }),
     finish: () => call('finish'),
 
     async write({ path, size, sha256 }, content, onProgress) {
@@ -218,7 +218,7 @@ export async function fillCard(card, files, { base, onProgress, fetchFile = fetc
   for (const file of files) {
     const report = (bytes) => onProgress({ phase: 'compare', path: file.path, done: compared + Math.min(bytes, file.size), total: sum(files), seconds: null })
     report(0)
-    const present = await card.hash(file.path, report)
+    const present = await card.hash(file.path, file.size, report)
     if (present.size !== file.size || present.sha256 !== file.sha256) different.push(file)
     compared += file.size
   }
