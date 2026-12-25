@@ -1,7 +1,7 @@
 use super::places::{line, steps};
 use super::shared::{ModulePage, Shared, update};
 use super::{Action as AnyAction, Page};
-use crate::choices::{Choices, Text};
+use crate::choices::{Choices, Text, wipe};
 use crate::jobs::Job;
 use crate::modules::Module;
 use crate::platform::keys::Key;
@@ -12,6 +12,10 @@ use std::rc::Rc;
 const SECRET_ROOM: usize = 128;
 const SEND_PASSWORD: &str = "pipe=$(rescue-share key | cut -f2); [ -n \"$pipe\" ] || exit 1; \
     rescue-job start password \"$1\" \"$2\" \"$pipe\" >/dev/null 2>&1; cat > \"$pipe\"";
+
+const SEND_KEY: &str = "pipe=$(rescue-share key | cut -f2); \
+    [ -n \"$pipe\" ] || { printf 'error\\tThe key could not be passed on. Try it again.\\n'; exit 1; }; \
+    exec 3<&0; cat <&3 >\"$pipe\" & rescue-unlock open \"$1\" \"$pipe\"; kill $! 2>/dev/null";
 
 #[derive(Clone, Copy)]
 pub enum Action {
@@ -52,20 +56,6 @@ pub struct Password {
     steps: Rc<VecModel<crate::Step>>,
     notes: Rc<VecModel<SharedString>>,
     warnings: Rc<VecModel<SharedString>>,
-}
-
-fn wipe(secret: String) {
-    let mut bytes = secret.into_bytes();
-    unsafe { libc::explicit_bzero(bytes.as_mut_ptr().cast(), bytes.capacity()) };
-}
-
-fn line_of(secret: &Text) -> String {
-    let letters = secret.get();
-    let mut line = String::with_capacity(letters.len() + 1);
-    line.push_str(&letters);
-    line.push('\n');
-    wipe(letters);
-    line
 }
 
 fn module_of(shared: &Shared) -> Option<&Module> {
@@ -123,15 +113,15 @@ impl Password {
         if self.unlocking.running {
             return;
         }
-        let line = line_of(&self.key);
-        self.unlocking = Job::start_with(&["rescue-unlock", "open", &self.locked], Some(&line));
+        let line = self.key.line();
+        self.unlocking = Job::start_with(&["sh", "-c", SEND_KEY, "sh", &self.locked], Some(&line));
         wipe(line);
         self.key.wipe();
     }
 
     fn run(&mut self, shared: &mut Shared) {
         shared.close_dialog();
-        let line = line_of(&self.password);
+        let line = self.password.line();
         let command = ["sh", "-c", SEND_PASSWORD, "sh", &self.device, &self.account];
         self.starting = Job::start_with(&command, Some(&line));
         wipe(line);
@@ -186,8 +176,8 @@ impl Password {
             if record.is("system") {
                 found.push(FoundLine {
                     is_system: true,
-                    name: record.field(1).into(),
-                    more: record.field(3).into(),
+                    name: record.field(2).into(),
+                    more: record.field(4).into(),
                     index: -1,
                 });
             } else if record.is("account") {

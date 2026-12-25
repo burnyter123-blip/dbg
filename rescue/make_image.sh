@@ -1,6 +1,4 @@
 #!/bin/sh
-# Runs in the container of the Dockerfile: packs /system into a drive image
-# that starts on UEFI (also with Secure Boot) and BIOS PCs.
 set -eu
 
 files=/files
@@ -15,7 +13,6 @@ ckbcomp -layout de -variant nodeadkeys > /system/etc/rescue.kmap
 mkdir -p /system/media/dongle
 mksquashfs /system $files/live/filesystem.squashfs -comp xz -b 1M -Xbcj x86 -processors 4 -mem 1G -no-progress -quiet
 
-# The names under which shim looks for GRUB and GRUB for its menu.
 cp /usr/lib/shim/shimx64.efi.signed $files/EFI/BOOT/BOOTX64.EFI
 cp /usr/lib/shim/mmx64.efi.signed $files/EFI/BOOT/mmx64.efi
 cp /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed $files/EFI/BOOT/grubx64.efi
@@ -25,7 +22,6 @@ cp /boot/memtest86+x64.bin $files/live/memtest.bin
 mkdir -p $files/boot
 cp /pictures/* $files/boot/
 cp /usr/share/grub/unicode.pf2 $files/boot/unicode.pf2
-# GRUB for BIOS PCs lies between the partition table and the partition.
 modules=/usr/lib/grub/i386-pc
 grub-mkimage -O i386-pc -d $modules -o /core.img -p '(hd0,msdos1)/EFI/debian' \
     biosdisk part_msdos fat normal configfile linux linux16 chain boot echo test font \

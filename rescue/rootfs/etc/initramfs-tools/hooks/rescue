@@ -1,11 +1,6 @@
 #!/bin/sh
-# Adds the loading screen, and takes out what the start does not need. Runs after
-# the hooks of the packages.
 [ "$1" = prereqs ] && exit 0
 . /usr/share/initramfs-tools/hook-functions
-copy_exec /usr/local/bin/splash /usr/bin/splash
-# The list of hardware names takes half as much as all the rest of the start,
-# and nothing in it asks for names.
+copy_exec /usr/local/bin/rescue-ui /usr/bin/rescue-ui
 rm -f "$DESTDIR"/usr/lib/udev/hwdb.bin
-# rsync would write its progress over the loading screen; live-boot then uses cp.
 rm -f "$DESTDIR"/usr/bin/rsync "$DESTDIR"/bin/rsync

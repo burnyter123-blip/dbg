@@ -1,6 +1,6 @@
 use super::Action;
 use super::shared::update;
-use crate::choices::{Choices, Text};
+use crate::choices::{Choices, Text, wipe};
 use crate::jobs::{Job, Output, Record};
 use crate::{FileEntry, InterfaceWindow, Line, Listing, ShareForm, Step, Tick, Tone, Zone};
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -205,7 +205,7 @@ impl Default for Shares {
             opening: Job::default(),
             address: Text::with_room(ADDRESS_ROOM),
             user: Text::with_room(NAME_ROOM),
-            password: Text::with_room(PASSWORD_ROOM),
+            password: Text::for_secret(PASSWORD_ROOM),
         }
     }
 }
@@ -278,15 +278,16 @@ impl Shares {
         if !user.is_empty() {
             command.push(&user);
         }
-        let input = format!("{}\n", self.password.get());
-        self.opening = Job::start_with(&command, Some(&input));
+        let line = self.password.line();
+        self.opening = Job::start_with(&command, Some(&line));
+        wipe(line);
     }
 
     pub fn has_opened(&mut self) -> bool {
         if self.opening.running || self.opening.output.is_empty() {
             return false;
         }
-        self.password.forget();
+        self.password.wipe();
         let opened = self.opening.output.find("share").is_some();
         if opened {
             self.opening = Job::default();

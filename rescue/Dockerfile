@@ -1,19 +1,25 @@
-# The rescue system, see build.sh.
+FROM rust:1.99.0-slim-trixie AS ui
+RUN rustup target add x86_64-unknown-linux-musl \
+    && apt-get update && apt-get install -y --no-install-recommends libjpeg-turbo-progs
+COPY ui/ /source/rescue/ui/
+COPY boot/theme.txt /boot-files/
+COPY --from=brand logo/logo-paper.png /source/brand/logo/
+COPY --from=fonts Geist.ttf GeistMono.ttf /source/app/assets/fonts/
+RUN cd /source/rescue/ui && cargo build --release --locked \
+    && cp /source/target/rescue-ui/x86_64-unknown-linux-musl/release/rescue-ui /usr/local/bin/rescue-ui \
+    && mkdir /stills /pictures && rescue-ui stills /stills \
+    && for still in /stills/*.ppm; do \
+        cjpeg -quality 92 -sample 1x1 "$still" > "/pictures/$(basename "$still" .ppm).jpg"; \
+    done \
+    && for menu in /pictures/*-menu.jpg; do \
+        mode=$(basename "$menu" -menu.jpg); \
+        sed "s/MODE/$mode/" /boot-files/theme.txt > "/pictures/$mode.txt"; \
+    done
 
 FROM debian:trixie-slim AS programs
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev python3-pil
-COPY drawing/ /drawing/
-COPY splash/ /splash/
-COPY interface/ /interface/
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY tools/ /tools/
-COPY boot/theme.txt /boot-files/
-COPY --from=brand logo/logo-paper.png /brand/logo/
-COPY --from=fonts Geist.ttf GeistMono.ttf Lucide.ttf /fonts/
-RUN mkdir /pictures && cd /drawing && python3 pictures.py boot /pictures \
-    && python3 pictures.py splash /splash/pictures.h && python3 pictures.py interface /interface/pictures.h \
-    && build="gcc -static -O2 -Wall -Werror -s -I/drawing" \
-    && $build /splash/splash.c drawing.c -lm -o /usr/local/bin/splash \
-    && $build /interface/*.c drawing.c -lm -o /usr/local/bin/interface \
+RUN build="gcc -static -O2 -Wall -Werror -s" \
     && $build /tools/copy/copy.c -o /usr/local/bin/rescue-copy \
     && $build /tools/job/job.c -o /usr/local/bin/rescue-job \
     && $build /tools/blocks/blocks.c -o /usr/local/bin/rescue-blocks
@@ -23,7 +29,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         initramfs-tools zstd
 COPY rootfs/etc/initramfs-tools/ /etc/initramfs-tools/
-COPY --from=programs /usr/local/bin/splash /usr/local/bin/splash
+COPY --from=ui /usr/local/bin/rescue-ui /usr/local/bin/rescue-ui
 RUN apt-get install -y --no-install-recommends \
         linux-image-amd64 live-boot live-boot-initramfs-tools rsync \
         systemd-sysv dbus udev kmod kbd login \
@@ -36,7 +42,7 @@ RUN apt-get install -y --no-install-recommends \
     && apt-get clean
 COPY rootfs/ /
 COPY --from=agent rdbg /usr/local/bin/rdbg
-COPY --from=programs /usr/local/bin/interface /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks /usr/local/bin/
+COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
     && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service getty@tty2.service \
@@ -47,7 +53,6 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && cd /lib/modules/*/kernel \
     && rm -rf sound drivers/gpu drivers/media drivers/net/wireless drivers/infiniband drivers/isdn drivers/iio \
         drivers/staging drivers/comedi drivers/accel net/wireless net/mac80211 net/bluetooth drivers/bluetooth \
-        # What only data centres and other computers than PCs have.
         drivers/xen drivers/vhost drivers/vfio drivers/vdpa drivers/target drivers/w1 drivers/slimbus drivers/soundwire \
         drivers/net/can drivers/net/wwan drivers/net/ieee802154 drivers/net/hamradio \
         drivers/net/ethernet/mellanox drivers/net/ethernet/chelsio drivers/net/ethernet/qlogic drivers/net/ethernet/netronome \
@@ -67,6 +72,7 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
         /usr/share/initramfs-tools/hooks/crypt* /usr/share/initramfs-tools/hooks/dmsetup \
     && sed -i 's/^auto_add_modules net$/:/' /usr/share/initramfs-tools/hooks/live \
     && update-initramfs -u \
+    && rm /usr/local/bin/rescue-ui \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale \
         /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
         /usr/bin/ruby* /usr/lib/ruby /usr/lib/x86_64-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
@@ -79,7 +85,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         squashfs-tools dosfstools mtools fdisk shim-signed grub-efi-amd64-signed grub-pc-bin grub-common \
         memtest86+ console-setup xkb-data
 COPY boot/ /boot-files/
-COPY --from=programs /pictures/ /pictures/
+COPY --from=ui /pictures/ /pictures/
 COPY make_image.sh /
 COPY --from=system / /system
 RUN sh /make_image.sh

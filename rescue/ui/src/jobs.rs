@@ -3,7 +3,6 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::time::Instant;
 
 const FIELDS: usize = 12;
 
@@ -76,7 +75,6 @@ pub struct Job {
     pub output: Output,
     pub running: bool,
     pub failed: bool,
-    pub started: Instant,
     process: libc::pid_t,
     pipe: Option<File>,
     partial: Vec<u8>,
@@ -88,7 +86,6 @@ impl Default for Job {
             output: Output::default(),
             running: false,
             failed: false,
-            started: Instant::now(),
             process: 0,
             pipe: None,
             partial: Vec::new(),

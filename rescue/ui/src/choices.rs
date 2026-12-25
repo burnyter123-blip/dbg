@@ -93,6 +93,11 @@ pub struct Text {
     room: usize,
 }
 
+pub fn wipe(secret: String) {
+    let mut bytes = secret.into_bytes();
+    unsafe { libc::explicit_bzero(bytes.as_mut_ptr().cast(), bytes.capacity()) };
+}
+
 const HIDDEN_LETTER: &str = "\u{2022}";
 const MOST_HIDDEN_LETTERS: usize = 80;
 
@@ -122,21 +127,17 @@ impl Text {
         self.letters.borrow().clone()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.letters.borrow().is_empty()
+    pub fn line(&self) -> String {
+        let letters = self.letters.borrow();
+        let mut line = String::with_capacity(letters.len() + 1);
+        line.push_str(&letters);
+        line.push('\n');
+        line
     }
 
     pub fn set(&self, letters: &str) {
-        self.forget();
+        self.wipe();
         self.letters.borrow_mut().push_str(letters);
-    }
-
-    pub fn forget(&self) {
-        let mut letters = self.letters.borrow_mut();
-        let secret = std::mem::take(&mut *letters);
-        let mut bytes = secret.into_bytes();
-        bytes.fill(0);
-        std::hint::black_box(&bytes);
     }
 
     pub fn hidden(&self) -> String {

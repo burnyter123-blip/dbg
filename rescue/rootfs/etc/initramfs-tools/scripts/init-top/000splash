@@ -1,4 +1,3 @@
 #!/bin/sh
-# The loading screen. First of all, before anything can write to the screen. It ends by itself when the agent starts, see splash.c.
 [ "$1" = prereqs ] && exit 0
-/usr/bin/splash </dev/null >/dev/null 2>&1 &
+/usr/bin/rescue-ui splash </dev/null >/dev/null 2>&1 &

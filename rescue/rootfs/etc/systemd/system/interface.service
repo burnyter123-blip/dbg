@@ -1,7 +1,6 @@
 [Unit]
 Description=Interface on the first screen
 After=splash-end.service agent-messages.service
-# If it cannot run, the messages of the agent are there as text.
 OnFailure=agent-messages.service
 Conflicts=agent-messages.service
 StartLimitIntervalSec=60
@@ -9,12 +8,10 @@ StartLimitBurst=4
 
 [Service]
 Environment=HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/usr/local/bin/interface
+ExecStart=/usr/local/bin/rescue-ui
 Restart=always
-# Only the last failure counts for OnFailure.
 RestartMode=direct
 RestartSec=200ms
-# There is no frame buffer it can draw into.
 RestartPreventExitStatus=3
 WatchdogSec=12
 NotifyAccess=main

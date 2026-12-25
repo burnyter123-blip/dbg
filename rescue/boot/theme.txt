@@ -1,4 +1,3 @@
-# One for each size of the screen; MODE becomes its name, see pictures.py.
 desktop-image: "MODE-menu.jpg"
 desktop-color: "#111111"
 title-text: ""

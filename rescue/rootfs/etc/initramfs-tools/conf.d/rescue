@@ -1,3 +1,2 @@
-# Only what it takes to load the system from the dongle.
 MODULES=list
 COMPRESS=xz

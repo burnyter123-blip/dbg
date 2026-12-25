@@ -443,7 +443,17 @@ fn progress_of(module: &Module) -> String {
             .and_then(|record| record.field(1).parse::<f64>().ok())
     };
     match (bytes("total"), bytes("done")) {
-        (Some(total), Some(done)) if total > 0.0 => format!("{:.0}%", (100.0 * done / total).min(100.0)),
+        (Some(total), Some(done)) if total > 0.0 => {
+            let percent = 100.0 * done / total;
+            format!(
+                "{:.0}%",
+                if module.kind == "clone" {
+                    percent.min(100.0)
+                } else {
+                    percent
+                }
+            )
+        }
         _ => "0%".to_string(),
     }
 }

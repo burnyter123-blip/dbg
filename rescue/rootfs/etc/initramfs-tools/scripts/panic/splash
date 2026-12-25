@@ -1,5 +1,4 @@
 #!/bin/sh
-# Something went wrong: show the messages.
 [ "$1" = prereqs ] && exit 0
-killall splash 2>/dev/null
+killall rescue-ui 2>/dev/null
 sleep 1

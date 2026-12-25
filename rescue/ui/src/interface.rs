@@ -285,13 +285,14 @@ impl Interface {
         while !self.stopping {
             self.sleep();
             let mut changed = self.take_signals();
+            let moved = self.pointer.read();
+            if moved && self.take_pointer() {
+                changed = true;
+                self.lay_out();
+            }
             changed |= self.take_keys();
             changed |= self.pages.log.read();
             self.take_device_events();
-            let moved = self.pointer.read();
-            if moved {
-                changed |= self.take_pointer();
-            }
             changed |= self.pages.read_jobs();
             self.pages.shared.modules.follow();
             changed |= self.do_what_is_due();
