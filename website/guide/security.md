@@ -6,7 +6,7 @@ This tool gives full control of a PC. This page explains who has it and how it i
 
 <DeviceScreen />
 
-- **On the dongle**: the red line appears while text is typed, keys are pressed or the mouse is moved. If the board has an LED, it turns red at the same time.
+- **On the dongle**: the whole display turns red while text is typed, keys are pressed or the mouse is moved. If the board has an LED, it turns red at the same time.
 - **On the PC**: the agent has a window, on Linux a terminal. It shows whether the agent has administrator rights and everything that is done. It says so while the screen is being watched.
 - **Closing the window ends the session**, together with the programs that were started in it. Unplugging the dongle does the same.
 

@@ -382,7 +382,7 @@ const canWrite = computed(
       <ol class="guide">
         <li v-if="!cardResult && board.sd && written === 'firmware'">The SD card is not filled yet. Do that here with “Only the SD card”, whenever you like.</li>
         <li><a :href="withBase('/guide/getting-started#get-the-app')">Get the app</a> for your phone or Linux computer.</li>
-        <li>Plug the dongle into the PC and <a :href="withBase('/guide/getting-started#pair')">pair</a>. The display shows “BLE:” and the name of the dongle.</li>
+        <li>Plug the dongle into the PC and <a :href="withBase('/guide/getting-started#pair')">pair</a>. The display shows “Ready” and the name of the dongle.</li>
       </ol>
       <p>If the display stays dark or its colours are wrong, <a :href="withBase('/hardware/custom#when-the-display-is-wrong')">correct the settings</a> and write only those.</p>
       <div class="end">

@@ -6,9 +6,12 @@
 
 #define SCREEN_WIDTH 160
 #define SCREEN_HEIGHT 80
-#define SCREEN_ROWS 5
-#define SCREEN_ROW_HEIGHT (SCREEN_HEIGHT / SCREEN_ROWS)
-#define SCREEN_COLUMNS 20
+#define SCREEN_BAND_HEIGHT 16
+#define SCREEN_MAX_SCALE 4
+#define SCREEN_SLOTS 4
+#define SCREEN_SHORT_TEXT 24
+#define SCREEN_LONG_TEXT 72
+#define SCREEN_NO_PROGRESS 255
 
 typedef enum {
     INPUT_NONE,
@@ -57,20 +60,62 @@ typedef enum {
 
 typedef struct {
     setup_step_t step;
-    char file[SCREEN_COLUMNS + 1];
+    char file[SCREEN_SHORT_TEXT];
     uint32_t bytes_done;
     uint32_t bytes_total;
     const char *problem;
 } setup_status_t;
 
-typedef struct {
-    char text[SCREEN_COLUMNS + 1];
-    uint16_t color;
-    uint16_t background;
-} screen_row_t;
+typedef enum {
+    VIEW_STATUS,
+    VIEW_ALERT,
+    VIEW_PROGRESS,
+    VIEW_SPLASH,
+} screen_view_t;
+
+typedef enum {
+    TONE_PLAIN,
+    TONE_GOOD,
+    TONE_WARN,
+    TONE_BAD,
+} screen_tone_t;
+
+typedef enum {
+    SIGN_NONE,
+    SIGN_BLUETOOTH,
+    SIGN_MONITOR,
+    SIGN_CARD,
+    SIGN_WIFI,
+    SIGN_KEYBOARD,
+    SIGN_MOUSE,
+    SIGN_TRASH,
+    SIGN_CHECK,
+    SIGN_ALERT,
+    SIGN_DOWNLOAD,
+} screen_sign_t;
+
+typedef enum {
+    LAMP_OFF,
+    LAMP_ON,
+    LAMP_WARN,
+} screen_lamp_t;
 
 typedef struct {
-    screen_row_t rows[SCREEN_ROWS];
+    uint8_t sign;
+    uint8_t lamp;
+} screen_slot_t;
+
+typedef struct {
+    uint8_t view;
+    uint8_t tone;
+    uint8_t sign;
+    uint8_t percent;
+    bool shows_windows;
+    char name[SCREEN_SHORT_TEXT];
+    char corner[SCREEN_SHORT_TEXT];
+    char headline[SCREEN_SHORT_TEXT];
+    char detail[SCREEN_LONG_TEXT];
+    screen_slot_t slots[SCREEN_SLOTS];
 } screen_t;
 
 typedef struct {
@@ -82,6 +127,7 @@ typedef struct {
 void screen_compose(const screen_status_t *status, screen_t *screen);
 led_color_t screen_led(const screen_status_t *status);
 void screen_compose_setup(const setup_status_t *status, const char *firmware, screen_t *screen);
+void screen_compose_splash(const char *firmware, screen_t *screen);
 led_color_t screen_setup_led(const setup_status_t *status);
 
 typedef struct {

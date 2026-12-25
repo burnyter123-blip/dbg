@@ -33,8 +33,9 @@
 #define MADCTL_MIRROR_X 0x40
 #define MADCTL_MIRROR_Y 0x80
 
-#define BUFFER_BYTES (SCREEN_WIDTH * SCREEN_ROW_HEIGHT * 2)
+#define BUFFER_BYTES (SCREEN_WIDTH * SCREEN_BAND_HEIGHT * 2)
 #define REFRESH_MS 50
+#define SPLASH_MS 1800
 #define LED_BRIGHTNESS 6
 #define WS2812_TICKS_PER_US 10
 
@@ -191,26 +192,35 @@ static void start_lcd(void)
     }
 }
 
-static void draw_row(const screen_t *screen, int row)
+static uint32_t draw_lines(const screen_t *screen, int top, int count)
 {
-    int step = SCREEN_ROW_HEIGHT / area.scale;
-    int top = row * SCREEN_ROW_HEIGHT * area.scale;
-    for (int y = top; y < top + SCREEN_ROW_HEIGHT * area.scale; y += step) {
-        for (int i = 0; i < step; i++) {
-            screen_draw_line(screen, area.scale, y + i, pixels + i * area.width * 2);
-        }
-        send_pixels(area.x, area.y + y, area.width, step);
+    uint32_t sum = 2166136261u;
+    for (int i = 0; i < count; i++) {
+        screen_draw_line(screen, area.scale, top + i, pixels + i * area.width * 2);
     }
+    for (int i = 0; i < count * area.width * 2; i++) {
+        sum = (sum ^ pixels[i]) * 16777619u;
+    }
+    return sum;
 }
 
 static void draw_changes(const screen_t *next)
 {
     static screen_t shown;
+    static uint32_t sums[SCREEN_HEIGHT * SCREEN_MAX_SCALE];
     static bool lit;
-    for (int row = 0; row < SCREEN_ROWS; row++) {
-        if (!lit || memcmp(&shown.rows[row], &next->rows[row], sizeof(next->rows[row])) != 0) {
-            draw_row(next, row);
+    if (lit && memcmp(&shown, next, sizeof(shown)) == 0) {
+        return;
+    }
+    int step = BUFFER_BYTES / 2 / area.width;
+    for (int top = 0, part = 0; top < area.height; top += step, part++) {
+        int count = area.height - top < step ? area.height - top : step;
+        uint32_t sum = draw_lines(next, top, count);
+        if (lit && sum == sums[part]) {
+            continue;
         }
+        sums[part] = sum;
+        send_pixels(area.x, area.y + top, area.width, count);
     }
     shown = *next;
     if (!lit && display->backlight != BOARD_NO_PIN) {
@@ -307,6 +317,9 @@ static void display_task(void *argument)
         static screen_t screen;
         led_color_t color;
         source(&screen, &color);
+        if (xTaskGetTickCount() < pdMS_TO_TICKS(SPLASH_MS)) {
+            screen_compose_splash(device_firmware_version(), &screen);
+        }
         if (display->driver != DISPLAY_NONE) {
             draw_changes(&screen);
         }

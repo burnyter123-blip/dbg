@@ -50,7 +50,7 @@ If the settings cannot be used at all, the dongle starts without display, LED an
 
 ### Pairing is refused
 
-Press the button on the dongle briefly and try again within 60 seconds. The display must show “Pair:”.
+Press the button on the dongle briefly and try again within 60 seconds. The display must show “Pairing”.
 
 If the dongle has forgotten its devices, every phone and computer that was paired before must forget it too. This is so after you have held its button for 10 seconds, and after “Erase the board first” in the flasher. In the list of the app, open the menu of the dongle, choose “Unpair” and pair again.
 
@@ -58,10 +58,12 @@ If the dongle has forgotten its devices, every phone and computer that was paire
 
 | It shows | What to do |
 |---|---|
-| “Drive: no SD card” | The card is missing or cannot be read. Unplug the dongle, put the card in and plug it in again. |
-| “SD has no agents” | The directory `drive` of the card is empty or missing. Choose “Only the SD card” in the [flasher](/flash). |
-| “Boot: rescue” | The rescue mode is on. End it in the app. |
-| “Agent: none” | The agent is not running on the PC. |
+| “No SD card” | The card is missing or cannot be read. Unplug the dongle, put the card in and plug it in again. |
+| “SD card has no agents” | The directory `drive` of the card is empty or missing. Choose “Only the SD card” in the [flasher](/flash). |
+| “PC can start from rescue” | The rescue mode is on. End it in the app. |
+| “No agent on the PC” | The agent is not running on the PC. |
+
+The four signs at the bottom stand for the app (Bluetooth), the agent on the PC, the SD card and the Wi-Fi for the PC. A white sign is in use, a grey one is not, and a yellow one needs attention.
 
 | LED | Meaning |
 |---|---|

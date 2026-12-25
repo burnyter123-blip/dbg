@@ -1,6 +1,6 @@
 #include "screen.h"
 
-#include "vendor/font8x8_basic.h"
+#include "screen_assets.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,89 +8,156 @@
 #define BLACK 0x0000
 #define WHITE 0xffff
 #define GREY 0x9cf3
-#define GREEN 0x07e0
-#define YELLOW 0xffe0
-#define CYAN 0x07ff
-#define RED 0xf800
+#define DIM 0x632c
+#define TRACK 0x2965
+#define YELLOW 0xfe25
+#define RED 0xd9e8
+#define GREEN 0x2dee
 
-#define GLYPH_WIDTH 8
+#define OPAQUE 15
 
-__attribute__((format(printf, 4, 5)))
-static void set_row(screen_row_t *row, uint16_t color, uint16_t background, const char *format, ...)
+#define MARGIN 5
+#define BAR_TOP 3
+#define NAME_LEFT 25
+#define HEADLINE_TOP 21
+#define DETAIL_TOP 44
+#define SLOT_TOP 62
+#define SLOT_WIDTH (SCREEN_WIDTH / SCREEN_SLOTS)
+#define PILL_WIDTH 30
+#define PILL_HEIGHT 16
+#define PROGRESS_TOP 67
+#define PROGRESS_HEIGHT 6
+#define ALERT_SIGN_LEFT 9
+#define ALERT_TEXT_LEFT 48
+#define ALERT_HEADLINE_TOP 12
+#define ALERT_DETAIL_TOP 37
+#define ALERT_PLAIN_LEFT 8
+#define SPLASH_MARK_LEFT 30
+#define SPLASH_TEXT_LEFT 74
+#define DETAIL_LINES 3
+
+__attribute__((format(printf, 3, 4)))
+static void set_text(char *text, size_t size, const char *format, ...)
 {
     va_list arguments;
     va_start(arguments, format);
-    vsnprintf(row->text, sizeof(row->text), format, arguments);
+    vsnprintf(text, size, format, arguments);
     va_end(arguments);
-    row->color = color;
-    row->background = background;
 }
 
-static void compose_ble(const screen_status_t *status, screen_row_t *row)
+#define SET(field, ...) set_text(field, sizeof(field), __VA_ARGS__)
+
+static void say(screen_t *screen, screen_tone_t tone, const char *headline)
 {
+    screen->tone = tone;
+    SET(screen->headline, "%s", headline);
+}
+
+static void alert(screen_t *screen, screen_tone_t tone, screen_sign_t sign, const char *headline)
+{
+    screen->view = VIEW_ALERT;
+    screen->sign = sign;
+    say(screen, tone, headline);
+}
+
+static bool network_is(const screen_status_t *status, const char *state)
+{
+    return status->network_enabled && strcmp(status->network_state, state) == 0;
+}
+
+static bool compose_takeover(const screen_status_t *status, screen_t *screen)
+{
+    static const char CONTROLS[] = "The app controls this PC";
     if (status->forget_countdown > 0) {
-        set_row(row, WHITE, RED, "Forget phones: %u s", status->forget_countdown);
+        alert(screen, TONE_BAD, SIGN_TRASH, "Forgetting");
+        SET(screen->detail, "all phones in %u s. Let go to keep them.", status->forget_countdown);
     } else if (status->forgotten) {
-        set_row(row, BLACK, GREEN, "All phones forgotten");
-    } else if (status->ble == BLE_CONNECTED) {
-        set_row(row, GREEN, BLACK, "App: %s", status->app_attached ? "in session" : "connected");
-    } else if (status->ble == BLE_SECURING) {
-        set_row(row, YELLOW, BLACK, "App: securing");
-    } else if (status->pairing_open) {
-        set_row(row, YELLOW, BLACK, "Pair: %s", status->device_name);
+        alert(screen, TONE_GOOD, SIGN_CHECK, "Forgotten");
+        SET(screen->detail, "Every phone has to pair again.");
+    } else if (status->input == INPUT_TYPING) {
+        alert(screen, TONE_BAD, SIGN_KEYBOARD, "Typing");
+        SET(screen->detail, "%s", CONTROLS);
+    } else if (status->input == INPUT_KEYS) {
+        alert(screen, TONE_BAD, SIGN_KEYBOARD, "Keys");
+        SET(screen->detail, "%s", CONTROLS);
+    } else if (status->input == INPUT_MOUSE) {
+        alert(screen, TONE_BAD, SIGN_MOUSE, "Mouse");
+        SET(screen->detail, "%s", CONTROLS);
     } else {
-        set_row(row, CYAN, BLACK, "BLE: %s", status->device_name);
+        return false;
     }
+    return true;
 }
 
-static void compose_agent(const screen_status_t *status, screen_row_t *row)
-{
-    if (!status->network_enabled) {
-        set_row(row, status->agent_connected ? GREEN : GREY, BLACK, "Agent: %s",
-                status->agent_connected ? "connected" : "none");
-    } else if (strcmp(status->network_state, "online") == 0) {
-        set_row(row, GREEN, BLACK, "Net: %.15s", status->network_name);
-    } else if (strcmp(status->network_state, "joining") == 0) {
-        set_row(row, YELLOW, BLACK, "Net: joining");
-    } else if (strcmp(status->network_state, "failed") == 0) {
-        set_row(row, YELLOW, BLACK, "Net: failed");
-    } else {
-        set_row(row, YELLOW, BLACK, "Net: no Wi-Fi");
-    }
-}
-
-static void compose_drive(const screen_status_t *status, screen_row_t *row)
+static void compose_detail(const screen_status_t *status, screen_t *screen)
 {
     if (!status->sd_present) {
-        set_row(row, YELLOW, BLACK, "Drive: no SD card");
+        screen->tone = TONE_WARN;
+        SET(screen->detail, "No SD card");
     } else if (status->boot_mode) {
-        set_row(row, YELLOW, BLACK, "Boot: %.14s", status->msc_image);
+        screen->tone = TONE_WARN;
+        SET(screen->detail, "PC can start from %s", status->msc_image);
     } else if (status->agents_missing) {
-        set_row(row, YELLOW, BLACK, "SD has no agents");
+        screen->tone = TONE_WARN;
+        SET(screen->detail, "SD card has no agents");
+    } else if (network_is(status, "online")) {
+        SET(screen->detail, "Wi-Fi %s", status->network_name);
+    } else if (network_is(status, "joining")) {
+        SET(screen->detail, "Joining the Wi-Fi");
+    } else if (network_is(status, "failed")) {
+        screen->tone = TONE_WARN;
+        SET(screen->detail, "Wi-Fi failed");
+    } else if (status->network_enabled) {
+        screen->tone = TONE_WARN;
+        SET(screen->detail, "No Wi-Fi chosen");
+    } else if (status->agent_connected) {
+        SET(screen->detail, "Agent runs on the PC");
+    } else if (status->ble == BLE_CONNECTED) {
+        SET(screen->detail, "No agent on the PC");
+    } else if (status->ble == BLE_SECURING) {
+        SET(screen->detail, "Securing the link");
+    } else if (status->pairing_open) {
+        SET(screen->detail, "Choose it in the app");
     } else {
-        set_row(row, WHITE, BLACK, "Drive: %.13s", status->msc_image);
+        SET(screen->detail, "Open the app to connect");
     }
 }
 
-static void compose_input(const screen_status_t *status, screen_row_t *row)
+static void compose_slots(const screen_status_t *status, screen_t *screen)
 {
-    switch (status->input) {
-    case INPUT_TYPING: set_row(row, WHITE, RED, ">>>>> TYPING <<<<<"); break;
-    case INPUT_KEYS: set_row(row, WHITE, RED, ">> PRESSING KEYS <<"); break;
-    case INPUT_MOUSE: set_row(row, WHITE, RED, ">> MOVING MOUSE <<"); break;
-    case INPUT_NONE: set_row(row, GREY, BLACK, "No input"); break;
-    }
+    bool is_linking = status->ble == BLE_SECURING || (status->ble == BLE_ADVERTISING && status->pairing_open);
+    bool is_card_odd = !status->sd_present || status->boot_mode || status->agents_missing;
+    screen->slots[0] = (screen_slot_t){SIGN_BLUETOOTH,
+                                       status->ble == BLE_CONNECTED ? LAMP_ON : is_linking ? LAMP_WARN : LAMP_OFF};
+    screen->slots[1] = (screen_slot_t){SIGN_MONITOR, status->agent_connected ? LAMP_ON : LAMP_OFF};
+    screen->slots[2] = (screen_slot_t){SIGN_CARD, is_card_odd ? LAMP_WARN : LAMP_ON};
+    screen->slots[3] = (screen_slot_t){SIGN_WIFI, !status->network_enabled      ? LAMP_OFF
+                                                  : network_is(status, "online") ? LAMP_ON
+                                                                                 : LAMP_WARN};
 }
 
 void screen_compose(const screen_status_t *status, screen_t *screen)
 {
     memset(screen, 0, sizeof(*screen));
-    set_row(&screen->rows[0], BLACK, WHITE, "%s %s  %s", status->os == OS_WINDOWS ? "WINDOWS" : "LINUX",
-            status->layout == LAYOUT_DE ? "DE" : "US", status->firmware);
-    compose_agent(status, &screen->rows[1]);
-    compose_ble(status, &screen->rows[2]);
-    compose_drive(status, &screen->rows[3]);
-    compose_input(status, &screen->rows[4]);
+    screen->percent = SCREEN_NO_PROGRESS;
+    if (compose_takeover(status, screen)) {
+        return;
+    }
+    screen->view = VIEW_STATUS;
+    SET(screen->name, "%s", status->device_name);
+    screen->shows_windows = status->os == OS_WINDOWS;
+    SET(screen->corner, "%s%s", status->os == OS_WINDOWS ? "" : "Linux ", status->layout == LAYOUT_DE ? "DE" : "US");
+    if (status->ble == BLE_CONNECTED) {
+        say(screen, TONE_PLAIN, status->app_attached ? "In session" : "Connected");
+    } else if (status->ble == BLE_SECURING) {
+        say(screen, TONE_PLAIN, "Connecting");
+    } else if (status->pairing_open) {
+        say(screen, TONE_PLAIN, "Pairing");
+    } else {
+        say(screen, TONE_PLAIN, "Ready");
+    }
+    compose_detail(status, screen);
+    compose_slots(status, screen);
 }
 
 led_color_t screen_led(const screen_status_t *status)
@@ -107,25 +174,6 @@ led_color_t screen_led(const screen_status_t *status)
     return status->agent_connected ? (led_color_t){0, 90, 90} : (led_color_t){30, 30, 30};
 }
 
-static void set_text(screen_row_t *rows, int count, uint16_t color, const char *text)
-{
-    for (int i = 0; i < count && *text != '\0'; i++) {
-        size_t length = strlen(text);
-        if (length > SCREEN_COLUMNS) {
-            length = SCREEN_COLUMNS;
-            while (length > 0 && text[length] != ' ') {
-                length--;
-            }
-            if (length == 0) {
-                length = SCREEN_COLUMNS;
-            }
-        }
-        set_row(&rows[i], color, BLACK, "%.*s", (int)length, text);
-        text += length;
-        text += *text == ' ';
-    }
-}
-
 void screen_compose_setup(const setup_status_t *status, const char *firmware, screen_t *screen)
 {
     static const char *const FILE_STEPS[] = {
@@ -133,38 +181,41 @@ void screen_compose_setup(const setup_status_t *status, const char *firmware, sc
         [SETUP_WRITING] = "Writing",
         [SETUP_CHECKING] = "Checking",
     };
+    static const char STAY[] = "Do not unplug";
     memset(screen, 0, sizeof(*screen));
-    screen_row_t *rows = screen->rows;
-    set_row(&rows[0], BLACK, WHITE, "CARD SETUP  %s", firmware);
+    screen->view = VIEW_PROGRESS;
+    screen->percent = SCREEN_NO_PROGRESS;
+    SET(screen->name, "Card setup");
+    SET(screen->corner, "%s", firmware);
     switch (status->step) {
     case SETUP_WAITING:
-        set_row(&rows[1], YELLOW, BLACK, "Waiting for browser");
-        set_text(&rows[2], 3, GREY, "Choose this device on the website");
+        say(screen, TONE_PLAIN, "Waiting");
+        SET(screen->detail, "Choose this device on the website");
         break;
     case SETUP_CONNECTED:
-        set_row(&rows[1], GREEN, BLACK, "Browser: connected");
+        say(screen, TONE_PLAIN, "Connected");
+        SET(screen->detail, "The website fills the card");
         break;
     case SETUP_FORMATTING:
-        set_row(&rows[1], WHITE, RED, "Formatting card");
-        set_row(&rows[2], WHITE, BLACK, "Do not unplug");
+        say(screen, TONE_WARN, "Formatting");
+        SET(screen->detail, "%s", STAY);
         break;
     case SETUP_COMPARING:
     case SETUP_WRITING:
     case SETUP_CHECKING: {
         uint32_t total = status->bytes_total > 0 ? status->bytes_total : 1;
-        set_row(&rows[1], CYAN, BLACK, "%s", FILE_STEPS[status->step]);
-        set_row(&rows[2], WHITE, BLACK, "%s", status->file);
-        set_row(&rows[3], WHITE, BLACK, "%u %%", (unsigned)((uint64_t)status->bytes_done * 100 / total));
-        set_row(&rows[4], GREY, BLACK, "Do not unplug");
+        say(screen, TONE_PLAIN, FILE_STEPS[status->step]);
+        SET(screen->detail, "%s", status->file);
+        screen->percent = (uint8_t)((uint64_t)status->bytes_done * 100 / total);
         break;
     }
     case SETUP_PROBLEM:
-        set_row(&rows[1], WHITE, RED, "Problem");
-        set_text(&rows[2], 3, YELLOW, status->problem);
+        alert(screen, TONE_BAD, SIGN_NONE, "Problem");
+        SET(screen->detail, "%s", status->problem);
         break;
     case SETUP_DONE:
-        set_row(&rows[1], GREEN, BLACK, "Card is ready");
-        set_row(&rows[2], WHITE, BLACK, "Restarting");
+        alert(screen, TONE_GOOD, SIGN_CHECK, "Card ready");
+        SET(screen->detail, "Restarting");
         break;
     }
 }
@@ -179,15 +230,20 @@ led_color_t screen_setup_led(const setup_status_t *status)
     }
 }
 
-static bool glyph_pixel(char c, int x, int y)
+void screen_compose_splash(const char *firmware, screen_t *screen)
 {
-    return font8x8_basic[(unsigned char)c & 0x7f][y] >> x & 1;
+    memset(screen, 0, sizeof(*screen));
+    screen->view = VIEW_SPLASH;
+    screen->percent = SCREEN_NO_PROGRESS;
+    SET(screen->headline, "rdbg");
+    SET(screen->detail, "%s", firmware);
 }
 
 screen_area_t screen_fit(int display_width, int display_height)
 {
     int across = display_width / SCREEN_WIDTH, down = display_height / SCREEN_HEIGHT;
     int scale = across < down ? across : down;
+    scale = scale > SCREEN_MAX_SCALE ? SCREEN_MAX_SCALE : scale;
     int width = SCREEN_WIDTH * scale, height = SCREEN_HEIGHT * scale;
     return (screen_area_t){.scale = scale,
                            .x = (display_width - width) / 2,
@@ -196,19 +252,235 @@ screen_area_t screen_fit(int display_width, int display_height)
                            .height = height};
 }
 
+typedef struct {
+    uint16_t *pixels;
+    int y;
+} line_t;
+
+static uint16_t blend(uint16_t under, uint16_t over, int level)
+{
+    if (level >= OPAQUE) {
+        return over;
+    }
+    int red = (under >> 11) + (((over >> 11) - (under >> 11)) * level) / OPAQUE;
+    int green = (under >> 5 & 63) + (((over >> 5 & 63) - (under >> 5 & 63)) * level) / OPAQUE;
+    int blue = (under & 31) + (((over & 31) - (under & 31)) * level) / OPAQUE;
+    return (uint16_t)(red << 11 | green << 5 | blue);
+}
+
+static void fill(const line_t *line, int left, int top, int width, int height, uint16_t color)
+{
+    if (line->y < top || line->y >= top + height) {
+        return;
+    }
+    for (int x = left < 0 ? 0 : left; x < left + width && x < SCREEN_WIDTH; x++) {
+        line->pixels[x] = color;
+    }
+}
+
+static void draw_levels(const line_t *line, int left, int top, int width, int height, uint16_t offset, uint16_t color,
+                        int limit)
+{
+    if (line->y < top || line->y >= top + height) {
+        return;
+    }
+    const uint8_t *row = ASSET_DATA + offset + (size_t)(line->y - top) * ((width + 1) / 2);
+    for (int i = 0; i < width; i++) {
+        int x = left + i;
+        int level = i % 2 == 0 ? row[i / 2] >> 4 : row[i / 2] & 15;
+        if (level > 0 && x >= 0 && x < limit) {
+            line->pixels[x] = blend(line->pixels[x], color, level);
+        }
+    }
+}
+
+static void draw_image(const line_t *line, const asset_image_t *image, int left, int top, uint16_t color)
+{
+    draw_levels(line, left, top, image->width, image->height, image->offset, color, SCREEN_WIDTH);
+}
+
+static const asset_glyph_t *glyph_of(const asset_font_t *font, char character)
+{
+    unsigned char code = (unsigned char)character;
+    if (code < ASSET_FIRST_CHARACTER || code > ASSET_LAST_CHARACTER) {
+        code = '?';
+    }
+    return &font->glyphs[code - ASSET_FIRST_CHARACTER];
+}
+
+static int text_width(const asset_font_t *font, const char *text, size_t length)
+{
+    int width = 0;
+    for (size_t i = 0; i < length; i++) {
+        width += glyph_of(font, text[i])->advance;
+    }
+    return width;
+}
+
+static void draw_text(const line_t *line, const asset_font_t *font, const char *text, size_t length, int left, int top,
+                      uint16_t color, int limit)
+{
+    if (line->y < top || line->y >= top + font->line_height) {
+        return;
+    }
+    for (size_t i = 0; i < length; i++) {
+        const asset_glyph_t *glyph = glyph_of(font, text[i]);
+        draw_levels(line, left + glyph->left, top + glyph->top, glyph->width, glyph->height, glyph->offset, color, limit);
+        left += glyph->advance;
+    }
+}
+
+static void draw_string(const line_t *line, const asset_font_t *font, const char *text, int left, int top,
+                        uint16_t color, int limit)
+{
+    draw_text(line, font, text, strlen(text), left, top, color, limit);
+}
+
+static void draw_wrapped(const line_t *line, const char *text, int left, int top, uint16_t color, int lines)
+{
+    const asset_font_t *font = &ASSET_FONT_SMALL;
+    int room = SCREEN_WIDTH - MARGIN - left;
+    for (int row = 0; row < lines && *text != '\0'; row++) {
+        size_t length = strlen(text), fitting = length;
+        if (row < lines - 1) {
+            while (fitting > 0 && text_width(font, text, fitting) > room) {
+                fitting--;
+                while (fitting > 0 && text[fitting] != ' ') {
+                    fitting--;
+                }
+            }
+            if (fitting == 0) {
+                fitting = length;
+            }
+        }
+        draw_text(line, font, text, fitting, left, top + row * font->line_height, color, SCREEN_WIDTH - MARGIN);
+        text += fitting;
+        text += *text == ' ';
+    }
+}
+
+static void draw_pill(const line_t *line, int left, int top, int width, int height, uint16_t color)
+{
+    if (line->y < top || line->y >= top + height) {
+        return;
+    }
+    int radius = height / 2;
+    int twice = 2 * (line->y - top) + 1 - height;
+    int inset = 0;
+    while (inset < radius && (2 * (radius - inset) - 1) * (2 * (radius - inset) - 1) + twice * twice > height * height) {
+        inset++;
+    }
+    fill(line, left + inset, top, width - 2 * inset, height, color);
+}
+
+static const asset_image_t *small_sign(uint8_t sign)
+{
+    switch (sign) {
+    case SIGN_BLUETOOTH: return &ASSET_BLUETOOTH;
+    case SIGN_MONITOR: return &ASSET_MONITOR;
+    case SIGN_CARD: return &ASSET_CARD;
+    case SIGN_WIFI: return &ASSET_WIFI;
+    default: return NULL;
+    }
+}
+
+static const asset_image_t *big_sign(uint8_t sign)
+{
+    switch (sign) {
+    case SIGN_KEYBOARD: return &ASSET_KEYBOARD_BIG;
+    case SIGN_MOUSE: return &ASSET_MOUSE_BIG;
+    case SIGN_TRASH: return &ASSET_TRASH_BIG;
+    case SIGN_CHECK: return &ASSET_CHECK_BIG;
+    case SIGN_ALERT: return &ASSET_ALERT_BIG;
+    case SIGN_DOWNLOAD: return &ASSET_DOWNLOAD_BIG;
+    default: return NULL;
+    }
+}
+
+static void draw_bar(const line_t *line, const screen_t *screen)
+{
+    draw_image(line, &ASSET_MARK, MARGIN, BAR_TOP, YELLOW);
+    int right = SCREEN_WIDTH - MARGIN;
+    size_t length = strlen(screen->corner);
+    int corner = right - text_width(&ASSET_FONT_SMALL, screen->corner, length);
+    draw_text(line, &ASSET_FONT_SMALL, screen->corner, length, corner, BAR_TOP, GREY, SCREEN_WIDTH);
+    if (screen->shows_windows) {
+        corner -= ASSET_WINDOWS.width + 4;
+        draw_image(line, &ASSET_WINDOWS, corner, BAR_TOP + 3, GREY);
+    }
+    draw_string(line, &ASSET_FONT_SMALL, screen->name, NAME_LEFT, BAR_TOP, WHITE, corner - 4);
+}
+
+static void draw_status(const line_t *line, const screen_t *screen)
+{
+    draw_bar(line, screen);
+    draw_string(line, &ASSET_FONT_LARGE, screen->headline, MARGIN, HEADLINE_TOP, WHITE, SCREEN_WIDTH - MARGIN);
+    uint16_t detail = screen->tone == TONE_WARN ? YELLOW : GREY;
+    if (screen->view == VIEW_PROGRESS) {
+        if (screen->percent == SCREEN_NO_PROGRESS) {
+            draw_wrapped(line, screen->detail, MARGIN, DETAIL_TOP, detail, 2);
+        } else {
+            draw_string(line, &ASSET_FONT_SMALL, screen->detail, MARGIN, DETAIL_TOP, detail, SCREEN_WIDTH - MARGIN);
+            int width = SCREEN_WIDTH - 2 * MARGIN;
+            int done = width * (screen->percent > 100 ? 100 : screen->percent) / 100;
+            draw_pill(line, MARGIN, PROGRESS_TOP, width, PROGRESS_HEIGHT, TRACK);
+            if (done >= PROGRESS_HEIGHT) {
+                draw_pill(line, MARGIN, PROGRESS_TOP, done, PROGRESS_HEIGHT, YELLOW);
+            }
+        }
+        return;
+    }
+    draw_string(line, &ASSET_FONT_SMALL, screen->detail, MARGIN, DETAIL_TOP, detail, SCREEN_WIDTH - MARGIN);
+    for (int i = 0; i < SCREEN_SLOTS; i++) {
+        const asset_image_t *sign = small_sign(screen->slots[i].sign);
+        if (sign == NULL) {
+            continue;
+        }
+        int middle = i * SLOT_WIDTH + SLOT_WIDTH / 2;
+        uint8_t lamp = screen->slots[i].lamp;
+        if (lamp != LAMP_OFF) {
+            draw_pill(line, middle - PILL_WIDTH / 2, SLOT_TOP, PILL_WIDTH, PILL_HEIGHT, lamp == LAMP_WARN ? YELLOW : WHITE);
+        }
+        draw_image(line, sign, middle - sign->width / 2, SLOT_TOP + (PILL_HEIGHT - sign->height) / 2,
+                   lamp == LAMP_OFF ? DIM : BLACK);
+    }
+}
+
+static void draw_alert(const line_t *line, const screen_t *screen)
+{
+    uint16_t paper = screen->tone == TONE_BAD ? RED : screen->tone == TONE_GOOD ? GREEN : YELLOW;
+    uint16_t ink = screen->tone == TONE_BAD ? WHITE : BLACK;
+    fill(line, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, paper);
+    const asset_image_t *sign = big_sign(screen->sign);
+    int left = ALERT_PLAIN_LEFT;
+    if (sign != NULL) {
+        draw_image(line, sign, ALERT_SIGN_LEFT, (SCREEN_HEIGHT - sign->height) / 2, ink);
+        left = ALERT_TEXT_LEFT;
+    }
+    draw_string(line, &ASSET_FONT_LARGE, screen->headline, left, ALERT_HEADLINE_TOP, ink, SCREEN_WIDTH - MARGIN);
+    draw_wrapped(line, screen->detail, left, ALERT_DETAIL_TOP, ink, DETAIL_LINES);
+}
+
+static void draw_splash(const line_t *line, const screen_t *screen)
+{
+    draw_image(line, &ASSET_MARK_BIG, SPLASH_MARK_LEFT, (SCREEN_HEIGHT - ASSET_MARK_BIG.height) / 2, YELLOW);
+    draw_string(line, &ASSET_FONT_LARGE, screen->headline, SPLASH_TEXT_LEFT, HEADLINE_TOP, WHITE, SCREEN_WIDTH);
+    draw_string(line, &ASSET_FONT_SMALL, screen->detail, SPLASH_TEXT_LEFT + 1, DETAIL_TOP, GREY, SCREEN_WIDTH);
+}
+
 void screen_draw_line(const screen_t *screen, int scale, int line, uint8_t *pixels)
 {
-    int y = line / scale;
-    const screen_row_t *row = &screen->rows[y / SCREEN_ROW_HEIGHT];
-    int glyph_y = y % SCREEN_ROW_HEIGHT / (SCREEN_ROW_HEIGHT / 8);
-    size_t length = strlen(row->text);
+    uint16_t row[SCREEN_WIDTH] = {0};
+    const line_t drawn = {row, line / scale};
+    switch (screen->view) {
+    case VIEW_ALERT: draw_alert(&drawn, screen); break;
+    case VIEW_SPLASH: draw_splash(&drawn, screen); break;
+    default: draw_status(&drawn, screen); break;
+    }
     for (int x = 0; x < SCREEN_WIDTH; x++) {
-        size_t column = (size_t)x / GLYPH_WIDTH;
-        bool lit = column < length && glyph_pixel(row->text[column], x % GLYPH_WIDTH, glyph_y);
-        uint16_t color = lit ? row->color : row->background;
         for (int i = 0; i < scale; i++) {
-            *pixels++ = (uint8_t)(color >> 8);
-            *pixels++ = (uint8_t)color;
+            *pixels++ = (uint8_t)(row[x] >> 8);
+            *pixels++ = (uint8_t)row[x];
         }
     }
 }

@@ -49,7 +49,7 @@ The app for Windows is new. We could build it, but not yet try it on a real PC.
 2. Open the app. It lists the dongles nearby. Choose the one whose name is on the display.
 3. Accept the pairing if your phone asks.
 
-The first phone or computer can pair at any time. For each further one, press the button on the dongle briefly. It then accepts a new device for 60 seconds, and the display shows “Pair:” before the name.
+The first phone or computer can pair at any time. For each further one, press the button on the dongle briefly. It then accepts a new device for 60 seconds, and the display shows “Pairing”.
 
 ## Start the first session
 
