@@ -8,14 +8,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// To sign releases with a key of your own, create android/key.properties with
-// storeFile, storePassword, keyAlias and keyPassword. Git ignores that file.
-// Without it, releases are signed with the debug key.
 val releaseKey = rootProject.file("key.properties").takeIf { it.exists() }?.let { file ->
     Properties().apply { file.inputStream().use { load(it) } }
 }
 
-// The simulated device is only in debug builds, or with RDBG_SIMULATOR=1 in the environment.
 val simulatorRequested = providers.environmentVariable("RDBG_SIMULATOR").orNull == "1"
 
 android {
@@ -77,7 +73,6 @@ flutter {
     source = "../.."
 }
 
-/** Builds the Rust library `rdbg-app-core` with the NDK. */
 abstract class BuildCore @Inject constructor(private val processes: ExecOperations) : DefaultTask() {
     @get:Internal
     abstract val workspace: DirectoryProperty
@@ -88,7 +83,6 @@ abstract class BuildCore @Inject constructor(private val processes: ExecOperatio
     @get:Internal
     abstract val toolchain: DirectoryProperty
 
-    /** Rust targets by ABI. */
     @get:Input
     abstract val targets: MapProperty<String, String>
 

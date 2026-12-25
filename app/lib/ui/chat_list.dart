@@ -10,8 +10,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Earlier chats on phones. Computers show the list in the panel of the
-/// assistant.
 class ChatsPage extends StatelessWidget {
   const ChatsPage({super.key});
 
@@ -31,7 +29,6 @@ class ChatsPage extends StatelessWidget {
   );
 }
 
-/// The assistant can only work in one chat. Whether it may be left.
 Future<bool> _mayLeaveChat(BuildContext context) async =>
     !AppScope.read(context).conversation.isRunning ||
     await confirm(
@@ -55,7 +52,6 @@ Future<bool> openChat(BuildContext context, String id) async {
   return state.conversation.id == id;
 }
 
-/// All chats by age, with a search.
 class ChatList extends StatefulWidget {
   const ChatList({super.key, required this.onOpened});
 

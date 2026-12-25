@@ -13,7 +13,6 @@ import 'systems_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The only way back from a connected dongle is to disconnect it.
 Future<void> askToDisconnect(BuildContext context) async {
   final state = AppScope.read(context);
   final sure = await confirm(
@@ -25,11 +24,9 @@ Future<void> askToDisconnect(BuildContext context) async {
   if (sure) await state.disconnect();
 }
 
-/// Lets the dongle type the command that starts the agent.
 class StartPage extends StatefulWidget {
   const StartPage({super.key, this.isFirst = false});
 
-  /// There is no agent yet. Otherwise this page starts another one.
   final bool isFirst;
 
   @override
@@ -37,7 +34,6 @@ class StartPage extends StatefulWidget {
 }
 
 class _StartPageState extends State<StartPage> {
-  /// The button that was pressed, as administrator or not.
   bool? _firing;
   String? _problem;
 
@@ -54,7 +50,6 @@ class _StartPageState extends State<StartPage> {
         'admin': asAdmin,
       });
     } on BackendException catch (problem) {
-      // Stays on the page: it says what to change before the next try.
       if (mounted) setState(() => _problem = problem.message);
     }
     if (mounted) setState(() => _firing = null);
@@ -70,7 +65,6 @@ class _StartPageState extends State<StartPage> {
       bar: const [Spacer()],
       header: widget.isFirst ? _buildHeader(context, state) : null,
       child: PageScroll(
-        // Each of the two begins at the top.
         key: ValueKey(isBootDrive),
         maxWidth: 460,
         children: [
@@ -248,7 +242,6 @@ class _StartPageState extends State<StartPage> {
         ),
       ),
       if (!status.cardPresent) noCard,
-      // Most work needs these rights, so that button comes first.
       for (final asAdmin in [true, false])
         Inset(
           top: asAdmin ? 0 : 10,

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Until Flutter draws its first frame, and behind it while the window changes its size. -->
     <style name="AppTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">@color/page</item>
     </style>

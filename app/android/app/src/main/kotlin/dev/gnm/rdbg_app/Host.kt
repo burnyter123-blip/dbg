@@ -17,8 +17,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * The one Flutter engine of the process, and what it needs from an activity.
- *
  * The engine outlives the activity: Android may destroy that while the operator
  * uses another app, and the connection must not end with it.
  */
@@ -89,7 +87,6 @@ object Host {
         }
     }
 
-    /** Whether the system is set to high contrast, or to outlined text. Flutter does not pass that on. */
     private fun wantsHighContrast(context: Context): Boolean {
         val contrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             context.getSystemService(UiModeManager::class.java).contrast
@@ -101,7 +98,6 @@ object Host {
         return contrast >= 1f || hasOutlinedText
     }
 
-    /** The operator ended the connection outside the app's window. */
     fun requestDisconnect() {
         platform?.invokeMethod("disconnect", null)
     }
@@ -109,7 +105,6 @@ object Host {
     fun isGranted(context: Context, permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-    /** Ask for what is missing of [permissions]. [done] gets whether all are granted now. */
     fun request(context: Context, permissions: List<String>, done: (Boolean) -> Unit) {
         val missing = permissions.filterNot { isGranted(context, it) }
         val activity = activity
@@ -118,7 +113,6 @@ object Host {
         activity.requestPermissions(missing.toTypedArray(), code)
     }
 
-    /** Open another app's screen. [done] gets its result, or null when it was cancelled. */
     fun open(intent: Intent, done: (Intent?) -> Unit) {
         val activity = activity ?: return done(null)
         val code = question(done)

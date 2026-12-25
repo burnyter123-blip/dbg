@@ -1,7 +1,5 @@
 import 'model_api.dart';
 
-/// The Chat Completions API, which most providers and local servers offer in
-/// the form that OpenAI gave it.
 class CompletionsApi extends ModelApi {
   CompletionsApi({
     required this.address,
@@ -13,7 +11,6 @@ class CompletionsApi extends ModelApi {
     super.retryPause,
   });
 
-  /// Without the last part, as in `https://api.example.com/v1`.
   final Uri address;
   final String? apiKey;
 
@@ -21,7 +18,6 @@ class CompletionsApi extends ModelApi {
   /// it does after a stop.
   final bool needsReply;
 
-  /// Set once the model has refused pictures.
   bool _isBlind = false;
 
   static const _noPictures =
@@ -191,7 +187,6 @@ class _Call {
   String name = '';
   final arguments = StringBuffer();
 
-  /// Whatever else belongs to it, such as the signature of Gemini.
   final rest = <String, Object?>{};
 }
 
@@ -205,7 +200,6 @@ class _CompletionsReader implements ReplyReader {
   final _calls = <_Call>[];
   final _byIndex = <Object?, _Call>{};
 
-  /// The thoughts, under the name that this provider has for them.
   final _thoughts = <String, StringBuffer>{};
   final _details = <Map<String, Object?>>[];
   String? _ending;
@@ -343,7 +337,6 @@ class _CompletionsReader implements ReplyReader {
                 'type': 'function',
                 'function': {
                   'name': call.name,
-                  // What cannot be read is not sent back either.
                   'arguments': writeArguments(
                     readArguments(call.arguments.toString()),
                   ),

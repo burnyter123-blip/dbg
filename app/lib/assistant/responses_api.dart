@@ -1,7 +1,5 @@
 import 'model_api.dart';
 
-/// The Responses API of OpenAI, with a key or with a ChatGPT plan. Nothing is
-/// stored there: every request carries the whole chat.
 class ResponsesApi extends ModelApi {
   ResponsesApi({
     required this.token,
@@ -13,13 +11,10 @@ class ResponsesApi extends ModelApi {
   }) : endpoint = endpoint ?? Uri.parse('https://api.openai.com/v1/responses'),
        super(name: 'ChatGPT');
 
-  /// The key, or the token of the plan, refreshed first if it has expired.
   final Future<String> Function() token;
   final bool isPlan;
   final Uri endpoint;
 
-  /// Set once the API could not read thoughts from before, for example because
-  /// the operator signed in another way.
   bool _dropsThoughts = false;
 
   /// Older models have no thoughts, and refuse to be asked for them.

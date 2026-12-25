@@ -1,8 +1,6 @@
-/// A path on the client, which can use other rules than this machine.
 class RemotePath {
   const RemotePath(this.text, {required this.isWindows});
 
-  /// The agent expands `~`.
   const RemotePath.home({required this.isWindows}) : text = '~';
 
   final String text;
@@ -30,7 +28,6 @@ class RemotePath {
     while (end > 0 && !_isSeparator(text[end - 1])) {
       end--;
     }
-    // Nothing above a root such as "/" or "C:\".
     if (end == 0) return this;
     final above = text.substring(0, end);
     final isRoot =

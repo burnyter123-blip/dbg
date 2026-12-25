@@ -14,12 +14,10 @@ class StepProgress {
   final ActionStep step;
   StepPhase phase = StepPhase.waiting;
 
-  /// What it printed, or why it failed.
   String output = '';
   DateTime? started;
   Duration? duration;
 
-  /// What the operator does before the step goes on.
   String? request;
 }
 
@@ -27,8 +25,6 @@ enum _Reply { proceed, retry, skip }
 
 class _Stopped implements Exception {}
 
-/// Runs one action, step after step. Waits for the operator where a step asks
-/// something or has failed.
 class ActionRun extends ChangeNotifier {
   ActionRun(
     this.action,
@@ -44,10 +40,8 @@ class ActionRun extends ChangeNotifier {
   final PcAction action;
   final Backend backend;
 
-  /// The system of the PC, when it is asked for.
   final bool Function() isWindows;
 
-  /// All variables so far.
   final Map<String, Object> values;
   final List<StepProgress> steps;
 
@@ -56,7 +50,6 @@ class ActionRun extends ChangeNotifier {
   bool _isStopped = false;
   bool isRunning = false;
 
-  /// The step that is being worked on.
   StepProgress? current;
 
   bool get needsOperator => _reply != null;
@@ -96,7 +89,6 @@ class ActionRun extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A step that is left out still leaves its variables, but empty.
   void _keepVariables(ActionStep step) {
     switch (step) {
       case RunStep(saveAs: final name?):
@@ -241,7 +233,6 @@ class ActionRun extends ChangeNotifier {
     progress.request = null;
   }
 
-  /// Goes on after a question or a pause.
   void proceed([Map<String, Object> answers = const {}]) {
     if (current?.step case AskStep(:final inputs)) {
       for (final input in inputs) {

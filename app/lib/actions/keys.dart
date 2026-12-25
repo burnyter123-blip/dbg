@@ -1,6 +1,5 @@
 import 'action.dart';
 
-/// One thing that the dongle types.
 sealed class Stroke {
   const Stroke();
 
@@ -25,11 +24,9 @@ class DelayStroke extends Stroke {
   Map<String, Object> toJson() => {'delay': milliseconds};
 }
 
-/// Keys that are pressed together, named as the dongle knows them.
 class KeyStroke extends Stroke {
   const KeyStroke(this.keys);
 
-  /// From `ctrl+shift+enter`.
   factory KeyStroke.parse(String text) {
     final keys = text
         .toLowerCase()
@@ -76,8 +73,8 @@ final _asksForRights = RegExp(
   caseSensitive: false,
 );
 
-/// Splits keystrokes where the PC may ask for administrator rights. The person
-/// at the PC answers that prompt, so what would answer it is left out.
+/// The person at the PC answers a prompt for administrator rights, so the
+/// keystrokes that would answer it are left out.
 List<List<Stroke>> splitAtPrompts(List<Stroke> strokes) {
   final parts = <List<Stroke>>[[]];
   var opensPrompt = false;

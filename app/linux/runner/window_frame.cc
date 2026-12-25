@@ -5,7 +5,6 @@
 typedef struct {
   GtkWindow* window;
   FlMethodChannel* channel;
-  // The part of the view that gets the mouse.
   GtkWidget* input;
   // The compositor wants to know which press starts a move.
   GdkEvent* press;
@@ -49,7 +48,6 @@ static gboolean on_window_state(GtkWidget* widget,
                                 GdkEventWindowState* event,
                                 gpointer data) {
   WindowFrame* frame = static_cast<WindowFrame*>(data);
-  // The window itself takes the new state over after this.
   g_autoptr(FlValue) shape =
       fl_value_new_string(shape_of(frame, event->new_window_state));
   fl_method_channel_invoke_method(frame->channel, "shape", shape, nullptr,

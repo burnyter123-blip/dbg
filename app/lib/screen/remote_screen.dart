@@ -11,7 +11,6 @@ import 'screen_view.dart';
 
 enum ScreenPhase { off, starting, running }
 
-/// A decoded picture and the part of the screen it shows.
 class ShownPicture {
   const ShownPicture(this.image, this.area);
 
@@ -33,8 +32,6 @@ Future<ui.Image> _decode(ScreenPicture picture) {
   return decoded.future;
 }
 
-/// The live view of the client's screen. It costs most of the slow link, so it
-/// runs only while someone looks at it.
 class RemoteScreen extends ChangeNotifier {
   RemoteScreen(
     this._backend,
@@ -58,30 +55,23 @@ class RemoteScreen extends ChangeNotifier {
 
   late final pointer = PointerSender(_backend, onProblem: _onPointerProblem);
 
-  /// Tells painters that the picture, the pointer or the zoom has changed.
   Listenable get repaint => _repaint;
   final _repaint = _Repaint();
 
   ScreenPhase phase = ScreenPhase.off;
 
-  /// Why the view ended or what did not work.
   String? problem;
   List<ClientScreen> screens = const [];
   int bytesPerSecond = 0;
   double framesPerSecond = 0;
 
-  /// The client shows something that cannot be captured, such as the lock
-  /// screen. The picture is the one from before.
   bool isHidden = false;
 
-  /// Where the client's pointer is, if the picture does not contain it.
   ui.Offset? clientPointer;
   ShownPicture? picture;
 
-  /// The last picture of the whole screen, for what [picture] leaves open.
   ShownPicture? overview;
 
-  /// The screen that is shown.
   ClientScreen? screen;
   ScreenView? view;
 
@@ -92,7 +82,6 @@ class RemoteScreen extends ChangeNotifier {
   bool _hasScreens = false;
   bool _resume = false;
 
-  /// Counts views, so that late answers to an ended one are recognised.
   int _generation = 0;
   Timer? _settle;
   Future<void> _ending = Future.value();
@@ -146,7 +135,6 @@ class RemoteScreen extends ChangeNotifier {
     _ending = _stopAtClient();
   }
 
-  /// Nobody is looking. [resume] goes on if the view was running.
   void pause() {
     final wasRunning = _resume || phase != ScreenPhase.off;
     stop();
@@ -157,7 +145,6 @@ class RemoteScreen extends ChangeNotifier {
     if (_resume) unawaited(start());
   }
 
-  /// The agent or the device is gone.
   void lost() {
     _resume = false;
     pointer.reset();
@@ -193,7 +180,6 @@ class RemoteScreen extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The operator's pointer is at [position] in the view.
   void point(ui.Offset position, int buttons, {int wheel = 0}) {
     if (picture == null || isHidden) return;
     pointer.send(
@@ -216,7 +202,6 @@ class RemoteScreen extends ChangeNotifier {
     unawaited(_configure());
   }
 
-  /// The view has another size. Called during layout.
   void resize(ui.Size viewport, double pixelRatio) {
     if (viewport.isEmpty ||
         viewport == _viewport && pixelRatio == _pixelRatio) {
@@ -268,7 +253,6 @@ class RemoteScreen extends ChangeNotifier {
     );
   }
 
-  /// Ask for what the view needs, one request after the other.
   Future<void> _configure() async {
     if (_configuring ||
         phase == ScreenPhase.off ||
@@ -288,7 +272,6 @@ class RemoteScreen extends ChangeNotifier {
     } finally {
       _configuring = false;
     }
-    // A new view may have been started while the old one was answered.
     if (generation != _generation) unawaited(_configure());
   }
 
@@ -368,8 +351,6 @@ class RemoteScreen extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Pictures belong to the area of the last answer. While one is awaited, they
-  /// can already belong to the next.
   void _onPicture(ScreenPicture picture) {
     if (phase == ScreenPhase.off) return;
     if (_call != null) {

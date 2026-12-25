@@ -12,8 +12,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Repairs a Linux that does not start: which one, what will be done, a
-/// question, and only then the repair.
 class RescueRepairPage extends StatefulWidget {
   const RescueRepairPage({super.key});
 
@@ -24,8 +22,6 @@ class RescueRepairPage extends StatefulWidget {
 class _RescueRepairPageState extends State<RescueRepairPage> {
   String? _boot;
 
-  /// What the PC said: the Linux systems, or the plan for [_system]. Null while
-  /// it is asked.
   List<RescueRecord>? _records;
   String? _problem;
   int _request = 0;

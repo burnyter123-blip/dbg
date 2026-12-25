@@ -47,7 +47,6 @@ class DeviceStatus {
   final String firmware;
   final bool cardPresent;
 
-  /// The drive is an image that the PC can start from.
   bool get isBootDrive => image != 'agent' && image != 'none';
 }
 
@@ -82,7 +81,6 @@ class AgentInfo {
   final bool elevated;
   final List<String> shells;
 
-  /// Changes with every start of the agent.
   final String session;
 
   bool get isWindows => os == 'windows';
@@ -102,7 +100,6 @@ class ActivityEntry {
 
   final int id;
 
-  /// `operator`, `assistant`, `mcp` or `app`.
   final String source;
   final String tool;
   final Map<String, Object?> arguments;
@@ -111,11 +108,9 @@ class ActivityEntry {
   String result = '';
   Duration duration = Duration.zero;
 
-  /// The app itself, which only looks at what happens on the PC.
   bool get isWatching => source == 'app';
 }
 
-/// The state behind all pages.
 class AppState extends ChangeNotifier {
   AppState({
     required this.backend,
@@ -155,7 +150,6 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       await _sendScreenAccess();
     } on BackendException catch (exception) {
-      // Without the setting the core does not allow access.
       problem = exception.message;
       notifyListeners();
     }
@@ -170,7 +164,6 @@ class AppState extends ChangeNotifier {
   final PlatformServices platform;
   final DeviceTransport bluetooth;
 
-  /// Only in builds with the simulated device.
   final SimulatedTransport? simulator;
   final Uri? claudeEndpoint;
   final http.Client _httpClient;
@@ -219,19 +212,14 @@ class AppState extends ChangeNotifier {
 
   late final actions = ActionLibrary(_httpClient);
 
-  /// The tools of the rescue system, while the PC runs it.
   late final rescue = Rescue(backend);
 
-  /// The one that its page shows.
   PcAction? openAction;
 
-  /// The one that the editor changes, or null for a new one.
   String? editedAction;
 
-  /// The action that runs, or the last one until its page is closed.
   ActionRun? run;
 
-  /// The system of the PC as far as it is known.
   String? get system => agent?.os ?? status?.os;
 
   void showAction(PcAction? action) {
@@ -270,22 +258,18 @@ class AppState extends ChangeNotifier {
   AgentInfo? agent;
   Catalog? catalog;
 
-  /// The last thing that went wrong with the device, until the next connection.
   String? problem;
 
-  /// What limits the connection while the operator uses another app.
   String? connectionNote;
 
-  /// Newest first.
   final activity = <ActivityEntry>[];
   final simulatorLog = <String>[];
 
   bool mcpRunning = false;
   String? mcpProblem;
 
-  /// The agent has the port open but the session is not up yet. When the app
-  /// connects, the device makes a waiting agent reopen the port, so a short
-  /// absence belongs to it.
+  /// When the app connects, the device makes a waiting agent reopen the port,
+  /// so a short absence of the agent still counts as connecting.
   bool get agentIsConnecting =>
       agent == null &&
       ((status?.agentConnected ?? false) || _agentAbsence != null);
@@ -304,13 +288,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// What somebody does on the PC and can be stopped.
   Iterable<ActivityEntry> get running => activity.where(
     (entry) => entry.state == ActivityState.running && !entry.isWatching,
   );
 
-  /// Ends the rescue system. The simulated one runs on this computer, which
-  /// must not be switched off.
+  /// The simulated PC is this computer, which must not be switched off.
   Future<void> leaveRescue({required bool restart}) async {
     if (isSimulated) {
       throw const BackendException('The simulated PC cannot do this.');
@@ -323,7 +305,6 @@ class AppState extends ChangeNotifier {
   void _onEvent(Map<String, Object?> event) {
     switch (event['event']) {
       case 'screen' || 'screen_ended':
-        // For [screen], which has its own listeners.
         return;
       case 'device':
         final json = event['status'] as Map<String, Object?>?;
@@ -423,7 +404,6 @@ class AppState extends ChangeNotifier {
     await _link!.close();
   }
 
-  /// What the operator chose from the catalog, the last one first.
   List<PcChoice> get choices => [
     for (final (id, desktop) in settings.systems)
       if (catalog?.find(id) case final system?)
@@ -433,7 +413,6 @@ class AppState extends ChangeNotifier {
         ),
   ];
 
-  /// What the PC runs, as far as the operator has said it.
   PcChoice? get choice => choices.firstOrNull;
 
   Future<void> choose(PcChoice choice) {
@@ -441,7 +420,6 @@ class AppState extends ChangeNotifier {
     return _sendChoice();
   }
 
-  /// The dongle shows the system, and the assistant can ask for it.
   Future<void> _sendChoice() async {
     final choice = this.choice;
     if (choice == null || status == null) return;
@@ -456,7 +434,6 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Stop every running call, the assistant and external clients included.
   void stopEverything() {
     run?.stop();
     conversation.stop();
@@ -469,7 +446,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Goes on with an earlier chat. Ends what the current one does.
   Future<void> openChat(String id) async {
     final summary = chats[id];
     if (summary == null || id == conversation.id) return;

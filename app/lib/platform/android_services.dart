@@ -10,7 +10,6 @@ import '../link/device_link.dart';
 import 'app_window.dart';
 import 'platform_services.dart';
 
-/// Android, through `Host.kt`, `Documents.kt` and `ConnectionService.kt`.
 class AndroidServices implements PlatformServices {
   AndroidServices() {
     _channel.setMethodCallHandler((call) async {

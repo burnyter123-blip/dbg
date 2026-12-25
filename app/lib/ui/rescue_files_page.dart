@@ -16,8 +16,6 @@ import 'widgets.dart';
 
 enum _Step { volumes, folders, targets }
 
-/// Copies files of a PC that does not start: from which volume, what, and to
-/// where. The copy itself is a job of the PC, which goes on without this app.
 class RescueFilesPage extends StatefulWidget {
   const RescueFilesPage({super.key});
 
@@ -29,25 +27,21 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   var _step = _Step.volumes;
   String? _boot;
 
-  /// What the PC said last, for the step that is shown. Null while it is asked.
   List<RescueRecord>? _records;
   String? _problem;
   int _request = 0;
 
   RescueRecord? _volume;
 
-  /// Where the volume is mounted, and the open folder in it.
   String _top = '';
   String _folder = '';
 
-  /// Whole paths. What is in a folder goes with it.
   final _chosen = <String>{};
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final rescue = AppScope.of(context).rescue;
-    // After a short absence everything is still as it was.
     if (!rescue.isReady || rescue.boot == _boot) return;
     _boot = rescue.boot;
     _showVolumes();
@@ -56,7 +50,6 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   Rescue get _rescue => AppScope.read(context).rescue;
   RescueModule get _module => _rescue.ofKind(RescueKind.files)!;
 
-  /// Goes to [step] and asks the PC with [command] what to show there.
   Future<void> _ask(_Step step, String command) async {
     final request = ++_request;
     _step = step;
@@ -127,7 +120,6 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
     }
   }
 
-  /// [path] itself, or a folder around it.
   String? _choiceFor(String path) => _chosen
       .where((chosen) => path == chosen || path.startsWith('$chosen/'))
       .firstOrNull;
@@ -284,7 +276,6 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
       end: TickBox(
         label: 'Copy ${entry[0]}',
         isOn: choice != null,
-        // With the folder around it, it cannot be left out.
         onTap: choice != null && choice != path ? null : () => _toggle(path),
       ),
       onTap: () => isFolder
@@ -334,7 +325,6 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   }
 }
 
-/// A copy that runs, and then its result.
 class _Copy extends StatelessWidget {
   const _Copy(this.module, this.job, {required this.onDone});
 
@@ -356,7 +346,6 @@ class _Copy extends StatelessWidget {
     }
   }
 
-  /// Without the place where the PC has mounted the volume.
   static String _short(String path) =>
       path.replaceFirst(RegExp('^/run/rescue/[^/]+'), '');
 

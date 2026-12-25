@@ -12,10 +12,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 
-/**
- * Keeps the process alive while a device is connected, and says so in a
- * notification that can end the connection.
- */
 class ConnectionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,7 +34,6 @@ class ConnectionService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Swiping the app away is a way to say that the work is done. */
     override fun onTaskRemoved(rootIntent: Intent?) = Host.requestDisconnect()
 
     private fun notification(name: String): Notification {
@@ -76,14 +71,9 @@ class ConnectionService : Service() {
         private const val NOTIFICATION = 1
         private const val DISCONNECT = "dev.gnm.rdbg_app.DISCONNECT"
 
-        /** The connected device, while there is one. */
         private var device: String? = null
         private var asked = false
 
-        /**
-         * [done] gets `visible`, `hidden` when the operator does not allow
-         * notifications, or `unprotected` when Android does not let the service run.
-         */
         fun start(context: Context, name: String, done: (String) -> Unit) {
             device = name
             if (!isAllowed(context)) return done("unprotected")
@@ -108,8 +98,8 @@ class ConnectionService : Service() {
         }
 
         /**
-         * Start the service if a device is connected. Android refuses that while the
-         * app is in the background, so it is repeated when the app comes to the front.
+         * Android refuses to start the service while the app is in the background, so
+         * this is repeated when the app comes to the front.
          */
         fun update(context: Context) {
             if (device == null || !isAllowed(context)) return
@@ -120,7 +110,6 @@ class ConnectionService : Service() {
             }
         }
 
-        /** The simulated device works without the permission, this service does not. */
         private fun isAllowed(context: Context) =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 Host.isGranted(context, Manifest.permission.BLUETOOTH_CONNECT)

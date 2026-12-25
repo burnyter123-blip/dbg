@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import '../app_state.dart';
 import '../core/backend.dart';
 
-/// One line of a tool of the rescue system: what it is, and its values.
 @immutable
 class RescueRecord {
   const RescueRecord(this.kind, this.fields);
@@ -18,7 +17,6 @@ class RescueRecord {
   final String kind;
   final List<String> fields;
 
-  /// Empty if the line has fewer.
   String operator [](int index) => index < fields.length ? fields[index] : '';
 
   int number(int index) => int.tryParse(this[index]) ?? 0;
@@ -42,7 +40,6 @@ extension RescueRecords on Iterable<RescueRecord> {
   Iterable<RescueRecord> of(String kind) =>
       where((record) => record.kind == kind);
 
-  /// The newest one.
   RescueRecord? newest(String kind) => of(kind).lastOrNull;
 }
 
@@ -55,12 +52,10 @@ enum RescueKind {
   repair,
   password;
 
-  /// They write to a disk, so the PC runs only one of them at a time.
   bool get writes =>
       this == files || this == clone || this == repair || this == password;
 }
 
-/// A tool that the rescue system offers, as it describes itself.
 @immutable
 class RescueModule {
   RescueModule(RescueRecord record)
@@ -81,7 +76,6 @@ class RescueModule {
   final String name;
   final String title;
 
-  /// A name of Lucide.
   final String icon;
   final bool startsAlone;
   final bool startsWhenOpened;
@@ -90,7 +84,6 @@ class RescueModule {
   final String idle;
   final String about;
 
-  /// Next to the name.
   String get hint =>
       title == name ? '${about.split('. ').first.replaceAll('.', '')}.' : title;
 
@@ -99,16 +92,12 @@ class RescueModule {
       RescueKind.values.any((kind) => kind.name == record[1]);
 }
 
-/// Something that runs on the PC, whoever started it: this app, the person at
-/// the PC or the assistant.
 class RescueJob {
   RescueJob(this.state, this.run, int seconds)
     : _started = DateTime.now().subtract(Duration(seconds: seconds));
 
-  /// `running`, `ended`, `stopped` or `failed`.
   String state;
 
-  /// Grows with every start.
   final int run;
   final records = <RescueRecord>[];
   final DateTime _started;
@@ -117,7 +106,6 @@ class RescueJob {
   Duration get elapsed => DateTime.now().difference(_started);
 
   void _add(RescueRecord record) {
-    // Of the progress only the newest one matters.
     if (record.kind == 'done' || record.kind == 'progress') {
       records.removeWhere((old) => old.kind == record.kind);
     }
@@ -125,7 +113,6 @@ class RescueJob {
   }
 }
 
-/// How a check ended, in one line.
 class RescueSummary {
   RescueSummary(RescueRecord record)
     : isBad = record.kind == 'summary-fail',
@@ -139,7 +126,6 @@ class RescueSummary {
   final String advice;
 }
 
-/// One of the areas that the score is made of, such as the disks.
 class RescueArea {
   RescueArea(RescueRecord record)
     : name = record[0],
@@ -151,23 +137,18 @@ class RescueArea {
 
   final String name;
 
-  /// Its share of the ring.
   final double size;
 
-  /// `good`, `care`, `fail` or `unknown`.
   final String state;
   final String text;
 
-  /// The ID of the one that knows more.
   final String module;
 
-  /// The points it takes from 100.
   final int cost;
 
   bool get isKnown => state != 'unknown';
 }
 
-/// The health of the PC as one number. The rescue system calculates it.
 class RescueScore {
   RescueScore._(RescueRecord record, List<RescueRecord> all)
     : number = int.tryParse(record[0]),
@@ -184,33 +165,19 @@ class RescueScore {
         null => null,
       };
 
-  /// Null as long as nothing was checked.
   final int? number;
   final String state;
 
-  /// The worst finding, and what to do about it.
   final String text;
   final String advice;
 
-  /// How much of the PC the number stands for.
   final String checked;
   final List<RescueArea> areas;
   final List<String> hints;
 }
 
-enum RescuePhase {
-  /// The PC runs its own system.
-  none,
-  checking,
-  ready,
+enum RescuePhase { none, checking, ready, outdated, failed }
 
-  /// The card holds a rescue system from before the app knew its tools.
-  outdated,
-  failed,
-}
-
-/// The rescue system on the PC: what it offers and what runs there. The PC shows
-/// the same modules and jobs on its own screen.
 class Rescue extends ChangeNotifier {
   Rescue(this._backend) {
     _backend.events.listen((event) {
@@ -233,7 +200,6 @@ class Rescue extends ChangeNotifier {
   final _streams = <int, void Function(String line)>{};
   int _nextStream = 1;
 
-  /// Of the agent, null without one.
   String? _session;
   PendingCall? _follow;
   Timer? _timer;
@@ -242,18 +208,14 @@ class Rescue extends ChangeNotifier {
   String? problem;
   List<RescueModule> modules = const [];
 
-  /// Changes when the PC starts again.
   String boot = '';
 
-  /// The one that the page of a check shows.
   RescueModule? open;
 
   final _jobs = <String, RescueJob>{};
 
-  /// What the last finished run of a check has found.
   final _results = <String, RescueJob>{};
 
-  /// Results of copies and repairs that the operator has seen.
   final _seen = <String, int>{};
 
   bool get isReady => phase == RescuePhase.ready;
@@ -261,16 +223,13 @@ class Rescue extends ChangeNotifier {
   Iterable<RescueModule> get checks =>
       modules.where((module) => module.kind == RescueKind.check);
 
-  /// Those with a place of their own next to the checks.
   Iterable<RescueModule> get tools => modules.where(
     (module) =>
         module.kind != RescueKind.check && module.kind != RescueKind.score,
   );
 
-  /// Null for a rescue system from before the score.
   RescueModule? get scoreModule => ofKind(RescueKind.score);
 
-  /// The one before stays while it is counted again.
   RescueScore? get score => switch (scoreModule) {
     final module? => RescueScore.of(result(module)?.records ?? const []),
     null => null,
@@ -284,14 +243,12 @@ class Rescue extends ChangeNotifier {
 
   RescueJob? job(RescueModule module) => _jobs[module.id];
 
-  /// The copy, clone or repair that runs.
   RescueModule? get writing => modules
       .where((module) => module.kind.writes && isRunning(module))
       .firstOrNull;
 
   bool isRunning(RescueModule module) => job(module)?.isRunning ?? false;
 
-  /// Stays until the next run has ended.
   RescueJob? result(RescueModule module) => _results[module.id];
 
   RescueSummary? summary(RescueModule module) {
@@ -301,14 +258,12 @@ class Rescue extends ChangeNotifier {
     return record == null ? null : RescueSummary(record);
   }
 
-  /// The first bad result, or the first one to look at.
   RescueSummary? get worst {
     final all = checks.map(summary).nonNulls;
     return all.where((summary) => summary.isBad).firstOrNull ??
         all.where((summary) => summary.isWarning).firstOrNull;
   }
 
-  /// Whether the first results are still to come.
   bool get isLooking => checks.any(
     (module) =>
         module.startsAlone &&
@@ -316,8 +271,6 @@ class Rescue extends ChangeNotifier {
         (job(module)?.isRunning ?? true),
   );
 
-  /// The copy or repair that the page shows: one that runs, or one whose result
-  /// nobody has put away.
   RescueJob? shown(RescueModule module) {
     final job = _jobs[module.id];
     return job == null || !job.isRunning && _seen[module.id] == job.run
@@ -338,7 +291,6 @@ class Rescue extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Called with every change of the connection.
   void agentChanged(AgentInfo? agent) {
     if (agent?.session == _session) return;
     _session = agent?.session;
@@ -351,7 +303,6 @@ class Rescue extends ChangeNotifier {
     }
   }
 
-  /// Asks the PC for its modules. Nothing is run on other PCs.
   Future<void> look() async {
     final session = _session;
     phase = RescuePhase.checking;
@@ -402,7 +353,6 @@ class Rescue extends ChangeNotifier {
     }
   }
 
-  /// Runs [command] and gives what it printed.
   Future<({List<RescueRecord> records, int? code})> run(String command) async {
     final records = <RescueRecord>[];
     final call = _start(command, (line) {
@@ -430,7 +380,6 @@ class Rescue extends ChangeNotifier {
     );
   }
 
-  /// Hears of every change on the PC until the agent is gone.
   Future<void> _watch(String? session) async {
     // Everything is told again from the beginning.
     final known = <String>{};
@@ -451,7 +400,6 @@ class Rescue extends ChangeNotifier {
     _timer = Timer(_retry, () => unawaited(_watch(session)));
   }
 
-  /// The PC does this by itself, unless it cannot show its interface.
   void _startFirstChecks() {
     for (final module in checks) {
       if (module.startsAlone && _jobs[module.id] == null) {
@@ -483,7 +431,6 @@ class Rescue extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts what [module] does. If it runs already, nothing changes.
   Future<void> start(
     RescueModule module, [
     List<String> arguments = const [],
@@ -491,8 +438,7 @@ class Rescue extends ChangeNotifier {
 
   Future<void> stop(RescueModule module) => _tellJobs(['stop', module.id]);
 
-  /// Opens a network share on the PC. [password] is in no command, and neither
-  /// the activity nor the assistant see it.
+  /// [password] is in no command: neither the activity nor the assistant see it.
   Future<void> openShare(String address, String user, String password) =>
       _backend.call('share_open', {
         'address': address,
@@ -500,14 +446,11 @@ class Rescue extends ChangeNotifier {
         'password': password,
       });
 
-  /// Opens an encrypted disk on the PC with the owner's [key], so its accounts
-  /// and files appear. [key] is in no command, and neither the activity nor
-  /// the assistant see it.
+  /// [key] is in no command: neither the activity nor the assistant see it.
   Future<void> unlockVolume(String device, String key) =>
       _backend.call('unlock_volume', {'device': device, 'key': key});
 
-  /// Starts the password reset. [password] is in no command, and neither the
-  /// activity nor the assistant see it. The job then shows like any other.
+  /// [password] is in no command: neither the activity nor the assistant see it.
   Future<void> resetPassword(String system, String account, String password) =>
       _backend.call('reset_password', {
         'system': system,
@@ -530,7 +473,6 @@ class Rescue extends ChangeNotifier {
     }
   }
 
-  /// For the shell of the rescue system.
   static String quote(String word) => RegExp(r'^[\w./:=-]+$').hasMatch(word)
       ? word
       : "'${word.replaceAll("'", r"'\''")}'";

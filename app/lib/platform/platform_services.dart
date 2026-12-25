@@ -8,67 +8,46 @@ import '../link/device_link.dart';
 import 'android_services.dart';
 import 'app_window.dart';
 
-/// Everything that differs between Linux and Android, in one place. File
-/// operations fail with `BackendException`.
 abstract interface class PlatformServices {
   DeviceTransport createBluetooth();
 
-  /// Null where the app has no window of its own.
   AppWindow? get window;
 
-  /// A touch screen, an on-screen keyboard, and no paths that mean anything to
-  /// the operator.
   bool get isPhone;
 
-  /// Whether external MCP clients can use the tools over HTTP.
   bool get offersMcpServer;
 
-  /// A file to copy to the client, or null when the operator cancels.
   Future<PickedFile?> pickFile();
 
-  /// Where to save a file from the client, or null when cancelled.
   Future<Destination?> pickDestination(String name);
 
-  /// A device is connected: keep the app running in the background. Returns
-  /// what the operator should know about that, if anything.
   Future<String?> connectionStarted(String device);
   Future<void> connectionEnded();
 
-  /// The operator wants to disconnect, outside the app's window.
   Stream<void> get disconnectRequests;
 
-  /// Where the operator can grant a permission that was denied.
   Future<void> openAppSettings();
 
-  /// Where the app keeps files of its own.
   Future<Directory> dataDirectory();
 
-  /// Whether the window shows something that must not be in a screenshot or in
-  /// the list of recent apps.
   Future<void> setSecret(bool isSecret);
 
-  /// Opens a web page in the operator's browser, for signing in.
   Future<void> openUrl(Uri url);
 }
 
 abstract interface class PickedFile {
   String get name;
 
-  /// In bytes, if known.
   int? get size;
 
-  /// Make the file available to the transfer tools under the returned path.
   Future<String> open();
 
-  /// Remove what [open] has made.
   Future<void> close();
 }
 
 abstract interface class Destination {
-  /// Where the transfer tools write to.
   String get path;
 
-  /// The transfer is over.
   Future<void> finish({required bool success});
 }
 

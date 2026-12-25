@@ -67,7 +67,6 @@ class RdbgApp extends StatelessWidget {
                 ? SystemUiOverlayStyle.light
                 : SystemUiOverlayStyle.dark;
             return AnnotatedRegion<SystemUiOverlayStyle>(
-              // The app draws behind the bars of the system.
               value: style.copyWith(
                 statusBarColor: Colors.transparent,
                 systemNavigationBarColor: Colors.transparent,

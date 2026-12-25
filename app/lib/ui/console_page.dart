@@ -14,7 +14,6 @@ import 'widgets.dart';
 
 const keyboardLayouts = {'de': 'German', 'us': 'US'};
 
-/// Keys that show the desktop of the PC again. Which console it is on differs.
 class DesktopKeys extends StatelessWidget {
   const DesktopKeys({super.key});
 
@@ -55,8 +54,6 @@ class DesktopKeys extends StatelessWidget {
 
 enum _Step { open, look, signIn, wait }
 
-/// Signs in on a text console of the PC and starts the agent there.
-///
 /// The password is in the text field until it is typed, and in [_password]
 /// until this attempt is over. It goes nowhere but to the dongle.
 class ConsolePage extends StatefulWidget {
@@ -72,7 +69,6 @@ class _ConsolePageState extends State<ConsolePage> {
   /// systemd keeps this one free for a login.
   static const _usualConsole = 6;
 
-  /// How long an attempt can take, with a prompt for the password in it.
   static const _attempt = Duration(minutes: 3);
 
   final _userField = TextEditingController();
@@ -83,7 +79,6 @@ class _ConsolePageState extends State<ConsolePage> {
   var _step = _Step.open;
   int _console = _usualConsole;
 
-  /// A prompt or an error of an earlier try may still be there.
   final _used = <int>{};
   bool _isBusy = false;
   String? _problem;
@@ -141,7 +136,6 @@ class _ConsolePageState extends State<ConsolePage> {
     });
   }
 
-  /// Goes on to [next] if the dongle has typed what [method] is about.
   Future<void> _type(
     String method,
     Map<String, Object?> params,
@@ -285,7 +279,6 @@ class _ConsolePageState extends State<ConsolePage> {
   ];
 
   List<Widget> _buildLook(BuildContext context, DeviceStatus status) {
-    // The same keys with the wrong layout.
     final (other, wrong) = status.layout == 'de'
         ? ('us', 'zy&')
         : ('de', 'zy-');

@@ -46,7 +46,6 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
-/// A name with its value or explanation below, and a control next to it.
 class _Setting extends StatelessWidget {
   const _Setting({required this.name, this.text, required this.control});
 
@@ -85,7 +84,6 @@ class _Setting extends StatelessWidget {
   }
 }
 
-/// A switch that can be tapped anywhere on its line.
 class _SwitchLine extends StatelessWidget {
   const _SwitchLine({
     required this.name,

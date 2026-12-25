@@ -4,9 +4,6 @@ import 'package:flutter/services.dart';
 
 import 'device_link.dart';
 
-/// Bluetooth LE through the app's own Kotlin code, `Bluetooth.kt` and
-/// `GattLink.kt`. Pairing, permissions and the order of GATT operations are
-/// handled there.
 class AndroidTransport implements DeviceTransport {
   AndroidTransport() {
     _channel.setMethodCallHandler(_onCall);
@@ -136,7 +133,6 @@ class _AndroidLink implements DeviceLink {
   Future<void> close() async {
     if (_closed.isCompleted) return;
     await _call<void>('disconnect', {'link': id});
-    // Android reports the end once it has hung up.
     await closed;
   }
 }

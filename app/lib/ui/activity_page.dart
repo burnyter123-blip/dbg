@@ -10,7 +10,6 @@ import 'theme.dart';
 import 'tool_text.dart';
 import 'widgets.dart';
 
-/// Every tool call, whoever made it.
 class ActivityPage extends StatelessWidget {
   const ActivityPage({super.key});
 
@@ -69,7 +68,6 @@ String titleOf(ActivityEntry entry) {
   return '${step.words} ${step.object}'.trim();
 }
 
-/// How a call ended, or that it has not yet.
 class ActivityMark extends StatelessWidget {
   const ActivityMark(this.state, {super.key});
 
@@ -147,7 +145,6 @@ class _ActivityLineState extends State<_ActivityLine> {
   }
 }
 
-/// Everything about a call: the tool, its arguments and its result.
 class ToolDetails extends StatelessWidget {
   const ToolDetails(this.tool, this.arguments, this.result, {super.key});
 

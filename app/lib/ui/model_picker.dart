@@ -8,15 +8,12 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Every model of every connected provider. The chat goes on with the chosen
-/// one.
 Future<void> chooseModel(BuildContext context) => showSheet<void>(
   context,
   title: 'Model',
   builder: (_) => _ModelPicker(page: context),
 );
 
-/// Names the model that answers, and changes it.
 class ModelButton extends StatelessWidget {
   const ModelButton({super.key});
 
@@ -36,7 +33,6 @@ class ModelButton extends StatelessWidget {
 class _ModelPicker extends StatefulWidget {
   const _ModelPicker({required this.page});
 
-  /// Stays when the sheet is closed.
   final BuildContext page;
 
   @override
@@ -47,7 +43,6 @@ class _ModelPickerState extends State<_ModelPicker> {
   final _search = TextEditingController();
   final _problems = <Provider, String>{};
 
-  /// Some providers have hundreds.
   static const _mostShown = 30;
   static const _searchFrom = 9;
 
@@ -132,7 +127,6 @@ class _ModelPickerState extends State<_ModelPicker> {
             .contains(words))
           model,
     ];
-    // The chosen one is not lost among many.
     final shown = [
       if (chosen != null &&
           words.isEmpty &&
@@ -140,7 +134,6 @@ class _ModelPickerState extends State<_ModelPicker> {
         chosen,
       ...matching.take(_mostShown),
     ];
-    // A server does not always know its models, but the operator does.
     final isUnknown =
         words.isNotEmpty &&
         provider != Provider.claude &&

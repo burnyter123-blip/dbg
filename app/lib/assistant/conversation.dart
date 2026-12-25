@@ -8,7 +8,6 @@ import 'chat_store.dart';
 import 'model_api.dart';
 import 'plan.dart';
 
-/// What the chat shows, in order.
 sealed class ChatItem {}
 
 class OperatorMessage extends ChatItem {
@@ -21,7 +20,6 @@ class AssistantText extends ChatItem {
   String text = '';
 }
 
-/// A short note about what the model is doing.
 class AssistantProgress extends ChatItem {
   String text = '';
 }
@@ -38,7 +36,6 @@ class ToolUse extends ChatItem {
   List<ToolPicture> pictures = const [];
 }
 
-/// A picture that a tool returned, as the API takes it.
 class ToolPicture {
   ToolPicture(this.mediaType, this.data);
 
@@ -47,7 +44,6 @@ class ToolPicture {
 
   final String mediaType;
 
-  /// Base64.
   final String data;
   late final Uint8List bytes = base64Decode(data);
 
@@ -75,8 +71,6 @@ const _picturesFull =
     'without seeing the screen, or ask the technician to start a new chat.';
 const _notRunResult = 'Not run: the reply was cut off.';
 
-/// One chat with a model, which uses the tools of [Backend] in a loop.
-///
 /// The history only ever grows, and a stored chat keeps its instructions and
 /// tools: Claude rejects its own thoughts when anything before them has changed.
 class Conversation extends ChangeNotifier implements ReplyListener {
@@ -106,7 +100,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
              },
        ];
 
-  /// Goes on with a stored chat.
   Conversation.restore(
     this._backend,
     ChatSummary summary,
@@ -125,9 +118,8 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     _showLog();
   }
 
-  /// Every request carries all pictures of the chat again. The API takes 100 to
-  /// 600 in one, depending on the model, 10 MB each and 128 MB together; the
-  /// total here is lower for the sake of a phone's connection.
+  /// Every request carries all pictures of the chat again. The API takes at least
+  /// 100 of 10 MB each; the total is lower for the sake of a phone's connection.
   static const maxPictures = 100;
   static const maxPictureLength = 10 * 1000 * 1000;
   static const maxPicturesLength = 20 * 1000 * 1000;
@@ -137,21 +129,16 @@ class Conversation extends ChangeNotifier implements ReplyListener {
   final String _system;
   final List<Map<String, Object?>> _tools;
 
-  /// Everything that was said, as [ModelRequest] takes it, and what the app
-  /// remarked in between, which no model gets.
   final _log = <Map<String, Object?>>[];
 
   final String id;
   String title = '';
 
-  /// The PC that the model was last told about.
   String? client;
   DateTime updated = DateTime.now();
 
-  /// Called whenever there is something new to store.
   final void Function(Conversation chat)? onChanged;
 
-  /// Read from the disk, and nothing said since.
   bool _isResumed = false;
   final items = <ChatItem>[];
   int _pictures = 0;
@@ -159,14 +146,12 @@ class Conversation extends ChangeNotifier implements ReplyListener {
   Completer<void>? _stop;
   PendingCall? _call;
 
-  /// Items of the reply that is being written.
   final _draft = <ChatItem>[];
 
   bool get isRunning => _stop != null;
 
   bool hasTool(String name) => _tools.any((tool) => tool['name'] == name);
 
-  /// The conversation as sent to the model.
   List<Map<String, Object?>> get messages => [
     for (final entry in _log)
       if (entry['role'] != 'notice') entry,
@@ -228,7 +213,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
         items.add(AssistantProgress()..text = text);
       }
       final parts = partsOf(entry);
-      // What is before the last text comes from the app, see [_context].
       final said = parts.lastWhere(
         (part) => part['type'] == 'text',
         orElse: () => const {},
@@ -275,7 +259,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     }
   }
 
-  /// What the model has to know before it relies on what it saw earlier.
   String? _context(String? client) {
     final isKnown = messages.isEmpty || !_isResumed && client == this.client;
     if (isKnown) return null;
@@ -295,7 +278,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     ].join(' ');
   }
 
-  /// Whether the last message has no answer yet.
   bool get canRetry =>
       !isRunning &&
       !_isResumed &&
@@ -307,7 +289,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     _call?.stop();
   }
 
-  /// [client] is the name of the connected PC.
   Future<void> say(String text, ModelApi api, {String? client}) {
     assert(!isRunning);
     final context = _context(client);
@@ -327,10 +308,8 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     return _go(api);
   }
 
-  /// Asks again after a problem or a stop.
   Future<void> retry(ModelApi api) => _go(api);
 
-  /// The beginning of the first message, cut between two words.
   static String _titleOf(String text) {
     final line = text.trim().replaceAll(RegExp(r'\s+'), ' ');
     const longest = 60;
@@ -357,7 +336,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     }
   }
 
-  /// One request and the tools it asks for. Returns whether to go on.
   Future<bool> _turn(ModelApi api, Completer<void> stop) async {
     final reply = await api.send(
       ModelRequest(
@@ -469,8 +447,8 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     _record({'role': 'user', 'content': results});
   }
 
-  /// Pictures that no longer fit are left out before they are first sent, and
-  /// both sides are told: what is in the history cannot be removed again.
+  /// Pictures that do not fit are left out before they are first sent: what is in
+  /// the history cannot be removed again.
   Object _content(ToolUse use) {
     if (use.pictures.isEmpty) return use.result;
     final fitting = <ToolPicture>[];

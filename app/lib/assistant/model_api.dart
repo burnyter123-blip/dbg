@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-/// A failed request. [message] is meant for the operator.
 class AssistantException implements Exception {
   const AssistantException(this.message);
 
@@ -14,14 +13,10 @@ class AssistantException implements Exception {
   String toString() => message;
 }
 
-/// The operator pressed stop.
 class AssistantStopped implements Exception {
   const AssistantStopped();
 }
 
-/// What a model is asked. [messages] have the form of the Messages API of
-/// Claude, which the others translate. A reply of a model carries two more
-/// fields: `progress`, which is only shown, and `native`, see [ModelReply].
 class ModelRequest {
   const ModelRequest({
     required this.chat,
@@ -30,42 +25,33 @@ class ModelRequest {
     required this.messages,
   });
 
-  /// The same for all requests of a chat, for the cache of the provider.
   final String chat;
   final String system;
   final List<Map<String, Object?>> tools;
   final List<Map<String, Object?>> messages;
 }
 
-/// A complete reply, in the form of the Messages API.
 class ModelReply {
   const ModelReply(this.content, this.stopReason, {this.native});
 
   final List<Map<String, Object?>> content;
   final String? stopReason;
 
-  /// The reply as the provider sent it, with thoughts that only the same model
-  /// can read. It goes back there instead of [content].
   final Object? native;
 }
 
-/// Receives the reply while it is written.
 abstract interface class ReplyListener {
-  /// A new attempt; forget what came before.
   void restarted();
   void text(String delta);
 
-  /// A summary of what the model is doing.
   void progress(String delta);
 }
 
-/// Puts the streamed pieces of a reply together again.
 abstract interface class ReplyReader {
   void add(Map<String, Object?> event);
   ModelReply finish();
 }
 
-/// Worth another try.
 class Retryable implements Exception {
   const Retryable(this.message, {this.after});
 
@@ -81,7 +67,6 @@ class ApiCall {
   final Map<String, Object?> body;
 }
 
-/// One model of one provider over HTTP. Dart has no official SDKs.
 abstract class ModelApi {
   ModelApi({
     required this.name,
@@ -90,7 +75,6 @@ abstract class ModelApi {
     this.retryPause = const Duration(seconds: 2),
   });
 
-  /// Of the provider, as the operator knows it.
   final String name;
   final String model;
   final http.Client client;
@@ -98,18 +82,14 @@ abstract class ModelApi {
 
   static const _attempts = 4;
 
-  /// Whose `native` replies this one can read.
   String get origin;
 
-  /// Built for every attempt, so that a token can be refreshed first.
   Future<ApiCall> prepare(ModelRequest request);
   ReplyReader read(ModelRequest request, ReplyListener listener);
 
-  /// Shown when the provider rejects the identity.
   String get rejected;
 
-  /// Whether the request can be sent differently after this problem. True only
-  /// once for each reason.
+  /// Must be true only once for each reason, or the request is sent forever.
   bool adapts(int status, String problem, ModelRequest request) => false;
 
   Future<ModelReply> send(
@@ -199,8 +179,6 @@ abstract class ModelApi {
   }
 }
 
-/// The words in the body of a failed request, which every provider wraps in its
-/// own way.
 String? problemIn(String body) {
   try {
     var json = jsonDecode(body);
@@ -213,13 +191,10 @@ String? problemIn(String body) {
       _ => null,
     };
   } on FormatException {
-    // A proxy answered with something else; the status has to do.
     return null;
   }
 }
 
-/// The arguments of a call as the model wrote them. Cut off they are not
-/// complete: such a call is never run, but it stays in the history.
 Map<String, Object?> readArguments(String text) {
   try {
     if (jsonDecode(text) case final Map<String, Object?> arguments) {
@@ -233,7 +208,6 @@ Map<String, Object?> readArguments(String text) {
 
 String writeArguments(Object? arguments) => jsonEncode(arguments);
 
-/// The parts of a message, also if it is only a text.
 List<Map<String, Object?>> partsOf(Map<String, Object?> message) =>
     switch (message['content']) {
       final String text => [
@@ -242,7 +216,6 @@ List<Map<String, Object?>> partsOf(Map<String, Object?> message) =>
       final Object? parts => (parts! as List).cast<Map<String, Object?>>(),
     };
 
-/// What the provider itself wrote, if [api] is the one that can read it.
 Object? nativeOf(Map<String, Object?> message, ModelApi api) =>
     switch (message['native']) {
       {'origin': final String origin, 'value': final Object value}
@@ -251,7 +224,6 @@ Object? nativeOf(Map<String, Object?> message, ModelApi api) =>
       _ => null,
     };
 
-/// A picture as the APIs that came from OpenAI take it.
 String pictureUrl(Map<String, Object?> image) {
   final source = image['source']! as Map<String, Object?>;
   return 'data:${source['media_type']};base64,${source['data']}';

@@ -3,16 +3,11 @@ import 'dart:convert';
 import 'action.dart';
 import 'keys.dart';
 
-/// Whether the text is DuckyScript, as Flipper Zero and Rubber Ducky use it.
 bool looksLikeDucky(String text) => RegExp(
   r'^\s*(REM|DELAY|STRING|STRINGLN|GUI|WINDOWS|ENTER|DEFAULT_?DELAY|DEFINE)\b',
   multiLine: true,
 ).hasMatch(text);
 
-/// Writes DuckyScript as an action. A DEFINE becomes a question, a comment
-/// names the step after it, and what the dongle cannot do becomes a pause that
-/// says so. Scripts with conditions or loops are refused: without them they
-/// would do something else.
 String actionFromDucky(String script, {required String name}) =>
     _Converter(name).convert(script);
 
@@ -24,7 +19,6 @@ class _Converter {
   final _description = <String>[];
   final _inputs = <({String id, String label, String value})>[];
 
-  /// What a DEFINE or VAR stands for, outside of typed text.
   final _constants = <String, String>{};
   final _variables = <String, String>{};
   final _steps = <({String? name, String? pause, List<Stroke> strokes})>[];
@@ -94,7 +88,6 @@ class _Converter {
           .takeWhile((line) => line.trim() != end)
           .length;
       if (index + length == lines.length) {
-        // An empty STRINGLN is only Enter.
         if (command == 'STRINGLN') _add([_enter]);
         if (command == 'REM_BLOCK' || command.endsWith('_BLOCK')) {
           throw ActionFormatException('Line $number: $end is missing.');
@@ -191,7 +184,6 @@ class _Converter {
       names.addAll(isJoined ? parts : [word]);
     }
     if (!names.every(_isKnown)) return null;
-    // Alone, a letter is a mistake and not a key.
     if (names.length == 1 && names.single.length == 1) return null;
     final keys = [for (final name in names) _keys[name] ?? name.toLowerCase()];
     final others = keys.where((key) => !KeyStroke.modifiers.contains(key));
@@ -270,7 +262,6 @@ class _Converter {
     return text.isEmpty ? const [] : [TextStroke(text)];
   }
 
-  /// Of the step that is being read.
   List<Stroke> get _strokes {
     if (_steps.isEmpty || _steps.last.pause != null || _comment != null) {
       _steps.add((name: _comment, pause: null, strokes: []));

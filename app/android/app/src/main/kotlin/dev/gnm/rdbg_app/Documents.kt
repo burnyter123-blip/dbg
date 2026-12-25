@@ -15,17 +15,12 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/**
- * Files of the operator. Android hands out documents and no paths, but the
- * transfer tools need paths, so files pass through the cache.
- */
 class Documents(private val context: Context) {
     private val folder = File(context.cacheDir, "transfers")
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     init {
-        // Left over when the process was killed during a transfer.
         worker.execute { folder.deleteRecursively() }
     }
 

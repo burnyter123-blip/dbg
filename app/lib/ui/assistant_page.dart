@@ -20,8 +20,6 @@ import 'theme.dart';
 import 'tool_text.dart';
 import 'widgets.dart';
 
-/// The chat with a model, which works on the PC through the same tools. A page on
-/// phones, a panel next to the page on computers.
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key, required this.message});
 
@@ -34,10 +32,8 @@ class AssistantPage extends StatefulWidget {
 class _AssistantPageState extends State<AssistantPage> {
   late final _focus = FocusNode(onKeyEvent: _onKey);
 
-  /// Computers show the earlier chats in the same place.
   bool _showsChats = false;
 
-  /// Whether Shift was held when Enter went down.
   bool _newLine = false;
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -67,7 +63,6 @@ class _AssistantPageState extends State<AssistantPage> {
     if (text.isEmpty || state.conversation.isRunning) return;
     context.tick();
     widget.message.clear();
-    // The answer needs the room of the on-screen keyboard.
     if (context.isPhone) _focus.unfocus();
     unawaited(state.say(text));
   }
@@ -189,13 +184,11 @@ class _AssistantPageState extends State<AssistantPage> {
       controller: widget.message,
       focusNode: _focus,
       hint: 'Message',
-      // On-screen keyboards have no Shift+Enter; the button is close.
       inputFormatters: [if (!context.isPhone) _enterSends],
       maxLines: (height ~/ 90).clamp(1, 6),
       isMultiline: true,
       action: conversation.isRunning ? 'Stop the assistant' : 'Send',
       icon: conversation.isRunning ? Lucide.square : Lucide.arrowUp,
-      // Where there is little height, the text needs it.
       footer: height < 420
           ? null
           : const Align(alignment: Alignment.centerLeft, child: ModelButton()),
@@ -220,8 +213,6 @@ class _AssistantPageState extends State<AssistantPage> {
     final canRetry = conversation.canRetry && _canSend(context);
     final extra = showsWork || canRetry ? 1 : 0;
     final side = context.isWide ? 18.0 : 20.0;
-    // Reversed: it stays at its end while the answer grows. A short chat still
-    // starts at the top.
     return Align(
       alignment: Alignment.topCenter,
       child: ListView.builder(
@@ -252,7 +243,6 @@ class _AssistantPageState extends State<AssistantPage> {
   static bool _canSend(BuildContext context) =>
       AppScope.of(context).settings.isAssistantReady;
 
-  /// Steps belong together, everything else stands apart.
   static double _gap(ChatItem before, ChatItem item) =>
       switch ((before, item)) {
         (ToolUse(), ToolUse()) => 0,
@@ -262,7 +252,6 @@ class _AssistantPageState extends State<AssistantPage> {
       };
 }
 
-/// After a problem or a stop, so that nothing has to be typed again.
 class _Retry extends StatelessWidget {
   const _Retry();
 
@@ -280,7 +269,6 @@ class _Retry extends StatelessWidget {
   );
 }
 
-/// Nothing is connected yet, or no model chosen.
 class _Setup extends StatelessWidget {
   const _Setup();
 
@@ -307,7 +295,6 @@ class _Setup extends StatelessWidget {
   }
 }
 
-/// An empty chat, with the way back to the last ones.
 class _Welcome extends StatelessWidget {
   const _Welcome({required this.onOpened});
 
@@ -457,7 +444,6 @@ class _ItemView extends StatelessWidget {
   };
 }
 
-/// What the model thinks. Some write pages of it, so only its end is shown.
 class _Thoughts extends StatefulWidget {
   const _Thoughts(this.text);
 
@@ -494,7 +480,6 @@ class _ThoughtsState extends State<_Thoughts> {
   }
 }
 
-/// One line for what the assistant did, with the rest behind it.
 class _StepView extends StatefulWidget {
   const _StepView({required this.use});
 
@@ -632,7 +617,6 @@ class _StepViewState extends State<_StepView> {
   }
 }
 
-/// A picture that the assistant got from a tool.
 class _Thumbnail extends StatelessWidget {
   const _Thumbnail(this.picture);
 
@@ -684,7 +668,6 @@ class _Thumbnail extends StatelessWidget {
           child: InkWell(
             onTap: () => _enlarge(context),
             child: ConstrainedBox(
-              // Takes its room before the picture is decoded.
               constraints: BoxConstraints(minWidth: width, minHeight: 60),
               child: Image.memory(
                 picture.bytes,

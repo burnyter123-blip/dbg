@@ -31,8 +31,6 @@ import 'terminal_page.dart';
 import 'theme.dart';
 import 'window_frame.dart';
 
-/// The window: one page after the other on phones; on computers a list at the
-/// side, a page, and the chat next to it.
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -51,7 +49,6 @@ class _ShellState extends State<Shell>
     AppPage.device,
   };
 
-  /// From the first page to the one that is shown.
   final _stack = [AppPage.first];
   AppPage get _page => _stack.last;
 
@@ -63,14 +60,12 @@ class _ShellState extends State<Shell>
   final _pagesKey = GlobalKey();
   final _chatKey = GlobalKey();
 
-  /// The message that is being written.
   final _message = TextEditingController();
   bool _isAssistantOpen = false;
   bool _isFullScreen = false;
   bool _isWide = false;
   String? _session;
 
-  /// Moves [_page] in above [_other], or [_other] away from it.
   late final _motion = AnimationController(
     vsync: this,
     duration: Motion.medium,
@@ -79,7 +74,6 @@ class _ShellState extends State<Shell>
   AppPage? _other;
   bool _isLeaving = false;
 
-  /// How far the back gesture of Android has come.
   final _gesture = ValueNotifier<PredictiveBackEvent?>(null);
 
   @override
@@ -104,7 +98,6 @@ class _ShellState extends State<Shell>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _isWide = context.isWide;
-    // The chat has its own place there.
     if (_isWide && _stack.contains(AppPage.assistant)) {
       _stack.remove(AppPage.chats);
       final wasShown = _page == AppPage.assistant;
@@ -119,10 +112,8 @@ class _ShellState extends State<Shell>
     final session = state.agent?.session;
     final hasNewAgent = session != null && session != _session;
     _session = session;
-    // The operator started it and wants to use it now.
     final isObsolete =
         hasNewAgent && (_page == AppPage.start || _page == AppPage.systems) ||
-        // The PC has started its own system.
         state.agent != null &&
             state.rescue.phase == RescuePhase.none &&
             AppPage.rescue.contains(_page) ||
@@ -139,7 +130,6 @@ class _ShellState extends State<Shell>
     final after = stack.last;
     final screen = AppScope.read(context).screen;
     after == AppPage.screen ? screen.resume() : screen.pause();
-    // On a computer there is no way between the pages, only another one.
     final moves =
         after != before &&
         !_isWide &&
@@ -158,7 +148,6 @@ class _ShellState extends State<Shell>
     if (page == AppPage.assistant && _isWide) return openAssistant();
     _show([
       for (final other in _stack)
-        // The list has done its work when a chat opens.
         if (other != page &&
             !(page == AppPage.assistant && other == AppPage.chats))
           other,
@@ -274,7 +263,6 @@ class _ShellState extends State<Shell>
 
   Widget _pages() {
     final visible = {_page, ?_other};
-    // The one that moves is above the other one.
     final onTop = _isLeaving ? _other ?? _page : _page;
     final order = [
       for (final page in AppPage.values)
@@ -329,7 +317,6 @@ class _ShellState extends State<Shell>
       isAssistantOpen: _isWide && _isAssistantOpen,
       isFullScreen: _isFullScreen,
       child: Builder(
-        // A phone in full screen is on its side, which can be wide.
         builder: (context) => _isWide && !(_isFullScreen && context.isPhone)
             ? _buildWide(context)
             : Scaffold(
@@ -340,7 +327,6 @@ class _ShellState extends State<Shell>
     ),
   );
 
-  /// The arrow on that page does the same.
   bool get _asksBeforeLeaving {
     final state = AppScope.of(context);
     return !_isWide &&
@@ -357,7 +343,6 @@ class _ShellState extends State<Shell>
         bottom: false,
         child: Column(
           children: [
-            // At the top it would be in the way of the window's buttons.
             if (!context.hasOwnFrame) const SimulatedBar(),
             Expanded(
               child: Row(
@@ -369,7 +354,6 @@ class _ShellState extends State<Shell>
                       children: [
                         Positioned.fill(
                           right: isBeside ? _chatWidth : 0,
-                          // Tab stays on the page, not in the list next to it.
                           child: FocusTraversalGroup(child: _pages()),
                         ),
                         if (_isAssistantOpen)
@@ -410,7 +394,6 @@ class _ShellState extends State<Shell>
   }
 }
 
-/// Moves a page: when it is opened or left, and with the back gesture.
 class _PageMotion extends StatelessWidget {
   const _PageMotion({
     required this.motion,

@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 
 import 'conversation.dart';
 
-/// What the list of chats shows without reading all of a chat.
 class ChatSummary {
   const ChatSummary({
     required this.id,
@@ -29,10 +28,8 @@ class ChatSummary {
   final String title;
   final DateTime updated;
 
-  /// The PC that was connected last.
   final String? client;
 
-  /// All that the operator wrote, for the search.
   final String questions;
 
   Map<String, Object?> toJson() => {
@@ -48,8 +45,6 @@ class ChatSummary {
       .contains(search.trim().toLowerCase());
 }
 
-/// The chats on this device: for each one a file with its summary and one with
-/// its content.
 class ChatStore extends ChangeNotifier {
   final _directory = Completer<Directory>();
   final _chats = <String, ChatSummary>{};
@@ -57,10 +52,8 @@ class ChatStore extends ChangeNotifier {
   final _deleted = <String>{};
   Future<void> _work = Future.value();
 
-  /// Set when the last write failed.
   String? problem;
 
-  /// The last one first.
   List<ChatSummary> get chats =>
       _chats.values.toList()..sort((a, b) => b.updated.compareTo(a.updated));
 
@@ -106,7 +99,6 @@ class ChatStore extends ChangeNotifier {
   Future<File> _file(String id, String kind) async =>
       File('${(await _directory.future).path}/$id$kind');
 
-  /// Writes the chat soon, and only once if it changes again until then.
   void save(Conversation chat) {
     if (_deleted.contains(chat.id)) return;
     _chats[chat.id] = chat.summary;
@@ -121,7 +113,6 @@ class ChatStore extends ChangeNotifier {
     if (chat == null) return;
     final content = chat.toJson();
     final path = (await _file(id, _content)).path;
-    // Pictures make this large.
     await Isolate.run(() => _replace(path, jsonEncode(content)));
     await _writeSummary(chat.summary);
   }
@@ -129,7 +120,6 @@ class ChatStore extends ChangeNotifier {
   Future<void> _writeSummary(ChatSummary summary) async =>
       _replace((await _file(summary.id, _summary)).path, jsonEncode(summary));
 
-  /// Never leaves half a file behind.
   static void _replace(String path, String text) => File('$path.new')
     ..writeAsStringSync(text, flush: true)
     ..renameSync(path);
@@ -145,7 +135,6 @@ class ChatStore extends ChangeNotifier {
     notifyListeners();
   });
 
-  /// Everything that was asked for so far is on the disk.
   Future<void> get settled => _work;
 
   Future<Map<String, Object?>> read(String id) async {

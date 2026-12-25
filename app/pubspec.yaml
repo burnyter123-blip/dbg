@@ -31,18 +31,15 @@ flutter:
     - assets/fonts/Lucide-LICENSE.txt
     - assets/fonts/Logos-LICENSE.txt
   fonts:
-    # Geist and Geist Mono are variable fonts under the SIL Open Font License.
     - family: Geist
       fonts:
         - asset: assets/fonts/Geist.ttf
     - family: Geist Mono
       fonts:
         - asset: assets/fonts/GeistMono.ttf
-    # Icons under the ISC License, made by tool/icons.py.
     - family: Lucide
       fonts:
         - asset: assets/fonts/Lucide.ttf
-    # Logos of operating systems from Simple Icons, made by tool/logos.py.
     - family: Logos
       fonts:
         - asset: assets/fonts/Logos.ttf

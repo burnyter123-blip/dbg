@@ -21,7 +21,6 @@ steps:
   - pause: Continue when you have seen it.
 ''';
 
-/// The text of an action, for the operator to change.
 class ActionEditor extends StatefulWidget {
   const ActionEditor({super.key});
 
@@ -59,7 +58,6 @@ class _ActionEditorState extends State<ActionEditor> {
         id: state.editedAction,
       );
       context.tick();
-      // The next new one begins with the example again.
       _shown = null;
       state
         ..editAction(action.id)

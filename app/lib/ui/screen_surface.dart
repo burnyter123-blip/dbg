@@ -8,23 +8,8 @@ import '../screen/pointer_sender.dart';
 import '../screen/remote_screen.dart';
 import 'theme.dart';
 
-enum _Touch {
-  none,
+enum _Touch { none, waiting, dragging, two, zooming, scrolling, done }
 
-  /// One finger is down and can still become anything.
-  waiting,
-  dragging,
-
-  /// Two fingers are down; their first movement decides.
-  two,
-  zooming,
-  scrolling,
-
-  /// Whatever it was is over. The fingers have to be lifted first.
-  done,
-}
-
-/// The client's screen. A mouse acts on it directly, fingers through gestures.
 class ScreenSurface extends StatefulWidget {
   const ScreenSurface({
     super.key,
@@ -35,7 +20,6 @@ class ScreenSurface extends StatefulWidget {
 
   final RemoteScreen screen;
 
-  /// Whether a finger that moves holds the left button.
   final bool holdsWhileDragging;
   final VoidCallback onMouseDown;
 
@@ -50,18 +34,15 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
   static const _scrollDistance = 24.0;
   static const _wheelDistance = 50.0;
 
-  /// The mouse was pressed next to the screen, so its buttons do not count.
   bool _isOutside = false;
   final _fingers = <int, Offset>{};
   var _touch = _Touch.none;
   Offset _start = Offset.zero;
   Timer? _longPress;
 
-  /// The previous tap, for a double tap that does not hit the same pixel.
   Offset _lastTap = Offset.infinite;
   Duration _lastTapTime = Duration.zero;
 
-  /// The two fingers when they were looked at last.
   var _last = (middle: Offset.zero, span: 0.0);
   double _scrollRest = 0;
 
@@ -165,7 +146,6 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
         _last = pair;
       case _Touch.scrolling:
         final pair = _pair();
-        // The content follows the fingers.
         _scroll(
           _last.middle,
           (pair.middle.dy - _last.middle.dy) / _scrollDistance,
@@ -230,7 +210,6 @@ class _ScreenSurfaceState extends State<ScreenSurface> {
         onPointerCancel: _up,
         onPointerHover: _mouse,
         onPointerSignal: _signal,
-        // Two fingers on a touchpad.
         onPointerPanZoomUpdate: (event) =>
             _scroll(event.localPosition, event.panDelta.dy / _scrollDistance),
         child: ClipRect(
@@ -257,7 +236,6 @@ class _ScreenPainter extends CustomPainter {
     if (view == null || picture == null) return;
     final overview = screen.overview;
     if (overview != null && !identical(overview, picture)) {
-      // Older than the picture, so it is darker.
       _draw(canvas, overview, view.toView(overview.area.rect), 0.4);
     }
     _draw(canvas, picture, view.toView(picture.area.rect), 1);

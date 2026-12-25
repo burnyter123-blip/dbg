@@ -13,10 +13,9 @@ import 'model_api.dart';
 import 'plan.dart';
 import 'responses_api.dart';
 
-/// Who runs the models of the assistant.
 enum Provider {
-  claude('Claude', 'Anthropic', plan: 'Claude subscription', site: 'claude.ai'),
-  chatgpt('ChatGPT', 'OpenAI', plan: 'ChatGPT plan', site: 'openai.com'),
+  claude('Claude', 'Anthropic', plan: 'Claude subscription'),
+  chatgpt('ChatGPT', 'OpenAI', plan: 'ChatGPT plan'),
   gemini(
     'Gemini',
     'Google',
@@ -47,7 +46,6 @@ enum Provider {
     this.title,
     this.about, {
     this.plan,
-    this.site,
     this.address,
     this.hasOwnAddress = false,
   });
@@ -55,14 +53,10 @@ enum Provider {
   final String title;
   final String about;
 
-  /// The subscription that can be used instead of a key.
   final String? plan;
-  final String? site;
 
-  /// Where it is, or for an own server what is suggested.
   final String? address;
 
-  /// The operator runs the server, and it may need no key.
   final bool hasOwnAddress;
 }
 
@@ -75,7 +69,6 @@ class ModelInfo {
   final String name;
 }
 
-/// An address as people write it, completed. Null if it is none.
 Uri? completeAddress(String text) {
   var address = text.trim().replaceFirst(RegExp(r'/+$'), '');
   if (address.isEmpty) return null;
@@ -87,7 +80,6 @@ Uri? completeAddress(String text) {
   return uri.path.isEmpty ? uri.replace(path: '/v1') : uri;
 }
 
-/// Connects the providers that the operator has set up.
 class Providers {
   Providers(
     this._settings,
@@ -110,7 +102,6 @@ class Providers {
   final Map<Provider, PlanLogin> _logins;
   final _refreshing = <Provider, Future<PlanTokens>>{};
 
-  /// What the next message goes to. Only if the settings are ready for it.
   ModelApi current() {
     final provider = _settings.provider;
     final model = _settings.modelOf(provider)!;
@@ -151,8 +142,6 @@ class Providers {
       ? await _token(provider)
       : _settings.keyOf(provider) ?? '';
 
-  /// A valid access token, refreshed once if it has expired even when several
-  /// requests ask at the same time.
   Future<String> _token(Provider provider) async {
     final tokens = _settings.planOf(provider);
     if (tokens == null) {
@@ -172,14 +161,12 @@ class Providers {
       await _settings.setPlan(provider, tokens);
       return tokens;
     } finally {
-      // Not a future that anybody has to wait for.
       _refreshing.remove(provider)?.ignore();
     }
   }
 
   Future<SignIn> startSignIn(Provider provider) => _logins[provider]!.start();
 
-  /// Finishes a sign-in with what the browser or the operator hands over.
   Future<void> connectPlan(
     Provider provider,
     SignIn signIn,
@@ -189,7 +176,6 @@ class Providers {
     await loadModels(provider);
   }
 
-  /// Stores a key or an address only if the provider answers with it.
   Future<void> connectKey(
     Provider provider,
     String? key, {
@@ -208,7 +194,6 @@ class Providers {
     await _settings.forget(provider);
   }
 
-  /// Asks the provider which models it has now, and remembers them.
   Future<void> loadModels(Provider provider) async {
     if (provider == Provider.claude) return;
     final models = await _fetchModels(
@@ -256,14 +241,12 @@ class Providers {
   }
 }
 
-/// Models that do not chat.
 final _otherModels = RegExp(
   'embed|whisper|tts|dall-e|image|audio|speech|transcribe|moderation|realtime|'
   'rerank|sora|veo|babbage|davinci|guard|ocr',
   caseSensitive: false,
 );
 
-/// From the answer to `/models`, without those that do not chat.
 List<ModelInfo> readModels(String body) {
   final Object? json;
   try {

@@ -10,7 +10,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Everything about both ends of the connection, and its end.
 class DevicePage extends StatelessWidget {
   const DevicePage({super.key});
 

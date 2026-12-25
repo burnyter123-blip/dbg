@@ -10,7 +10,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The states of the rescue system: good, care, fail, unknown, or empty.
 bool _isBad(String state) => state == 'care' || state == 'fail';
 
 Color _colorOf(BuildContext context, String state) => switch (state) {
@@ -20,7 +19,6 @@ Color _colorOf(BuildContext context, String state) => switch (state) {
   _ => context.palette.faint,
 };
 
-/// So that the color is never the only sign.
 IconData _signOf(String state) => switch (state) {
   'good' => Lucide.circleCheck,
   'care' || 'fail' => Lucide.circleAlert,
@@ -39,11 +37,9 @@ double? _part(String percent) => switch (int.tryParse(percent)) {
   null => null,
 };
 
-/// A ring of one or more parts around a tinted disc.
 class _RingPainter extends CustomPainter {
   _RingPainter(this.parts, this.disc, {required this.line, this.gap = 4});
 
-  /// How much of the ring each takes, and its color.
   final List<(double, Color)> parts;
   final Color disc;
   final double line;
@@ -55,7 +51,6 @@ class _RingPainter extends CustomPainter {
     final radius = (size.shortestSide - line) / 2;
     canvas.drawCircle(middle, radius - line - 1, Paint()..color = disc);
     final sum = parts.fold(0.0, (sum, part) => sum + part.$1);
-    // The round ends stand out by half of the line on both sides.
     final space = parts.length > 1 ? (line + gap) / radius : 0.0;
     var turn = -pi / 2;
     for (final (part, color) in parts) {
@@ -79,13 +74,11 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => true;
 }
 
-/// The health of the PC from 0 to 100. Each part of the ring is an area.
 class ScoreRing extends StatelessWidget {
   const ScoreRing(this.score, {super.key, this.isWaiting = false});
 
   final RescueScore score;
 
-  /// The first checks are not over, so there is no number yet.
   final bool isWaiting;
 
   static const size = 156.0;
@@ -146,7 +139,6 @@ class ScoreRing extends StatelessWidget {
   }
 }
 
-/// The ring with the names of its areas beside it, or below on a phone.
 class RescueHealth extends StatelessWidget {
   const RescueHealth({super.key});
 
@@ -256,7 +248,6 @@ class _AreaName extends StatelessWidget {
   }
 }
 
-/// What the score is made of.
 class ScoreDetails extends StatelessWidget {
   const ScoreDetails({super.key});
 
@@ -339,8 +330,7 @@ class _Hint extends StatelessWidget {
       Inset(top: 16, child: Text(text, style: context.text.bodySmall));
 }
 
-/// What a check has found. The kinds of its lines are those of `emit` in the
-/// rescue system; unknown ones are left out.
+/// The kinds of the lines are those of `emit` in the rescue system.
 class RescueReport extends StatefulWidget {
   const RescueReport(this.records, {super.key, this.isRunning = false});
 
@@ -352,7 +342,6 @@ class RescueReport extends StatefulWidget {
 }
 
 class _RescueReportState extends State<RescueReport> {
-  /// Which of the hidden values are shown, by their place.
   final _open = <int>{};
 
   @override
@@ -363,7 +352,6 @@ class _RescueReportState extends State<RescueReport> {
     for (var i = 0; i < records.length; i++) {
       final record = records[i];
 
-      /// This and the ones of the same [kind] after it.
       List<RescueRecord> run(String kind, int from) =>
           records.skip(from).takeWhile((next) => next.kind == kind).toList();
 
@@ -649,8 +637,6 @@ class _DiskMap extends StatelessWidget {
 
   final List<RescueRecord> pieces;
 
-  /// The kinds of partitions. Two hues that nobody confuses, and greys: green,
-  /// yellow and red are only for states.
   static Color _color(BuildContext context, String kind) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = context.palette;
@@ -691,7 +677,6 @@ class _DiskMap extends StatelessWidget {
                     children: [
                       for (final piece in pieces)
                         Expanded(
-                          // The smallest ones still have to be seen.
                           flex: max(
                             _bytes(piece) / sum * 1000,
                             6000 / room.maxWidth,
@@ -765,8 +750,6 @@ class _DiskMap extends StatelessWidget {
   }
 }
 
-/// What is used is full, the rest pale. A locked one has stripes, because what
-/// is in it cannot be seen.
 class _PiecePainter extends CustomPainter {
   _PiecePainter(this.color, {required this.isLocked, this.used});
 
@@ -806,7 +789,7 @@ class _PiecePainter extends CustomPainter {
       old.color != color || old.used != used || old.isLocked != isLocked;
 }
 
-/// hop NAME STATE VALUE: the way to the internet, up to where it is broken.
+/// hop NAME STATE VALUE
 class _Way extends StatelessWidget {
   const _Way(this.hops);
 
@@ -1048,7 +1031,7 @@ class _Group extends StatelessWidget {
   );
 }
 
-/// event WHEN STATE TITLE TEXT MEANING, on a line of time.
+/// event WHEN STATE TITLE TEXT MEANING
 class _Event extends StatelessWidget {
   const _Event(this.record, {required this.hasNext});
 
@@ -1135,7 +1118,7 @@ class _Progress extends StatelessWidget {
   );
 }
 
-/// more NAME, and the values that only appear when somebody asks for them.
+/// more NAME, and the values that it hides
 class _More extends StatelessWidget {
   const _More(
     this.title,

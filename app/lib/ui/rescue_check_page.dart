@@ -13,8 +13,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// One check of the rescue system: what it found the last time, and a button to
-/// run it again.
 class RescueCheckPage extends StatelessWidget {
   const RescueCheckPage({super.key});
 
@@ -32,7 +30,6 @@ class RescueCheckPage extends StatelessWidget {
     final result = rescue.result(module);
     final isRunning = rescue.isRunning(module);
     void start() => onPc(context, rescue.start(module));
-    // Without a result, the button is below the words that explain it.
     final canRepeat = !isRunning && result != null && module.button.isNotEmpty;
     return RescueFrame(
       page: AppPage.rescueCheck,
@@ -78,7 +75,6 @@ class RescueCheckPage extends StatelessWidget {
             ),
           if (module.kind == RescueKind.score)
             const ScoreDetails()
-          // A test that takes minutes shows how far it is.
           else if (isRunning && job!.records.newest('progress') != null)
             RescueReport(job.records, isRunning: true)
           else if (result != null)

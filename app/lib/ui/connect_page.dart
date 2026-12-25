@@ -11,7 +11,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Looks for dongles and connects to one.
 class ConnectPage extends StatefulWidget {
   const ConnectPage({super.key, required this.isVisible});
 
@@ -22,7 +21,6 @@ class ConnectPage extends StatefulWidget {
 }
 
 class _ConnectPageState extends State<ConnectPage> {
-  /// A dongle that is not found by then is not plugged in.
   static const _searchTime = Duration(minutes: 2);
 
   StreamSubscription<List<FoundDevice>>? _search;
@@ -30,7 +28,6 @@ class _ConnectPageState extends State<ConnectPage> {
   List<FoundDevice> _found = const [];
   Object? _problem;
 
-  /// The search goes on when the operator comes back.
   bool _isPaused = false;
   late final AppLifecycleListener _lifecycle;
 

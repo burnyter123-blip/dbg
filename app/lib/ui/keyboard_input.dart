@@ -46,7 +46,6 @@ const _icons = {
   'Right': Lucide.arrowRight,
 };
 
-/// The text to type and the keys that are held for the next one.
 class KeyboardModel extends ChangeNotifier {
   KeyboardModel(this.sender);
 
@@ -78,7 +77,6 @@ class KeyboardModel extends ChangeNotifier {
     final value = text.text;
     if (value.isEmpty) return;
     if (modifiers.isNotEmpty) {
-      // A modifier applies to one key, so it needs a single letter or digit.
       press([value.toLowerCase()]);
     } else {
       sender.send({'text': value});
@@ -102,7 +100,6 @@ class KeyboardModel extends ChangeNotifier {
   }
 }
 
-/// Sends whole texts.
 class TypeLine extends StatelessWidget {
   const TypeLine({super.key, required this.model, this.autofocus = false});
 
@@ -121,7 +118,6 @@ class TypeLine extends StatelessWidget {
   );
 }
 
-/// What an on-screen keyboard lacks and is needed most, in two lines.
 class MainKeys extends StatelessWidget {
   const MainKeys({super.key, required this.model});
 
@@ -145,7 +141,6 @@ class MainKeys extends StatelessWidget {
   );
 }
 
-/// Every key, in groups.
 class AllKeys extends StatelessWidget {
   const AllKeys({super.key, required this.model});
 
@@ -182,7 +177,6 @@ class AllKeys extends StatelessWidget {
   );
 }
 
-/// All keys in one line that scrolls, for below the picture of the screen.
 class KeyStrip extends StatelessWidget {
   const KeyStrip({super.key, required this.model});
 
@@ -205,7 +199,6 @@ class KeyStrip extends StatelessWidget {
   );
 }
 
-/// Sends every key of a physical keyboard while it has the focus.
 class KeyCapture extends StatelessWidget {
   const KeyCapture({
     super.key,

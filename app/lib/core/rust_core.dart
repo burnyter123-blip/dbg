@@ -9,7 +9,6 @@ import '../link/device_link.dart';
 import 'backend.dart';
 import 'native.dart';
 
-/// The Rust core in this process.
 class RustCore implements Backend {
   RustCore(this._native) {
     _callback = _native.callback(_handle);

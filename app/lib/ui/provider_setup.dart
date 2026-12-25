@@ -13,7 +13,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Lets the operator pick a provider, connect it and choose one of its models.
 Future<void> addProvider(BuildContext context) async {
   final provider = await showSheet<Provider>(
     context,
@@ -51,7 +50,6 @@ Future<void> addProvider(BuildContext context) async {
   }
 }
 
-/// How a provider is connected, in a few words.
 String describeConnection(Settings settings, Provider provider) =>
     provider.hasOwnAddress
     ? settings.addressOf(provider)!
@@ -60,7 +58,6 @@ String describeConnection(Settings settings, Provider provider) =>
         SignInMethod.key => 'API key',
       };
 
-/// What is connected, and the way to end it.
 Future<void> showProvider(BuildContext context, Provider provider) async {
   final state = AppScope.read(context);
   final usesPlan =
@@ -149,7 +146,6 @@ class _SetupDialogState extends State<_SetupDialog> {
     super.dispose();
   }
 
-  /// Runs [work] and closes the window if it succeeds.
   Future<void> _connect(Future<void> Function(AppState state) work) async {
     if (_isBusy) return;
     setState(() {

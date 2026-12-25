@@ -18,11 +18,7 @@ import java.util.UUID
 import kotlin.math.min
 
 /**
- * One connection to a device, from connecting to closed.
- *
- * Everything runs on the main thread. Android calls back on threads of its own,
- * always one call at a time, and those calls are passed on in their order.
- *
+ * Everything runs on the main thread: Android calls back on threads of its own.
  * Android allows one GATT operation at a time and drops a second one, so all of
  * them go through [queue].
  */
@@ -35,19 +31,15 @@ class GattLink(
     private val listener: Listener,
 ) {
     interface Listener {
-        /** Connected, paired and subscribed to *control*. */
         fun ready(payload: Int)
 
-        /** The end, if it was never ready. */
         fun refused(problem: String)
         fun control(bytes: ByteArray)
         fun data(bytes: ByteArray)
 
-        /** The end after it was ready. */
         fun closed()
     }
 
-    /** [start] returns whether Android took it. [done] gets null or a problem. */
     private class Operation(val start: () -> Boolean, val done: (String?) -> Unit)
 
     private enum class State { CONNECTING, PAIRING, PREPARING, READY, CLOSING, ENDED }
@@ -63,7 +55,6 @@ class GattLink(
     private var control: BluetoothGattCharacteristic? = null
     private var dataIn: BluetoothGattCharacteristic? = null
     private var dataOut: BluetoothGattCharacteristic? = null
-    private var dataSubscribed = false
 
     private val bondChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -82,9 +73,8 @@ class GattLink(
     }
 
     /**
-     * Pairs before connecting. The device asks for pairing on every new
-     * connection, and Android treats that as a stranger's request: it first asks
-     * whether to pair at all, in a notification.
+     * Pairs before connecting: Android treats the device's own request for pairing
+     * as a stranger's and first asks in a notification whether to pair at all.
      */
     private fun pair() {
         state = State.PAIRING
@@ -132,11 +122,16 @@ class GattLink(
         if (control == null || dataIn == null || dataOut == null) {
             return end("The rdbg service of the device is incomplete.")
         }
-        subscribe(control!!, true) { problem ->
+        // The device may still count this app as subscribed from the last connection, and has then
+        // already sent what it sends once. Only a change makes it start over.
+        subscribe(control!!, false) { problem ->
             if (problem != null) return@subscribe end("Cannot subscribe to the device: $problem")
-            main.removeCallbacks(timeout)
-            state = State.READY
-            listener.ready(payload)
+            subscribe(control!!, true) { problem ->
+                if (problem != null) return@subscribe end("Cannot subscribe to the device: $problem")
+                main.removeCallbacks(timeout)
+                state = State.READY
+                listener.ready(payload)
+            }
         }
     }
 
@@ -186,22 +181,15 @@ class GattLink(
 
     fun startData(done: (String?) -> Unit) {
         val dataOut = dataOut ?: return done(CLOSED)
-        val subscribeAgain = {
-            subscribe(dataOut, true) { problem ->
-                dataSubscribed = problem == null
-                done(problem?.let { "Cannot subscribe to the agent: $it" })
-            }
-        }
-        if (!dataSubscribed) return subscribeAgain()
         subscribe(dataOut, false) { problem ->
-            if (problem == null) subscribeAgain() else done("Cannot unsubscribe from the agent: $problem")
+            if (problem != null) return@subscribe done("Cannot unsubscribe from the agent: $problem")
+            subscribe(dataOut, true) { done(it?.let { "Cannot subscribe to the agent: $it" }) }
         }
     }
 
     fun writeControl(bytes: ByteArray, done: (String?) -> Unit) =
         write(control, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT, done)
 
-    /** Without a response from the device: [done] once Android has taken it. */
     fun writeData(bytes: ByteArray, done: (String?) -> Unit) =
         write(dataIn, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE, done)
 
@@ -252,7 +240,6 @@ class GattLink(
         )
     }
 
-    /** Close and tell the listener. [problem] matters only before it was ready. */
     fun end(problem: String) {
         if (state == State.ENDED) return
         val wasReady = state == State.READY || state == State.CLOSING
@@ -273,7 +260,6 @@ class GattLink(
     }
 
     private inner class Callback : BluetoothGattCallback() {
-        /** Drops what still comes from an attempt that was given up. */
         private fun pass(from: BluetoothGatt, action: () -> Unit) {
             main.post { if (from === gatt && state != State.ENDED) action() }
         }
@@ -327,7 +313,6 @@ class GattLink(
         const val DEFAULT_MTU = 23
         const val PREFERRED_MTU = 517
 
-        /** Fills two radio packets. */
         const val MAX_WRITE = 495
         const val CLOSED = "The connection is closed."
         val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")

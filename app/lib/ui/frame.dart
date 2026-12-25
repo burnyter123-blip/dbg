@@ -13,11 +13,6 @@ import 'theme.dart';
 import 'widgets.dart';
 import 'window_frame.dart';
 
-/// A page with its bar. On phones that is a back button, the title above the
-/// state of the connection and one action; on computers a line of tools.
-///
-/// The content scrolls below what floats at the top and the bottom. Both reach
-/// it as the padding of [MediaQuery], so it pads itself with [EdgePadding.edges].
 class PageFrame extends StatelessWidget {
   const PageFrame({
     super.key,
@@ -34,30 +29,22 @@ class PageFrame extends StatelessWidget {
 
   final AppPage page;
 
-  /// Phones: instead of the usual bar.
   final Widget? header;
 
-  /// Phones: at the right of the bar.
   final Widget? action;
 
-  /// Computers: the tools in the bar, instead of the title.
   final List<Widget>? bar;
 
-  /// Phones: below the bar.
   final Widget? top;
   final Widget? bottom;
 
-  /// Not where the content is too much to blur in every frame.
   final bool hasBlur;
 
-  /// The page itself shows what runs, because its content may not move.
   final bool stopsAbove;
   final Widget child;
 
   static const _highestBar = 500.0;
 
-  /// An on-screen keyboard leaves room for the content only, as it does on
-  /// phones in landscape. The bar is back once the keyboard is closed.
   static const _lowest = 240.0;
 
   @override
@@ -96,7 +83,6 @@ class PageFrame extends StatelessWidget {
     final bars = MediaQuery.paddingOf(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // The one around it has made room for the on-screen keyboard.
       resizeToAvoidBottomInset: false,
       extendBody: bottom != null,
       extendBodyBehindAppBar: top != null,
@@ -123,7 +109,6 @@ class PageFrame extends StatelessWidget {
   }
 }
 
-/// The bar of a page on phones.
 class PageHeader extends StatelessWidget {
   const PageHeader({super.key, required this.page, this.action});
 
@@ -181,7 +166,6 @@ class PageHeader extends StatelessWidget {
   );
 }
 
-/// Something in the middle between two round buttons.
 class HeaderRow extends StatelessWidget {
   const HeaderRow({super.key, this.start, this.end, this.child});
 
@@ -210,7 +194,6 @@ class HeaderRow extends StatelessWidget {
   );
 }
 
-/// Every page, one tap away from every other.
 Future<void> _choosePage(BuildContext context, AppPage current) async {
   final page = await showSheet<AppPage>(
     context,
@@ -257,7 +240,6 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
   context.pages.jump(page);
 }
 
-/// The bar of a page on computers.
 class _WideBar extends StatelessWidget {
   const _WideBar({required this.page, required this.tools});
 
@@ -276,7 +258,6 @@ class _WideBar extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          // The list at the side is hidden, and with it what is always visible.
           if (pages.isFullScreen) ...[
             for (final part in const [
               ConnectionLine(isCentered: true),
@@ -310,7 +291,6 @@ class _WideBar extends StatelessWidget {
               icon: const Icon(Lucide.panelRight),
               onPressed: context.pages.openAssistant,
             ),
-          // Next to the page is the chat, which then has the buttons.
           if (page == AppPage.assistant ||
               !pages.isAssistantOpen ||
               pages.isFullScreen)
@@ -321,13 +301,9 @@ class _WideBar extends StatelessWidget {
   }
 }
 
-/// A list that fits does not move, otherwise it would be stretched below bars
-/// that are clear because nothing is below them.
 const onlyWhenLonger = ScrollPhysics();
 
 extension EdgePadding on BuildContext {
-  /// The room that bars take from the page, plus [vertical] at both ends. The
-  /// content keeps its own distance from the sides.
   EdgeInsets edges({double vertical = 14}) {
     final bars = MediaQuery.paddingOf(this);
     return EdgeInsets.fromLTRB(
@@ -339,7 +315,6 @@ extension EdgePadding on BuildContext {
   }
 }
 
-/// A page that scrolls as a whole, in a column that is comfortable to read.
 class PageScroll extends StatelessWidget {
   const PageScroll({super.key, this.maxWidth = 560, required this.children});
 
@@ -361,7 +336,6 @@ class PageScroll extends StatelessWidget {
   );
 }
 
-/// A few words and one button, on a page that has nothing to show.
 class Missing extends StatelessWidget {
   const Missing({
     super.key,
@@ -428,7 +402,6 @@ class Missing extends StatelessWidget {
   );
 }
 
-/// What a page shows while no agent is connected.
 class NoAgent extends StatelessWidget {
   const NoAgent({super.key, required this.page});
 
@@ -486,7 +459,6 @@ class _Edges extends StatefulWidget {
 }
 
 class _EdgesState extends State<_Edges> {
-  /// How far content reaches below the bars, from 0 to 1.
   final _above = ValueNotifier(0.0);
   final _below = ValueNotifier(0.0);
 
@@ -567,7 +539,6 @@ class _Edge extends StatelessWidget {
 
   final double bar;
 
-  /// How far it runs out into the content.
   final double fade;
   final ValueNotifier<double> amount;
   final bool isTop;
@@ -612,9 +583,6 @@ class _Edge extends StatelessWidget {
   }
 }
 
-/// Lets the content fade into the page. With a blur it paints into the layer of
-/// the blurred backdrop: first it takes the blur away towards the content, then
-/// it puts the colour of the page over it.
 class _EdgePainter extends CustomPainter {
   _EdgePainter({
     required this.amount,
@@ -632,7 +600,6 @@ class _EdgePainter extends CustomPainter {
   final bool isTop;
   final bool hasBlur;
 
-  /// Text of the content must not be readable below that of a bar.
   static const _cover = 0.88;
 
   @override

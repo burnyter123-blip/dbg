@@ -11,7 +11,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The logo of a system in one colour, or the first letter of its name.
 class SystemLogo extends StatelessWidget {
   const SystemLogo(this.system, {super.key});
 
@@ -50,7 +49,6 @@ class SystemLogo extends StatelessWidget {
   }
 }
 
-/// The bar of a page on computers that leads back to the one before.
 List<Widget> barWithBack(BuildContext context, AppPage page) => [
   IconButton(
     tooltip: 'Back',
@@ -65,7 +63,6 @@ List<Widget> barWithBack(BuildContext context, AppPage page) => [
   ),
 ];
 
-/// The catalog: the operator says what the PC runs.
 class SystemsPage extends StatefulWidget {
   const SystemsPage({super.key});
 
@@ -240,7 +237,6 @@ class _SystemsPageState extends State<SystemsPage> {
     );
   }
 
-  /// Without the common ones, which are above.
   static List<PcSystem> _familyOf(Catalog catalog, String id) => [
     for (final system in catalog.systems)
       if (system.family == id && !system.isCommon) system,

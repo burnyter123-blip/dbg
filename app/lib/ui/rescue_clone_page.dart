@@ -17,8 +17,6 @@ import 'widgets.dart';
 
 enum _Step { sources, targets, places, folders, plan }
 
-/// Clones a disk: from where, to where, the plan, a question, and only then the
-/// clone. It is a job of the PC, which goes on without this app.
 class RescueClonePage extends StatefulWidget {
   const RescueClonePage({super.key});
 
@@ -30,20 +28,16 @@ class _RescueClonePageState extends State<RescueClonePage> {
   var _step = _Step.sources;
   String? _boot;
 
-  /// What the PC said last, for the step that is shown. Null while it is asked.
   List<RescueRecord>? _records;
   String? _problem;
   int _request = 0;
 
-  /// A disk, or the path of an image.
   String _source = '';
   String _target = '';
 
-  /// Whether the places and folders are for a new image, and what to call it.
   var _isForTarget = false;
   String _suggested = 'disk.img';
 
-  /// The place that is open, its name, and the open folder in it.
   String _top = '';
   String _place = '';
   String _folder = '';
@@ -476,7 +470,6 @@ class _RescueClonePageState extends State<RescueClonePage> {
   );
 }
 
-/// A clone that runs, and then its result.
 class _Clone extends StatelessWidget {
   const _Clone(this.module, this.job, {required this.onDone});
 

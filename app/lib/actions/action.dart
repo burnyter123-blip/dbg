@@ -2,7 +2,6 @@ import 'package:yaml/yaml.dart';
 
 import 'keys.dart';
 
-/// Why a file is not an action. The message is for the operator.
 class ActionFormatException implements Exception {
   const ActionFormatException(this.message);
 
@@ -21,7 +20,6 @@ class InputOption {
   final String label;
 }
 
-/// A question: a field, a tick box or a choice.
 class ActionInput {
   const ActionInput({
     required this.id,
@@ -35,17 +33,14 @@ class ActionInput {
     this.condition,
   });
 
-  /// The name of the variable.
   final String id;
   final String label;
   final InputType type;
   final String? hint;
   final List<InputOption> options;
 
-  /// The options are the lines that an earlier step has saved here.
   final String? optionsFrom;
 
-  /// A [String], [bool] or list of strings, as [type] needs it.
   final Object? initial;
   final bool isRequired;
   final Condition? condition;
@@ -70,7 +65,6 @@ class ActionInput {
               },
         ];
 
-  /// What is wrong with the answer, or null.
   String? problemWith(Object? value) => switch ((type, value)) {
     (InputType.number, final String text)
         when text.isNotEmpty && num.tryParse(text) == null =>
@@ -88,7 +82,6 @@ class ActionInput {
   };
 }
 
-/// `name`, `not name`, `name == value`, `name != value`, `name has value`.
 class Condition {
   const Condition(this.name, this.operator, this.value);
 
@@ -141,7 +134,6 @@ sealed class ActionStep {
   final Condition? condition;
 }
 
-/// A script that the agent runs.
 class RunStep extends ActionStep {
   const RunStep(
     super.name,
@@ -156,20 +148,17 @@ class RunStep extends ActionStep {
   final String script;
   final String? shell;
 
-  /// The variable that keeps what the script prints.
   final String? saveAs;
   final Duration timeout;
   final bool mayFail;
 }
 
-/// Keystrokes that the dongle types.
 class TypeStep extends ActionStep {
   const TypeStep(super.name, super.condition, this.strokes);
 
   final List<Stroke> strokes;
 }
 
-/// Questions in the middle.
 class AskStep extends ActionStep {
   const AskStep(super.name, super.condition, this.inputs, {this.text});
 
@@ -177,7 +166,6 @@ class AskStep extends ActionStep {
   final List<ActionInput> inputs;
 }
 
-/// Waits until the operator continues.
 class PauseStep extends ActionStep {
   const PauseStep(super.name, super.condition, this.text);
 
@@ -248,7 +236,6 @@ class PcAction {
   final String name;
   final String description;
 
-  /// `windows` or `linux`, or null for both.
   final String? system;
   final bool needsAdmin;
   final List<ActionInput> inputs;
@@ -256,13 +243,11 @@ class PcAction {
   final String? author;
   final bool isBuiltIn;
 
-  /// The file itself.
   final String source;
 
   bool get needsAgent => steps.any((step) => step is RunStep);
 }
 
-/// One mapping of the file. Unknown names are mistakes, not ignored.
 class _Fields {
   _Fields(this.place, this.map, Set<String> known) {
     for (final key in map.keys) {
@@ -307,14 +292,11 @@ class _Fields {
   };
 }
 
-/// Reads inputs and steps in their order, so that a variable is known before
-/// it is used.
 class _Reader {
   final _names = <String>{};
 
   static final _name = RegExp(r'^[a-z][a-zA-Z0-9_]*$');
 
-  /// These mean something else in PowerShell or in a shell.
   static const _reserved = {
     'args',
     'error',
@@ -426,7 +408,6 @@ class _Reader {
     );
   }
 
-  /// A list of values, a mapping of values to names, or `{from: variable}`.
   (List<InputOption>, String?) _options(String id, Object? given) {
     switch (given) {
       case YamlMap(length: 1) when given.containsKey('from'):
@@ -577,7 +558,6 @@ class _Reader {
   }
 }
 
-/// Puts variables into a text: `{{name}}`. Unknown names stay as they are.
 String fillIn(String text, Map<String, Object> values) => text.replaceAllMapped(
   RegExp(r'\{\{\s*(\w+)\s*\}\}'),
   (match) => switch (values[match[1]]) {
@@ -587,8 +567,7 @@ String fillIn(String text, Map<String, Object> values) => text.replaceAllMapped(
   },
 );
 
-/// The variables as the first lines of a script. Their values are quoted, so
-/// an answer is never run as a command.
+/// The values are quoted, so that an answer is never run as a command.
 String scriptWith(String script, String shell, Map<String, Object> values) {
   final isPowerShell = shell == 'powershell' || shell == 'pwsh';
   if (shell == 'cmd') return script;

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-/// The one argument that says what a call does, for a line in a list.
 String summarize(String tool, Map<String, Object?> arguments) {
   if (tool == 'screenshot') {
     return switch (arguments) {
@@ -50,13 +49,11 @@ String _summarizePointer(Map<String, Object?> arguments) {
   };
 }
 
-/// All arguments, one per line, long texts as they are.
 String describeArguments(Map<String, Object?> arguments) => [
   for (final MapEntry(:key, :value) in arguments.entries)
     '$key: ${value is String ? value : jsonEncode(value)}',
 ].join('\n');
 
-/// What a call does as a sentence: words, and what they are about.
 ({String words, String object}) describeStep(
   String tool,
   Map<String, Object?> arguments, {

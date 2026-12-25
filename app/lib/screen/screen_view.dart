@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:ui';
 
-/// A monitor of the client. Positions on it are in its own pixels.
 class ClientScreen {
   const ClientScreen({
     required this.index,
@@ -28,7 +27,6 @@ class ClientScreen {
   Size get size => Size(width.toDouble(), height.toDouble());
 }
 
-/// A part of a screen, in its pixels.
 class ScreenArea {
   const ScreenArea(this.x, this.y, this.width, this.height);
 
@@ -70,11 +68,6 @@ class ScreenArea {
   int get hashCode => Object.hash(x, y, width, height);
 }
 
-/// Where the client's screen lies in the view: as large as fits and centred,
-/// or enlarged by [zoom] around a point.
-///
-/// A picture is drawn where its area lies, so a position in the view belongs to
-/// the same position on the screen whichever part the picture shows.
 class ScreenView {
   ScreenView._(this.screen, this.viewport, this.zoom, this.scale, this.origin);
 
@@ -109,10 +102,8 @@ class ScreenView {
   final Size viewport;
   final double zoom;
 
-  /// Size of a screen pixel in the view.
   final double scale;
 
-  /// Where the screen's corner lies in the view.
   final Offset origin;
 
   bool get isZoomed => zoom > 1;
@@ -125,7 +116,6 @@ class ScreenView {
   bool contains(Offset position) =>
       (Offset.zero & screen).contains(_exact(position));
 
-  /// The screen pixel at [position], or the closest one.
   (int, int) toScreen(Offset position) {
     final exact = _exact(position);
     return (
@@ -134,7 +124,6 @@ class ScreenView {
     );
   }
 
-  /// The visible part, or null for all of it.
   ScreenArea? get visibleArea {
     final from = _exact(Offset.zero);
     final to = _exact(viewport.bottomRight(Offset.zero));
@@ -153,7 +142,6 @@ class ScreenView {
     center: _exact(this.viewport.center(Offset.zero)),
   );
 
-  /// What lay under [from] comes to lie under [to], enlarged by [factor].
   ScreenView moved(Offset from, Offset to, {double factor = 1}) {
     final zoom = (this.zoom * factor).clamp(1.0, maxZoom);
     final scale = this.scale / this.zoom * zoom;

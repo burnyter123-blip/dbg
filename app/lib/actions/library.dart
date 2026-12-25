@@ -8,17 +8,13 @@ import 'package:http/http.dart' as http;
 import 'action.dart';
 import 'ducky.dart';
 
-/// A file on the internet that may be an action.
 class RemoteFile {
   const RemoteFile(this.path, this.url);
 
-  /// Within its repository.
   final String path;
   final Uri url;
 }
 
-/// The actions of the app and those of the operator, which are files in
-/// [directory].
 class ActionLibrary extends ChangeNotifier {
   ActionLibrary(this._client);
 
@@ -27,7 +23,6 @@ class ActionLibrary extends ChangeNotifier {
   List<PcAction> builtIn = const [];
   List<PcAction> own = const [];
 
-  /// Files that are there but cannot be read, with the reason.
   Map<String, String> broken = const {};
 
   static const _assets = 'assets/actions/';
@@ -81,11 +76,9 @@ class ActionLibrary extends ChangeNotifier {
 
   File _file(String id) => File('${_directory!.path}/$id.yaml');
 
-  /// Also for a file that cannot be read as an action.
   String sourceOf(String id) =>
       find(id)?.source ?? _file(id).readAsStringSync();
 
-  /// Saves a new action, or a changed one under its [id].
   PcAction save(String source, {String? id}) {
     final name = PcAction.parse(source, id: '').name;
     final base = name
@@ -111,7 +104,6 @@ class ActionLibrary extends ChangeNotifier {
     _readOwn();
   }
 
-  /// The text of an action from a file in either format.
   static String convert(String text, {required String fileName}) {
     final isAction = RegExp(r'^steps\s*:', multiLine: true).hasMatch(text);
     if (!isAction && looksLikeDucky(text)) {
@@ -123,7 +115,6 @@ class ActionLibrary extends ChangeNotifier {
     return text;
   }
 
-  /// Adds a file. Fails with [ActionFormatException].
   PcAction import(List<int> bytes, {required String fileName}) {
     if (bytes.length > _maxSize) {
       throw const ActionFormatException('The file is too large for an action.');
@@ -159,7 +150,6 @@ class ActionLibrary extends ChangeNotifier {
         const Duration(seconds: 20),
       )) {
         bytes.addAll(part);
-        // The list of a large repository is longer than an action.
         if (bytes.length > 16 * _maxSize) {
           throw const ActionFormatException('The file is too large.');
         }
@@ -178,7 +168,6 @@ class ActionLibrary extends ChangeNotifier {
     r'^/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/(tree|blob|raw)/([^/]+)(/.*)?)?/?$',
   );
 
-  /// What a link leads to: one file, or the actions of a GitHub repository.
   Future<List<RemoteFile>> look(String link) async {
     final url = Uri.tryParse(link.trim());
     if (url == null || url.scheme != 'https' || url.host.isEmpty) {

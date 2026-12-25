@@ -7,11 +7,6 @@ import 'package:http/http.dart' as http;
 import 'model_api.dart';
 import 'plan.dart';
 
-/// "Sign in with ChatGPT" for open-source apps that run on the device of their
-/// user: the ChatGPT plan pays for the requests. OpenAI registers the app
-/// during the first sign-in, and the browser returns to a port of this device.
-///
-/// https://developers.openai.com/siwc/token-sharing-open-source
 class ChatGptLogin implements PlanLogin {
   ChatGptLogin(this._client, {required this.host, Uri? server})
     : _server = server ?? Uri.parse('https://auth.openai.com');
@@ -19,7 +14,6 @@ class ChatGptLogin implements PlanLogin {
   final http.Client _client;
   final Uri _server;
 
-  /// Names this installation, and nothing about it or its user.
   final String host;
 
   static const _port = 1455;
@@ -164,7 +158,6 @@ class _ChatGptSignIn implements SignIn {
       'place-items:center;height:90vh;color-scheme:light dark}</style>'
       '<p>You can close this page and go back to rdbg.';
 
-  /// Takes the address that the browser ended on.
   @override
   Future<PlanTokens> complete(String answer) async {
     final query = Uri.tryParse(answer.trim())?.queryParameters ?? const {};

@@ -9,10 +9,8 @@ const _button = 34.0;
 const _gap = 2.0;
 const _controlsWidth = 3 * _button + 2 * _gap;
 
-/// The bar of a page, which has the buttons of the window at its end.
 const _wideBar = 56.0;
 
-/// Above the bar of a page in a narrow window, as on a phone.
 const _narrowBar = 40.0;
 
 /// Same radius as in `linux/runner/window_frame.cc`.
@@ -21,12 +19,9 @@ const _corners = BorderRadius.all(Radius.circular(12));
 extension WindowRoom on BuildContext {
   bool get hasOwnFrame => AppScope.read(this).platform.window != null;
 
-  /// What the bar at the top right leaves free for the buttons of the window.
   double get windowControlsRoom => hasOwnFrame ? _controlsWidth : 0;
 }
 
-/// Everything a title bar does, without one: the buttons are above the app, and
-/// the empty parts of the bars at the top move the window.
 class WindowFrame extends StatelessWidget {
   const WindowFrame({super.key, required this.child});
 
@@ -80,8 +75,6 @@ extension on WindowShape {
   bool get isMaximized => this == WindowShape.maximized;
 }
 
-/// Around the app, so that whatever has a use for a click or a drag comes
-/// first.
 class _DragArea extends StatefulWidget {
   const _DragArea({
     required this.window,

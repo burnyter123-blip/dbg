@@ -8,7 +8,6 @@ import 'rescue_parts.dart';
 import 'scope.dart';
 import 'theme.dart';
 
-/// The connection and all pages, for computers and tablets.
 class SideList extends StatelessWidget {
   const SideList({super.key});
 
@@ -75,7 +74,6 @@ class SideList extends StatelessWidget {
   }
 }
 
-/// The PC or what is missing on the way to it. Leads to the first page.
 class _First extends StatelessWidget {
   const _First();
 
@@ -204,7 +202,6 @@ class _Line extends StatelessWidget {
   final bool isOpen;
   final VoidCallback onTap;
 
-  /// At the end of the line, how far it is.
   final String? more;
 
   @override

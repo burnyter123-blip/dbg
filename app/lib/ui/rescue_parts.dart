@@ -8,7 +8,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The rescue system names its icons. Those of the checks are not shown.
 IconData rescueIcon(RescueModule module) => switch (module.icon) {
   'folder' => Lucide.folder,
   'copy' => Lucide.copy,
@@ -18,7 +17,6 @@ IconData rescueIcon(RescueModule module) => switch (module.icon) {
   _ => Lucide.listChecks,
 };
 
-/// Beside a part of the result of a check. Null without one.
 IconData? partIcon(String name) => switch (name) {
   'cpu' => Lucide.cpu,
   'memory-stick' => Lucide.memoryStick,
@@ -45,12 +43,10 @@ extension RescuePages on RescueModule {
     RescueKind.password => AppPage.rescuePassword,
   };
 
-  /// Whether [shown] is the page of this module.
   bool isOpen(AppPage shown, Rescue rescue) =>
       shown == page && (page != AppPage.rescueCheck || rescue.open?.id == id);
 }
 
-/// How far a copy or a repair is, for the line that leads to it.
 String? rescueProgress(Rescue rescue, RescueModule module) {
   final job = rescue.job(module);
   if (job == null || !job.isRunning) return null;
@@ -59,7 +55,6 @@ String? rescueProgress(Rescue rescue, RescueModule module) {
   return part == null ? 'Runs' : '${(part * 100).floor()}%';
 }
 
-/// From 0 to 1. Null as long as the size is not known.
 double? copiedPart(RescueJob job) {
   final total = job.records.newest('total')?.number(0);
   if (total == null) return null;
@@ -71,7 +66,6 @@ double? copiedPart(RescueJob job) {
   return total == 0 ? 1 : (last.number(0) / total).clamp(0, 1).toDouble();
 }
 
-/// Shows how far a copy or a clone is.
 class CopyBar extends StatelessWidget {
   const CopyBar(this.part, {super.key});
 
@@ -99,7 +93,6 @@ String timeLeft(num seconds) => seconds < 60
     ? 'about ${(seconds / 60).round()} min left'
     : 'about ${(seconds / 3600).toStringAsFixed(1)} hours left';
 
-/// The PC is asked for something.
 class BusyLine extends StatelessWidget {
   const BusyLine(this.text, {super.key});
 
@@ -118,7 +111,6 @@ class BusyLine extends StatelessWidget {
   );
 }
 
-/// In place of a list that is empty.
 class QuietLine extends StatelessWidget {
   const QuietLine(this.text, {super.key});
 
@@ -153,7 +145,6 @@ class LookAgain extends StatelessWidget {
   );
 }
 
-/// The box of a line. Large enough for a finger.
 class TickBox extends StatelessWidget {
   const TickBox({
     super.key,
@@ -185,7 +176,6 @@ class TickBox extends StatelessWidget {
   );
 }
 
-/// The state of a check: what it found, that it runs, or that it never did.
 class RescueMark extends StatelessWidget {
   const RescueMark(this.module, {super.key});
 
@@ -217,8 +207,6 @@ class RescueMark extends StatelessWidget {
   }
 }
 
-/// Around every page of the rescue system: without it there is only a few
-/// words. What runs on the PC goes on meanwhile.
 class RescueFrame extends StatelessWidget {
   const RescueFrame({
     super.key,
@@ -292,7 +280,6 @@ class RescueFrame extends StatelessWidget {
   }
 }
 
-/// Why the tools of the rescue system are not there although it runs.
 String? rescueProblem(Rescue rescue) => switch (rescue.phase) {
   RescuePhase.outdated =>
     'The rescue system on the SD card is older than this app, so its tools '
@@ -302,7 +289,6 @@ String? rescueProblem(Rescue rescue) => switch (rescue.phase) {
   _ => null,
 };
 
-/// What a program wrote.
 class ConsoleLine extends StatelessWidget {
   const ConsoleLine(this.text, {super.key});
 
@@ -315,16 +301,13 @@ class ConsoleLine extends StatelessWidget {
   );
 }
 
-/// What will be done, or what has been done so far.
 class NumberedSteps extends StatelessWidget {
   const NumberedSteps(this.steps, {super.key, this.done = 0, this.current});
 
   final List<String> steps;
 
-  /// How many of them are over.
   final int done;
 
-  /// In place of the number of the first that is not over.
   final Widget? current;
 
   @override
@@ -366,7 +349,6 @@ class NumberedSteps extends StatelessWidget {
   );
 }
 
-/// Runs [action] on the PC and shows what went wrong.
 Future<void> onPc(BuildContext context, Future<void> action) {
   context.thud();
   return guarded(context, action);

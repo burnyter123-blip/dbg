@@ -18,7 +18,6 @@ import 'screen_surface.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The PC's screen, live, and the operator's pointer on it.
 class ScreenPage extends StatefulWidget {
   const ScreenPage({super.key, required this.isVisible});
 
@@ -153,7 +152,6 @@ class _ScreenPageState extends State<ScreenPage> {
     final hasSideTools =
         context.isLow &&
         MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
-    // An on-screen keyboard takes most of the page.
     final hasTools = !(_hasKeyboard && height - bars.vertical < 320);
     return Padding(
       padding: bars.copyWith(top: bars.top + (context.isLow ? 0 : 6)),
@@ -176,7 +174,6 @@ class _ScreenPageState extends State<ScreenPage> {
   }
 
   Widget _buildFullScreen(BuildContext context, AgentInfo agent) => Theme(
-    // Nothing next to the picture should be brighter than it.
     data: buildTheme(
       Brightness.dark,
       touch: true,
@@ -236,7 +233,6 @@ class _ScreenPageState extends State<ScreenPage> {
     hasLabel: context.isWide || !context.hasLargeText,
   );
 
-  /// Phones have an on-screen keyboard, computers a real one.
   Widget _buildKeyboardButton({required bool isRound}) => ListenableBuilder(
     listenable: _captureFocus,
     builder: (context, _) {
@@ -371,7 +367,6 @@ class _ScreenPageState extends State<ScreenPage> {
     ),
   );
 
-  /// The tools next to the picture, where height is what is missing.
   Widget _buildRail(BuildContext context) => Material(
     color: context.palette.page,
     child: SingleChildScrollView(
@@ -466,7 +461,6 @@ class _ScreenPageState extends State<ScreenPage> {
           )
         else if (_screen.picture == null)
           const _Overlay('Waiting for the first picture.'),
-        // Not in the bar: that would change the size of the picture.
         if (!context.isWide || isFullScreen)
           const Positioned(
             top: 10,
@@ -561,7 +555,6 @@ class _ScreenPageState extends State<ScreenPage> {
   );
 }
 
-/// Small words that stay readable whatever is below them.
 class _OnPicture extends StatelessWidget {
   const _OnPicture({required this.child});
 
@@ -594,19 +587,16 @@ class _WholeScreenButton extends StatelessWidget {
       Pill(icon: Lucide.zoomOut, label: 'Whole screen', onPressed: onPressed);
 }
 
-/// A text over the picture.
 class _Overlay extends StatelessWidget {
   const _Overlay(this.text, {this.isBlocking = false});
 
   final String text;
 
-  /// The picture is an old one and takes no input.
   final bool isBlocking;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    // Gets smaller rather than hiding the end of the text.
     final card = LayoutBuilder(
       builder: (context, size) => FittedBox(
         fit: BoxFit.scaleDown,

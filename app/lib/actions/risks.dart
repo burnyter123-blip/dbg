@@ -48,8 +48,6 @@ final _signs = [
   ),
 ];
 
-/// What the operator should know before an action that comes from someone else
-/// runs. Only a hint: it finds the usual signs, not everything.
 List<String> risksOf(PcAction action) {
   final text = [
     for (final step in action.steps)

@@ -7,8 +7,6 @@ import 'icons.dart';
 import 'scope.dart';
 import 'theme.dart';
 
-/// One line that gets smaller rather than losing letters, for words that must be
-/// read as a whole in any text size.
 class FitText extends StatelessWidget {
   const FitText(this.text, {super.key, this.style});
 
@@ -35,7 +33,6 @@ class Dot extends StatelessWidget {
   );
 }
 
-/// Something is going on. Stands still when animations are switched off.
 class Busy extends StatefulWidget {
   const Busy({super.key, this.size = 17});
 
@@ -76,7 +73,6 @@ class _BusyState extends State<Busy> with SingleTickerProviderStateMixin {
   );
 }
 
-/// A round button that floats above the page.
 class RoundButton extends StatelessWidget {
   const RoundButton({
     super.key,
@@ -132,7 +128,6 @@ class RoundButton extends StatelessWidget {
   }
 }
 
-/// A small button with rounded ends, for choices and keys.
 class Pill extends StatelessWidget {
   const Pill({
     super.key,
@@ -156,7 +151,6 @@ class Pill extends StatelessWidget {
   final bool isMain;
   final bool isMonospaced;
 
-  /// For keys that stay down until another one is pressed.
   final bool? isHeld;
 
   @override
@@ -219,7 +213,6 @@ class Pill extends StatelessWidget {
         ),
       ),
     );
-    // Keys are drawn smaller than what a finger may hit.
     final button = height < touchTarget && context.isTouch
         ? GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -242,7 +235,6 @@ class Pill extends StatelessWidget {
   }
 }
 
-/// A line of a list that can be tapped. It spans the page, its text does not.
 class LineButton extends StatelessWidget {
   const LineButton({
     super.key,
@@ -262,23 +254,19 @@ class LineButton extends StatelessWidget {
 
   final IconData? icon;
 
-  /// Instead of an icon.
   final Widget? leading;
   final String title;
   final String? subtitle;
   final IconData? trailing;
 
-  /// Instead of [trailing].
   final Widget? end;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final Color? color;
 
-  /// Leads somewhere, but there is nothing to do yet.
   final bool isMuted;
   final bool isSelected;
 
-  /// Show all of the text.
   final bool wraps;
 
   @override
@@ -374,7 +362,6 @@ class LineButton extends StatelessWidget {
   }
 }
 
-/// Keeps text away from the sides of the page.
 class Inset extends StatelessWidget {
   const Inset({super.key, this.top = 0, this.bottom = 0, required this.child});
 
@@ -389,7 +376,6 @@ class Inset extends StatelessWidget {
   );
 }
 
-/// The title of a page without a bar, and what the page is about.
 class PageIntro extends StatelessWidget {
   const PageIntro({super.key, required this.title, this.text});
 
@@ -419,7 +405,6 @@ class PageIntro extends StatelessWidget {
   );
 }
 
-/// The name of a group.
 class Heading extends StatelessWidget {
   const Heading(this.text, {super.key, this.top = 24});
 
@@ -440,14 +425,12 @@ class Heading extends StatelessWidget {
   );
 }
 
-/// A name and a value, on one line if there is room.
 class Fact extends StatelessWidget {
   const Fact(this.name, this.value, {super.key, this.color, this.action});
 
   final String name;
   final String value;
 
-  /// Of the value, for a state.
   final Color? color;
   final Widget? action;
 
@@ -498,7 +481,6 @@ class Fact extends StatelessWidget {
   }
 }
 
-/// Something the operator should read, until it is over.
 class Note extends StatelessWidget {
   const Note(this.text, {super.key, this.isProblem = true, this.action});
 
@@ -544,7 +526,6 @@ class Note extends StatelessWidget {
   );
 }
 
-/// One of a few, all of them visible. The mark slides to the chosen one.
 class Segments<T> extends StatelessWidget {
   const Segments({
     super.key,
@@ -555,7 +536,6 @@ class Segments<T> extends StatelessWidget {
 
   final Map<T, String> options;
 
-  /// Null while it is not known. Then nothing can be chosen either.
   final T? selected;
   final ValueChanged<T> onSelected;
 
@@ -568,7 +548,6 @@ class Segments<T> extends StatelessWidget {
     final isTouch = context.isTouch;
     final radius = BorderRadius.circular(isTouch ? 14 : 10);
     final gap = isTouch ? 4.0 : 3.0;
-    // Large letters do not fit side by side, unless there are few of them.
     final isStacked =
         isTouch &&
         context.hasLargeText &&
@@ -599,7 +578,6 @@ class Segments<T> extends StatelessWidget {
                     heightFactor: isStacked ? 1 / keys.length : 1,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        // On a grey this dark, a card would not stand out.
                         color: Theme.of(context).brightness == Brightness.dark
                             ? Color.lerp(palette.fill, palette.ink, 0.14)
                             : palette.card,
@@ -669,8 +647,6 @@ class Segments<T> extends StatelessWidget {
   }
 }
 
-/// A button that names the current choice and opens the others: a sheet on
-/// phones, a menu on computers.
 class Choice<T> extends StatelessWidget {
   const Choice({
     super.key,
@@ -722,13 +698,10 @@ class MenuEntry {
   final IconData? icon;
   final VoidCallback onChosen;
 
-  /// For entries of which one applies.
   final bool? isChosen;
   final bool isDestructive;
 }
 
-/// What can be done here: a sheet close to the thumb, or a menu at the button
-/// that [context] belongs to.
 Future<void> showMenuOf(
   BuildContext context, {
   String? title,
@@ -814,7 +787,6 @@ Future<void> showMenuOf(
   entry.onChosen();
 }
 
-/// A sheet on phones, a window on computers.
 Future<T?> showSheet<T>(
   BuildContext context, {
   String? title,
@@ -870,8 +842,6 @@ Future<T?> showSheet<T>(
         );
 }
 
-/// The line where the operator writes, with its button inside. It floats above
-/// the page.
 class Composer extends StatelessWidget {
   const Composer({
     super.key,
@@ -897,34 +867,26 @@ class Composer extends StatelessWidget {
   final FocusNode? focusNode;
   final String hint;
 
-  /// The name of the button.
   final String action;
   final IconData icon;
   final VoidCallback onSubmit;
 
-  /// What the button does, if that is not [onSubmit].
   final VoidCallback? onAction;
 
-  /// Letters of one width, without corrections.
   final bool isCode;
 
-  /// Without corrections.
   final bool isPlain;
 
-  /// The on-screen keyboard stays open for the next line.
   final bool keepsKeyboard;
   final bool autofocus;
   final int maxLines;
 
-  /// Enter starts a new line, also where only one is visible.
   final bool isMultiline;
 
   final List<TextInputFormatter> inputFormatters;
 
-  /// Above the text.
   final Widget? header;
 
-  /// Below the text, next to the button.
   final Widget? footer;
 
   @override
@@ -1047,7 +1009,6 @@ class Composer extends StatelessWidget {
   }
 }
 
-/// Narrows down a list while the operator types.
 class SearchField extends StatelessWidget {
   const SearchField({super.key, required this.controller, required this.hint});
 
@@ -1071,7 +1032,6 @@ class SearchField extends StatelessWidget {
   );
 }
 
-/// The key of a keyboard.
 class KeyCap extends StatelessWidget {
   const KeyCap({
     super.key,
@@ -1083,11 +1043,9 @@ class KeyCap extends StatelessWidget {
 
   final String label;
 
-  /// Shown instead of the label.
   final IconData? icon;
   final VoidCallback onPressed;
 
-  /// For keys that stay down until another one is pressed.
   final bool? isHeld;
 
   static const _padding = 6.0;
@@ -1153,14 +1111,11 @@ class KeyCap extends StatelessWidget {
   }
 }
 
-/// Keys in rows that fill the width, as on a keyboard. A key is never smaller
-/// than a finger or its label.
 class KeyRow extends StatelessWidget {
   const KeyRow({super.key, required this.keys, this.isEven = false});
 
   final List<KeyCap> keys;
 
-  /// All keys on one line, all of one width.
   final bool isEven;
 
   static const _gap = 8.0;
@@ -1176,7 +1131,6 @@ class KeyRow extends StatelessWidget {
             final widths = [
               for (final key in keys) KeyCap.widthOf(context, key),
             ];
-            // As few lines as possible, with about as many keys on each.
             var perLine = keys.length;
             while (perLine > 1 && !_fits(widths, perLine, size.maxWidth)) {
               final lines = (keys.length / perLine).ceil() + 1;
@@ -1205,7 +1159,6 @@ class KeyRow extends StatelessWidget {
           },
         );
 
-  /// Room is shared in proportion, so a line fits if its keys do.
   static bool _fits(List<double> widths, int perLine, double room) {
     for (var start = 0; start < widths.length; start += perLine) {
       final line = widths.skip(start).take(perLine);
@@ -1218,7 +1171,6 @@ class KeyRow extends StatelessWidget {
   }
 }
 
-/// Opens and closes what is below a line that was tapped.
 class Unfold extends StatelessWidget {
   const Unfold({super.key, required this.isOpen, required this.child});
 
@@ -1240,7 +1192,6 @@ class Unfold extends StatelessWidget {
   }
 }
 
-/// A question or a few words in a window, with its buttons below.
 class AppDialog extends StatelessWidget {
   const AppDialog({
     super.key,
@@ -1254,7 +1205,6 @@ class AppDialog extends StatelessWidget {
   final Widget content;
   final List<Widget> actions;
 
-  /// Phones show them below each other then.
   final bool hasLongActions;
 
   @override
@@ -1331,7 +1281,6 @@ Future<bool> confirm(
     ) ??
     false;
 
-/// Ask for a line of text. Null when cancelled.
 Future<String?> askText(
   BuildContext context, {
   required String title,

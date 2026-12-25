@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Flutter does not know the contrast settings of Android, so they are asked for
-/// here and passed on as [MediaQueryData.highContrast].
 class SystemContrast extends StatefulWidget {
   const SystemContrast({super.key, required this.child});
 

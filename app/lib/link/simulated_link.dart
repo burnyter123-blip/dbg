@@ -6,19 +6,16 @@ import 'dart:typed_data';
 import '../core/native.dart';
 import 'device_link.dart';
 
-/// The simulated device of the Rust library. Only the dongle is simulated: its
-/// agent is real and runs commands on this computer.
+/// Only the dongle is simulated: its agent is real and runs commands on this
+/// computer.
 class SimulatedTransport implements DeviceTransport {
-  SimulatedTransport(this._native, {this.payload = 244, this.speed = 12500});
+  SimulatedTransport(this._native, {this.speed = 12500});
 
   final NativeLibrary _native;
-  final int payload;
 
-  /// Bytes per second on the data channel, 0 for no limit.
   final int speed;
   final _log = StreamController<String>.broadcast();
 
-  /// What the serviced PC would have received through USB.
   Stream<String> get log => _log.stream;
 
   @override
@@ -28,14 +25,14 @@ class SimulatedTransport implements DeviceTransport {
 
   @override
   Future<DeviceLink> connect(FoundDevice device) async =>
-      _SimulatedLink(_native, payload, speed, _log.add);
+      _SimulatedLink(_native, speed, _log.add);
 
   @override
   Future<void> forget(FoundDevice device) async {}
 }
 
 class _SimulatedLink implements DeviceLink {
-  _SimulatedLink(this._native, this.payload, int speed, this._onLog) {
+  _SimulatedLink(this._native, int speed, this._onLog) {
     _callback = _native.callback(_handle);
     _device = _native.simulatorNew(_callback.nativeFunction, payload, speed);
   }
@@ -51,7 +48,7 @@ class _SimulatedLink implements DeviceLink {
   int _nextWrite = 1;
 
   @override
-  final int payload;
+  int get payload => 244;
 
   @override
   Stream<Uint8List> get control => _control.stream;

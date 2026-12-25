@@ -13,6 +13,5 @@
 /build/
 /coverage/
 
-# From --split-debug-info and --obfuscate
 app.*.symbols
 app.*.map.json

@@ -1,4 +1,3 @@
-/// As the rescue system on the PC writes it, in steps of 1000.
 String formatDiskSize(int bytes) {
   if (bytes < 1000) return '$bytes B';
   var value = bytes / 1000;
@@ -19,7 +18,6 @@ String formatSize(int bytes) {
   return '${_short(value)} TB';
 }
 
-/// One decimal where it matters.
 String _short(double value) => value < 10 && (value * 10).round() % 10 != 0
     ? value.toStringAsFixed(1)
     : '${value.round()}';
@@ -47,7 +45,6 @@ String formatTime(DateTime time) =>
 String formatDate(DateTime time) =>
     '${time.day} ${_months[time.month - 1]} ${time.year}';
 
-/// Without the year if it is this one.
 String formatDay(DateTime time) => time.year == DateTime.now().year
     ? '${time.day} ${_months[time.month - 1]}'
     : formatDate(time);
@@ -55,7 +52,6 @@ String formatDay(DateTime time) => time.year == DateTime.now().year
 String formatDateTime(DateTime time) =>
     '${formatDate(time)}, ${_two(time.hour)}:${_two(time.minute)}';
 
-/// The time if it is today, otherwise the day.
 String formatWhen(DateTime time) {
   final now = DateTime.now();
   final isToday =
@@ -75,12 +71,10 @@ String formatDuration(Duration duration) => duration.inSeconds < 1
     ? '${duration.inMilliseconds} ms'
     : '${(duration.inMilliseconds / 1000).toStringAsFixed(1)} s';
 
-/// Of something that still runs.
 String formatSeconds(Duration duration) => duration.inSeconds < 60
     ? '${duration.inSeconds} s'
     : '${duration.inMinutes} min ${duration.inSeconds % 60} s';
 
-/// The names people know, for the programs the agent reports.
 String shellName(String shell) => switch (shell) {
   'powershell' => 'PowerShell',
   'pwsh' => 'PowerShell 7',

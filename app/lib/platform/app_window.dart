@@ -3,22 +3,17 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Only a floating window has round corners.
 enum WindowShape { floating, tiled, maximized }
 
-/// The window of the app on a computer. It has no title bar, so the app moves
-/// it and offers the buttons.
 abstract interface class AppWindow {
   ValueListenable<WindowShape> get shape;
 
-  /// Follows the mouse until its button is released.
   void move();
   void minimize();
   void toggleMaximized();
   void close();
 }
 
-/// The other side is `linux/runner/window_frame.cc`.
 class LinuxWindow implements AppWindow {
   LinuxWindow() {
     _channel.setMethodCallHandler((call) async {

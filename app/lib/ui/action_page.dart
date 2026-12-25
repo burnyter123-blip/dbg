@@ -16,7 +16,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// One action: first its questions, then its steps while they run.
 class ActionPage extends StatelessWidget {
   const ActionPage({super.key});
 
@@ -24,7 +23,6 @@ class ActionPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final action = state.openAction;
-    // While the page moves away.
     if (action == null) return const SizedBox.shrink();
     final run = state.run;
     return run != null && identical(run.action, action)
@@ -57,7 +55,6 @@ List<Widget> _bar(
   ...end,
 ];
 
-/// The buttons at the end of the page, in the column of its text.
 class _Buttons extends StatelessWidget {
   const _Buttons(this.children);
 
@@ -151,7 +148,6 @@ class _PreparationState extends State<_Preparation> {
     context.pages.jump(AppPage.actions);
   }
 
-  /// Why it cannot run now, with the way out.
   (String, Widget?)? _obstacle(AppState state) {
     final action = widget.action;
     Widget go(String label, AppPage page) => OutlinedButton(
@@ -288,7 +284,6 @@ IconData _iconOf(ActionStep step) => switch (step) {
   PauseStep() => Lucide.circleStop,
 };
 
-/// A step before it runs: tapping it shows what is behind it.
 class _Explained extends StatefulWidget {
   const _Explained(this.step);
 
@@ -358,7 +353,6 @@ class _Code extends StatelessWidget {
   );
 }
 
-/// The steps while they run. The current one is open and asks its questions.
 class _RunView extends StatefulWidget {
   const _RunView({super.key, required this.run});
 
@@ -463,7 +457,6 @@ class _RunViewState extends State<_RunView> {
   }
 }
 
-/// One step on the line that connects them.
 class _Step extends StatelessWidget {
   const _Step({
     super.key,
@@ -621,7 +614,6 @@ class _StepContent extends StatelessWidget {
   }
 }
 
-/// How long the step has been running.
 class _Elapsed extends StatefulWidget {
   const _Elapsed(this.since);
 
@@ -656,7 +648,6 @@ class _ElapsedState extends State<_Elapsed> {
   }
 }
 
-/// Short output is shown at once, longer output when it is tapped.
 class _Output extends StatefulWidget {
   const _Output(this.text);
 
@@ -740,7 +731,6 @@ class _QuestionState extends State<_Question> {
             ),
           ),
         if (_answers.inputs.isNotEmpty)
-          // The lines keep their distance from the sides themselves.
           Transform.translate(
             offset: Offset(-context.gutter, 0),
             child: ActionInputs(answers: _answers),

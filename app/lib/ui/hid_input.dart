@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 
 import '../core/backend.dart';
 
-/// Names the device knows, by the key of this keyboard.
 final _keyNames = <LogicalKeyboardKey, String>{
   LogicalKeyboardKey.enter: 'enter',
   LogicalKeyboardKey.numpadEnter: 'enter',
@@ -40,7 +39,6 @@ final _keyNames = <LogicalKeyboardKey, String>{
 
 final _letterOrDigit = RegExp(r'^[a-z0-9]$');
 
-/// The name of [key] for `inject_hid`, or null if the device has none.
 String? keyName(LogicalKeyboardKey key) {
   if (_keyNames[key] case final name?) return name;
   if (key == LogicalKeyboardKey.space) return 'space';
@@ -48,8 +46,6 @@ String? keyName(LogicalKeyboardKey key) {
   return _letterOrDigit.hasMatch(label) ? label : null;
 }
 
-/// What a key press means for the device: a character is typed as text, which
-/// the device maps to its own layout; everything else is a chord.
 Map<String, Object?>? hidForKey(
   LogicalKeyboardKey key,
   String? character, {
@@ -77,8 +73,6 @@ Map<String, Object?>? hidForKey(
   };
 }
 
-/// Sends input in order, one request at a time. What piles up while the device
-/// is busy is merged: characters into a text, movements into one report.
 class HidSender {
   HidSender(this._backend, {required this.onProblem});
 

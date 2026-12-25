@@ -2,25 +2,20 @@ import 'package:flutter/material.dart';
 
 import 'icons.dart';
 
-/// From this width on, the pages are listed at the side.
 const wideLayout = 860.0;
 
-/// From this width on, the chat fits next to a page.
 const panelLayout = 1100.0;
 
-/// The smallest side of anything that is tapped with a finger.
 const touchTarget = 48.0;
 
-/// Durations. Read them through [ThemeLookup.motion], which follows the system
-/// setting for reduced motion.
+/// Read them through [ThemeLookup.motion], which follows the system setting for
+/// reduced motion.
 abstract final class Motion {
   static const fast = Duration(milliseconds: 120);
   static const medium = Duration(milliseconds: 220);
   static const curve = Curves.easeOutCubic;
 }
 
-/// For what comes from the PC or goes there. Contains the box drawing characters
-/// of terminal programs; the other fonts are for scripts that it lacks.
 const monospace = TextStyle(
   fontFamily: 'Geist Mono',
   fontFamilyFallback: ['monospace', 'DejaVu Sans Mono', 'Noto Sans Mono'],
@@ -29,8 +24,6 @@ const monospace = TextStyle(
   leadingDistribution: TextLeadingDistribution.even,
 );
 
-/// Black, white and warm greys. The other colours only stand for states, and
-/// their text is always next to them.
 @immutable
 class Palette extends ThemeExtension<Palette> {
   const Palette({
@@ -55,41 +48,31 @@ class Palette extends ThemeExtension<Palette> {
 
   final Color page;
 
-  /// What floats above the page.
   final Color card;
 
-  /// The list of pages.
   final Color side;
   final Color chosen;
 
-  /// Quiet buttons, fields and messages.
   final Color fill;
   final Color line;
   final Color ink;
   final Color mute;
 
-  /// Placeholders and arrows.
   final Color faint;
 
-  /// The one main button of a page.
   final Color main;
   final Color onMain;
 
-  /// Connected.
   final Color good;
 
-  /// Administrator, and what the operator should know.
   final Color warn;
   final Color warnFill;
 
-  /// Stop and errors.
   final Color bad;
   final List<BoxShadow> shadow;
 
-  /// High contrast: surfaces have outlines.
   final bool hasOutlines;
 
-  /// Around the picture of the PC, in both themes.
   static const picture = Color(0xFF0C0C0B);
   static const onPicture = Color(0xFFA3A29D);
 
@@ -170,8 +153,6 @@ const _dark = Palette(
 
 final _themes = <(Brightness, bool, bool), ThemeData>{};
 
-/// [touch] makes everything large enough for fingers, [contrast] draws the
-/// outlines that are otherwise only hinted at.
 ThemeData buildTheme(
   Brightness brightness, {
   required bool touch,
@@ -228,13 +209,9 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
   }
 
   final text = TextTheme(
-    // The title of a page that has no bar.
     headlineLarge: type(31, 27, 600, height: 1.15, spacing: -0.025),
-    // Of a sheet or a dialog.
     titleLarge: type(20, 17, 600, height: 1.25, spacing: -0.01),
-    // Of a bar.
     titleMedium: type(16.5, 14.5, 550, height: 1.25),
-    // Of a line in a list.
     titleSmall: type(17, 14, touch ? 500 : 450),
     bodyLarge: type(16, 14.5, 400),
     bodyMedium: type(15, 14, 400),
@@ -268,7 +245,6 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
     colorScheme: colors,
     fontFamily: 'Geist',
     visualDensity: VisualDensity.standard,
-    // What is pressed gets a little darker, without a wave.
     splashFactory: NoSplash.splashFactory,
     highlightColor: palette.ink.withValues(alpha: 0.07),
     hoverColor: palette.ink.withValues(alpha: 0.04),
@@ -292,7 +268,6 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
         ),
       ),
     ),
-    // The second choice: a quiet surface instead of an outline.
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: buttonStyle.copyWith(
         backgroundColor: WidgetStatePropertyAll(palette.fill),
@@ -458,26 +433,20 @@ extension ThemeLookup on BuildContext {
 
   double get _width => MediaQuery.sizeOf(this).width;
 
-  /// A phone on its side is wide enough, but the list would take what it has.
   bool get isWide => _width >= wideLayout && !isLow;
 
-  /// Whether the chat has a place of its own next to the page.
   bool get hasRoomForChat => isWide && _width >= panelLayout;
 
-  /// Phones in landscape have no height to spare.
   bool get isLow => MediaQuery.sizeOf(this).height < 480;
 
-  /// The distance of text from the sides of a page.
   double get gutter => isWide
       ? 26
       : _width < 360
       ? 18
       : 24;
 
-  /// Whether things that normally stand side by side need a line each.
   bool get hasLargeText => MediaQuery.textScalerOf(this).scale(16) > 21;
 
-  /// [duration], or nothing for operators who switched animations off.
   Duration motion(Duration duration) =>
       MediaQuery.disableAnimationsOf(this) ? Duration.zero : duration;
 }

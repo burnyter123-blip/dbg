@@ -8,12 +8,8 @@ import 'package:dbus/dbus.dart';
 
 import 'device_link.dart';
 
-/// Bluetooth LE through BlueZ on Linux.
-///
-/// It talks to BlueZ directly because pairing needs an agent,
-/// and because notifications must arrive complete and in order: BlueZ gives
-/// them one by one through a socket (AcquireNotify), while the D-Bus property
-/// only holds the latest value.
+/// Talks to BlueZ directly: pairing needs an agent, and notifications must
+/// arrive complete and in order, which only a socket (AcquireNotify) gives.
 class BluezTransport implements DeviceTransport {
   BlueZClient? _client;
   final _bus = DBusClient.system();
@@ -88,7 +84,6 @@ class BluezTransport implements DeviceTransport {
     }
   }
 
-  /// BlueZ has 0 and Bluetooth 127 for an unknown strength.
   static int? _signal(int rssi) => rssi == 0 || rssi == 127 ? null : rssi;
 
   BlueZDevice _find(FoundDevice found) => _client!.devices.firstWhere(
@@ -187,7 +182,6 @@ LinkException _problem(String what, DBusMethodResponseException error) {
   return LinkException('$what: ${reason.isEmpty ? name : reason}.');
 }
 
-/// Pairing needs no code, but BlueZ may still ask whether it is wanted.
 class _PairingAgent extends BlueZAgent {
   String? _address;
 
@@ -262,7 +256,6 @@ class _BluezLink implements DeviceLink {
     final notify = await _controlCharacteristic.acquireNotify();
     payload = min(notify.mtu - 3, maxWriteLength);
     _controlSocket = notify.socket;
-    // BlueZ closes the socket when the connection ends.
     _forward(notify.socket, _control, onClosed: _end);
   }
 

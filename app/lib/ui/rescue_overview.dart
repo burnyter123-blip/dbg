@@ -13,7 +13,6 @@ void openRescue(BuildContext context, RescueModule module) {
   context.pages.open(module.page);
 }
 
-/// What matters most about the PC, as the title of its page.
 class RescueIntro extends StatelessWidget {
   const RescueIntro({super.key});
 
@@ -27,7 +26,6 @@ class RescueIntro extends StatelessWidget {
         text: score.advice.isEmpty ? null : score.advice,
       );
     }
-    // Older rescue systems have no score.
     final worst = rescue.worst;
     return PageIntro(
       title: worst != null
@@ -44,7 +42,6 @@ class RescueIntro extends StatelessWidget {
   }
 }
 
-/// The tools of the rescue system that have a page of their own.
 class RescueTools extends StatelessWidget {
   const RescueTools({super.key});
 
@@ -70,7 +67,6 @@ class RescueTools extends StatelessWidget {
   }
 }
 
-/// Every check with its result.
 class RescueChecks extends StatelessWidget {
   const RescueChecks({super.key});
 
@@ -99,7 +95,6 @@ class RescueChecks extends StatelessWidget {
   }
 }
 
-/// Ends the rescue system. Not while it writes to a disk.
 class RescueEnd extends StatelessWidget {
   const RescueEnd({super.key});
 

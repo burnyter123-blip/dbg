@@ -17,7 +17,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The connected PC and what can be done with it.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -34,7 +33,6 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  /// Opens the chat with the question. It waits there if it cannot be sent yet.
   void _ask() {
     final state = AppScope.read(context);
     final text = _question.text.trim();
@@ -53,7 +51,6 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final agent = state.agent;
-    // While the page fades out.
     if (agent == null) return const SizedBox.shrink();
     void open(AppPage page) => context.pages.open(page);
     final isRescue = state.rescue.isReady;
@@ -208,7 +205,6 @@ class _Recent extends StatefulWidget {
 }
 
 class _RecentState extends State<_Recent> {
-  /// The time that has passed is part of the text.
   late final _clock = Timer.periodic(
     const Duration(seconds: 30),
     (_) => setState(() {}),
@@ -255,7 +251,6 @@ class _RecentState extends State<_Recent> {
   }
 }
 
-/// Leads from the message line to the chat that it belongs to.
 class _ChatLink extends StatelessWidget {
   const _ChatLink({
     required this.title,
@@ -266,7 +261,6 @@ class _ChatLink extends StatelessWidget {
 
   final String title;
 
-  /// What a screen reader says before the title.
   final String? label;
   final bool isRunning;
   final VoidCallback onTap;

@@ -22,7 +22,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
 
-/** UUIDs of ARCHITECTURE.md 6.1. */
 object DeviceUuid {
     val service: UUID = of(1)
     val control: UUID = of(2)
@@ -34,7 +33,6 @@ object DeviceUuid {
 
 private const val NAME_PREFIX = "rdbg-"
 
-/** Finds devices, manages their pairing, and holds the connection to one of them. */
 @SuppressLint("MissingPermission") // Checked by ready().
 class Bluetooth(private val context: Context, private val channel: MethodChannel) : MethodChannel.MethodCallHandler {
     private class Seen(val device: BluetoothDevice, val name: String?, val signal: Int, val time: Long)
@@ -88,7 +86,6 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
         if (problem == null) result.success(null) else result.error("link", problem, null)
     }
 
-    /** Run [action] once the permissions are there and Bluetooth is on. */
     private fun ready(result: MethodChannel.Result, action: () -> Unit) {
         if (adapter == null) return result.error("link", "This device has no Bluetooth.", null)
         Host.request(context, Host.bluetoothPermissions) { granted ->
@@ -146,7 +143,6 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
 
     private val reportAgain = Runnable { report() }
 
-    /** The devices in range and the paired ones, once a second. */
     private fun report() {
         val now = SystemClock.elapsedRealtime()
         seen.values.removeAll { now - it.time > FORGET_AFTER_MS }

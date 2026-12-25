@@ -6,7 +6,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The answers to some questions while the operator gives them.
 class Answers extends ChangeNotifier {
   Answers(this.inputs, this._known) {
     for (final input in inputs) {
@@ -16,11 +15,9 @@ class Answers extends ChangeNotifier {
 
   final List<ActionInput> inputs;
 
-  /// Variables from before.
   final Map<String, Object> _known;
   final _values = <String, Object>{};
 
-  /// Where the questions are on the page.
   late final keys = {for (final input in inputs) input.id: GlobalKey()};
   bool showsProblems = false;
 
@@ -37,7 +34,6 @@ class Answers extends ChangeNotifier {
 
   List<InputOption> optionsOf(ActionInput input) => input.optionsIn(_all);
 
-  /// The answers, or null when one is missing. Then it shows which.
   Map<String, Object>? finish() {
     final missing = inputs
         .where(
@@ -219,7 +215,6 @@ class _FieldState extends State<_Field> {
       keyboardType: widget.input.type == InputType.number
           ? TextInputType.number
           : null,
-      // Above the button at the bottom of the page.
       scrollPadding: const EdgeInsets.all(96),
       style: context.text.bodyLarge,
       onChanged: widget.onChanged,
@@ -227,7 +222,6 @@ class _FieldState extends State<_Field> {
   );
 }
 
-/// The box of something that can be ticked.
 class TickMark extends StatelessWidget {
   const TickMark({super.key, required this.isOn});
 

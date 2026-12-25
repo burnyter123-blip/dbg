@@ -10,12 +10,9 @@ class _Report {
   final int buttons;
   final int wheel;
 
-  /// Leaves the buttons as they were.
   final bool isMove;
 }
 
-/// Sends the pointer to the client, one request at a time. Movements that wait
-/// are replaced by the newest one. A changed button always keeps its place.
 class PointerSender {
   PointerSender(this._backend, {required this.onProblem});
 
@@ -32,7 +29,6 @@ class PointerSender {
   int _session = 0;
   Future<void>? _sending;
 
-  /// Completes when everything has been sent.
   Future<void> get idle => _sending ?? Future.value();
 
   void send(int screen, (int, int) position, int buttons, {int wheel = 0}) {
@@ -51,12 +47,10 @@ class PointerSender {
     _sending ??= _run();
   }
 
-  /// Let go of every button.
   void release() {
     if (_buttons != 0) send(_screen, _position, 0);
   }
 
-  /// The client is gone, and what was held there with it.
   void reset() {
     _session++;
     _queue.clear();

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-/// Kinds of callback, see `ffi.rs`.
+/// The values of `crates/app-core/src/ffi.rs`.
 abstract final class Kind {
   static const writeControl = 1;
   static const writeData = 2;
@@ -23,11 +23,9 @@ typedef NativeCallback =
     Void Function(Uint32 kind, Uint64 id, Pointer<Uint8> bytes, Size length);
 typedef MessageHandler = void Function(int kind, int id, Uint8List bytes);
 
-/// The C interface of the Rust library `rdbg_app_core`.
 class NativeLibrary {
   NativeLibrary(this.library);
 
-  /// The library that the build put next to the app.
   factory NativeLibrary.bundled() {
     final path = Platform.isLinux
         ? '${File(Platform.resolvedExecutable).parent.path}/lib/librdbg_app_core.so'
@@ -37,7 +35,6 @@ class NativeLibrary {
 
   final DynamicLibrary library;
 
-  /// Whether this build contains the simulated device.
   bool get hasSimulator => library.providesSymbol('rdbg_simulator_new');
 
   late final free = library
@@ -125,7 +122,6 @@ class NativeLibrary {
         void Function(Pointer<Void>, bool, int, Pointer<Uint8>, int)
       >('rdbg_simulator_write');
 
-  /// Wrap [handler] for the library, which calls from its own threads.
   NativeCallable<NativeCallback> callback(MessageHandler handler) =>
       NativeCallable<NativeCallback>.listener((
         int kind,
@@ -139,7 +135,6 @@ class NativeLibrary {
       });
 }
 
-/// Pass [bytes] to [use] as native memory that is valid during the call.
 void withNativeBytes(
   Uint8List bytes,
   void Function(Pointer<Uint8> pointer, int length) use,

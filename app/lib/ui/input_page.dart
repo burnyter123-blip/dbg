@@ -13,7 +13,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Live keyboard and mouse. Works without the agent.
 class InputPage extends StatefulWidget {
   const InputPage({super.key, required this.isVisible});
 
@@ -36,8 +35,6 @@ class _InputPageState extends State<InputPage> {
   // Kept when a rotated phone gets another layout.
   final _padKey = GlobalKey();
 
-  /// The height of everything below the pad: buttons, two rows of keys and what
-  /// is between them.
   static const _keysHeight = 188.0;
   static const _smallestPad = 150.0;
 
@@ -201,7 +198,6 @@ class _InputPageState extends State<InputPage> {
     return 'Typed for a $layout keyboard layout on the PC.';
   }
 
-  /// On phones. A computer has the room to show it all.
   Future<void> _openMore(AppState state) async {
     final captures = await showSheet<bool>(
       context,
@@ -249,7 +245,6 @@ String _activeCapture(BuildContext context) => context.isPhone
     : 'Every key goes to the PC. Press the right Ctrl key to stop. Shortcuts '
           'of this desktop still work here and not there.';
 
-/// Switches the keys of a physical keyboard on and off.
 class _Capture extends StatelessWidget {
   const _Capture({required this.focusNode});
 
@@ -285,7 +280,6 @@ class _Capture extends StatelessWidget {
   );
 }
 
-/// Works like a touchpad: movement is relative, a tap is a left click.
 class _MousePad extends StatefulWidget {
   const _MousePad({
     super.key,
@@ -297,7 +291,6 @@ class _MousePad extends StatefulWidget {
 
   final HidSender sender;
 
-  /// Shown here while it is on, because it is switched on in a sheet.
   final FocusNode captureFocus;
 
   @override
@@ -308,7 +301,6 @@ class _MousePadState extends State<_MousePad> {
   static const _left = 1;
   static const _right = 2;
 
-  /// Buttons held on the client.
   int _buttons = 0;
   Offset _rest = Offset.zero;
   double _scrollRest = 0;
@@ -359,7 +351,6 @@ class _MousePadState extends State<_MousePad> {
           },
           child: RawGestureDetector(
             gestures: {
-              // Wins against the page's own scrolling.
               EagerGestureRecognizer:
                   GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
                     EagerGestureRecognizer.new,
@@ -403,7 +394,6 @@ class _MousePadState extends State<_MousePad> {
   );
 }
 
-/// Every key goes to the PC, which the operator has to know.
 class _CaptureNotice extends StatelessWidget {
   const _CaptureNotice(this.focusNode);
 
@@ -440,7 +430,6 @@ class _CaptureNotice extends StatelessWidget {
   );
 }
 
-/// A mouse button, held as long as the finger is on it.
 class _PadButton extends StatelessWidget {
   const _PadButton({
     required this.label,

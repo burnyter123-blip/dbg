@@ -7,7 +7,6 @@ import 'theme.dart';
 import 'tool_text.dart';
 import 'widgets.dart';
 
-/// The rights of the agent, which decide what a mistake can break.
 class RightsLabel extends StatelessWidget {
   const RightsLabel(this.agent, {super.key});
 
@@ -37,8 +36,6 @@ class RightsLabel extends StatelessWidget {
   }
 }
 
-/// The state of the connection in one line: the dot, what is connected and with
-/// which rights. On every page.
 class ConnectionLine extends StatelessWidget {
   const ConnectionLine({
     super.key,
@@ -47,7 +44,6 @@ class ConnectionLine extends StatelessWidget {
     this.isCentered = false,
   });
 
-  /// Instead of the name of the PC, where that is the title already.
   final String Function(AgentInfo agent)? name;
   final TextStyle? style;
   final bool isCentered;
@@ -100,7 +96,6 @@ class ConnectionLine extends StatelessWidget {
         children: [line(const []), rights],
       );
     }
-    // The rights matter more than the name, so the name gives way.
     return LayoutBuilder(
       builder: (context, size) => line([
         const SizedBox(width: 7),
@@ -113,16 +108,11 @@ class ConnectionLine extends StatelessWidget {
   }
 }
 
-/// Stops every running call, the assistant and other clients included. Only there while
-/// something runs.
 class StopPill extends StatelessWidget {
   const StopPill({super.key, this.isChat = false, this.isWide = false});
 
-  /// Next to the chat, which has a button of its own for what the
-  /// assistant does.
   final bool isChat;
 
-  /// Takes the whole width.
   final bool isWide;
 
   static String _label(
@@ -220,7 +210,6 @@ class StopPill extends StatelessWidget {
   }
 }
 
-/// Cannot be missed while the simulator is in use.
 class SimulatedBar extends StatelessWidget {
   const SimulatedBar({super.key});
 

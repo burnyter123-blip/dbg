@@ -34,7 +34,6 @@ class _Entry {
   String get sizeText => isDirectory || size == null ? '' : formatSize(size!);
 }
 
-/// Files on the PC.
 class FilesPage extends StatefulWidget {
   const FilesPage({super.key});
 
@@ -43,11 +42,8 @@ class FilesPage extends StatefulWidget {
 }
 
 class _FilesPageState extends State<FilesPage> {
-  /// Bluetooth carries at least about this much per second. Downloads are
-  /// often faster.
   static const _bytesPerSecond = 25000;
 
-  /// Ask before transfers that take longer than about a minute.
   static const _largeFile = 1500000;
 
   String? _session;
@@ -395,7 +391,6 @@ class _FilesPageState extends State<FilesPage> {
       physics: onlyWhenLonger,
       padding: context.edges(vertical: 0),
       itemCount: entries.length,
-      // With large text, long names take a second line.
       prototypeItem: context.hasLargeText
           ? null
           : _PhoneEntry(
@@ -462,7 +457,6 @@ class _PhoneEntry extends StatelessWidget {
   );
 }
 
-/// The columns of the list on computers.
 class _Columns extends StatelessWidget {
   const _Columns({
     required this.height,
@@ -571,7 +565,6 @@ class _WideEntry extends StatelessWidget {
   }
 }
 
-/// The folders on the way to the open one. Each can be opened.
 class _Crumbs extends StatelessWidget {
   const _Crumbs({required this.path, required this.onOpen});
 
@@ -605,7 +598,6 @@ class _Crumbs extends StatelessWidget {
       heightFactor: 1,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        // The end of a long path matters most.
         reverse: true,
         padding: context.isWide
             ? EdgeInsets.zero
@@ -655,7 +647,6 @@ class _Crumbs extends StatelessWidget {
   }
 }
 
-/// A file of the PC: a page on phones, a window on computers.
 class _FileView extends StatelessWidget {
   const _FileView({
     required this.name,

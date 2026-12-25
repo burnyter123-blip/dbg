@@ -9,7 +9,6 @@ import 'assistant/claude_api.dart';
 import 'assistant/plan.dart';
 import 'assistant/providers.dart';
 
-/// How the live view uses the slow link: many pictures or detailed ones.
 enum ScreenQuality {
   smooth('Smooth', 10),
   balanced('Balanced', 5),
@@ -21,14 +20,11 @@ enum ScreenQuality {
   final int framesPerSecond;
 }
 
-/// Storage for keys and tokens.
 abstract interface class SecretStore {
   Future<String?> read(String name);
   Future<void> write(String name, String? value);
 }
 
-/// Secret Service on Linux. On Android a file encrypted with a key that never
-/// leaves the Keystore.
 class SystemSecretStore implements SecretStore {
   static const _storage = FlutterSecureStorage();
 
@@ -46,7 +42,7 @@ class Settings extends ChangeNotifier {
   static const _mcpTokenName = 'mcp_token';
   static const defaultMcpPort = 47610;
 
-  // The first two were there before the others.
+  // Stored names: changing one loses the secret that is stored under it.
   static String _keyName(Provider provider) => provider == Provider.claude
       ? 'anthropic_api_key'
       : '${provider.name}_key';
@@ -90,7 +86,6 @@ class Settings extends ChangeNotifier {
   final _plans = <Provider, PlanTokens>{};
   String? _mcpToken;
 
-  /// Set when secrets cannot be stored. They are never written elsewhere.
   String? secretProblem;
 
   String? get mcpToken => _mcpToken;
@@ -98,19 +93,14 @@ class Settings extends ChangeNotifier {
   String? keyOf(Provider provider) => _keys[provider];
   PlanTokens? planOf(Provider provider) => _plans[provider];
 
-  /// Whether the operator uses a key or a subscription.
   SignInMethod methodOf(Provider provider) => provider.plan == null
       ? SignInMethod.key
       : switch (_preferences.getString('${provider.name}_auth')) {
           'apiKey' => SignInMethod.key,
           'subscription' => SignInMethod.plan,
-          _ =>
-            _plans.containsKey(provider) || !_keys.containsKey(provider)
-                ? SignInMethod.plan
-                : SignInMethod.key,
+          _ => SignInMethod.plan,
         };
 
-  /// Of the operator's own server.
   String? addressOf(Provider provider) =>
       _preferences.getString('${provider.name}_address');
 
@@ -123,7 +113,6 @@ class Settings extends ChangeNotifier {
 
   Iterable<Provider> get connected => Provider.values.where(isConnected);
 
-  /// The one that answers in the chat.
   Provider get provider {
     final chosen = _preferences.getString('provider');
     final connected = this.connected;
@@ -133,7 +122,6 @@ class Settings extends ChangeNotifier {
         Provider.claude;
   }
 
-  /// Whether a message can be sent.
   bool get isAssistantReady =>
       isConnected(provider) && modelOf(provider) != null;
 
@@ -162,7 +150,6 @@ class Settings extends ChangeNotifier {
     if (provider.plan != null) await _writeSecret(_planName(provider), null);
   }
 
-  /// The models that the provider offered when it was last asked.
   List<ModelInfo> modelsOf(Provider provider) => [
     if (provider == Provider.claude)
       for (final MapEntry(:key, :value) in claudeModels.entries)
@@ -170,7 +157,6 @@ class Settings extends ChangeNotifier {
     else
       for (final entry
           in _preferences.getStringList('${provider.name}_models') ?? const [])
-        // Ids have no line breaks.
         switch (entry.split('\n')) {
           [final id, final name] => ModelInfo(id, name),
           final parts => ModelInfo(parts.first, parts.first),
@@ -184,12 +170,9 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Null while the operator has not chosen one, except for Claude.
   ModelInfo? modelOf(Provider provider) {
     final isClaude = provider == Provider.claude;
-    final id =
-        _preferences.getString('${provider.name}_model') ??
-        (isClaude ? _preferences.getString('model') : null);
+    final id = _preferences.getString('${provider.name}_model');
     final models = modelsOf(provider);
     return models.where((model) => model.id == id).firstOrNull ??
         (isClaude
@@ -199,7 +182,6 @@ class Settings extends ChangeNotifier {
             : ModelInfo(id, id));
   }
 
-  /// The model that answers from now on.
   void choose(Provider provider, String model) {
     _preferences
       ..setString('provider', provider.name)
@@ -207,7 +189,6 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stands for this installation where a provider wants to tell them apart.
   String get installation {
     final known = _preferences.getString('installation');
     if (known != null) return known;
@@ -216,7 +197,6 @@ class Settings extends ChangeNotifier {
     return made;
   }
 
-  /// Whether chats are stored on this device.
   bool get keepsChats => _preferences.getBool('keep_chats') ?? true;
 
   set keepsChats(bool keeps) {
@@ -243,8 +223,6 @@ class Settings extends ChangeNotifier {
 
   static const _maxSystems = 4;
 
-  /// What the operator chose from the catalog, the last one first: the id of
-  /// the system and, if it matters, of the desktop.
   List<(String, String?)> get systems => [
     for (final entry in _preferences.getStringList('systems') ?? const [])
       switch (entry.split(' ')) {
@@ -275,8 +253,6 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the assistant may see the screen and use the pointer, in the app
-  /// or as an MCP client.
   bool get screenAccess => _preferences.getBool('screen_access') ?? false;
 
   set screenAccess(bool allowed) {

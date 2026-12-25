@@ -6,9 +6,6 @@ import 'package:http/http.dart' as http;
 import 'model_api.dart';
 import 'plan.dart';
 
-/// Lets the app use a Claude Pro or Max subscription without an API key, the
-/// same way the Claude Code CLI does. Anthropic shows the operator a code to
-/// paste back.
 class ClaudeLogin implements PlanLogin {
   ClaudeLogin(this._client, {Uri? tokenUrl})
     : _tokenUrl =
@@ -91,7 +88,6 @@ class _ClaudeSignIn implements SignIn {
   @override
   Future<String> get arrival => Completer<String>().future;
 
-  /// Takes `code#state`.
   @override
   Future<PlanTokens> complete(String answer) async {
     final [code, ...rest] = answer.trim().split('#');

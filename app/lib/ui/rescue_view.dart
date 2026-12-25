@@ -5,10 +5,8 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The image on the SD card that the PC starts from.
 const _image = 'rescue';
 
-/// Asks first: the dongle leaves the PC and comes back as a boot drive.
 Future<bool> startRescueMode(BuildContext context) async {
   final state = AppScope.read(context);
   final sure = await confirm(
@@ -28,7 +26,6 @@ Future<bool> startRescueMode(BuildContext context) async {
   return done ?? false;
 }
 
-/// How to get the PC to start from the dongle, with the keys for it.
 class RescueView extends StatelessWidget {
   const RescueView({super.key});
 

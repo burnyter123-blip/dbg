@@ -7,26 +7,16 @@ const claudeModels = {
   'claude-haiku-5-5': 'Claude Haiku 5.5',
 };
 
-/// How a request proves who it is: either an API key, or the operator's Claude
-/// subscription over OAuth. The subscription path mirrors the Claude Code CLI.
 abstract interface class ClaudeAuth {
-  /// The headers that carry the identity, read fresh for every attempt so an
-  /// OAuth token can be refreshed first. Throws [AssistantException] when it
-  /// cannot be obtained.
   Future<Map<String, String>> headers();
 
-  /// Beta flags this way of signing in needs, besides the model's own.
   List<String> get betas;
 
-  /// What goes into the request's `system` field. The subscription path has to
-  /// lead with the Claude Code identity, so it turns the prompt into blocks.
   Object buildSystem(String system);
 
-  /// Shown when the server rejects the identity with 401.
   String get rejected;
 }
 
-/// A normal `sk-ant-…` key against api.anthropic.com.
 class ApiKeyAuth implements ClaudeAuth {
   const ApiKeyAuth(this.apiKey);
 
@@ -45,14 +35,11 @@ class ApiKeyAuth implements ClaudeAuth {
   String get rejected => 'The API key was not accepted';
 }
 
-/// The operator's Claude subscription over OAuth. The access token is fetched
-/// through [token], which refreshes it when needed. The request looks like the
-/// Claude Code CLI: a Bearer token, the OAuth beta, and the identity block
-/// first in the system prompt. Anthropic rejects the token otherwise.
+/// Looks like the Claude Code CLI (Bearer token, OAuth beta, identity block
+/// first in the system prompt): Anthropic rejects the token otherwise.
 class SubscriptionAuth implements ClaudeAuth {
   const SubscriptionAuth(this.token);
 
-  /// Returns a valid access token, refreshing it first if it has expired.
   final Future<String> Function() token;
 
   static const beta = 'oauth-2025-04-20';
@@ -78,7 +65,6 @@ class SubscriptionAuth implements ClaudeAuth {
       'The Claude subscription was not accepted. Reconnect it in the settings';
 }
 
-/// The Messages API.
 class ClaudeApi extends ModelApi {
   ClaudeApi({
     required this.auth,
@@ -97,11 +83,8 @@ class ClaudeApi extends ModelApi {
   static const _fallbackBeta = 'server-side-fallback-2026-07-01';
   static const _bindingBeta = 'thinking-binding-controls-2026-08-01';
 
-  /// Set once the API has found that something before the thoughts is not as it
-  /// was, for example because the operator signed in another way.
   bool _dropsThoughts = false;
 
-  /// Whether the API can retry a declined request on another model.
   bool get _hasFallback => model != 'claude-haiku-5-5';
 
   @override
@@ -159,7 +142,6 @@ class ClaudeApi extends ModelApi {
       _ClaudeReader(listener);
 }
 
-/// Puts the streamed pieces of a reply together again.
 class _ClaudeReader implements ReplyReader {
   _ClaudeReader(this._listener);
 

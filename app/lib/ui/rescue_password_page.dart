@@ -12,10 +12,7 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Resets the password of a Windows or Linux account: which system and account,
-/// what will be done, a new password (or, for Windows, clearing it), and only
-/// after a question the reset itself. The assistant never does this and never sees the
-/// new password.
+/// The assistant never does this and never sees the new password.
 class RescuePasswordPage extends StatefulWidget {
   const RescuePasswordPage({super.key});
 
@@ -26,7 +23,6 @@ class RescuePasswordPage extends StatefulWidget {
 class _RescuePasswordPageState extends State<RescuePasswordPage> {
   String? _boot;
 
-  /// What the PC said: the systems and accounts, or the plan for [_account].
   List<RescueRecord>? _records;
   String? _problem;
   int _request = 0;
@@ -328,8 +324,7 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
   }
 }
 
-/// Opens an encrypted disk with its key. The key is in its field until it is
-/// sent, and nowhere else.
+/// The key is in its field until it is sent, and nowhere else.
 Future<bool?> _unlockDialog(BuildContext context, String device) =>
     showDialog<bool>(
       context: context,

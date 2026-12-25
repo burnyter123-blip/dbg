@@ -13,7 +13,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// How far the running action is, in a few words, or null.
 String? runningAction(AppState state) => switch (state.run) {
   final run? when run.isRunning => '${run.action.name}: ${progressOf(run)}',
   _ => null,
@@ -25,7 +24,6 @@ String progressOf(ActionRun run) => run.current?.phase == StepPhase.failed
     ? 'waits for you'
     : 'step ${run.finished + 1} of ${run.steps.length}';
 
-/// Everything that can be run on the PC with one tap.
 class ActionsPage extends StatefulWidget {
   const ActionsPage({super.key});
 
@@ -130,7 +128,6 @@ class _ActionsPageState extends State<ActionsPage> {
     }
   }
 
-  /// Collections often call every file the same, and name its folder.
   static String _nameFor(RemoteFile file) {
     final parts = file.path.split('/');
     final isCommon = RegExp(
@@ -287,7 +284,6 @@ class _ActionsPageState extends State<ActionsPage> {
   }
 }
 
-/// Which files of a repository to add.
 class _FileChoice extends StatefulWidget {
   const _FileChoice(this.files);
 

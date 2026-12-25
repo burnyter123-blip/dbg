@@ -7,7 +7,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The open network shares in [records], and a line that opens another one.
 List<Widget> shareLines(
   List<RescueRecord>? records, {
   required void Function(RescueRecord share) onShare,
@@ -28,7 +27,6 @@ List<Widget> shareLines(
   ),
 ];
 
-/// Signs in to a share on the PC. Gives its address, or null when cancelled.
 Future<String?> openShare(BuildContext context) =>
     showDialog<String>(context: context, builder: (_) => const _ShareDialog());
 

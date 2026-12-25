@@ -13,7 +13,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// A shell that stays open, or single commands.
 class TerminalPage extends StatefulWidget {
   const TerminalPage({super.key});
 
@@ -26,10 +25,8 @@ class _TerminalPageState extends State<TerminalPage> {
 
   bool _keepsShell = true;
 
-  /// Null selects the default shell of the PC.
   String? _shell;
 
-  /// Those of the agent connection with this code. A new one has none of them.
   String? _agentSession;
   _ShellSession? _session;
   final _runs = <_Run>[];
@@ -38,7 +35,6 @@ class _TerminalPageState extends State<TerminalPage> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
 
-  /// The key held for the next letter.
   String? _held;
 
   @override
@@ -112,7 +108,6 @@ class _TerminalPageState extends State<TerminalPage> {
     if (mounted) setState(() => run.output = output.trimRight());
   }
 
-  /// With Ctrl or Alt held, a letter goes to the shell at once.
   late final _heldKeys = TextInputFormatter.withFunction((before, after) {
     final held = _held;
     final position = after.selection.baseOffset;
@@ -190,7 +185,6 @@ class _TerminalPageState extends State<TerminalPage> {
 
   void _setMode(bool keepsShell) => setState(() => _keepsShell = keepsShell);
 
-  /// On phones. The bar has the same on computers.
   Future<void> _openOptions(AgentInfo agent) => showSheet<void>(
     context,
     title: 'Terminal',
@@ -279,8 +273,6 @@ class _TerminalPageState extends State<TerminalPage> {
       );
     }
     return LayoutBuilder(
-      // Reversed: the last line stays visible when an on-screen keyboard opens.
-      // Short output still starts at the top.
       builder: (context, size) => SingleChildScrollView(
         controller: _scroll,
         reverse: true,
@@ -301,7 +293,6 @@ class _TerminalPageState extends State<TerminalPage> {
     multiLine: true,
   );
 
-  /// Prompts are quieter than commands and their output.
   static TextSpan _colored(BuildContext context, _ShellSession session) {
     final text = session.output;
     final quiet = TextStyle(color: context.palette.faint);
@@ -333,7 +324,6 @@ class _TerminalPageState extends State<TerminalPage> {
           child: ListView.separated(
             physics: onlyWhenLonger,
             reverse: true,
-            // Few commands start at the top.
             shrinkWrap: true,
             padding:
                 context.edges() +
@@ -379,7 +369,6 @@ class _TerminalPageState extends State<TerminalPage> {
       ),
     );
     if (!_keepsShell) return composer;
-    // In landscape, an on-screen keyboard leaves room for little else.
     final hasKeys =
         MediaQuery.sizeOf(context).height -
             View.of(context).viewInsets.bottom /
@@ -456,7 +445,6 @@ class _TerminalPageState extends State<TerminalPage> {
       _input.selection.isValid && !_input.selection.isCollapsed;
 }
 
-/// A shell on the PC and everything it has written.
 class _ShellSession extends ChangeNotifier {
   _ShellSession(this._backend);
 

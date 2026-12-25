@@ -7,7 +7,6 @@ import 'scope.dart';
 import 'start_page.dart';
 import 'theme.dart';
 
-/// Where the operator begins, which depends on how far the connection is.
 class FirstPage extends StatelessWidget {
   const FirstPage({super.key, required this.isVisible});
 

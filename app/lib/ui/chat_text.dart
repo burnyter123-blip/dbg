@@ -5,8 +5,6 @@ import 'icons.dart';
 import 'scope.dart';
 import 'theme.dart';
 
-/// What a model wrote. Models are asked for plain text, but most of them use
-/// some Markdown anyway: code, bold words, headings and lists.
 class ChatText extends StatelessWidget {
   const ChatText(this.text, {super.key});
 
@@ -40,7 +38,6 @@ class ChatText extends StatelessWidget {
         lines.add(line);
       }
     }
-    // The end of a block that is still being written.
     close();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
