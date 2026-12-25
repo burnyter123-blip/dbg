@@ -26,7 +26,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/actions/
     - assets/fonts/Geist-LICENSE.txt
     - assets/fonts/Lucide-LICENSE.txt
     - assets/fonts/Logos-LICENSE.txt

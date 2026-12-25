@@ -16,7 +16,9 @@ The page “Actions” shows all actions, grouped by category.
 
 Open an action to see every step before you run it. “Run” starts it. A step that fails waits for you: “Try again” or “Skip”.
 
-## Included
+## The actions of rdbg
+
+The app comes without actions. rdbg offers these as a [source](#sources):
 
 | Action | Category | System |
 |---|---|---|
@@ -31,9 +33,11 @@ Open an action to see every step before you run it. “Run” starts it. A step 
 | Repair Windows files | Repair | Windows |
 | Show the network addresses | Network | Windows |
 
-Their files are in <Source path="app/assets/actions" />. They are good examples to start from.
+Their files are in <Source path="actions" />. They are good examples to start from.
 
-You cannot change an included action. Choose “Copy to change” in its menu “More”. The copy is your own.
+To get them, choose “Add the actions of rdbg”. The app offers this while the list of actions is empty, and on the page “Sources” until you have added them. It looks at the source and tells you how many actions it found. Nothing is added before you choose “Add”.
+
+After that they are a source like any other. They change only when you choose “Check for changes”, and “Copy to change” in the menu “More” makes a copy of your own.
 
 ## Add your own
 

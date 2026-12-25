@@ -320,15 +320,10 @@ class PcAction {
     this.needsAdmin = false,
     this.inputs = const [],
     this.author,
-    this.isBuiltIn = false,
     required this.source,
   });
 
-  factory PcAction.parse(
-    String source, {
-    required String id,
-    bool isBuiltIn = false,
-  }) {
+  factory PcAction.parse(String source, {required String id}) {
     final Object? document;
     try {
       document = loadYaml(source);
@@ -383,7 +378,6 @@ class PcAction {
       needsAdmin: fields.flag('admin'),
       inputs: inputs,
       steps: steps,
-      isBuiltIn: isBuiltIn,
       source: source,
     );
   }
@@ -401,7 +395,6 @@ class PcAction {
   final List<ActionInput> inputs;
   final List<ActionStep> steps;
   final String? author;
-  final bool isBuiltIn;
 
   final String source;
 

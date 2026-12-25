@@ -89,9 +89,7 @@ class _Preparation extends StatefulWidget {
 
 class _PreparationState extends State<_Preparation> {
   late final _answers = Answers(widget.action.inputs, const {});
-  late final _risks = widget.action.isBuiltIn
-      ? const <String>[]
-      : risksOf(widget.action);
+  late final _risks = risksOf(widget.action);
   late final _answered = _usesOfAnswers(widget.action);
 
   @override
@@ -120,7 +118,7 @@ class _PreparationState extends State<_Preparation> {
       button,
       title: action.name,
       entries: [
-        if (action.isBuiltIn || state.actions.originOf(action) != null)
+        if (state.actions.originOf(action) != null)
           MenuEntry('Copy to change', () {
             final copy = state.actions.save(action.source);
             state.showAction(copy);

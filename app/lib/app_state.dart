@@ -140,7 +140,7 @@ class AppState extends ChangeNotifier {
   Future<void> _loadFiles() async {
     final data = await platform.dataDirectory();
     unawaited(chats.load(Directory('${data.path}/chats')));
-    await actions.load(
+    actions.load(
       Directory('${data.path}/actions'),
       Directory('${data.path}/sources'),
     );

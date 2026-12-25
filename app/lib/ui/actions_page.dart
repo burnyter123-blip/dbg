@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../actions/action.dart';
+import '../actions/official.dart';
 import '../actions/remote.dart';
 import '../actions/runner.dart';
 import '../app_state.dart';
@@ -113,6 +114,14 @@ class _ActionsPageState extends State<ActionsPage> {
         await _addFolder(folder);
       case null:
     }
+  }
+
+  Future<void> _addOfficial() async {
+    final library = AppScope.read(context).actions;
+    final folder = await _busily(() => library.lookAtSource(officialActions));
+    if (folder == null || !mounted) return;
+    if (!await confirmOfficialActions(context, folder) || !mounted) return;
+    await _busily(() => addSource(context, folder));
   }
 
   Future<T?> _busily<T>(Future<T> Function() work) async {
@@ -382,7 +391,21 @@ class _ActionsPageState extends State<ActionsPage> {
             ],
           if (categories.isEmpty)
             for (final action in found) _line(action, origins[action], system),
-          if (found.isEmpty && (words.isNotEmpty || chosen != null))
+          if (all.isEmpty && library.broken.isEmpty) ...[
+            Inset(
+              top: 28,
+              bottom: 18,
+              child: Text(
+                'No actions yet. Add one, or begin with the ones of rdbg.',
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium!.copyWith(
+                  color: context.palette.mute,
+                ),
+              ),
+            ),
+            if (!library.hasOfficialActions)
+              OfficialActions(onAdd: _isBusy ? null : _addOfficial),
+          ] else if (found.isEmpty && (words.isNotEmpty || chosen != null))
             Inset(
               top: 28,
               child: Text(

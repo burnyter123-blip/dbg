@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../actions/action.dart';
+import '../actions/official.dart';
 import '../actions/remote.dart';
 import '../actions/sources.dart';
 import 'format.dart';
@@ -28,6 +29,42 @@ Future<void> addSource(BuildContext context, RemoteFolder folder) async {
   );
 }
 
+Future<bool> confirmOfficialActions(
+  BuildContext context,
+  RemoteFolder folder,
+) async {
+  final count = folder.actions.length;
+  return count == 0 ||
+      await confirm(
+        context,
+        title: 'Add the actions of rdbg?',
+        text:
+            '${countOfActions(count)} from ${folder.url} become a source. '
+            'They change only when you check for changes.',
+        action: 'Add',
+      );
+}
+
+class OfficialActions extends StatelessWidget {
+  const OfficialActions({super.key, required this.onAdd});
+
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final address = Uri.parse(officialActions);
+    return LineButton(
+      icon: Lucide.packagePlus,
+      title: 'Add the actions of rdbg',
+      subtitle:
+          'From ${address.host}/${address.pathSegments.take(2).join('/')}, '
+          'where rdbg is made. Nothing is downloaded before you choose this.',
+      wraps: true,
+      onTap: onAdd,
+    );
+  }
+}
+
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key});
 
@@ -39,12 +76,13 @@ class _SourcesPageState extends State<SourcesPage> {
   static const _adding = '';
   String? _busy;
 
-  Future<void> _work(String name, Future<void> Function() work) async {
+  Future<T?> _work<T>(String name, Future<T> Function() work) async {
     setState(() => _busy = name);
     try {
-      await work();
+      return await work();
     } on ActionFormatException catch (problem) {
       if (mounted) showMessage(context, problem.message);
+      return null;
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -67,6 +105,17 @@ class _SourcesPageState extends State<SourcesPage> {
       final folder = await library.lookAtSource(link);
       if (mounted) await addSource(context, folder);
     });
+  }
+
+  Future<void> _addOfficial() async {
+    final library = AppScope.read(context).actions;
+    final folder = await _work(
+      _adding,
+      () => library.lookAtSource(officialActions),
+    );
+    if (folder == null || !mounted) return;
+    if (!await confirmOfficialActions(context, folder) || !mounted) return;
+    await _work(_adding, () => addSource(context, folder));
   }
 
   Future<void> _check(ActionSource source) => _work(source.id, () async {
@@ -103,7 +152,11 @@ class _SourcesPageState extends State<SourcesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sources = AppScope.of(context).actions.sources;
+    final library = AppScope.of(context).actions;
+    final sources = library.sources;
+    final official = library.hasOfficialActions
+        ? null
+        : OfficialActions(onAdd: _busy == null ? _addOfficial : null);
     final isAdding = _busy == _adding;
     return PageFrame(
       page: AppPage.sources,
@@ -139,12 +192,13 @@ class _SourcesPageState extends State<SourcesPage> {
         ),
       ],
       child: sources.isEmpty
-          ? const Missing(
+          ? Missing(
               title: 'No sources yet',
               text:
                   'A source is a repository or a web folder with actions, for '
                   'example one that your team shares. Its actions appear in '
                   'the list, and they change only when you check for changes.',
+              actions: [?official],
             )
           : PageScroll(
               children: [
@@ -156,6 +210,7 @@ class _SourcesPageState extends State<SourcesPage> {
                     onCheck: _busy == null ? () => _check(source) : null,
                     onRemove: _busy == null ? () => _remove(source) : null,
                   ),
+                if (official != null) ...[const SizedBox(height: 36), official],
               ],
             ),
     );

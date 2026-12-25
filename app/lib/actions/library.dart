@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'action.dart';
 import 'ducky.dart';
+import 'official.dart';
 import 'remote.dart';
 import 'sources.dart';
 
@@ -16,27 +16,14 @@ class ActionLibrary extends ChangeNotifier {
   final ActionRemote remote;
   Directory? _directory;
   Directory? _sources;
-  List<PcAction> builtIn = const [];
   List<PcAction> own = const [];
   List<ActionSource> sources = const [];
 
   Map<String, String> broken = const {};
 
-  static const _assets = 'assets/actions/';
-
-  Future<void> load(Directory directory, Directory sources) async {
+  void load(Directory directory, Directory sources) {
     _directory = directory;
     _sources = sources;
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    builtIn = [
-      for (final path in manifest.listAssets())
-        if (path.startsWith(_assets))
-          PcAction.parse(
-            await rootBundle.loadString(path),
-            id: 'app/${_withoutEnding(path)}',
-            isBuiltIn: true,
-          ),
-    ]..sort(_byName);
     _readSources();
     _readOwn();
   }
@@ -72,7 +59,6 @@ class ActionLibrary extends ChangeNotifier {
   Iterable<PcAction> get all => [
     ...own,
     for (final source in sources) ...source.actions,
-    ...builtIn,
   ];
 
   PcAction? find(String id) =>
@@ -145,6 +131,9 @@ class ActionLibrary extends ChangeNotifier {
   ActionSource? originOf(PcAction action) =>
       sources.where((source) => source.holds(action)).firstOrNull;
 
+  bool get hasOfficialActions =>
+      sources.any((source) => source.url == officialActions);
+
   void _readSources() {
     final directory = _sources!;
     final found = <ActionSource>[];
@@ -176,7 +165,12 @@ class ActionLibrary extends ChangeNotifier {
         'on GitHub, GitLab or Forgejo, or a web folder with an index.yaml.',
       );
     }
-    return place;
+    if (link != officialActions) return place;
+    return RemoteFolder(
+      name: officialName,
+      url: place.url,
+      files: place.files,
+    );
   }
 
   Future<ActionSource> addSource(RemoteFolder folder) async {
