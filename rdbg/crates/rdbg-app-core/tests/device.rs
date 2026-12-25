@@ -470,3 +470,62 @@ async fn a_console_gets_the_password_and_nobody_else_sees_it() {
     assert!(seen.contains("console_sign_in") && seen.contains("maria"), "{seen}");
     assert!(!seen.contains("Hunter"), "{seen}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unlocking_and_resetting_a_password_keep_the_secrets_hidden() {
+    const KEY: &str = "Zebra77-Giraffe-Wobble";
+    const NEW: &str = "Qux! 2026 Flummox \"x\"";
+    let rig = rig(246, None);
+    rig.start_agent().await;
+    let from = rig.position();
+    rig.ok("set_msc_image", json!({"image": "rescue"})).await;
+    rig.event(from, |e| e["event"] == "agent" && e["agent"]["name"] == "rescue").await;
+
+    // A wrong key does not open it; the right one reveals the Windows on it.
+    let unlock = |key: &'static str| {
+        rig.core.request("unlock_volume", json!({"device": "/dev/sda1", "key": key}))
+    };
+    let mut refusals = vec![unlock("wrong").await.unwrap_err()];
+    assert!(refusals[0].contains("did not fit"), "{refusals:?}");
+    unlock(KEY).await.unwrap();
+    let found = rig.ok("run_command", json!({"command": "rescue-passwd find"})).await;
+    assert!(found.contains("mapper/rescue-sda1") && found.contains("Felix"), "{found}");
+
+    // Neither is reachable as a tool, and the plan changes nothing.
+    assert!(rig.call("reset_password", json!({"system": "/dev/nvme0n1p3", "account": "anna", "password": "p"})).await.is_err());
+    assert!(rig.call("unlock_volume", json!({"device": "/dev/sda1", "key": "x"})).await.is_err());
+    let plan = rig.ok("run_command", json!({"command": "rescue-passwd plan /dev/nvme0n1p2 Administrator"})).await;
+    assert!(plan.contains("kind\twindows") && plan.contains("account.microsoft.com"), "{plan}");
+
+    // Linux: a new password; Windows: cleared with no password.
+    let reset = |system: &'static str, account: &'static str, password: &'static str| {
+        rig.core.request("reset_password", json!({"system": system, "account": account, "password": password}))
+    };
+    refusals.push(reset("/dev/nvme0n1p3", "anna", "two\nlines").await.unwrap_err());
+    reset("/dev/nvme0n1p3", "anna", NEW).await.unwrap();
+    let done = rig.ok("run_command", json!({"command": "sleep 2; timeout 1 rescue-job follow password"})).await;
+    assert!(done.contains("ready") && done.contains("is set"), "{done}");
+    reset("/dev/nvme0n1p2", "Administrator", "").await.unwrap();
+
+    // Nothing of the key or the new password was left on the PC.
+    let kept = "grep -rl -e Zebra -e Giraffe -e Wobble -e Qux -e Flummox \"$(dirname \"$(command -v rescue)\")\" 2>/dev/null; echo end";
+    let left = rig.ok("run_command", json!({"command": kept})).await;
+    assert!(
+        !left.lines().any(|line| line.starts_with('/')),
+        "a secret stayed on the PC: {left}"
+    );
+
+    // No event carries a secret.
+    let events = rig.events.lock().unwrap();
+    let events: Vec<_> = events.iter().filter(|e| !e.to_string().contains("grep -r")).collect();
+    let seen = format!("{events:?} {refusals:?}");
+    assert!(seen.contains("reset_password") && seen.contains("Administrator"), "{seen}");
+    assert!(
+        !seen.contains("Zebra")
+            && !seen.contains("Giraffe")
+            && !seen.contains("Wobble")
+            && !seen.contains("Qux")
+            && !seen.contains("Flummox"),
+        "{seen}"
+    );
+}

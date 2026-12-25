@@ -164,12 +164,13 @@ static char **command_of(const struct module *module, char **arguments, int coun
 {
     const struct {
         const char *kind, *program, *word;
-    } tools[] = {{"files", "rescue-files", "copy"}, {"repair", "rescue-repair", "run"}, {"clone", "rescue-clone", "run"}};
+    } tools[] = {{"files", "rescue-files", "copy"}, {"repair", "rescue-repair", "run"}, {"clone", "rescue-clone", "run"},
+                 {"password", "rescue-passwd", "run"}};
     char **command = calloc(count + 4, sizeof(*command));
     bool check = is_check(module);
     command[0] = "rescue";
     command[1] = "fields";
-    for (int i = 0; i < 3; i++) {
+    for (size_t i = 0; i < sizeof(tools) / sizeof(*tools); i++) {
         if (!strcmp(module->kind, tools[i].kind)) {
             command[0] = (char *)tools[i].program;
             command[1] = (char *)tools[i].word;
@@ -189,6 +190,9 @@ static const char *wrong_arguments(const struct module *module, char **arguments
     }
     if (!strcmp(module->kind, "clone")) {
         return count < 3 ? "Say what to clone: SOURCE TARGET AGREED [OPTION...]. rescue-clone plan tells what AGREED is." : NULL;
+    }
+    if (!strcmp(module->kind, "password")) {
+        return count < 3 || strncmp(arguments[0], "/dev/", 5) ? "Say whose password to reset: SYSTEM ACCOUNT PIPE." : NULL;
     }
     bool files = !strcmp(module->kind, "files");
     if ((files ? count < 3 : count != 1) || strncmp(arguments[0], "/dev/", 5)) {
@@ -263,7 +267,9 @@ static int run(const struct module *module, char **arguments, int count)
     read_state(module->name, &state);
     int output = open(output_place(module->name, state.run), O_WRONLY | O_APPEND | O_CLOEXEC);
     int process = run_tool(command_of(module, arguments, count), output);
-    int status = wait_for(process, strcmp(module->kind, "repair") != 0, &stopped);
+    // A repair and a password reset must not be stopped in the middle of a write.
+    bool may_stop = strcmp(module->kind, "repair") && strcmp(module->kind, "password");
+    int status = wait_for(process, may_stop, &stopped);
     bool good = status == 0 && fstat(output, &written) == 0 && written.st_size > 0;
     /* A copy says itself how far it came; a clone ends well only if all is there. */
     bool complete = good && !strcmp(module->kind, "clone");

@@ -18,6 +18,7 @@ import 'navigation.dart';
 import 'rescue_check_page.dart';
 import 'rescue_clone_page.dart';
 import 'rescue_files_page.dart';
+import 'rescue_password_page.dart';
 import 'rescue_repair_page.dart';
 import 'scope.dart';
 import 'screen_page.dart';
@@ -260,6 +261,7 @@ class _ShellState extends State<Shell>
     AppPage.rescueFiles => const RescueFilesPage(),
     AppPage.rescueClone => const RescueClonePage(),
     AppPage.rescueRepair => const RescueRepairPage(),
+    AppPage.rescuePassword => const RescuePasswordPage(),
   };
 
   Widget _claude() => ClaudePage(key: _claudeKey, message: _message);

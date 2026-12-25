@@ -52,10 +52,12 @@ enum RescueKind {
   page,
   files,
   clone,
-  repair;
+  repair,
+  password;
 
   /// They write to a disk, so the PC runs only one of them at a time.
-  bool get writes => this == files || this == clone || this == repair;
+  bool get writes =>
+      this == files || this == clone || this == repair || this == password;
 }
 
 /// A tool that the rescue system offers, as it describes itself.
@@ -495,6 +497,21 @@ class Rescue extends ChangeNotifier {
       _backend.call('share_open', {
         'address': address,
         'user': user,
+        'password': password,
+      });
+
+  /// Opens an encrypted disk on the PC with the owner's [key], so its accounts
+  /// and files appear. [key] is in no command, and neither the activity nor
+  /// Claude see it.
+  Future<void> unlockVolume(String device, String key) =>
+      _backend.call('unlock_volume', {'device': device, 'key': key});
+
+  /// Starts the password reset. [password] is in no command, and neither the
+  /// activity nor Claude see it. The job then shows like any other.
+  Future<void> resetPassword(String system, String account, String password) =>
+      _backend.call('reset_password', {
+        'system': system,
+        'account': account,
         'password': password,
       });
 

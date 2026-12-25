@@ -157,7 +157,7 @@ void close_displays(void);
 bool displays_move(void);
 
 /* pages.c */
-enum page { PAGE_START, PAGE_CHECK, PAGE_FILES, PAGE_CLONE, PAGE_REPAIR, PAGE_ACTIVITY };
+enum page { PAGE_START, PAGE_CHECK, PAGE_FILES, PAGE_CLONE, PAGE_REPAIR, PAGE_PASSWORD, PAGE_ACTIVITY };
 void disks_changed(void);
 void network_changed(void);
 void draw_everything(bool with_logo);
@@ -229,6 +229,12 @@ void draw_repair(void);
 bool repair_back(void);
 void repair_ended(void);
 bool repair_runs(void);
+
+void open_passwd(void);
+void draw_passwd(void);
+bool passwd_back(void);
+bool passwd_runs(void);
+void passwd_ended(void);
 
 /* agent.c: what the agent does, from its log. */
 enum link { LINK_NONE, LINK_WAITS, LINK_CONNECTED };

@@ -63,6 +63,8 @@ From 90 the number is green, up to 50 it is red. What was not checked is grey an
 
 **Repair Linux** installs the boot loader of a Linux again if the PC does not start it any more. It works with Debian, Ubuntu, Fedora, Arch, openSUSE and systems made from them, if they use GRUB. It first shows what it will do and asks you. If the disk is failing, copy the files first. With UEFI, Fedora may need a network cable.
 
+**Reset password** sets a new password for a Windows or Linux account when nobody can sign in any more. It finds the accounts by itself, you choose one, and you type the new password (on Windows it clears the password instead). See [Reset a password](#reset-a-password).
+
 Encrypted volumes are shown as locked. Their files cannot be read here.
 
 Alt+F2 opens the checks as a text menu, Alt+F3 a command line, and Alt+F1 goes back.
@@ -94,6 +96,27 @@ What you should know:
 
 We have tested this in virtual machines, with a disk laid out like that of Windows and with Debian and Fedora, which start from the clone with UEFI and with BIOS. We have not tested the start of a cloned Windows.
 
+## Reset a password
+
+Use this when someone has forgotten the password of their own PC and cannot sign in. The technician is at the PC, and the owner may have it serviced. It writes to the disk, so it shows what it will do and asks first.
+
+1. Choose “Reset password”. It lists every Windows and Linux on a readable disk, with their accounts.
+2. Choose the account.
+3. On **Linux**, type the new password twice and choose “Reset password”. The account is set to this password, and unlocked if it was locked.
+4. On **Windows**, choose “Clear password”. Windows does not let a password be set from outside in a way that holds, so the tool clears it instead: start Windows, sign in with no password, and set a new one there.
+
+What you should know:
+
+- **Windows forgets its secrets.** When a Windows password is cleared, files encrypted by Windows (EFS) and saved secrets become unreadable: Credential Manager, saved Wi-Fi and browser passwords, and anything kept with DPAPI. The rest of the files are untouched.
+- **Microsoft accounts are different.** If the account signs in online with a Microsoft account, clearing the local password may not let it in. Reset that at [account.microsoft.com](https://account.microsoft.com). A local account is reset here.
+- **Linux home folders.** If the home folder is encrypted with the login password (ecryptfs), it can no longer be opened after a reset. Full-disk encryption (LUKS) is not affected; it has its own key.
+- **Windows must be shut down properly.** If it is asleep or was switched off hard, the tool changes nothing and asks you to start Windows and shut it down with Restart first.
+- **Claude never does this.** Resetting a password is only for the technician, in the app or on the screen. Claude can see the accounts but cannot set a password, and never sees the one you type.
+
+### Unlock an encrypted disk
+
+An encrypted disk (BitLocker, LUKS or FileVault) shows up as locked, and its accounts and files stay hidden until you open it with its key. In Reset password (and the key also helps Rescue files and Clone disk see the disk), choose “Unlock an encrypted disk” and type the key: a BitLocker recovery key or password, a LUKS passphrase, or a FileVault password. Nothing is cracked — you need the real key, which is why it is proof that you may open the disk. Once open, the accounts on it appear. The disk stays open until the PC restarts.
+
 ## Network shares
 
 Rescue files and Clone disk can use a shared folder of another PC or a NAS. Choose “Network share” and write its address as `//server/share`. For NFS, write `server:/folder`. If it needs a name and a password, enter those of the share.
@@ -102,7 +125,7 @@ The share stays open until the PC restarts. You can open it on the PC or in the 
 
 ## In the app
 
-The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Rescue files, Clone disk and Repair Linux are under “Rescue”: on Linux in the list on the left, on Android on the first page.
+The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Rescue files, Clone disk, Repair Linux and Reset password are under “Rescue”: on Linux in the list on the left, on Android on the first page.
 
 You can start something in the app and watch it on the PC, or the other way round. A copy or a clone goes on when the app loses the connection, and the app shows it again when it is back.
 

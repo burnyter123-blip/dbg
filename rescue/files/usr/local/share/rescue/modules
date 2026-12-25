@@ -18,3 +18,4 @@ crashes	page	Windows crashes	Why did Windows crash	grid2x2	open	Look again	Readi
 files	files	Rescue files	Rescue files	folder	ask	Copy	Copying		Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read.
 clone	clone	Clone disk	Clone a disk	copy	ask	Clone	Cloning		Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read.
 repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again. It writes to the disk of this PC, and it asks first.
+password	password	Reset password	Reset a Windows or Linux password	lock	ask	Reset	Resetting		Sets a new password for an account on this PC. The system must be readable; open an encrypted disk with its key first. It writes to the disk, and it asks first.

@@ -302,6 +302,7 @@ static void run(void)
             files_ended();
             clone_ended();
             repair_ended();
+            passwd_ended();
             changed = true;
         }
         follow_jobs();

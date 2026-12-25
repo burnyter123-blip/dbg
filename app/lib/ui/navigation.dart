@@ -37,6 +37,7 @@ enum AppPage {
   rescueFiles('Rescue files', Lucide.folder),
   rescueClone('Clone disk', Lucide.copy),
   rescueRepair('Repair Linux', Lucide.lifeBuoy),
+  rescuePassword('Reset password', Lucide.lock),
   settings('Settings', Lucide.settings);
 
   const AppPage(this.title, this.icon);
@@ -50,7 +51,13 @@ enum AppPage {
   static const inner = {action, editor, start, systems, console, ...rescue};
 
   /// They come from the rescue system, which names them.
-  static const rescue = {rescueCheck, rescueFiles, rescueClone, rescueRepair};
+  static const rescue = {
+    rescueCheck,
+    rescueFiles,
+    rescueClone,
+    rescueRepair,
+    rescuePassword,
+  };
 
   /// Otherwise the page only says what is missing.
   bool isUsefulIn(AppState state) => switch (this) {

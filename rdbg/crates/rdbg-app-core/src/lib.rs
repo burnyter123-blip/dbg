@@ -253,6 +253,8 @@ impl Core {
                 self.console_request(method, &params).await
             }
             "share_open" => self.open_share(&params).await,
+            "unlock_volume" => self.unlock_volume(&params).await,
+            "reset_password" => self.reset_password(&params).await,
             // The keystrokes of an action of the operator.
             "type_steps" => {
                 let work = self.type_steps(&params["steps"]);

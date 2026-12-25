@@ -14,6 +14,7 @@ IconData rescueIcon(RescueModule module) => switch (module.icon) {
   'copy' => Lucide.copy,
   'grid2x2' => Lucide.grid2x2,
   'life-buoy' => Lucide.lifeBuoy,
+  'lock' => Lucide.lock,
   _ => Lucide.listChecks,
 };
 
@@ -41,6 +42,7 @@ extension RescuePages on RescueModule {
     RescueKind.files => AppPage.rescueFiles,
     RescueKind.clone => AppPage.rescueClone,
     RescueKind.repair => AppPage.rescueRepair,
+    RescueKind.password => AppPage.rescuePassword,
   };
 
   /// Whether [shown] is the page of this module.

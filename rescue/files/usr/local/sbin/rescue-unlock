@@ -1,0 +1,112 @@
+#!/bin/bash
+# Opens an encrypted volume with the key its owner provides, so the other tools
+# of the rescue system can read it: Reset password, Rescue files and Clone disk.
+# It never guesses or searches for a key; without the right one it does nothing.
+#
+# The key comes only through a pipe that "rescue-share key" makes, so it is in no
+# command line, no file and no log. BitLocker, LUKS and FileVault are known.
+. /usr/local/lib/rescue.sh
+
+RESCUE_FIELDS=1
+
+refuse() { tell error "$1"; exit 1; }
+
+usage() {
+    cat <<'END'
+rescue-unlock list                    the encrypted volumes and whether they are open
+rescue-unlock open DEVICE PIPE        opens DEVICE with the key from a pipe of "rescue-share key"
+rescue-unlock close DEVICE
+    The key is a BitLocker recovery key or password, a LUKS passphrase, or a
+    FileVault password. It is never an argument; it comes through the pipe.
+END
+}
+
+name_of() {
+    label=$(lsblk -dno LABEL "$1" 2>/dev/null | tr -d '[:cntrl:]')
+    echo "${label:-${1##*/}}"
+}
+mapper_of() { echo "rescue-${1##*/}"; }
+
+# The kind of lock on a volume, for cryptsetup, or nothing.
+kind_of() {
+    case $(lsblk -dno FSTYPE "$1" 2>/dev/null) in
+        BitLocker) echo bitlk ;;
+        crypto_LUKS) echo luks ;;
+        *)
+            # FileVault has no own file system type; cryptsetup can tell.
+            cryptsetup bitlkDump "$1" >/dev/null 2>&1 && { echo bitlk; return; }
+            cryptsetup isLuks "$1" 2>/dev/null && { echo luks; return; }
+            cryptsetup fvault2Dump "$1" >/dev/null 2>&1 && echo fvault2
+            ;;
+    esac
+}
+
+kind_words() {
+    case $1 in
+        bitlk) echo BitLocker ;;
+        luks) echo LUKS ;;
+        fvault2) echo FileVault ;;
+    esac
+}
+
+# The file system that showed up once a volume was opened.
+opened_system() {
+    sys=$(lsblk -dno FSTYPE "$1" 2>/dev/null)
+    echo "$(system_name "${sys:--}")"
+}
+
+list_locked() {
+    volumes | while IFS=$'\t' read -r device number size system label state; do
+        [ "$state" = locked ] || continue
+        mapper=/dev/mapper/$(mapper_of "$device")
+        if [ -b "$mapper" ]; then
+            tell open "$device" "$mapper" "$(name_of "$device")" "$(opened_system "$mapper"), disk $number, $size"
+        else
+            tell locked "$device" "$(name_of "$device")" "$(system_name "$system")" "disk $number, $size"
+        fi
+    done
+}
+
+# What cryptsetup complained about, in words that help.
+unlock_error() {
+    case $(cat /run/rescue/unlock-error 2>/dev/null) in
+        *"No key available"* | *"not permitted"* | *"keyslot"* | *"Keyslot"* | *"wrong"* | *"passphrase"* | *"password"* | *"recovery"*)
+            echo "The key did not fit this volume. Check it and try again. A BitLocker recovery key is the 48 numbers from the Microsoft account or the printout." ;;
+        *"Device"*"busy"* | *"in use"*) echo "The volume is in use. Close it everywhere first." ;;
+        *) echo "The volume could not be opened. It may be damaged, or its kind is not supported." ;;
+    esac
+}
+
+open_locked() {
+    device=$1 pipe=$2
+    [ -b "$device" ] || refuse "The volume is gone. Plug it in and look again."
+    mapper=$(mapper_of "$device")
+    if [ -b "/dev/mapper/$mapper" ]; then
+        tell open "$device" "/dev/mapper/$mapper" "$(name_of "$device")" "$(opened_system "/dev/mapper/$mapper")"
+        return
+    fi
+    kind=$(kind_of "$device")
+    [ -n "$kind" ] || refuse "This volume is not encrypted with BitLocker, LUKS or FileVault, or it is already open."
+    read_secret key "$pipe" || refuse "The key did not arrive. Try it again."
+    [ -n "$key" ] || refuse "No key was given. Type the key of the volume."
+    mkdir -p /run/rescue
+    printf '%s' "$key" | cryptsetup "${kind}Open" --key-file=- "$device" "$mapper" 2>/run/rescue/unlock-error ||
+        refuse "$(unlock_error)"
+    udevadm settle -t 10
+    tell open "$device" "/dev/mapper/$mapper" "$(name_of "$device")" "$(opened_system "/dev/mapper/$mapper")"
+}
+
+close_locked() {
+    mapper=$(mapper_of "$1")
+    [ -b "/dev/mapper/$mapper" ] || return 0
+    lsblk -nro MOUNTPOINT "/dev/mapper/$mapper" | grep -q . && refuse "The volume is in use. Close its files or stop the copy first."
+    cryptsetup close "$mapper" 2>/dev/null || refuse "The volume could not be closed. It is still in use."
+}
+
+mkdir -p /run/rescue
+case ${1-} in
+    list) list_locked ;;
+    open) shift; [ $# -ge 2 ] || { usage; exit 1; }; open_locked "$1" "$2" ;;
+    close) [ -n "${2-}" ] || { usage; exit 1; }; close_locked "$2" ;;
+    *) usage ;;
+esac

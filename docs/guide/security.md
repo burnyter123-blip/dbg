@@ -59,6 +59,16 @@ In the [rescue system](/guide/rescue#network-shares) you can open a network shar
 - The app does not keep it. Android takes no screenshots while you enter it.
 - Claude and Claude Code cannot see it. But an open share is open for everything that runs in the rescue system, so Claude can read and write files there until the PC restarts or you close it with `rescue-share close`.
 
+## Resetting a password, and the key of an encrypted disk
+
+In the [rescue system](/guide/rescue#reset-a-password) you can set a new password for a Windows or Linux account, and open an encrypted disk (BitLocker, LUKS or FileVault) with its key. Both are only for the technician at the PC, who may service it.
+
+- The new password and the disk key travel like a share password: through both layers of encryption, then a pipe on the PC that only root can read and that is removed at once. Neither is ever a command-line argument, and neither is in a file, a log, the list of activities or the window of the agent.
+- The app does not keep them, and Android takes no screenshots while you enter them.
+- **Claude and Claude Code cannot reset a password and cannot open a disk, and they never see the new password or the key.** Claude can list the accounts and locked disks, and once you have opened a disk it can read it like any other, but it cannot set a password or unlock anything itself.
+- Nothing is cracked: opening an encrypted disk needs the real key. The rescue system never bypasses encryption.
+- A password reset is overt. It writes to the disk, shows on the screen and in the activity list, and does not hide that it happened or change any timestamps.
+
 ## What is stored
 
 | Where | What |

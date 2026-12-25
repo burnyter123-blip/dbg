@@ -248,7 +248,7 @@ static void open_place(int place)
 static enum page page_of(const struct module *module)
 {
     return is_check(module) ? PAGE_CHECK : !strcmp(module->kind, "files") ? PAGE_FILES :
-        !strcmp(module->kind, "clone") ? PAGE_CLONE : PAGE_REPAIR;
+        !strcmp(module->kind, "clone") ? PAGE_CLONE : !strcmp(module->kind, "repair") ? PAGE_REPAIR : PAGE_PASSWORD;
 }
 
 static void open_module(int number)
@@ -386,7 +386,7 @@ static const struct module *running_instead(void)
 static void draw_page(void)
 {
     clip(view.top, view.bottom);
-    const struct module *other = page_now == PAGE_FILES || page_now == PAGE_CLONE || page_now == PAGE_REPAIR ? running_instead() : NULL;
+    const struct module *other = page_now == PAGE_FILES || page_now == PAGE_CLONE || page_now == PAGE_REPAIR || page_now == PAGE_PASSWORD ? running_instead() : NULL;
     if (other) {
         char words[200];
         snprintf(words, sizeof(words), "%s is running. Wait for its end.", other->words);
@@ -401,6 +401,7 @@ static void draw_page(void)
     case PAGE_FILES: draw_files(); break;
     case PAGE_CLONE: draw_clone(); break;
     case PAGE_REPAIR: draw_repair(); break;
+    case PAGE_PASSWORD: draw_passwd(); break;
     case PAGE_ACTIVITY: draw_activity(); draw_header("Activity", NULL, NULL, false, NULL, 0); break;
     }
     clip(0, height);
@@ -451,6 +452,8 @@ void open_page(int next)
         open_clone();
     } else if (next == PAGE_REPAIR) {
         open_repair();
+    } else if (next == PAGE_PASSWORD) {
+        open_passwd();
     }
 }
 
@@ -458,7 +461,7 @@ void go_back(void)
 {
     if (dialog.question) {
         close_dialog();
-    } else if ((page_now == PAGE_FILES && files_back()) || (page_now == PAGE_CLONE && clone_back()) || (page_now == PAGE_REPAIR && repair_back())) {
+    } else if ((page_now == PAGE_FILES && files_back()) || (page_now == PAGE_CLONE && clone_back()) || (page_now == PAGE_REPAIR && repair_back()) || (page_now == PAGE_PASSWORD && passwd_back())) {
         return;
     } else if (page_now != PAGE_START) {
         open_page(PAGE_START);
@@ -487,7 +490,7 @@ void close_dialog(void)
 
 const char *busy_with(void)
 {
-    return repair_runs() ? "Linux is being repaired" : copy_state() ? "Files are being copied" : clone_state() ? "A disk is being cloned" : NULL;
+    return passwd_runs() ? "A password is being reset" : repair_runs() ? "Linux is being repaired" : copy_state() ? "Files are being copied" : clone_state() ? "A disk is being cloned" : NULL;
 }
 
 bool page_moves(void)

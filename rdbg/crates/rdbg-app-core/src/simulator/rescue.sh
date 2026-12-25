@@ -26,7 +26,9 @@ modules() {
         "Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read."
     say module crashes page "Windows crashes" "Why did Windows crash" grid2x2 open "Look again" "Reading the log of Windows" "" ""
     say module repair repair "Repair Linux" "Repair a Linux that does not start" life-buoy ask "Repair" "Repairing" "" \
-        "Installs its boot loader again. This is the only tool here that writes to a disk of this PC, and it asks first."
+        "Installs its boot loader again. It writes to the disk of this PC, and it asks first."
+    say module password password "Reset password" "Reset a Windows or Linux password" lock ask "Reset" "Resetting" "" \
+        "Sets a new password for an account on this PC. Open an encrypted disk with its key first. It writes to the disk, and it asks first."
 }
 
 check() {
@@ -305,6 +307,58 @@ make_key() {
     key=$(mktemp -u "$here/key.XXXXXX") && mkfifo -m 600 "$key" && say key "$key"
 }
 
+# The one locked disk opens with any key but "wrong"; then its accounts appear.
+sim_unlock() {
+    local device=$1 key=
+    [ -z "$2" ] || { IFS= read -r -t 20 key <>"$2"; rm -f "$2"; }
+    [ "$key" = wrong ] && { say error "The key did not fit this volume. Check it and try again. A BitLocker recovery key is the 48 numbers from the Microsoft account or the printout."; exit 1; }
+    touch "$here/unlocked"
+    say open "$device" /dev/mapper/rescue-sda1 Data "NTFS, disk 2, 1 TB"
+}
+
+list_unlock() {
+    if [ -e "$here/unlocked" ]; then
+        say open /dev/sda1 /dev/mapper/rescue-sda1 Data "NTFS, disk 2, 1 TB"
+    else
+        say locked /dev/sda1 Data BitLocker "disk 2, 1 TB"
+    fi
+}
+
+passwd_find() {
+    say system /dev/nvme0n1p2 Windows windows "disk 1, nvme0n1p2, 300 GB"
+    say account /dev/nvme0n1p2 Administrator "Windows account" windows yes
+    say account /dev/nvme0n1p2 Anna "Windows account" windows no
+    say system /dev/nvme0n1p3 "Debian GNU/Linux 13 (trixie)" linux "disk 1, nvme0n1p3, 180 GB"
+    say account /dev/nvme0n1p3 root "Debian GNU/Linux 13 (trixie) administrator" linux yes
+    say account /dev/nvme0n1p3 anna "Debian GNU/Linux 13 (trixie)" linux no
+    if [ -e "$here/unlocked" ]; then
+        say system /dev/mapper/rescue-sda1 Windows windows "disk 2, rescue-sda1, 1 TB"
+        say account /dev/mapper/rescue-sda1 Felix "Windows account" windows no
+    else
+        say note /dev/sda1 "An encrypted disk is here. Open it with its key first, then its accounts appear."
+    fi
+}
+
+passwd_plan() {
+    say account "$2"
+    case $1 in
+        *nvme0n1p2 | *mapper*)
+            say kind windows
+            say step "Clear the password of \"$2\", so you can sign in with no password"
+            say note "Windows does not let a password be set from outside in a way that holds. After this, sign in with an empty password and set a new one in Windows."
+            say warning "Files encrypted by Windows (EFS) and saved secrets become unreadable: Credential Manager, saved Wi-Fi and browser passwords, and anything kept with DPAPI."
+            say note "If \"$2\" signs in with a Microsoft account, clearing the local password may not let it in. Reset that online at account.microsoft.com; a local account is reset here."
+            say confirm "Clear the password of \"$2\" on this Windows?" ;;
+        *)
+            say kind linux
+            say needs-password 1
+            say step "Set a new password for \"$2\" on this Linux"
+            say note "The account is unlocked if it was locked, and it will be asked for the new password at the next sign-in."
+            say warning "If the home folder of \"$2\" is encrypted with the login password (ecryptfs), it can no longer be opened after this."
+            say confirm "Set a new password for \"$2\"?" ;;
+    esac
+}
+
 mend() {
     for step in "Opening Debian GNU/Linux 13 (trixie)" "Installing GRUB" "Writing the menu of GRUB" "Saving everything"; do
         say step "$step"
@@ -313,12 +367,32 @@ mend() {
     say ready "Debian GNU/Linux 13 (trixie)"
 }
 
+# Reads and discards the new password, so the app's send does not wait, then
+# clears a Windows password or sets a Linux one. The password is used nowhere.
+reset_pw() {
+    set -- $(cat "$jobs/password/args" 2>/dev/null)
+    local system=$1 account=$2 pipe=$3 password=
+    [ -z "$pipe" ] || { IFS= read -r -t 20 password <>"$pipe"; rm -f "$pipe"; }
+    say step "Looking at the system"
+    sleep .4
+    case $system in
+        *nvme0n1p2)
+            say step "Clearing the password of \"$account\""
+            sleep .6
+            say ready "The password of \"$account\" is cleared. Start Windows and sign in with no password, then set a new one." ;;
+        *)
+            say step "Setting the password of \"$account\""
+            sleep .6
+            say ready "The password of \"$account\" is set. Start the PC and sign in with the new password." ;;
+    esac
+}
+
 work() {
     name=$1
-    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; *) check "$name" ;; esac >"$jobs/$name/output"
+    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; password) reset_pw ;; *) check "$name" ;; esac >"$jobs/$name/output"
     echo ended >"$jobs/$name/state"
     case $name in
-        score | files | clone | repair | crashes) ;;
+        score | files | clone | repair | password | crashes) ;;
         # Each check gives a new score, also if another one is just at it.
         *) while [[ $(start score) == running* ]]; do sleep .1; done ;;
     esac
@@ -349,13 +423,15 @@ follow() {
 
 start() {
     name=$1
+    shift
     [ "$(cat "$jobs/$name/state" 2>/dev/null)" = running ] && { say running "$name"; return; }
     case $name in
-        files | clone | repair)
-            grep -qx running "$jobs"/{files,clone,repair}/state 2>/dev/null &&
+        files | clone | repair | password)
+            grep -qx running "$jobs"/{files,clone,repair,password}/state 2>/dev/null &&
                 { say error "Another tool is writing now. Wait for its end, or stop it."; exit 1; } ;;
     esac
     mkdir -p "$jobs/$name"
+    printf '%s\n' "$*" >"$jobs/$name/args"
     : >"$jobs/$name/output"
     date +%s >"$jobs/$name/started"
     echo $(($(cat "$jobs/$name/run" 2>/dev/null || echo 0) + 1)) >"$jobs/$name/run"
@@ -390,7 +466,7 @@ list() {
 
 case ${0##*/}.$1 in
     rescue.modules) modules ;;
-    rescue-job.start) start "$2" ;;
+    rescue-job.start) shift; start "$@" ;;
     rescue-job.stop) stop "$2" ;;
     rescue-job.follow) follow ;;
     rescue-job.work) work "$2" ;;
@@ -422,6 +498,10 @@ case ${0##*/}.$1 in
         say step "Write GRUB to the EFI partition nvme0n1p1 on the disk Example SSD, 512 GB, nvme0n1"
         say step "Put Debian GNU/Linux 13 (trixie) first in the start list of the PC"
         say step "Write the menu of GRUB again" ;;
+    rescue-unlock.list) list_unlock ;;
+    rescue-unlock.open) sim_unlock "$2" "$3" ;;
+    rescue-passwd.find) passwd_find ;;
+    rescue-passwd.plan) shift; passwd_plan "$@" ;;
     reboot.* | poweroff.*) echo "The simulated PC cannot do this." ;;
     *) echo "The simulated rescue system does not know this."; exit 1 ;;
 esac

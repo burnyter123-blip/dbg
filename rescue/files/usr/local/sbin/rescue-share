@@ -37,18 +37,7 @@ make_key() {
     tell key "$folder/key"
 }
 
-read_password() {
-    case $1 in
-        '') IFS= read -rs password ;;
-        /run/rescue-key.*/key)
-            IFS= read -r -t 20 password <>"$1"
-            read_well=$?
-            rm -rf "${1%/key}"
-            return $read_well
-            ;;
-        *) return 1 ;;
-    esac
-}
+read_password() { read_secret password "$1"; }
 
 mount_share() {
     case $1 in

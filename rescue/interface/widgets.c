@@ -52,7 +52,7 @@ const struct picture *find_picture(const char *name)
         {"usb", {ICON_USB_1, ICON_USB_2}}, {"gauge", {ICON_GAUGE_1, ICON_GAUGE_2}},
         {"thermometer", {ICON_HEAT_1, ICON_HEAT_2}}, {"heart-pulse", {ICON_HEALTH_1, ICON_HEALTH_2}},
         {"down", {ICON_DOWN_1, ICON_DOWN_2}}, {"unknown", {ICON_UNKNOWN_1, ICON_UNKNOWN_2}},
-        {"copy", {ICON_CLONE_1, ICON_CLONE_2}},
+        {"copy", {ICON_CLONE_1, ICON_CLONE_2}}, {"lock", {ICON_LOCK_1, ICON_LOCK_2}},
     };
     for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++) {
         if (!strcmp(name, known[i].name)) {

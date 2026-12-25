@@ -63,9 +63,9 @@ fn is_key(name: &str) -> bool {
 
 /// Answers for the tools of the rescue system, with invented results.
 const RESCUE_TOOLS: &str = include_str!("simulator/rescue.sh");
-const RESCUE_NAMES: [&str; 9] = [
+const RESCUE_NAMES: [&str; 11] = [
     "rescue", "rescue-job", "rescue-files", "rescue-copy", "rescue-share", "rescue-clone",
-    "rescue-repair", "reboot", "poweroff",
+    "rescue-repair", "rescue-unlock", "rescue-passwd", "reboot", "poweroff",
 ];
 
 /// A PC that runs the rescue system. Its directory goes with it.

@@ -199,3 +199,19 @@ open_volume() {
 }
 # What a person has opened to look for files stays open.
 close_volume() { [ -e "/run/rescue/${1##*/}.kept" ] || umount "/run/rescue/${1##*/}" 2>/dev/null; }
+
+# Reads a secret into the variable named by $1, from the one-time pipe that
+# "rescue-share key" made (path in $2), or from the terminal when $2 is empty.
+# The secret never becomes an argument, so it is in no command line or log.
+read_secret() {
+    case $2 in
+        '') IFS= read -rs "$1" ;;
+        /run/rescue-key.*/key)
+            IFS= read -r -t 20 "$1" <>"$2"
+            local got=$?
+            rm -rf "${2%/key}"
+            return $got
+            ;;
+        *) return 1 ;;
+    esac
+}

@@ -1,0 +1,218 @@
+#!/bin/bash
+# Sets a new password for an account of a Windows or Linux on this PC, for a
+# technician who is at the PC and may service it. It works only on a volume that
+# can be read, so an encrypted disk must be opened first with "rescue-unlock".
+#
+# "rescue-passwd find" and "plan" change nothing. "run" writes to the disk and is
+# a job, so it shows on the screen and in the activity list, like a repair.
+#
+# The new password comes only through a pipe that "rescue-share key" makes, never
+# as an argument. On Windows the password of an account cannot be set from
+# outside in a way that holds; there the password is cleared instead, so the
+# person signs in once with no password and sets a new one in Windows.
+#
+# Nothing here breaks encryption, hides what it did, or touches a locked volume.
+. /usr/local/lib/rescue.sh
+
+RESCUE_FIELDS=1
+
+work=/run/rescue-passwd
+
+refuse() { tell error "$1"; exit 1; }
+step() { tell step "$1"; }
+
+usage() {
+    cat <<'END'
+rescue-passwd find                      the accounts of every readable system
+rescue-passwd plan SYSTEM ACCOUNT       what would be done; changes nothing
+rescue-passwd run SYSTEM ACCOUNT PIPE   does it; PIPE comes from "rescue-share key"
+    SYSTEM is the volume of the system, such as /dev/sda2 or an opened
+    /dev/mapper/... ACCOUNT is a user name from "find".
+END
+}
+
+# Where a Linux root lies inside a mounted volume (btrfs keeps it in a subvolume).
+root_in() {
+    for part in "" root @ @rootfs; do
+        [ -f "$1/$part/etc/shadow" ] && [ -d "$1/$part/etc" ] && echo "${part:-.}" && return
+    done
+    return 1
+}
+os_value() { sed -n "s/^$2=//p" "$1/etc/os-release" 2>/dev/null | tr -d "\"'" | head -1; }
+
+# The SAM hive of a Windows on a mounted volume, or nothing.
+windows_sam() {
+    for path in "$1"/Windows/System32/config/SAM "$1"/windows/system32/config/SAM "$1"/WINDOWS/system32/config/SAM; do
+        [ -f "$path" ] && echo "$path" && return
+    done
+    return 1
+}
+
+# The login accounts of a Linux: root, and people, with a shell to log in with.
+linux_accounts() {
+    awk -F: '($3 == 0 || ($3 >= 1000 && $3 < 65000)) && $7 !~ /(nologin|false|sync|shutdown|halt)$/ {print $1 "\t" ($3 == 0 ? "yes" : "no")}' "$1/etc/passwd"
+}
+
+# The local accounts of a Windows, from chntpw: name and whether it is an admin.
+windows_accounts() {
+    chntpw -l "$1" 2>/dev/null | awk -F'|' '
+        /^\| [0-9a-fA-F]+ \|/ {
+            name = $3; gsub(/^ +| +$/, "", name)
+            admin = ($4 ~ /ADMIN/) ? "yes" : "no"
+            locked = ($5 ~ /dis\/lock|locked/) ? " (disabled)" : ""
+            if (name != "") print name "\t" admin "\t" locked}'
+}
+
+# Looks at one volume and tells its system and accounts.
+look_at() {
+    local device=$1 number=$2 size=$3
+    local place inner sam name
+    place=$(open_volume "$device") || return
+    if sam=$(windows_sam "$place"); then
+        tell system "$device" "Windows" windows "disk $number, ${device##*/}, $size"
+        windows_accounts "$sam" | while IFS=$'\t' read -r user admin note; do
+            tell account "$device" "$user" "Windows account$note" windows "$admin"
+        done
+    elif inner=$(root_in "$place"); then
+        name=$(os_value "$place/$inner" PRETTY_NAME)
+        tell system "$device" "${name:-Linux}" linux "disk $number, ${device##*/}, $size"
+        linux_accounts "$place/$inner" | while IFS=$'\t' read -r user admin; do
+            tell account "$device" "$user" "${name:-Linux}${admin:+ }$([ "$admin" = yes ] && echo "administrator")" linux "$admin"
+        done
+    fi
+    close_volume "$device"
+}
+
+find_systems() {
+    volumes | while IFS=$'\t' read -r device number size system label state; do
+        [ "$state" = readable ] || continue
+        case $(lsblk -dno FSTYPE "$device" 2>/dev/null) in
+            ntfs | ext[234] | btrfs | xfs | f2fs) look_at "$device" "$number" "$size" ;;
+        esac
+    done
+    # Encrypted volumes have to be opened first.
+    volumes | awk -F'\t' '$6 == "locked" {
+        name = $5; name = (name == "-" ? $1 : name); sub(/.*\//, "", name)
+        print "note\t" $1 "\tAn encrypted disk is here. Open it with its key first, then its accounts appear."}'
+}
+
+# Sets what the plan and the run need to know about SYSTEM and ACCOUNT, or refuses.
+inspect() {
+    device=$1 account=$2
+    [ -b "$device" ] || refuse "That system is gone. Look again."
+    place=$(open_volume "$device") || refuse "This volume cannot be read. Open it with its key first."
+    if sam=$(windows_sam "$place"); then
+        kind=windows
+        windows_accounts "$sam" | cut -f1 | grep -qxF "$account" || refuse "There is no account \"$account\" on this Windows any more."
+    elif inner=$(root_in "$place"); then
+        kind=linux
+        name=$(os_value "$place/$inner" PRETTY_NAME)
+        linux_accounts "$place/$inner" | cut -f1 | grep -qxF "$account" || refuse "There is no account \"$account\" on this system any more."
+    else
+        refuse "There is no Windows or Linux on this volume."
+    fi
+}
+
+plan() {
+    work=$(mktemp -d /run/rescue-passwd-plan.XXXXXX)
+    trap 'close_volume "$device" 2>/dev/null; rm -rf "$work"' EXIT
+    inspect "$@"
+    tell account "$account"
+    if [ "$kind" = windows ]; then
+        tell kind windows
+        step "Clear the password of \"$account\", so you can sign in with no password"
+        tell note "Windows does not let a password be set from outside in a way that holds. After this, sign in with an empty password and set a new one in Windows."
+        tell warning "Files encrypted by Windows (EFS) and saved secrets become unreadable: Credential Manager, saved Wi-Fi and browser passwords, and anything kept with DPAPI."
+        tell note "If \"$account\" signs in with a Microsoft account, clearing the local password may not let it in. Reset that online at account.microsoft.com; a local account is reset here."
+        tell confirm "Clear the password of \"$account\" on this Windows?"
+    else
+        tell kind linux
+        tell needs-password 1
+        step "Set a new password for \"$account\" on ${name:-this Linux}"
+        tell note "The account is unlocked if it was locked, and it will be asked for the new password at the next sign-in."
+        tell warning "If the home folder of \"$account\" is encrypted with the login password (ecryptfs), it can no longer be opened after this."
+        tell confirm "Set a new password for \"$account\"?"
+    fi
+}
+
+# A writable mount of the system volume, in $work/mnt; sets $root for Linux.
+mount_rw() {
+    mnt=$work/mnt
+    mkdir -p "$mnt"
+    case $(lsblk -dno FSTYPE "$device") in
+        ntfs)
+            mount -t ntfs-3g "$device" "$mnt" 2>"$work/mount-error" || mount_ntfs_failed
+            ;;
+        btrfs) mount ${inner:+-o "subvol=$inner"} "$device" "$mnt" || refuse "The volume could not be opened for writing." ;;
+        *) mount "$device" "$mnt" || refuse "The volume could not be opened for writing." ;;
+    esac
+}
+mount_ntfs_failed() {
+    case $(cat "$work/mount-error") in
+        *hiberfil* | *hibernat* | *"is in use"* | *dirty* | *unsafe*)
+            refuse "Windows is asleep or was not shut down properly, so its disk must not be changed. Start Windows and shut it down with Restart, or let it finish checking, then try again." ;;
+        *) refuse "The Windows volume could not be opened for writing. Its file system may be damaged." ;;
+    esac
+}
+unmount_rw() { mountpoint -q "$mnt" && { sync; umount "$mnt"; }; }
+
+set_linux() {
+    local file="$mnt/$inner/etc/shadow" hash today tmp
+    [ -f "$file" ] || refuse "This system has no password file."
+    hash=$(printf '%s' "$password" | openssl passwd -6 -stdin 2>/dev/null)
+    [ -n "$hash" ] || refuse "The new password could not be used."
+    today=$(( $(date +%s) / 86400 ))
+    tmp=$(mktemp "$mnt/$inner/etc/.shadow.XXXXXX") || refuse "The password file could not be written."
+    chmod --reference="$file" "$tmp" 2>/dev/null
+    awk -F: -v u="$account" -v h="$hash" -v d="$today" 'BEGIN { OFS = ":" }
+        $1 == u { $2 = h; $3 = d; if ($4 == "") $4 = 0; found = 1 } { print }
+        END { exit !found }' "$file" >"$tmp" || { rm -f "$tmp"; refuse "There is no account \"$account\" here any more."; }
+    cat "$tmp" >"$file" && rm -f "$tmp" || { rm -f "$tmp"; refuse "The password file could not be saved."; }
+    sync
+    awk -F: -v u="$account" -v h="$hash" '$1 == u && $2 == h { ok = 1 } END { exit !ok }' "$file" ||
+        refuse "The change was not saved. The disk may be write-protected."
+}
+
+clear_windows() {
+    local cfg log
+    cfg=$(dirname "$sam")
+    log=$work/chntpw.log
+    printf '1\nq\ny\n' | chntpw -u "$account" "$sam" "$cfg/SYSTEM" "$cfg/SECURITY" >"$log" 2>&1
+    grep -qi "username not found\|no such user" "$log" && refuse "There is no account \"$account\" on this Windows any more."
+    grep -qi "changed\|writing.*sam\|new values" "$log" || refuse "The password could not be cleared. The file may be damaged; nothing was changed."
+    sync
+}
+
+run() {
+    device=$1 account=$2
+    work=/run/rescue-passwd
+    rm -rf "$work"
+    mkdir -p "$work"
+    trap 'unmount_rw; close_volume "$device" 2>/dev/null' EXIT
+    step "Looking at the system"
+    inspect "$device" "$account"
+    # Read-only look is done; now open it for writing.
+    close_volume "$device"
+    read_secret password "$3" || refuse "The new password did not arrive. Try it again."
+    [ "$kind" = linux ] && [ -z "$password" ] && refuse "A new password is needed. Type one."
+    mount_rw
+    if [ "$kind" = windows ]; then
+        step "Clearing the password of \"$account\""
+        clear_windows
+        unmount_rw
+        tell ready "The password of \"$account\" is cleared. Start Windows and sign in with no password, then set a new one."
+    else
+        step "Setting the password of \"$account\""
+        set_linux
+        unmount_rw
+        tell ready "The password of \"$account\" is set. Start the PC and sign in with the new password."
+    fi
+}
+
+mkdir -p /run/rescue
+case ${1-} in
+    find) find_systems ;;
+    plan) shift; [ $# -ge 2 ] || { usage; exit 1; }; plan "$@" ;;
+    run) shift; [ $# -ge 3 ] || { usage; exit 1; }; run "$@" ;;
+    *) usage ;;
+esac

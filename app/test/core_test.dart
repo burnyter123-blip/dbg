@@ -180,7 +180,7 @@ void main() {
     final rescue = state.rescue;
     await until(() => rescue.isReady && !rescue.isLooking);
     expect(rescue.worst!.isBad, true);
-    expect(rescue.tools, hasLength(4));
+    expect(rescue.tools, hasLength(5));
 
     final files = rescue.ofKind(RescueKind.files)!;
     final (:records, code: _) = await rescue.run('rescue-files targets x');
