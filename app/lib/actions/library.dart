@@ -7,29 +7,26 @@ import 'package:http/http.dart' as http;
 
 import 'action.dart';
 import 'ducky.dart';
-
-class RemoteFile {
-  const RemoteFile(this.path, this.url);
-
-  final String path;
-  final Uri url;
-}
+import 'remote.dart';
+import 'sources.dart';
 
 class ActionLibrary extends ChangeNotifier {
-  ActionLibrary(this._client);
+  ActionLibrary(http.Client client) : remote = ActionRemote(client);
 
-  final http.Client _client;
+  final ActionRemote remote;
   Directory? _directory;
+  Directory? _sources;
   List<PcAction> builtIn = const [];
   List<PcAction> own = const [];
+  List<ActionSource> sources = const [];
 
   Map<String, String> broken = const {};
 
   static const _assets = 'assets/actions/';
-  static const _maxSize = 512 * 1024;
 
-  Future<void> load(Directory directory) async {
+  Future<void> load(Directory directory, Directory sources) async {
     _directory = directory;
+    _sources = sources;
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     builtIn = [
       for (final path in manifest.listAssets())
@@ -40,6 +37,7 @@ class ActionLibrary extends ChangeNotifier {
             isBuiltIn: true,
           ),
     ]..sort(_byName);
+    _readSources();
     _readOwn();
   }
 
@@ -71,8 +69,14 @@ class ActionLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
+  Iterable<PcAction> get all => [
+    ...own,
+    for (final source in sources) ...source.actions,
+    ...builtIn,
+  ];
+
   PcAction? find(String id) =>
-      [...own, ...builtIn].where((action) => action.id == id).firstOrNull;
+      all.where((action) => action.id == id).firstOrNull;
 
   File _file(String id) => File('${_directory!.path}/$id.yaml');
 
@@ -80,14 +84,7 @@ class ActionLibrary extends ChangeNotifier {
       find(id)?.source ?? _file(id).readAsStringSync();
 
   PcAction save(String source, {String? id}) {
-    final name = PcAction.parse(source, id: '').name;
-    final base = name
-        .toLowerCase()
-        .replaceAll(RegExp('[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-+|-+$'), '');
-    final short = base.isEmpty
-        ? 'action'
-        : base.substring(0, base.length.clamp(0, 48));
+    final short = _short(PcAction.parse(source, id: '').name, 'action');
     var free = short;
     for (var number = 2; id == null && _file(free).existsSync(); number++) {
       free = '$short-$number';
@@ -97,6 +94,16 @@ class ActionLibrary extends ChangeNotifier {
     file.writeAsStringSync(source);
     _readOwn();
     return find(id ?? free)!;
+  }
+
+  static String _short(String name, String fallback) {
+    final base = name
+        .toLowerCase()
+        .replaceAll(RegExp('[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    return base.isEmpty
+        ? fallback
+        : base.substring(0, base.length.clamp(0, 48));
   }
 
   void delete(String id) {
@@ -116,7 +123,7 @@ class ActionLibrary extends ChangeNotifier {
   }
 
   PcAction import(List<int> bytes, {required String fileName}) {
-    if (bytes.length > _maxSize) {
+    if (bytes.length > ActionRemote.maxFileSize) {
       throw const ActionFormatException('The file is too large for an action.');
     }
     final String text;
@@ -131,100 +138,82 @@ class ActionLibrary extends ChangeNotifier {
   PcAction importFile(String path, {required String name}) =>
       import(File(path).readAsBytesSync(), fileName: name);
 
-  Future<List<int>> download(Uri url) async {
-    final request = http.Request('GET', url);
-    final http.StreamedResponse response;
-    try {
-      response = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw ActionFormatException(
-          response.statusCode == 404
-              ? 'There is nothing at this address.'
-              : 'The server answered with ${response.statusCode}.',
-        );
-      }
-      final bytes = <int>[];
-      await for (final part in response.stream.timeout(
-        const Duration(seconds: 20),
-      )) {
-        bytes.addAll(part);
-        if (bytes.length > 16 * _maxSize) {
-          throw const ActionFormatException('The file is too large.');
+  Future<List<int>> download(Uri url) => remote.download(url);
+
+  Future<RemotePlace> look(String link) => remote.look(link);
+
+  ActionSource? originOf(PcAction action) =>
+      sources.where((source) => source.holds(action)).firstOrNull;
+
+  void _readSources() {
+    final directory = _sources!;
+    final found = <ActionSource>[];
+    if (directory.existsSync()) {
+      for (final folder in directory.listSync().whereType<Directory>()) {
+        if (folder.path.endsWith(ActionSource.unfinished)) {
+          folder.deleteSync(recursive: true);
+        } else {
+          found.add(ActionSource.read(folder));
         }
       }
-      return bytes;
-    } on ActionFormatException {
-      rethrow;
-    } on Exception {
-      throw const ActionFormatException(
-        'The address cannot be reached. Check the link and your connection.',
-      );
     }
+    sources = found
+      ..sort(
+        (left, right) => '${left.name.toLowerCase()}\n${left.id}'.compareTo(
+          '${right.name.toLowerCase()}\n${right.id}',
+        ),
+      );
+    notifyListeners();
   }
 
-  static final _github = RegExp(
-    r'^/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/(tree|blob|raw)/([^/]+)(/.*)?)?/?$',
-  );
+  Directory _folder(String id) => Directory('${_sources!.path}/$id');
 
-  Future<List<RemoteFile>> look(String link) async {
-    final url = Uri.tryParse(link.trim());
-    if (url == null || url.scheme != 'https' || url.host.isEmpty) {
+  Future<RemoteFolder> lookAtSource(String link) async {
+    final place = await look(link);
+    if (place is! RemoteFolder) {
       throw const ActionFormatException(
-        'Enter a link that begins with https://',
+        'No actions were found there. A source is a repository or a folder '
+        'on GitHub, GitLab or Forgejo, or a web folder with an index.yaml.',
       );
     }
-    final match = url.host == 'github.com'
-        ? _github.firstMatch(url.path)
-        : null;
-    if (match == null) {
-      return [RemoteFile(url.pathSegments.lastOrNull ?? '', url)];
+    return place;
+  }
+
+  Future<ActionSource> addSource(RemoteFolder folder) async {
+    if (sources.any((source) => source.url == folder.url)) {
+      throw const ActionFormatException('This source is already added.');
     }
-    final repository = '${match[1]}/${match[2]}';
-    final branch = match[4] ?? 'HEAD';
-    final folder = Uri.decodeComponent(
-      match[5] ?? '',
-    ).replaceAll(RegExp(r'^/|/$'), '');
-    Uri raw(String path) => Uri(
-      scheme: 'https',
-      host: 'raw.githubusercontent.com',
-      pathSegments: [...repository.split('/'), branch, ...path.split('/')],
+    final content = await SourceContent.fetch(remote, folder);
+    final short = _short(content.name, 'source');
+    var id = short;
+    for (var number = 2; _folder(id).existsSync(); number++) {
+      id = '$short-$number';
+    }
+    ActionSource.write(_folder(id), content, DateTime.now());
+    _readSources();
+    return sources.firstWhere((source) => source.id == id);
+  }
+
+  Future<SourceChanges> checkSource(ActionSource source) async {
+    final changes = SourceChanges(
+      source,
+      await SourceContent.fetch(remote, await lookAtSource(source.url)),
     );
-    if (match[3] == 'blob' || match[3] == 'raw') {
-      return [RemoteFile(folder, raw(folder))];
-    }
-    final list =
-        jsonDecode(
-              utf8.decode(
-                await download(
-                  Uri.https(
-                    'api.github.com',
-                    '/repos/$repository/git/trees/$branch',
-                    {'recursive': '1'},
-                  ),
-                ),
-              ),
-            )
-            as Map<String, Object?>;
-    final files = [
-      for (final item in (list['tree']! as List).cast<Map<String, Object?>>())
-        if (item['type'] == 'blob' &&
-            (item['size']! as int) <= _maxSize &&
-            (folder.isEmpty || '${item['path']}'.startsWith('$folder/')) &&
-            RegExp(
-              r'\.(ya?ml|txt|duck|ducky|dd)$',
-              caseSensitive: false,
-            ).hasMatch('${item['path']}') &&
-            !RegExp(
-              r'(^|/)(\.|licen[cs]e|readme|requirements)',
-              caseSensitive: false,
-            ).hasMatch('${item['path']}'))
-          RemoteFile('${item['path']}', raw('${item['path']}')),
-    ];
-    if (files.isEmpty) {
-      throw const ActionFormatException('There are no actions in this place.');
-    }
-    return files;
+    if (changes.isEmpty) applyChanges(changes);
+    return changes;
+  }
+
+  void applyChanges(SourceChanges changes) {
+    ActionSource.write(
+      _folder(changes.source.id),
+      changes.content,
+      DateTime.now(),
+    );
+    _readSources();
+  }
+
+  void removeSource(ActionSource source) {
+    _folder(source.id).deleteSync(recursive: true);
+    _readSources();
   }
 }

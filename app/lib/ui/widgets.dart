@@ -242,6 +242,7 @@ class LineButton extends StatelessWidget {
     this.leading,
     required this.title,
     this.subtitle,
+    this.note,
     this.trailing = Lucide.chevronRight,
     this.end,
     this.onTap,
@@ -257,6 +258,7 @@ class LineButton extends StatelessWidget {
   final Widget? leading;
   final String title;
   final String? subtitle;
+  final String? note;
   final IconData? trailing;
 
   final Widget? end;
@@ -338,9 +340,30 @@ class LineButton extends StatelessWidget {
                             overflow: overflow,
                             style: context.text.bodySmall,
                           ),
+                        if (note case final note? when isTouch)
+                          Text(
+                            note,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodySmall!.copyWith(
+                              color: palette.faint,
+                            ),
+                          ),
                       ],
                     ),
                   ),
+                  if (note case final note? when !isTouch) ...[
+                    const SizedBox(width: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 150),
+                      child: Text(
+                        note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.bodySmall,
+                      ),
+                    ),
+                  ],
                   if (end case final end?) ...[
                     const SizedBox(width: 8),
                     end,

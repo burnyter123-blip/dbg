@@ -81,3 +81,7 @@ String shellName(String shell) => switch (shell) {
   'cmd' => 'Command Prompt',
   _ => shell,
 };
+
+String systemNames(Iterable<String> systems) => [
+  for (final system in systems) system == 'windows' ? 'Windows' : 'Linux',
+].join(' and ');

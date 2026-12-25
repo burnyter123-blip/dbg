@@ -173,7 +173,9 @@ class _PageLine extends StatelessWidget {
     final isOpen =
         shown == page ||
         page == AppPage.actions &&
-            (shown == AppPage.action || shown == AppPage.editor);
+            (shown == AppPage.action ||
+                shown == AppPage.editor ||
+                shown == AppPage.sources);
     return _Line(
       icon: page.icon,
       title: page.titleIn(state),

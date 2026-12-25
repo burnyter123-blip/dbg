@@ -13,6 +13,8 @@ enum AppPage {
   action('Action', Lucide.listChecks),
 
   editor('Edit the action', Lucide.pencil),
+
+  sources('Sources of actions', Lucide.folderSync),
   input('Keyboard and mouse', Lucide.keyboard),
   assistant('Assistant', Lucide.messageCircle),
 
@@ -44,6 +46,7 @@ enum AppPage {
   static const inner = {
     action,
     editor,
+    sources,
     start,
     systems,
     console,

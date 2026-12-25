@@ -120,8 +120,8 @@ class _PreparationState extends State<_Preparation> {
       button,
       title: action.name,
       entries: [
-        if (action.isBuiltIn)
-          MenuEntry('Make a copy to change', () {
+        if (action.isBuiltIn || state.actions.originOf(action) != null)
+          MenuEntry('Copy to change', () {
             final copy = state.actions.save(action.source);
             state.showAction(copy);
             edit(copy.id);
@@ -172,8 +172,8 @@ class _PreparationState extends State<_Preparation> {
     }
     if (!action.fits(state.system)) {
       return (
-        'This is for ${_systemNames(action.systems)}, but the PC runs '
-            '${_systemNames([state.system!])}.',
+        'This is for ${systemNames(action.systems)}, but the PC runs '
+            '${systemNames([state.system!])}.',
         null,
       );
     }
@@ -210,8 +210,10 @@ class _PreparationState extends State<_Preparation> {
     final types = action.steps.any((step) => step is TypeStep);
     final facts = [
       ?action.category,
-      if (action.systems.isNotEmpty) 'For ${_systemNames(action.systems)}',
+      if (action.systems.isNotEmpty) 'For ${systemNames(action.systems)}',
       if (action.author case final author?) 'By $author',
+      if (state.actions.originOf(action) case final origin?)
+        'From ${origin.name}',
       if (action.needsAdmin) 'Needs administrator rights',
     ];
     final more = Builder(
@@ -318,10 +320,6 @@ class _PreparationState extends State<_Preparation> {
     );
   }
 }
-
-String _systemNames(List<String> systems) => [
-  for (final system in systems) system == 'windows' ? 'Windows' : 'Linux',
-].join(' and ');
 
 Set<ActionStep> _usesOfAnswers(PcAction action) {
   final names = <String>{};

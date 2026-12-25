@@ -25,6 +25,7 @@ import 'scope.dart';
 import 'screen_page.dart';
 import 'settings_page.dart';
 import 'side_list.dart';
+import 'sources_page.dart';
 import 'start_page.dart';
 import 'systems_page.dart';
 import 'terminal_page.dart';
@@ -240,6 +241,7 @@ class _ShellState extends State<Shell>
     AppPage.actions => const ActionsPage(),
     AppPage.action => const ActionPage(),
     AppPage.editor => const ActionEditor(),
+    AppPage.sources => const SourcesPage(),
     AppPage.input => InputPage(isVisible: _page == AppPage.input),
     AppPage.assistant => _assistant(),
     AppPage.chats => const ChatsPage(),

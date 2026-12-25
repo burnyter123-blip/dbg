@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../actions/action.dart';
-import '../actions/library.dart';
+import '../actions/remote.dart';
 import '../actions/runner.dart';
 import '../app_state.dart';
 import '../core/backend.dart';
+import 'action_icons.dart';
 import 'action_inputs.dart';
+import 'format.dart';
 import 'frame.dart';
 import 'icons.dart';
 import 'navigation.dart';
 import 'scope.dart';
+import 'sources_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -34,6 +37,16 @@ class ActionsPage extends StatefulWidget {
 class _ActionsPageState extends State<ActionsPage> {
   final _search = TextEditingController();
   bool _isBusy = false;
+  bool _showsAllSystems = false;
+  String? _category;
+
+  static const _uncategorised = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
@@ -51,12 +64,15 @@ class _ActionsPageState extends State<ActionsPage> {
     context.pages.open(AppPage.editor);
   }
 
+  void _openSources() => context.pages.open(AppPage.sources);
+
   void _add(BuildContext button) => showMenuOf(
     button,
     title: 'Add an action',
     entries: [
       MenuEntry('From a link', _addLink, icon: Lucide.link),
       MenuEntry('From a file', _addFile, icon: Lucide.file),
+      MenuEntry('From a source', _openSources, icon: AppPage.sources.icon),
       MenuEntry('Write or paste one', () => _edit(null), icon: Lucide.pencil),
     ],
   );
@@ -84,48 +100,106 @@ class _ActionsPageState extends State<ActionsPage> {
       context,
       title: 'Add from a link',
       note:
-          'A file or a GitHub repository. Actions and DuckyScript for Flipper '
-          'Zero or Rubber Ducky work.',
+          'A file, or a repository or folder on GitHub, GitLab or Forgejo. '
+          'Actions and DuckyScript for Flipper Zero or Rubber Ducky work.',
       action: 'Look',
       keyboard: TextInputType.url,
     );
     if (link == null || !mounted) return;
+    switch (await _busily(() => library.look(link))) {
+      case final RemoteFile file:
+        await _busily(() => _copy([file]));
+      case final RemoteFolder folder:
+        await _addFolder(folder);
+      case null:
+    }
+  }
+
+  Future<T?> _busily<T>(Future<T> Function() work) async {
     setState(() => _isBusy = true);
     try {
-      final files = await library.look(link);
-      final chosen = files.length == 1 || !mounted
-          ? files
-          : await showSheet<List<RemoteFile>>(
-              context,
-              title: 'Choose actions',
-              subtitle: '${files.length} files found',
-              builder: (_) => _FileChoice(files),
-            );
-      if (chosen == null) return;
-      final added = <PcAction>[];
-      final problems = <String, String>{};
-      for (final file in chosen) {
-        try {
-          added.add(
-            library.import(
-              await library.download(file.url),
-              fileName: _nameFor(file),
-            ),
-          );
-        } on ActionFormatException catch (problem) {
-          problems[file.path] = problem.message;
-        }
-      }
-      if (!mounted) return;
-      if (problems.isNotEmpty) return _explain(problems);
-      added.length == 1
-          ? _open(added.single)
-          : showMessage(context, '${added.length} actions added.');
+      return await work();
     } on ActionFormatException catch (problem) {
       if (mounted) showMessage(context, problem.message);
+      return null;
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
+  }
+
+  Future<void> _addFolder(RemoteFolder folder) async {
+    final actions = folder.actions.length;
+    final files = folder.importable;
+    if (!mounted) return;
+    if (actions == 0 && files.isEmpty) {
+      return showMessage(context, 'There are no actions in this place.');
+    }
+    final asSource = await showSheet<bool>(
+      context,
+      title: folder.name,
+      subtitle: 'This link leads to a folder.',
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (actions > 0)
+            LineButton(
+              icon: AppPage.sources.icon,
+              title: 'Add as a source',
+              subtitle:
+                  '${countOfActions(actions)}. They stay as they are there, '
+                  'and you can check for changes later.',
+              wraps: true,
+              onTap: () => Navigator.pop(context, true),
+            ),
+          if (files.isNotEmpty)
+            LineButton(
+              icon: Lucide.copy,
+              title: 'Copy single files',
+              subtitle:
+                  'Actions and DuckyScript that you choose become your own.',
+              wraps: true,
+              onTap: () => Navigator.pop(context, false),
+            ),
+        ],
+      ),
+    );
+    if (asSource == null || !mounted) return;
+    if (asSource) {
+      await _busily(() => addSource(context, folder));
+      return;
+    }
+    final chosen = files.length == 1
+        ? files
+        : await showSheet<List<RemoteFile>>(
+            context,
+            title: 'Choose actions',
+            subtitle: '${files.length} files found',
+            builder: (_) => _FileChoice(files),
+          );
+    if (chosen != null && mounted) await _busily(() => _copy(chosen));
+  }
+
+  Future<void> _copy(List<RemoteFile> files) async {
+    final library = AppScope.read(context).actions;
+    final added = <PcAction>[];
+    final problems = <String, String>{};
+    for (final file in files) {
+      try {
+        added.add(
+          library.import(
+            await library.download(file.url),
+            fileName: _nameFor(file),
+          ),
+        );
+      } on ActionFormatException catch (problem) {
+        problems[file.path] = problem.message;
+      }
+    }
+    if (!mounted) return;
+    if (problems.isNotEmpty) return _explain(problems);
+    added.length == 1
+        ? _open(added.single)
+        : showMessage(context, '${added.length} actions added.');
   }
 
   static String _nameFor(RemoteFile file) {
@@ -163,23 +237,68 @@ class _ActionsPageState extends State<ActionsPage> {
     ),
   );
 
-  Widget _line(PcAction action) => LineButton(
-    title: action.name,
-    subtitle: action.description,
-    onTap: () => _open(action),
-  );
+  static String _keyOf(PcAction action) =>
+      action.category?.trim().toLowerCase() ?? _uncategorised;
+
+  static int _byName(PcAction left, PcAction right) =>
+      left.name.toLowerCase().compareTo(right.name.toLowerCase());
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final library = state.actions;
+    final system = state.system;
     final words = _search.text.trim().toLowerCase();
-    bool isFound(PcAction action) =>
-        '${action.name} ${action.description}'.toLowerCase().contains(words);
-    bool fits(PcAction action) => action.fits(state.system);
-    final own = library.own.where(isFound);
-    final builtIn = library.builtIn.where(isFound);
-    final others = [...own, ...builtIn].where((action) => !fits(action));
+    final origins = {
+      for (final source in library.sources)
+        for (final action in source.actions) action: source.name,
+    };
+    final all = library.all.toList();
+    final others = all.where((action) => !action.fits(system)).length;
+    final offered = [
+      for (final action in all)
+        if (_showsAllSystems || action.fits(system)) action,
+    ];
+    final names = <String, String>{
+      for (final action in offered)
+        if (action.category case final category?)
+          _keyOf(action): category.trim(),
+    };
+    final categories = names.keys.toList()
+      ..sort()
+      ..addAll([
+        if (names.isNotEmpty &&
+            offered.any((action) => _keyOf(action) == _uncategorised))
+          _uncategorised,
+      ]);
+    final chosen = categories.contains(_category) ? _category : null;
+    final found = [
+      for (final action in offered)
+        if ((chosen == null || _keyOf(action) == chosen) &&
+            [
+              action.name,
+              action.description,
+              action.category,
+              action.author,
+              origins[action],
+            ].nonNulls.join('\n').toLowerCase().contains(words))
+          action,
+    ]..sort(_byName);
+    String titleOf(String key) => key == _uncategorised ? 'Other' : names[key]!;
+    final chips = [
+      Pill(
+        label: 'All',
+        isHeld: chosen == null,
+        onPressed: () => setState(() => _category = null),
+      ),
+      for (final key in categories)
+        Pill(
+          label: titleOf(key),
+          isHeld: chosen == key,
+          onPressed: () =>
+              setState(() => _category = chosen == key ? null : key),
+        ),
+    ];
     final add = _isBusy
         ? const SizedBox.square(
             dimension: touchTarget,
@@ -209,6 +328,12 @@ class _ActionsPageState extends State<ActionsPage> {
           ),
         ),
         if (_isBusy) const Busy(),
+        Pill(
+          icon: AppPage.sources.icon,
+          label: 'Sources',
+          tooltip: AppPage.sources.title,
+          onPressed: _openSources,
+        ),
         Builder(
           builder: (context) => Pill(
             icon: Lucide.plus,
@@ -223,13 +348,20 @@ class _ActionsPageState extends State<ActionsPage> {
         children: [
           Inset(
             bottom: 6,
-            child: TextField(
-              controller: _search,
-              style: context.text.bodyLarge,
-              decoration: const InputDecoration(hintText: 'Search'),
-              onChanged: (_) => setState(() {}),
-            ),
+            child: SearchField(controller: _search, hint: 'Search actions'),
           ),
+          if (categories.length > 1)
+            if (context.isTouch)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: context.gutter),
+                child: Row(spacing: 8, children: chips),
+              )
+            else
+              Inset(
+                top: 6,
+                child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+              ),
           if (state.run case final run? when run.isRunning) ...[
             const Heading('Running'),
             LineButton(
@@ -241,42 +373,96 @@ class _ActionsPageState extends State<ActionsPage> {
               onTap: () => _open(run.action),
             ),
           ],
-          if (own.any(fits)) ...[
-            const Heading('Yours'),
-            for (final action in own)
-              if (fits(action)) _line(action),
-          ],
-          for (final MapEntry(key: id, value: problem)
-              in library.broken.entries)
-            LineButton(
-              icon: Lucide.circleAlert,
-              color: context.palette.bad,
-              title: id,
-              subtitle: problem,
-              onTap: () => _edit(id),
-            ),
-          if (builtIn.any(fits)) ...[
-            const Heading('Included'),
-            for (final action in builtIn)
-              if (fits(action)) _line(action),
-          ],
-          if (others.isNotEmpty) ...[
-            Heading(state.system == 'windows' ? 'For Linux' : 'For Windows'),
-            for (final action in others) _line(action),
-          ],
-          if (own.isEmpty && builtIn.isEmpty && words.isNotEmpty)
+          for (final key in categories)
+            if (found.any((action) => _keyOf(action) == key)) ...[
+              Heading(titleOf(key)),
+              for (final action in found)
+                if (_keyOf(action) == key)
+                  _line(action, origins[action], system),
+            ],
+          if (categories.isEmpty)
+            for (final action in found) _line(action, origins[action], system),
+          if (found.isEmpty && (words.isNotEmpty || chosen != null))
             Inset(
               top: 28,
               child: Text(
-                'No action contains "$words".',
+                words.isEmpty
+                    ? 'There is no such action.'
+                    : 'No action contains "$words".',
                 textAlign: TextAlign.center,
                 style: context.text.bodyMedium!.copyWith(
                   color: context.palette.mute,
                 ),
               ),
             ),
+          if (library.broken.isNotEmpty ||
+              library.sources.any((source) => source.broken.isNotEmpty)) ...[
+            const Heading('Cannot be read'),
+            for (final MapEntry(key: id, value: problem)
+                in library.broken.entries)
+              LineButton(
+                icon: Lucide.circleAlert,
+                color: context.palette.bad,
+                title: id,
+                subtitle: problem,
+                onTap: () => _edit(id),
+              ),
+            for (final source in library.sources)
+              if (source.broken.isNotEmpty)
+                LineButton(
+                  icon: Lucide.circleAlert,
+                  color: context.palette.bad,
+                  title: source.name,
+                  subtitle: source.broken.length == 1
+                      ? '1 file of this source cannot be read'
+                      : '${source.broken.length} files of this source cannot '
+                            'be read',
+                  onTap: _openSources,
+                ),
+          ],
+          if (system != null && others > 0) ...[
+            const SizedBox(height: 18),
+            Semantics(
+              checked: _showsAllSystems,
+              child: LineButton(
+                leading: TickMark(isOn: _showsAllSystems),
+                title: 'Show all systems',
+                subtitle:
+                    '${countOfActions(others)} for another system than '
+                    '${systemNames([system])}',
+                trailing: null,
+                onTap: () =>
+                    setState(() => _showsAllSystems = !_showsAllSystems),
+              ),
+            ),
+          ],
+          if (!context.isWide)
+            LineButton(
+              icon: AppPage.sources.icon,
+              title: 'Sources',
+              subtitle: switch (library.sources.length) {
+                0 => 'Add actions from a repository',
+                1 => library.sources.single.name,
+                final count => '$count sources',
+              },
+              onTap: _openSources,
+            ),
         ],
       ),
+    );
+  }
+
+  Widget _line(PcAction action, String? origin, String? system) {
+    final fits = action.fits(system);
+    return LineButton(
+      icon: iconOfAction(action),
+      title: action.name,
+      subtitle: fits
+          ? action.description
+          : 'For ${systemNames(action.systems)}. ${action.description}',
+      note: origin,
+      isMuted: !fits,
+      onTap: () => _open(action),
     );
   }
 }

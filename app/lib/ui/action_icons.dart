@@ -19,6 +19,7 @@ const _byCategory = {
 };
 
 IconData iconOfAction(PcAction action) =>
-    lucideByName[action.icon] ??
-    _byCategory[action.category?.toLowerCase()] ??
-    Lucide.zap;
+    iconNamed(action.icon, category: action.category);
+
+IconData iconNamed(String? name, {String? category}) =>
+    lucideByName[name] ?? _byCategory[category?.toLowerCase()] ?? Lucide.zap;
