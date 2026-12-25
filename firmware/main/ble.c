@@ -325,11 +325,20 @@ static void on_subscribed(uint16_t connection, uint16_t attribute, bool subscrib
     bridge_app_subscribed(attribute == data_out_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL, subscribed);
 }
 
+/* NimBLE would restore the subscriptions of a bonded app when it reconnects, and what is sent then
+ * comes before the app listens. Its own write would no longer count as a change either. */
+static void forget_subscriptions(void)
+{
+    union ble_store_key key = {.cccd = {.peer_addr = *BLE_ADDR_ANY}};
+    ble_store_util_delete_all(BLE_STORE_OBJ_TYPE_CCCD, &key);
+}
+
 static int on_gap_event(struct ble_gap_event *event, void *argument)
 {
     switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
+            forget_subscriptions();
             on_connected(event->connect.conn_handle);
         } else {
             advertise();
