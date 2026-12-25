@@ -1,11 +1,22 @@
 name: Fix printing
-description: Empties the print queue and starts the print service again.
-system: windows
+description: Shows the printers with their waiting documents, empties the print queue and starts the print service again.
+icon: printer
+category: Printing
+systems: [windows]
 admin: true
 steps:
   - name: Look for waiting documents
+    save: printers
+    as: json
     run: |
-      Get-Printer | Select-Object Name, PrinterStatus, JobCount | Format-Table -AutoSize | Out-String -Width 100
+      $printers = @(Get-Printer | ForEach-Object {
+        [pscustomobject]@{ Printer = $_.Name; State = "$($_.PrinterStatus)"; Documents = "$($_.JobCount)" }
+      })
+      if ($printers.Count -gt 0) { ConvertTo-Json -InputObject $printers -Compress }
+  - name: Printers
+    show:
+      table: printers
+      columns: [Printer, State, Documents]
   - name: Before the queue is emptied
     pause: All documents that wait to be printed are deleted, those of other people too. Continue?
   - name: Empty the queue

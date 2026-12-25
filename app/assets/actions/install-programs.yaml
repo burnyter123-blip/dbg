@@ -1,11 +1,14 @@
 name: Install programs
-description: Installs the programs that you tick, with the package manager of Windows.
-system: windows
+description: Installs the programs that you tick, one after the other, with the package manager of Windows.
+icon: package-plus
+category: Software
+systems: [windows]
 admin: true
 inputs:
   - id: programs
     label: Programs
     type: multiselect
+    required: false
     options:
       Mozilla.Firefox: Firefox
       Google.Chrome: Chrome
@@ -19,21 +22,41 @@ inputs:
       KeePassXCTeam.KeePassXC: KeePassXC
   - id: others
     label: Others
-    hint: IDs from winget, separated by spaces
+    type: multiline
+    hint: IDs from winget, separated by spaces or lines
     required: false
 steps:
-  - name: Install them
-    timeout: 60
+  - name: Look for the package manager
     run: |
       if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         throw 'winget is missing. Install "App Installer" from the Microsoft Store and try again.'
       }
-      $failed = @()
-      foreach ($id in $programs + ($others -split '\s+' | Where-Object { $_ })) {
+      'winget is there.'
+  - name: Install the programs
+    when: programs
+    each: programs
+    timeout: 30
+    save: installed
+    run: |
+      winget install --id $item --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements | Out-Null
+      if ($LASTEXITCODE -in -1978335189, -1978335135) { "$item was already there" }
+      elseif ($LASTEXITCODE -eq 0) { "$item is installed" }
+      else { "$item failed with $LASTEXITCODE" }
+      exit 0
+  - name: Install the other programs
+    when: others
+    timeout: 60
+    run: |
+      $failed = $false
+      foreach ($id in $others -split '\s+' | Where-Object { $_ }) {
         winget install --id $id --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements | Out-Null
         if ($LASTEXITCODE -in -1978335189, -1978335135) { "$id was already there" }
         elseif ($LASTEXITCODE -eq 0) { "$id is installed" }
-        else { $failed += $id; "$id failed with $LASTEXITCODE" }
+        else { $failed = $true; "$id failed with $LASTEXITCODE" }
       }
       if ($failed) { exit 1 }
       exit 0
+  - name: Result
+    when: installed
+    show:
+      list: installed

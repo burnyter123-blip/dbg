@@ -1,6 +1,8 @@
 name: Show the network addresses
 description: The dongle opens a window on the PC with its network settings. Works without the agent.
-system: windows
+icon: network
+category: Network
+systems: [windows]
 steps:
   - name: Open the window
     type:

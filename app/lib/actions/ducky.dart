@@ -363,7 +363,10 @@ class _Converter {
     if (_author case final author?) {
       out.writeln('author: ${jsonEncode(author)}');
     }
-    if (system != null) out.writeln('system: $system');
+    out
+      ..writeln('icon: keyboard')
+      ..writeln('category: Keystrokes');
+    if (system != null) out.writeln('systems: [$system]');
     if (_inputs.isNotEmpty) {
       out.writeln('inputs:');
       for (final input in _inputs) {

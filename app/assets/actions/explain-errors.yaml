@@ -1,0 +1,37 @@
+name: Explain recent errors
+description: Reads the latest errors from the event log of Windows and lets the assistant say what they mean and what to look at first.
+icon: stethoscope
+category: Repair
+systems: [windows]
+inputs:
+  - id: days
+    label: How many days back
+    type: number
+    default: 2
+steps:
+  - name: Read the event log
+    save: events
+    run: |
+      $since = (Get-Date).AddDays(-[double]$days)
+      Get-WinEvent -FilterHashtable @{ LogName = 'System', 'Application'; Level = 1, 2; StartTime = $since } -MaxEvents 25 -ErrorAction SilentlyContinue |
+        ForEach-Object {
+          $text = ("$($_.Message)" -split "`r?`n")[0]
+          if ($text.Length -gt 220) { $text = $text.Substring(0, 220) }
+          "$($_.TimeCreated.ToString('yyyy-MM-dd HH:mm')) $($_.ProviderName) $($_.Id): $text"
+        }
+  - name: Nothing to explain
+    when: events is empty
+    show: The event log holds no errors from this time.
+  - name: Ask what they mean
+    when: events is not empty
+    save: explanation
+    ai: |-
+      These are the latest errors from the event log of a Windows PC. Say in at most eight short lines, for a technician, which of them matter, what they probably mean and what to look at first. Leave out what is harmless.
+
+      {{events}}
+  - name: What the assistant says
+    when: explanation is not empty
+    show: "{{explanation}}"
+  - name: The errors
+    when: events is not empty
+    show: "{{events}}"

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'actions/action.dart';
 import 'actions/library.dart';
 import 'actions/runner.dart';
+import 'assistant/answer.dart';
 import 'assistant/chat_store.dart';
 import 'assistant/conversation.dart';
 import 'assistant/providers.dart';
@@ -235,6 +236,7 @@ class AppState extends ChangeNotifier {
       answers,
       backend: backend,
       isWindows: () => system == 'windows',
+      assistant: ProviderAssistant(providers.current),
     )..addListener(notifyListeners);
     unawaited(started.start());
   }
@@ -322,18 +324,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _withoutSecrets(String text) => run?.hide(text) ?? text;
+
   void _onActivity(Map<String, Object?> event) {
     final id = event['id'] as int;
     final state = ActivityState.values.byName(event['state'] as String);
     if (state == ActivityState.running) {
       activity.insert(
         0,
-        ActivityEntry(
-          id,
-          event['source'] as String,
-          event['tool'] as String,
-          event['arguments'] as Map<String, Object?>,
-        ),
+        ActivityEntry(id, event['source'] as String, event['tool'] as String, {
+          for (final MapEntry(:key, :value)
+              in (event['arguments'] as Map<String, Object?>).entries)
+            key: value is String ? _withoutSecrets(value) : value,
+        }),
       );
       if (activity.length > _maxActivity) activity.removeLast();
       return;
@@ -342,7 +345,7 @@ class AppState extends ChangeNotifier {
       if (entry.id == id) {
         entry
           ..state = state
-          ..result = event['result'] as String
+          ..result = _withoutSecrets(event['result'] as String)
           ..duration = Duration(milliseconds: event['milliseconds'] as int);
         return;
       }

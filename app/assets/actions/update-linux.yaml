@@ -1,6 +1,8 @@
 name: Install Linux updates
 description: Updates all packages with the package manager of the system.
-system: linux
+icon: refresh-cw
+category: Updates
+systems: [linux]
 admin: true
 inputs:
   - id: cleanup

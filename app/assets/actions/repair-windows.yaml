@@ -1,6 +1,8 @@
 name: Repair Windows files
 description: Checks the files of Windows and replaces damaged ones. Takes 10 to 40 minutes.
-system: windows
+icon: wrench
+category: Repair
+systems: [windows]
 admin: true
 inputs:
   - id: disk

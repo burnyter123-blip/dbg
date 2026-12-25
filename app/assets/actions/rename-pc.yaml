@@ -1,6 +1,8 @@
 name: Rename the PC
 description: Gives a Windows PC a new name.
-system: windows
+icon: tag
+category: System
+systems: [windows]
 admin: true
 inputs:
   - id: name

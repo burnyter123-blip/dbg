@@ -13,14 +13,28 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import SVGPath
 
 ICONS = """
-arrow-down arrow-left arrow-right arrow-up battery-medium camera check chevron-down
-chevron-right circle circle-alert circle-check circle-dashed circle-stop circle-x
-circuit-board copy corner-down-left cpu delete download ellipsis file file-archive
-file-code file-cog file-image file-terminal file-text folder folder-plus gauge grid-2x2
-hard-drive heart-pulse history house info keyboard life-buoy link list-checks
-loader-circle lock maximize memory-stick message-circle minimize monitor mouse-pointer-2
-network panel-right pencil play plug plus power refresh-cw search settings square
-square-check square-pen square-terminal thermometer trash-2 upload usb x zoom-out
+activity alarm-clock app-window archive arrow-down arrow-left arrow-right arrow-up
+badge-check ban battery-charging battery-full battery-medium bell bluetooth book-open
+bot box brain brush-cleaning bug cable calendar calendar-clock camera chart-column check
+chevron-down chevron-right circle circle-alert circle-check circle-dashed circle-stop
+circle-x circuit-board clipboard-check clipboard-list clock cloud cloud-download
+cloud-upload code cog copy corner-down-left cpu database delete disc download ellipsis
+eraser eye eye-off file file-archive file-code file-cog file-image file-key file-search
+file-terminal file-text file-x filter fingerprint flame folder folder-lock folder-open
+folder-plus folder-sync gamepad-2 gauge globe grid-2x2 hammer hard-drive
+hard-drive-download hard-drive-upload headphones headset heart-pulse history house image
+info key key-round keyboard languages laptop layers layout-grid life-buoy lightbulb link
+list list-checks loader-circle lock lock-keyhole lock-open log-in log-out mail map-pin
+maximize memory-stick message-circle mic minimize monitor monitor-check monitor-cog
+monitor-smartphone monitor-x moon mouse mouse-pointer-2 network package package-check
+package-plus package-search package-x paintbrush palette panel-right pc-case pencil play
+plug plus power power-off printer printer-check puzzle qr-code recycle refresh-cw rocket
+rotate-ccw router save scan-search screen-share scroll-text search send server
+server-cog settings shield shield-alert shield-check shield-off smartphone sparkles
+speaker square square-check square-pen square-terminal star stethoscope sun table tablet
+tag terminal thermometer timer trash trash-2 triangle-alert unplug upload usb user
+user-cog user-plus user-x users video volume-2 wand-sparkles webcam wifi wifi-off wrench
+x zap zoom-out
 """.split()
 
 STROKE = 1.75
@@ -73,7 +87,10 @@ def main(package):
             f"static const {dart(name)} = IconData(0x{code(name):x}, fontFamily: 'Lucide');\n"
             for name in ICONS
         )
-        + "}\n"
+        + "}\n\n"
+        "const lucideByName = <String, IconData>{\n"
+        + "".join(f"'{name}': Lucide.{dart(name)},\n" for name in ICONS)
+        + "};\n"
     )
 
 

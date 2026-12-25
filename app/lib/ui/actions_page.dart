@@ -176,10 +176,7 @@ class _ActionsPageState extends State<ActionsPage> {
     final words = _search.text.trim().toLowerCase();
     bool isFound(PcAction action) =>
         '${action.name} ${action.description}'.toLowerCase().contains(words);
-    bool fits(PcAction action) =>
-        action.system == null ||
-        state.system == null ||
-        action.system == state.system;
+    bool fits(PcAction action) => action.fits(state.system);
     final own = library.own.where(isFound);
     final builtIn = library.builtIn.where(isFound);
     final others = [...own, ...builtIn].where((action) => !fits(action));

@@ -7,11 +7,14 @@ import '../actions/keys.dart';
 import '../actions/risks.dart';
 import '../actions/runner.dart';
 import '../app_state.dart';
+import 'action_icons.dart';
 import 'action_inputs.dart';
 import 'format.dart';
 import 'frame.dart';
 import 'icons.dart';
+import 'model_picker.dart';
 import 'navigation.dart';
+import 'provider_setup.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -89,6 +92,7 @@ class _PreparationState extends State<_Preparation> {
   late final _risks = widget.action.isBuiltIn
       ? const <String>[]
       : risksOf(widget.action);
+  late final _answered = _usesOfAnswers(widget.action);
 
   @override
   void dispose() {
@@ -166,11 +170,25 @@ class _PreparationState extends State<_Preparation> {
         go('Start the agent', AppPage.start),
       );
     }
-    if (action.system case final system? when system != state.system) {
+    if (!action.fits(state.system)) {
       return (
-        'This is for ${system == 'windows' ? 'Windows' : 'Linux'}, but the PC '
-            'runs ${state.system == 'windows' ? 'Windows' : 'Linux'}.',
+        'This is for ${_systemNames(action.systems)}, but the PC runs '
+            '${_systemNames([state.system!])}.',
         null,
+      );
+    }
+    final settings = state.settings;
+    if (action.needsAssistant && !settings.isAssistantReady) {
+      final needsModel = settings.isConnected(settings.provider);
+      return (
+        needsModel
+            ? 'A step asks the assistant, and no model is chosen for it.'
+            : 'A step asks the assistant, and no provider is set up for it.',
+        OutlinedButton(
+          onPressed: () =>
+              needsModel ? chooseModel(context) : addProvider(context),
+          child: FitText(needsModel ? 'Choose a model' : 'Add a provider'),
+        ),
       );
     }
     if (action.needsAdmin &&
@@ -191,6 +209,8 @@ class _PreparationState extends State<_Preparation> {
     final obstacle = _obstacle(state);
     final types = action.steps.any((step) => step is TypeStep);
     final facts = [
+      ?action.category,
+      if (action.systems.isNotEmpty) 'For ${_systemNames(action.systems)}',
       if (action.author case final author?) 'By $author',
       if (action.needsAdmin) 'Needs administrator rights',
     ];
@@ -220,18 +240,45 @@ class _PreparationState extends State<_Preparation> {
       child: PageScroll(
         children: [
           Inset(
-            child: Text(
-              action.description,
-              style: context.text.bodyLarge!.copyWith(
-                color: context.palette.mute,
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: context.palette.fill,
+                    borderRadius: BorderRadius.circular(12),
+                    border: context.palette.outline,
+                  ),
+                  child: Icon(iconOfAction(action), size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (action.description.isNotEmpty)
+                        Text(
+                          action.description,
+                          style: context.text.bodyLarge!.copyWith(
+                            color: context.palette.mute,
+                          ),
+                        ),
+                      if (facts.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            facts.join('. '),
+                            style: context.text.bodySmall,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          if (facts.isNotEmpty)
-            Inset(
-              top: 6,
-              child: Text(facts.join('. '), style: context.text.bodySmall),
-            ),
           if (obstacle case (final text, final way))
             Inset(top: 18, child: Note(text, isProblem: false, action: way)),
           if (_risks.isNotEmpty)
@@ -239,6 +286,16 @@ class _PreparationState extends State<_Preparation> {
               top: 18,
               child: Note(
                 'Look at the steps before you run this.\n${_risks.join('\n')}',
+              ),
+            ),
+          if (action.needsAssistant && state.settings.isAssistantReady)
+            Inset(
+              top: 18,
+              child: Note(
+                'A step sends its question, with what the action has read on '
+                'the PC, to ${state.settings.provider.title}. The assistant '
+                'only answers with text and cannot run anything.',
+                isProblem: false,
               ),
             ),
           if (types && obstacle == null)
@@ -254,15 +311,55 @@ class _PreparationState extends State<_Preparation> {
             ),
           ActionInputs(answers: _answers),
           const Heading('What it does', top: 30),
-          for (final step in action.steps) _Explained(step),
+          for (final step in action.steps)
+            _Explained(step, usesAnswer: _answered.contains(step)),
         ],
       ),
     );
   }
 }
 
+String _systemNames(List<String> systems) => [
+  for (final system in systems) system == 'windows' ? 'Windows' : 'Linux',
+].join(' and ');
+
+Set<ActionStep> _usesOfAnswers(PcAction action) {
+  final names = <String>{};
+  final steps = <ActionStep>{};
+  bool uses(String text) => names.any((name) => mentions(text, name));
+  for (final step in action.steps) {
+    switch (step) {
+      case AssistantStep(:final saveAs):
+        if (saveAs != null) names.add(saveAs);
+      case RunStep(:final script, :final each, :final saveAs):
+        if (!uses(script) && !names.contains(each)) continue;
+        steps.add(step);
+        if (saveAs != null) names.add(saveAs);
+      case TypeStep(:final strokes):
+        final isUsed = strokes.any(
+          (stroke) => stroke is TextStroke && uses(stroke.text),
+        );
+        if (isUsed) steps.add(step);
+      default:
+    }
+  }
+  return steps;
+}
+
 String _contentOf(ActionStep step) => switch (step) {
   RunStep(:final script) => script,
+  AssistantStep(:final prompt, :final choices) => [
+    prompt,
+    if (choices.isNotEmpty) 'The answer is one of: ${choices.join(', ')}',
+  ].join('\n\n'),
+  ShowStep(:final content) => switch (content) {
+    ShowText(:final text) => text,
+    ShowList(:final name) => 'The list $name',
+    ShowTable(:final name, :final columns) => [
+      'The table $name',
+      if (columns.isNotEmpty) 'Columns: ${columns.join(', ')}',
+    ].join('\n'),
+  },
   TypeStep(:final strokes) => [
     for (final stroke in strokes)
       switch (stroke) {
@@ -282,12 +379,19 @@ IconData _iconOf(ActionStep step) => switch (step) {
   TypeStep() => Lucide.keyboard,
   AskStep() => Lucide.messageCircle,
   PauseStep() => Lucide.circleStop,
+  AssistantStep() => Lucide.sparkles,
+  ShowStep(:final content) => switch (content) {
+    ShowText() => Lucide.eye,
+    ShowList() => Lucide.list,
+    ShowTable() => Lucide.table,
+  },
 };
 
 class _Explained extends StatefulWidget {
-  const _Explained(this.step);
+  const _Explained(this.step, {required this.usesAnswer});
 
   final ActionStep step;
+  final bool usesAnswer;
 
   @override
   State<_Explained> createState() => _ExplainedState();
@@ -305,12 +409,18 @@ class _ExplainedState extends State<_Explained> {
         LineButton(
           icon: _iconOf(widget.step),
           title: widget.step.name,
-          subtitle: switch (widget.step) {
-            RunStep() => null,
-            TypeStep() => 'Types on the PC',
-            AskStep() => 'Asks you',
-            PauseStep() => 'Waits for you',
-          },
+          subtitle: [
+            ...switch (widget.step) {
+              RunStep(each: final each?) => ['Runs once for each of $each'],
+              RunStep() => const <String>[],
+              TypeStep() => const ['Types on the PC'],
+              AskStep() => const ['Asks you'],
+              PauseStep() => const ['Waits for you'],
+              AssistantStep() => const ['Asks the assistant'],
+              ShowStep() => const ['Shows a result'],
+            },
+            if (widget.usesAnswer) 'Uses what the assistant answered',
+          ].join('. ').nullIfEmpty,
           wraps: true,
           trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
           onTap: () => setState(() => _isOpen = !_isOpen),
@@ -392,6 +502,8 @@ class _RunViewState extends State<_RunView> {
           ? 'A step has failed'
           : run.needsOperator
           ? 'Waits for you'
+          : run.copying != null
+          ? 'Copying a file'
           : 'Working';
     }
     return run.isDone ? 'Done' : 'Stopped';
@@ -444,6 +556,16 @@ class _RunViewState extends State<_RunView> {
               ],
             ),
           ),
+          if (run.copying case final name? when run.current == null)
+            Inset(
+              bottom: 18,
+              child: Text(
+                'Copying $name to the PC',
+                style: context.text.bodyMedium,
+              ),
+            ),
+          if (run.problem case final problem?)
+            Inset(bottom: 18, child: Note(problem)),
           for (final (index, step) in run.steps.indexed)
             _Step(
               key: step == run.current ? _currentKey : ValueKey(index),
@@ -568,13 +690,41 @@ class _StepContent extends StatelessWidget {
       StepPhase.waiting => const SizedBox.shrink(),
       StepPhase.skipped => Text('Skipped', style: small),
       StepPhase.stopped => Text('Stopped', style: small),
-      StepPhase.running => _Elapsed(progress.started!),
+      StepPhase.running => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Elapsed(
+            progress.started!,
+            doing: run.copying != null
+                ? 'Copying ${run.copying} to the PC'
+                : progress.parts > 0
+                ? '${progress.part + 1} of ${progress.parts}'
+                : 'Running',
+          ),
+          if (progress.parts > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _Bar(progress.part / progress.parts),
+            ),
+        ],
+      ),
       StepPhase.done => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (progress.step is RunStep && progress.duration!.inSeconds > 0)
             Text(formatDuration(progress.duration!), style: small),
-          if (output.isNotEmpty) _Output(output),
+          if (progress.step case final ShowStep step)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _Result(step, progress.result!),
+            )
+          else if (progress.step is AssistantStep)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: SelectableText(output, style: context.text.bodyMedium),
+            )
+          else if (output.isNotEmpty)
+            _Output(output),
         ],
       ),
       StepPhase.asking => Padding(
@@ -614,10 +764,90 @@ class _StepContent extends StatelessWidget {
   }
 }
 
+class _Bar extends StatelessWidget {
+  const _Bar(this.share);
+
+  final double share;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    value: '${(share * 100).round()} %',
+    child: Container(
+      height: 4,
+      alignment: Alignment.centerLeft,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.palette.line,
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: FractionallySizedBox(
+        widthFactor: share.clamp(0, 1),
+        heightFactor: 1,
+        child: ColoredBox(color: context.palette.ink),
+      ),
+    ),
+  );
+}
+
+class _Result extends StatelessWidget {
+  const _Result(this.step, this.result);
+
+  final ShowStep step;
+  final Object result;
+
+  @override
+  Widget build(BuildContext context) {
+    final nothing = Text(
+      nothingFound,
+      style: context.text.bodyMedium!.copyWith(color: context.palette.mute),
+    );
+    return switch (result) {
+      final String text => SelectableText(text, style: context.text.bodyLarge),
+      final List<Record> records =>
+        records.isEmpty
+            ? nothing
+            : RecordTable(
+                records: records,
+                columns: switch (step.content) {
+                  ShowTable(:final columns) when columns.isNotEmpty => columns,
+                  _ => records.first.keys.toList(),
+                },
+              ),
+      final List<String> items when items.isNotEmpty => Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: context.palette.outline,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, item) in items.indexed)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  border: index == 0
+                      ? null
+                      : Border(top: BorderSide(color: context.palette.line)),
+                ),
+                child: Text(item, style: context.text.bodyMedium),
+              ),
+          ],
+        ),
+      ),
+      _ => nothing,
+    };
+  }
+}
+
 class _Elapsed extends StatefulWidget {
-  const _Elapsed(this.since);
+  const _Elapsed(this.since, {required this.doing});
 
   final DateTime since;
+  final String doing;
 
   @override
   State<_Elapsed> createState() => _ElapsedState();
@@ -642,7 +872,9 @@ class _ElapsedState extends State<_Elapsed> {
   Widget build(BuildContext context) {
     final time = DateTime.now().difference(widget.since);
     return Text(
-      time.inSeconds < 2 ? 'Running' : 'Running, ${formatDuration(time)}',
+      time.inSeconds < 2
+          ? widget.doing
+          : '${widget.doing}, ${formatDuration(time)}',
       style: context.text.bodySmall,
     );
   }
@@ -740,4 +972,8 @@ class _QuestionState extends State<_Question> {
       ],
     );
   }
+}
+
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
 }

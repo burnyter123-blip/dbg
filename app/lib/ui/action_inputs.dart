@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../actions/action.dart';
+import '../actions/runner.dart';
+import '../platform/platform_services.dart';
+import 'format.dart';
 import 'icons.dart';
 import 'scope.dart';
 import 'theme.dart';
@@ -9,7 +14,8 @@ import 'widgets.dart';
 class Answers extends ChangeNotifier {
   Answers(this.inputs, this._known) {
     for (final input in inputs) {
-      _values[input.id] = input.initial ?? input.empty;
+      _values[input.id] =
+          input.initial ?? (input.type == InputType.confirm ? '' : input.empty);
     }
   }
 
@@ -20,12 +26,15 @@ class Answers extends ChangeNotifier {
 
   late final keys = {for (final input in inputs) input.id: GlobalKey()};
   bool showsProblems = false;
+  bool _isHandedOver = false;
 
   Map<String, Object> get _all => {..._known, ..._values};
 
   Object of(ActionInput input) => _values[input.id]!;
 
   void set(ActionInput input, Object value) {
+    final old = _values[input.id];
+    if (old is PickedFile && old != value) unawaited(old.close());
     _values[input.id] = value;
     notifyListeners();
   }
@@ -34,12 +43,32 @@ class Answers extends ChangeNotifier {
 
   List<InputOption> optionsOf(ActionInput input) => input.optionsIn(_all);
 
+  List<Record> recordsOf(ActionInput input) => input.recordsIn(_all);
+
+  bool hasNothingToOffer(ActionInput input) =>
+      input.hasOptions && optionsOf(input).isEmpty;
+
+  String? problemOf(ActionInput input) =>
+      hasNothingToOffer(input) ? null : input.problemWith(_values[input.id]);
+
+  Object _finished(ActionInput input) {
+    final value = _values[input.id]!;
+    if (!shows(input)) return input.empty;
+    if (input.type == InputType.confirm) return value is bool && value;
+    if (!input.hasOptions) return value;
+    final offered = {for (final option in optionsOf(input)) option.value};
+    return switch (value) {
+      final List<String> chosen => [
+        for (final item in chosen)
+          if (offered.contains(item)) item,
+      ],
+      _ => offered.contains(value) ? value : '',
+    };
+  }
+
   Map<String, Object>? finish() {
     final missing = inputs
-        .where(
-          (input) =>
-              shows(input) && input.problemWith(_values[input.id]) != null,
-        )
+        .where((input) => shows(input) && problemOf(input) != null)
         .firstOrNull;
     if (missing != null) {
       showsProblems = true;
@@ -53,10 +82,24 @@ class Answers extends ChangeNotifier {
       );
       return null;
     }
-    return {
-      for (final input in inputs)
-        input.id: shows(input) ? _values[input.id]! : input.empty,
-    };
+    final answers = {for (final input in inputs) input.id: _finished(input)};
+    for (final value in _values.values) {
+      if (value is PickedFile && !answers.containsValue(value)) {
+        unawaited(value.close());
+      }
+    }
+    _isHandedOver = true;
+    return answers;
+  }
+
+  @override
+  void dispose() {
+    if (!_isHandedOver) {
+      for (final value in _values.values) {
+        if (value is PickedFile) unawaited(value.close());
+      }
+    }
+    super.dispose();
   }
 }
 
@@ -97,10 +140,18 @@ class _Input extends StatelessWidget {
     ];
   }
 
+  Future<void> _pick(BuildContext context) async {
+    final file = await guarded(
+      context,
+      AppScope.read(context).platform.pickFile(),
+    );
+    if (file != null) answers.set(input, file);
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = answers.of(input);
-    final problem = answers.showsProblems ? input.problemWith(value) : null;
+    final problem = answers.showsProblems ? answers.problemOf(input) : null;
     void set(Object value) {
       context.tick();
       answers.set(input, value);
@@ -120,48 +171,130 @@ class _Input extends StatelessWidget {
         ),
       );
     }
+    final options = input.hasOptions
+        ? answers.optionsOf(input)
+        : const <InputOption>[];
+    final isEmpty = input.hasOptions && options.isEmpty;
+    final chosen = value is List<String> ? value : const <String>[];
+    final isAll = options.isNotEmpty && chosen.length == options.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Heading(input.label, top: 20),
-        ...switch (input.type) {
-          InputType.select => [
-            for (final option in answers.optionsOf(input))
-              Semantics(
-                inMutuallyExclusiveGroup: true,
-                checked: option.value == value,
-                child: LineButton(
-                  leading: _RadioMark(isOn: option.value == value),
-                  title: option.label,
-                  wraps: true,
-                  trailing: null,
-                  onTap: () => set(option.value),
-                ),
-              ),
-          ],
-          InputType.multiselect => [
-            for (final option in answers.optionsOf(input))
-              Semantics(
-                checked: (value as List<String>).contains(option.value),
-                child: LineButton(
-                  leading: TickMark(isOn: value.contains(option.value)),
-                  title: option.label,
-                  wraps: true,
-                  trailing: null,
-                  onTap: () => set(_toggled(option.value)),
-                ),
-              ),
-          ],
-          _ => [
-            Inset(
-              child: _Field(
-                input: input,
-                initial: value as String,
-                onChanged: (text) => answers.set(input, text),
+        if (value is List<String> && options.length > 4)
+          _ListHeading(
+            input.label,
+            action: isAll ? 'None' : 'All',
+            onPressed: () => set(
+              isAll
+                  ? const <String>[]
+                  : [for (final option in options) option.value],
+            ),
+          )
+        else
+          Heading(input.label, top: 20),
+        if (isEmpty)
+          Inset(
+            child: Text(
+              input.isRequired
+                  ? '$nothingFound You can continue without a choice.'
+                  : nothingFound,
+              style: context.text.bodyMedium!.copyWith(
+                color: context.palette.mute,
               ),
             ),
-          ],
-        },
+          )
+        else
+          ...switch (input.type) {
+            InputType.select => [
+              for (final option in options)
+                Semantics(
+                  inMutuallyExclusiveGroup: true,
+                  checked: option.value == value,
+                  child: LineButton(
+                    leading: _RadioMark(isOn: option.value == value),
+                    title: option.label,
+                    wraps: true,
+                    trailing: null,
+                    onTap: () => set(option.value),
+                  ),
+                ),
+            ],
+            InputType.multiselect => [
+              for (final option in options)
+                Semantics(
+                  checked: chosen.contains(option.value),
+                  child: LineButton(
+                    leading: TickMark(isOn: chosen.contains(option.value)),
+                    title: option.label,
+                    wraps: true,
+                    trailing: null,
+                    onTap: () => set(_toggled(option.value)),
+                  ),
+                ),
+            ],
+            InputType.table => [
+              Inset(
+                child: RecordTable(
+                  records: answers.recordsOf(input),
+                  columns: input.columnsOf(answers.recordsOf(input)),
+                  valueField: input.optionsFrom!.valueField,
+                  chosen: chosen,
+                  onToggle: (value) => set(_toggled(value)),
+                ),
+              ),
+            ],
+            InputType.confirm => [
+              Inset(
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    for (final (answer, text) in [
+                      (false, input.no),
+                      (true, input.yes),
+                    ])
+                      Expanded(
+                        child: Semantics(
+                          inMutuallyExclusiveGroup: true,
+                          checked: value == answer,
+                          child: value == answer
+                              ? FilledButton(
+                                  onPressed: () => set(answer),
+                                  child: FitText(text),
+                                )
+                              : OutlinedButton(
+                                  onPressed: () => set(answer),
+                                  child: FitText(text),
+                                ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            InputType.file => [
+              LineButton(
+                icon: value is PickedFile ? Lucide.file : Lucide.upload,
+                title: value is PickedFile ? value.name : 'Choose a file',
+                subtitle: switch (value) {
+                  PickedFile(:final size?) =>
+                    '${formatSize(size)}, is copied to the PC',
+                  PickedFile() => 'Is copied to the PC',
+                  _ => null,
+                },
+                wraps: true,
+                onTap: () => _pick(context),
+              ),
+            ],
+            _ => [
+              Inset(
+                child: _Field(
+                  input: input,
+                  initial: value as String,
+                  onChanged: (text) => answers.set(input, text),
+                ),
+              ),
+            ],
+          },
         if ((problem ?? input.hint) case final text?)
           Inset(
             top: 6,
@@ -176,6 +309,129 @@ class _Input extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ListHeading extends StatelessWidget {
+  const _ListHeading(
+    this.text, {
+    required this.action,
+    required this.onPressed,
+  });
+
+  final String text;
+  final String action;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 12,
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              text,
+              style: context.text.bodySmall!.copyWith(
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+        TextButton(onPressed: onPressed, child: Text(action)),
+      ],
+    ),
+  );
+}
+
+class RecordTable extends StatelessWidget {
+  const RecordTable({
+    super.key,
+    required this.records,
+    required this.columns,
+    this.valueField,
+    this.chosen = const [],
+    this.onToggle,
+  });
+
+  final List<Record> records;
+  final List<String> columns;
+  final String? valueField;
+  final List<String> chosen;
+  final ValueChanged<String>? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final onToggle = this.onToggle;
+    Widget cell(String text, {bool isHeader = false}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: Text(
+          text,
+          style: isHeader
+              ? context.text.bodySmall!.copyWith(fontWeight: FontWeight.w500)
+              : context.text.bodyMedium,
+        ),
+      ),
+    );
+    Widget tick(bool isOn) => Padding(
+      padding: const EdgeInsets.only(left: 12),
+      child: Center(widthFactor: 1, child: TickMark(isOn: isOn)),
+    );
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: palette.outline,
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            border: TableBorder(
+              horizontalInside: BorderSide(color: palette.line),
+            ),
+            children: [
+              TableRow(
+                decoration: BoxDecoration(color: palette.fill),
+                children: [
+                  if (onToggle != null) const SizedBox.shrink(),
+                  for (final column in columns) cell(column, isHeader: true),
+                ],
+              ),
+              for (final record in records)
+                TableRow(
+                  children: [
+                    if (onToggle != null)
+                      TableRowInkWell(
+                        onTap: () => onToggle(record[valueField]!),
+                        child: Semantics(
+                          checked: chosen.contains(record[valueField]),
+                          label: record[valueField],
+                          child: tick(chosen.contains(record[valueField])),
+                        ),
+                      ),
+                    for (final column in columns)
+                      onToggle == null
+                          ? cell(record[column] ?? '')
+                          : TableRowInkWell(
+                              onTap: () => onToggle(record[valueField]!),
+                              child: cell(record[column] ?? ''),
+                            ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -205,20 +461,30 @@ class _FieldState extends State<_Field> {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: widget.input.label,
-    child: TextField(
-      controller: _text,
-      autocorrect: false,
-      enableSuggestions: false,
-      keyboardType: widget.input.type == InputType.number
-          ? TextInputType.number
-          : null,
-      scrollPadding: const EdgeInsets.all(96),
-      style: context.text.bodyLarge,
-      onChanged: widget.onChanged,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final type = widget.input.type;
+    final isLong = type == InputType.multiline;
+    return Semantics(
+      label: widget.input.label,
+      child: TextField(
+        controller: _text,
+        autocorrect: false,
+        enableSuggestions: false,
+        obscureText: type == InputType.password,
+        minLines: isLong ? 3 : 1,
+        maxLines: isLong ? 8 : 1,
+        keyboardType: switch (type) {
+          InputType.number => TextInputType.number,
+          InputType.multiline => TextInputType.multiline,
+          InputType.password => TextInputType.visiblePassword,
+          _ => null,
+        },
+        scrollPadding: const EdgeInsets.all(96),
+        style: context.text.bodyLarge,
+        onChanged: widget.onChanged,
+      ),
+    );
+  }
 }
 
 class TickMark extends StatelessWidget {

@@ -2,11 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../assistant/model_api.dart';
 import '../core/backend.dart';
+import '../platform/platform_services.dart';
 import 'action.dart';
 import 'keys.dart';
 
+const nothingFound = 'Nothing was found.';
+
 enum StepPhase { waiting, running, asking, done, failed, skipped, stopped }
+
+abstract interface class ActionAssistant {
+  Future<String> answer(String prompt, {required Future<void> stop});
+}
 
 class StepProgress {
   StepProgress(this.step);
@@ -19,6 +27,12 @@ class StepProgress {
   Duration? duration;
 
   String? request;
+
+  Object? result;
+
+  int parts = 0;
+  int part = 0;
+  final partOutputs = <String>[];
 }
 
 enum _Reply { proceed, retry, skip }
@@ -31,6 +45,7 @@ class ActionRun extends ChangeNotifier {
     Map<String, Object> answers, {
     required this.backend,
     required this.isWindows,
+    this.assistant,
   }) : values = {
          for (final input in action.inputs)
            input.id: answers[input.id] ?? input.empty,
@@ -39,18 +54,30 @@ class ActionRun extends ChangeNotifier {
 
   final PcAction action;
   final Backend backend;
+  final ActionAssistant? assistant;
 
   final bool Function() isWindows;
 
   final Map<String, Object> values;
   final List<StepProgress> steps;
 
+  late final _secrets = [
+    for (final input in action.allInputs)
+      if (input.type == InputType.password) input.id,
+  ];
+
   PendingCall? _call;
   Completer<_Reply>? _reply;
+  Completer<void>? _halt;
   bool _isStopped = false;
   bool isRunning = false;
 
   StepProgress? current;
+
+  String? copying;
+  String? problem;
+
+  static const hidden = '••••••';
 
   bool get needsOperator => _reply != null;
   bool get isDone =>
@@ -67,34 +94,69 @@ class ActionRun extends ChangeNotifier {
       )
       .length;
 
+  String hide(String text) {
+    for (final name in _secrets) {
+      if (values[name] case final String secret when secret.isNotEmpty) {
+        text = text.replaceAll(secret, hidden);
+      }
+    }
+    return text;
+  }
+
   Future<void> start() async {
     isRunning = true;
     notifyListeners();
     try {
+      try {
+        await _copyFiles(action.inputs);
+      } on BackendException catch (exception) {
+        if (!_isStopped) problem = hide(exception.message);
+        throw _Stopped();
+      }
       for (final progress in steps) {
         current = progress;
-        final condition = progress.step.condition;
-        if (condition != null && !condition.isMetBy(values)) {
+        final step = progress.step;
+        final condition = step.condition;
+        final hasNothingToDo =
+            step is RunStep &&
+            step.each != null &&
+            (values[step.each]! as List).isEmpty;
+        if (hasNothingToDo || condition != null && !condition.isMetBy(values)) {
           progress.phase = StepPhase.skipped;
-          _keepVariables(progress.step);
+          _keepVariables(step);
           continue;
         }
         await _perform(progress);
       }
     } on _Stopped {
-      current!.phase = StepPhase.stopped;
+      current?.phase = StepPhase.stopped;
     }
+    _closeFiles();
     current = null;
     isRunning = false;
     notifyListeners();
   }
 
+  void _closeFiles() {
+    for (final MapEntry(key: name, value: file) in values.entries.toList()) {
+      if (file is! PickedFile) continue;
+      values[name] = '';
+      unawaited(file.close());
+    }
+  }
+
   void _keepVariables(ActionStep step) {
     switch (step) {
-      case RunStep(saveAs: final name?):
-        values[name] = '';
+      case RunStep(saveAs: final name?, :final format, :final each):
+        values[name] = each == null && format == OutputFormat.text
+            ? ''
+            : const <String>[];
+      case AssistantStep(saveAs: final name?, :final format):
+        values[name] = format == OutputFormat.text ? '' : const <String>[];
       case AskStep(:final inputs):
         for (final input in inputs) {
+          final value = values[input.id];
+          if (value is PickedFile) unawaited(value.close());
           values[input.id] = input.empty;
         }
       default:
@@ -106,6 +168,7 @@ class ActionRun extends ChangeNotifier {
       progress
         ..phase = StepPhase.running
         ..output = ''
+        ..result = null
         ..started = DateTime.now()
         ..duration = null;
       notifyListeners();
@@ -113,7 +176,9 @@ class ActionRun extends ChangeNotifier {
         await switch (progress.step) {
           final RunStep step => _run(step, progress),
           final TypeStep step => _type(step, progress),
-          AskStep() => _ask(progress, null),
+          final AskStep step => _question(step, progress),
+          final AssistantStep step => _consult(step, progress),
+          final ShowStep step => _show(step, progress),
           PauseStep(:final text) => _ask(progress, fillIn(text, values)),
         };
         _checkStopped();
@@ -122,11 +187,9 @@ class ActionRun extends ChangeNotifier {
           ..duration = DateTime.now().difference(progress.started!);
         return;
       } on BackendException catch (problem) {
-        _checkStopped();
-        progress
-          ..phase = StepPhase.failed
-          ..output = problem.message
-          ..duration = DateTime.now().difference(progress.started!);
+        _fail(progress, problem.message);
+      } on ActionFormatException catch (problem) {
+        _fail(progress, problem.message);
       }
       if (await _wait() == _Reply.skip) {
         progress.phase = StepPhase.skipped;
@@ -134,6 +197,14 @@ class ActionRun extends ChangeNotifier {
         return;
       }
     }
+  }
+
+  void _fail(StepProgress progress, String message) {
+    _checkStopped();
+    progress
+      ..phase = StepPhase.failed
+      ..output = hide(message)
+      ..duration = DateTime.now().difference(progress.started!);
   }
 
   void _checkStopped() {
@@ -160,21 +231,25 @@ class ActionRun extends ChangeNotifier {
 
   static final _exit = RegExp(r'^Exit code: (-?\d+)\n');
   static const _errors = '--- stderr ---\n';
+  static final _cut = RegExp(r'\n\n\[\.\.\. \d+ bytes omitted; ');
 
-  Future<void> _run(RunStep step, StepProgress progress) async {
-    final shell = step.shell ?? (isWindows() ? 'powershell' : 'bash');
-    final script = scriptWith(step.script, shell, values);
-    final result =
-        await _request(
-              backend.tool('operator', 'run_command', {
-                'command': shell == 'cmd'
-                    ? script
-                    : '# ${action.name}: ${step.name}\n$script',
-                'shell': shell,
-                'timeout_s': step.timeout.inSeconds,
-              }),
-            )
-            as String;
+  Future<String> _execute(
+    String script,
+    String shell, {
+    required String title,
+    required Duration timeout,
+    bool mayFail = false,
+  }) async {
+    final result = hide(
+      await _request(
+            backend.tool('operator', 'run_command', {
+              'command': shell == 'cmd' ? script : '# $title\n$script',
+              'shell': shell,
+              'timeout_s': timeout.inSeconds,
+            }),
+          )
+          as String,
+    );
     final exit = _exit.firstMatch(result);
     final body = exit == null ? result : result.substring(exit.end);
     final split = body.startsWith(_errors) ? 0 : body.indexOf('\n$_errors') + 1;
@@ -186,7 +261,7 @@ class ActionRun extends ChangeNotifier {
         ? body.substring(split + _errors.length).trim()
         : '';
     final hasFailed = exit == null || exit[1] != '0';
-    if (hasFailed && !step.mayFail) {
+    if (hasFailed && !mayFail) {
       throw BackendException(
         [
           if (exit != null) 'It ended with exit code ${exit[1]}.',
@@ -195,8 +270,60 @@ class ActionRun extends ChangeNotifier {
         ].join('\n'),
       );
     }
+    return printed;
+  }
+
+  Future<void> _run(RunStep step, StepProgress progress) async {
+    final shell = step.shell ?? (isWindows() ? 'powershell' : 'bash');
+    Future<String> execute({Object? item}) => _execute(
+      scriptWith(step.script, shell, values, item: item),
+      shell,
+      title: '${action.name}: ${step.name}',
+      timeout: step.timeout,
+      mayFail: step.mayFail,
+    );
+    if (step.each case final each?) {
+      final items = values[each]! as List;
+      final outputs = progress.partOutputs;
+      progress.parts = items.length;
+      for (var index = outputs.length; index < items.length; index++) {
+        progress
+          ..part = index
+          ..output = outputs.where((text) => text.isNotEmpty).join('\n');
+        notifyListeners();
+        final item = items[index] as Object;
+        try {
+          outputs.add(await execute(item: item));
+        } on BackendException catch (problem) {
+          final label = item is Record ? item.values.join(', ') : '$item';
+          throw BackendException('$label\n${problem.message}');
+        }
+        _checkStopped();
+      }
+      progress
+        ..part = items.length
+        ..output = outputs.where((text) => text.isNotEmpty).join('\n');
+      if (step.saveAs case final name?) values[name] = [...outputs];
+      return;
+    }
+    final printed = await execute();
     progress.output = printed;
-    if (step.saveAs case final name?) values[name] = printed;
+    if (step.saveAs case final name?) {
+      if (step.format != OutputFormat.text && _cut.hasMatch(printed)) {
+        throw BackendException(
+          'The output is too long to be read as ${step.format.name}. Let the '
+          'command print less.',
+        );
+      }
+      final value = values[name] = readOutput(printed, step.format);
+      if (value is List) {
+        progress.output = switch (value.length) {
+          0 => nothingFound,
+          1 => '1 entry',
+          final count => '$count entries',
+        };
+      }
+    }
   }
 
   Future<void> _type(TypeStep step, StepProgress progress) async {
@@ -232,6 +359,129 @@ class ActionRun extends ChangeNotifier {
     progress.request = null;
   }
 
+  Future<void> _question(AskStep step, StepProgress progress) async {
+    for (final input in step.inputs) {
+      if (input.hasOptions) input.optionsIn(values);
+    }
+    await _ask(progress, null);
+    if (step.inputs.any((input) => values[input.id] is PickedFile)) {
+      progress.phase = StepPhase.running;
+      notifyListeners();
+      await _copyFiles(step.inputs);
+    }
+  }
+
+  Future<void> _copyFiles(Iterable<ActionInput> inputs) async {
+    for (final input in inputs) {
+      final file = values[input.id];
+      if (file is! PickedFile) continue;
+      copying = file.name;
+      notifyListeners();
+      try {
+        final isOnWindows = isWindows();
+        final folder = await _execute(
+          isOnWindows
+              ? '[IO.Path]::GetTempPath()'
+              : r'printf %s "${TMPDIR:-/tmp}"',
+          isOnWindows ? 'powershell' : 'sh',
+          title: '${action.name}: find a place for ${file.name}',
+          timeout: const Duration(minutes: 1),
+        );
+        final path = [
+          folder.trim().replaceFirst(RegExp(r'[\\/]+$'), ''),
+          'rdbg-${file.name.replaceAll(RegExp('[^A-Za-z0-9._-]'), '_')}',
+        ].join(isOnWindows ? r'\' : '/');
+        await _request(
+          backend.tool('operator', 'upload', {
+            'local_path': await file.open(),
+            'remote_path': path,
+          }),
+        );
+        _checkStopped();
+        values[input.id] = path;
+      } finally {
+        copying = null;
+        if (values[input.id] == file) values[input.id] = '';
+        unawaited(file.close());
+      }
+    }
+  }
+
+  Future<void> _consult(AssistantStep step, StepProgress progress) async {
+    final assistant = this.assistant;
+    if (assistant == null) {
+      throw const BackendException('The assistant is not set up.');
+    }
+    final choices = step.choices;
+    final prompt = [
+      fillIn(step.prompt, values),
+      if (choices.isNotEmpty)
+        'Answer with exactly one of these and nothing else: '
+            '${choices.join(', ')}'
+      else
+        ...switch (step.format) {
+          OutputFormat.text => const <String>[],
+          OutputFormat.lines => const [
+            'Answer with one entry on each line and nothing else.',
+          ],
+          OutputFormat.json => const [
+            'Answer with JSON only: a list of objects or a list of strings, '
+                'without a code fence.',
+          ],
+          OutputFormat.table => const [
+            'Answer with CSV only: a header line, then one line for each '
+                'row, without a code fence.',
+          ],
+        },
+    ].join('\n\n');
+    final halt = _halt = Completer<void>();
+    final String answer;
+    try {
+      answer = (await assistant.answer(prompt, stop: halt.future)).trim();
+    } on AssistantStopped {
+      throw _Stopped();
+    } on AssistantException catch (problem) {
+      throw BackendException(problem.message);
+    } finally {
+      _halt = null;
+    }
+    _checkStopped();
+    progress.output = answer;
+    final Object value;
+    if (choices.isEmpty) {
+      value = readOutput(answer, step.format);
+    } else {
+      value =
+          choices
+              .where((choice) => choice.toLowerCase() == answer.toLowerCase())
+              .firstOrNull ??
+          (throw BackendException(
+            'The assistant answered with none of ${choices.join(', ')}:\n'
+            '$answer',
+          ));
+    }
+    if (step.saveAs case final name?) values[name] = value;
+  }
+
+  Future<void> _show(ShowStep step, StepProgress progress) async {
+    progress.result = switch (step.content) {
+      ShowText(:final text) => fillIn(text, values),
+      ShowList(:final name) => switch (values[name]) {
+        List<Record>() => throw ActionFormatException(
+          '"$name" holds records. Show it as a table.',
+        ),
+        final value => [for (final item in value! as List) '$item'],
+      },
+      ShowTable(:final name) => switch (values[name]) {
+        final List<Record> records => records,
+        List<Object?>(isEmpty: true) => const <Record>[],
+        _ => throw ActionFormatException(
+          '"$name" holds no records. Show it as a list.',
+        ),
+      },
+    };
+  }
+
   void proceed([Map<String, Object> answers = const {}]) {
     if (current?.step case AskStep(:final inputs)) {
       for (final input in inputs) {
@@ -248,6 +498,8 @@ class ActionRun extends ChangeNotifier {
     if (!isRunning || _isStopped) return;
     _isStopped = true;
     _call?.stop();
+    final halt = _halt;
+    if (halt != null && !halt.isCompleted) halt.complete();
     final reply = _reply;
     if (reply != null && !reply.isCompleted) reply.complete(_Reply.skip);
   }

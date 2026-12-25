@@ -2,7 +2,9 @@ name: Install Microsoft Office
 description: >-
   Downloads Office from Microsoft and installs it. You need a license or an
   account for the version that you choose.
-system: windows
+icon: app-window
+category: Software
+systems: [windows]
 admin: true
 inputs:
   - id: edition

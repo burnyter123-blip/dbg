@@ -12,6 +12,8 @@ import 'widgets.dart';
 const _example = r'''
 name: Say hello
 description: Shows how an action works. Change it as you like.
+icon: message-circle
+category: Examples
 inputs:
   - id: person
     label: Who is at the PC?
