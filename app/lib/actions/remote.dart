@@ -28,7 +28,7 @@ class RemoteFile extends RemotePlace {
 
   bool get isAction =>
       path.endsWith('.yaml') &&
-      path != ActionRemote.indexName &&
+      path.split('/').last != ActionRemote.indexName &&
       !path.split('/').any((part) => part.startsWith('.'));
 
   bool get mayBeAction =>
