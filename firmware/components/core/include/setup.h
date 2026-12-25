@@ -8,6 +8,8 @@
 #define SETUP_PATH_MAX 64
 #define SETUP_HASH_SIZE 32
 #define SETUP_TEMPORARY "rdbg-setup.tmp"
+#define SETUP_PROTOCOL 2
+#define SETUP_PAGE 8
 
 typedef enum {
     SETUP_CARD_NONE,
@@ -20,6 +22,12 @@ typedef struct {
     uint64_t size;
     uint64_t free;
 } setup_card_info_t;
+
+typedef struct {
+    char name[SETUP_PATH_MAX + 1];
+    uint32_t size;
+    bool is_directory;
+} setup_entry_t;
 
 typedef struct {
     size_t (*receive)(uint8_t *data, size_t capacity);
@@ -35,6 +43,8 @@ typedef struct {
     const char *(*close)(void);
     const char *(*commit)(const char *path);
     void (*discard)(void);
+    const char *(*list)(const char *path, uint32_t from, setup_entry_t *entries, size_t capacity, size_t *count, bool *more);
+    const char *(*remove)(const char *path);
     void (*hash_start)(void);
     void (*hash_update)(const uint8_t *data, size_t length);
     void (*hash_finish)(uint8_t hash[SETUP_HASH_SIZE]);
@@ -50,6 +60,7 @@ typedef struct {
     setup_status_t status;
     json_t json;
     char message[2 + SETUP_MESSAGE_MAX + 1];
+    setup_entry_t entries[SETUP_PAGE];
 } setup_t;
 
 bool setup_serve(setup_t *setup);

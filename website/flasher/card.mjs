@@ -1,11 +1,11 @@
+import { CardCoreError, loadCore } from './core.mjs'
+
 const CARD_PORT = { usbVendorId: 0x303a, usbProductId: 0x4012 }
 
 export const RESCUE = 'images/rescue.img'
 
 const BUFFER = 64 * 1024
-const PIECE = 16 * 1024
 const SILENCE = 30_000
-const FORMAT_TIME = 120_000
 
 class CardError extends Error {
   constructor(title, message, { isLost = false } = {}) {
@@ -41,7 +41,9 @@ export async function chooseCardPort() {
   }
 }
 
-export async function openCard(port) {
+let loading
+
+export async function openCard(port, { core } = {}) {
   try {
     await port.open({ baudRate: 115200, bufferSize: BUFFER })
     await port.setSignals({ dataTerminalReady: true })
@@ -53,59 +55,8 @@ export async function openCard(port) {
   }
   const reader = port.readable.getReader()
   const writer = port.writable.getWriter()
-  const messages = []
-  let wake = () => {}
-  let failure = null
   let isClosed = false
-  let lastId = 0
-
-  const fail = (error) => {
-    failure ??= error
-    wake()
-  }
-  const onDisconnect = () => fail(lost())
-  port.addEventListener('disconnect', onDisconnect)
-
-  const reading = (async () => {
-    let buffer = new Uint8Array(0)
-    try {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) break
-        const joined = new Uint8Array(buffer.length + value.length)
-        joined.set(buffer)
-        joined.set(value, buffer.length)
-        buffer = joined
-        while (buffer.length >= 2) {
-          const end = 2 + (buffer[0] << 8) + buffer[1]
-          if (buffer.length < end) break
-          messages.push(JSON.parse(new TextDecoder().decode(buffer.subarray(2, end))))
-          buffer = buffer.slice(end)
-          wake()
-        }
-      }
-      if (!isClosed) fail(lost())
-    } catch (error) {
-      if (!isClosed) fail(error instanceof SyntaxError ? new CardError('The board sent something unreadable', 'Try again.') : lost())
-    }
-  })()
-
-  async function next(time = SILENCE) {
-    const end = Date.now() + time
-    while (!messages.length) {
-      if (failure) throw failure
-      const left = end - Date.now()
-      if (left <= 0) throw silent()
-      await new Promise((resolve) => {
-        const timer = setTimeout(resolve, left)
-        wake = () => {
-          clearTimeout(timer)
-          resolve()
-        }
-      })
-    }
-    return messages.shift()
-  }
+  let session
 
   async function send(bytes) {
     let timer
@@ -113,59 +64,91 @@ export async function openCard(port) {
     try {
       await Promise.race([writer.write(bytes), tooLong])
     } catch (error) {
-      throw failure ?? (error instanceof CardError ? error : lost())
+      throw error instanceof CardError ? error : lost()
     } finally {
       clearTimeout(timer)
     }
   }
 
-  async function call(method, params = {}, { time, onProgress } = {}) {
-    const id = ++lastId
-    const text = new TextEncoder().encode(JSON.stringify({ id, method, params }))
-    const message = new Uint8Array(2 + text.length)
-    message.set([text.length >> 8, text.length & 0xff])
-    message.set(text, 2)
-    await send(message)
-    for (;;) {
-      const answer = await next(time)
-      if (answer.event === 'progress') onProgress?.(answer.bytes)
-      if (answer.id === undefined) continue
-      if (answer.error !== undefined) throw new CardError('The card could not be filled', answer.error)
-      return answer.result
-    }
+  try {
+    if (!core) loading ??= loadCore()
+    session = (core ?? (await loading)).openCard({ send })
+  } catch (error) {
+    reader.releaseLock()
+    writer.releaseLock()
+    await port.close().catch(() => {})
+    throw error
   }
 
+  const onDisconnect = () => session.fail(lost())
+  port.addEventListener('disconnect', onDisconnect)
+
+  const reading = (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        session.receive(value)
+      }
+      if (!isClosed) session.fail(lost())
+    } catch {
+      if (!isClosed) session.fail(lost())
+    }
+  })()
+
+  const unreadable = () => new CardError('The board sent something unreadable', 'Try again.')
+
+  function describe(error, refused) {
+    if (error instanceof CardError) return error
+    if (!(error instanceof CardCoreError)) return new CardError('The card could not be filled', error?.message ?? 'Try again.')
+    if (error.code === 'silent') return silent()
+    if (error.code === 'refused') return refused(error)
+    if (error.code === 'garbled') return unreadable()
+    return new CardError('The card could not be filled', error.message)
+  }
+
+  const refusedCall = (error) => new CardError('The card could not be filled', error.problem)
+
+  const call = (work) => work().catch((error) => Promise.reject(describe(error, refusedCall)))
+
   return {
-    info: () => call('info'),
-    format: () => call('format', {}, { time: FORMAT_TIME }),
-    hash: (path, size, onProgress) => call('hash', { path, size }, { onProgress }),
-    finish: () => call('finish'),
+    info: () => call(() => session.info()),
+    format: () => call(() => session.format()),
+    hash: (path, size, onProgress) => call(() => session.hash(path, size, onProgress)),
+    finish: () => call(() => session.finish()),
+    list: (path = '') => call(() => session.list(path)),
+    remove: (path) => call(() => session.remove(path)),
 
     async write({ path, size, sha256 }, content, onProgress) {
-      await call('write', { path, size, sha256 })
       const failed = (text) => new CardError(`${path} could not be stored`, text)
-      const handle = (message) => {
-        if (message.event === 'progress') onProgress(Math.min(message.bytes, size))
-        if (message.event === 'failed') throw failed(message.error)
-        if (message.event === 'written') isWritten = true
-      }
-      let isWritten = false
+      const other = () => failed('The file on the website has another size. Reload this page.')
+      const refused = (error) => (error.hasBegun || size === 0 ? failed(error.problem) : refusedCall(error))
+      const writing = session.write({ path, size, sha256 }, (bytes) => onProgress(Math.min(bytes, size)))
+      let over = null
+      writing.done.then(
+        () => (over = { error: null }),
+        (error) => (over = { error }),
+      )
       let sent = 0
-      for await (const chunk of content) {
-        if (sent + chunk.length > size) throw failed('The file on the website has another size. Reload this page.')
-        for (let at = 0; at < chunk.length; at += PIECE) {
-          await send(chunk.subarray(at, at + PIECE))
-          while (messages.length) handle(messages.shift())
+      try {
+        for await (const chunk of content) {
+          if (over) break
+          if (sent + chunk.length > size) throw other()
+          await writing.give(chunk)
+          sent += chunk.length
         }
-        sent += chunk.length
+        if (!over && sent !== size) throw other()
+        await writing.done
+      } catch (error) {
+        if (!over) session.fail(error instanceof CardError ? error : lost())
+        throw describe(over?.error ?? error, refused)
       }
-      if (sent !== size) throw failed('The file on the website has another size. Reload this page.')
-      while (!isWritten) handle(await next())
     },
 
     async close() {
       isClosed = true
       port.removeEventListener('disconnect', onDisconnect)
+      session.close()
       try {
         await port.setSignals({ dataTerminalReady: false })
       } catch {}

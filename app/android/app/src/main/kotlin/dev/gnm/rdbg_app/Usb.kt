@@ -26,6 +26,7 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
         val claimed: List<UsbInterface>,
         val input: UsbEndpoint,
         val output: UsbEndpoint,
+        val control: UsbInterface?,
     ) {
         val writer: ExecutorService = Executors.newSingleThreadExecutor()
 
@@ -120,7 +121,11 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
         if (control != null) {
             connection.controlTransfer(CLASS_OUT, SET_LINE_CODING, 0, control.id, LINE_CODING, LINE_CODING.size, TIME_MS)
         }
-        val opened = Port(session, connection, claimed, input, output)
+        val needsSignal = control != null && device.productId == CARD_PRODUCT
+        if (needsSignal) {
+            connection.controlTransfer(CLASS_OUT, SET_LINE_STATE, TERMINAL_READY, control!!.id, null, 0, TIME_MS)
+        }
+        val opened = Port(session, connection, claimed, input, output, control.takeIf { needsSignal })
         Thread({ read(opened) }, "rdbg-usb").start()
         return opened
     }
@@ -163,6 +168,7 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
         this.port = null
         port.isOpen = false
         port.writer.shutdown()
+        port.control?.let { port.connection.controlTransfer(CLASS_OUT, SET_LINE_STATE, 0, it.id, null, 0, TIME_MS) }
         port.claimed.forEach { port.connection.releaseInterface(it) }
         port.connection.close()
     }
@@ -178,6 +184,9 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
         const val TIME_MS = 3000
         const val CLASS_OUT = 0x21
         const val SET_LINE_CODING = 0x20
+        const val SET_LINE_STATE = 0x22
+        const val TERMINAL_READY = 1
+        const val CARD_PRODUCT = 0x4012
         val LINE_CODING = byteArrayOf(0x00, 0xc2.toByte(), 0x01, 0x00, 0, 0, 8)
     }
 }

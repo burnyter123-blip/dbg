@@ -1356,7 +1356,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rdbg-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64",
@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "rdbg-app-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1397,7 +1397,7 @@ dependencies = [
 
 [[package]]
 name = "rdbg-proto"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "postcard",
@@ -1409,7 +1409,7 @@ dependencies = [
 
 [[package]]
 name = "rdbg-screen"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "jpeg-encoder",
  "rdbg-proto",
@@ -1418,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "rdbg-wayland"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "drm",

@@ -1,5 +1,6 @@
 mod activity;
 mod agent_tools;
+mod card;
 mod catalog;
 mod client;
 mod console;

@@ -47,7 +47,7 @@ Shows the version of the firmware, the state of the SD card and which drive the 
 
 ## Firmware over USB
 
-On Linux and Android the app can write new firmware to a dongle over the cable. Open “Firmware over USB” in the menu.
+On Linux and Android the app can write the firmware to a dongle over the cable and manage its SD card. Open “Firmware over USB” in the menu.
 
 1. Hold the button of the dongle (BOOT on most boards).
 2. Plug it into the phone or the computer while you hold the button, then let go.
@@ -55,6 +55,15 @@ On Linux and Android the app can write new firmware to a dongle over the cable. 
 
 The page tells you when the dongle is plugged in the usual way, and shows how to start it in flashing mode. The pairing, the saved Wi-Fi networks and the settings of the board stay. The app loads the firmware from the newest release, so it needs internet for that.
 
-Two things still need the [website](/flash): a board that was never set up, because the board is chosen there, and the files on the SD card.
+A board that was never set up asks which board it is. Choose it from the list, and the firmware is written with the pins of that board. A board that is not in the list, or one you wired yourself, is set up on the [website](/flash).
 
 On Linux your user needs access to serial ports, usually through the group `dialout` or `uucp`. On Android, the system asks whether rdbg may use the dongle.
+
+### The SD card
+
+In flashing mode, tap “Files and images on the SD card”. The dongle restarts into its mode for the card, and the page shows the size and the free room of the card.
+
+- **Compare and update** compares the files of rdbg on the card with the newest release and writes only those that differ: the agents, the launchers, the keyboard layouts and the rescue system.
+- **Images the PC can start from** lists the images on the card. “Add an image” copies a raw disk image (`.img`) of up to 4 GB from the phone or the computer to the card; the bin removes one. The dongle writes about 1 MB per second, so a large image takes a while. An `.iso` file can be kept on the card, but a PC cannot start from it yet.
+- **Format the card** erases everything on it.
+- **Done** restarts the dongle into its usual mode.

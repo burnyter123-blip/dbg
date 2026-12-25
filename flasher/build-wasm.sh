@@ -18,4 +18,4 @@ fi
 "$compiler" --target=wasm32 -std=c11 -O2 -Wall -Wextra -Werror \
     -nostdlib -ffreestanding -fno-builtin -fvisibility=hidden \
     -Wl,--no-entry -Wl,--export-dynamic -Wl,--export=__heap_base -Wl,-z,stack-size=65536 -Wl,--strip-all \
-    -o "$out" "$here/flasher.c" "$here/hash.c" "$here/wasm.c"
+    -o "$out" "$here/flasher.c" "$here/hash.c" "$here/card.c" "$here/wasm.c"

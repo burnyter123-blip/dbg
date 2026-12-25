@@ -159,7 +159,7 @@ static void get_info(setup_t *setup, long id)
         show_problem(setup, "There is no SD card");
     }
     json_writer_t writer = begin_message(setup);
-    json_write(&writer, "{\"id\":%ld,\"result\":{\"firmware\":", id);
+    json_write(&writer, "{\"id\":%ld,\"result\":{\"protocol\":%d,\"firmware\":", id, SETUP_PROTOCOL);
     json_write_string(&writer, setup->firmware);
     json_write(&writer, ",\"board\":");
     json_write_string(&writer, setup->board);
@@ -194,9 +194,8 @@ static const char *hash(setup_t *setup, int params, long id)
     if (error != NULL) {
         return error;
     }
-    long expected;
-    bool differs = found && json_integer(&setup->json, json_member(&setup->json, params, "size"), 0, INT32_MAX, &expected) &&
-                   (uint32_t)expected != size;
+    uint32_t expected;
+    bool differs = found && json_size(&setup->json, json_member(&setup->json, params, "size"), &expected) && expected != size;
     char hex[2 * SETUP_HASH_SIZE + 1];
     if (differs) {
         error = setup->operations.close();
@@ -275,9 +274,9 @@ static const char *write_file(setup_t *setup, int params, long id)
     if (error != NULL) {
         return error;
     }
-    long size;
-    if (!json_integer(&setup->json, json_member(&setup->json, params, "size"), 0, INT32_MAX, &size)) {
-        return "size must be a whole number from 0 to 2147483647";
+    uint32_t size;
+    if (!json_size(&setup->json, json_member(&setup->json, params, "size"), &size)) {
+        return "size must be a whole number from 0 to 4294967295";
     }
     const char *expected = json_string(&setup->json, json_member(&setup->json, params, "sha256"));
     if (expected == NULL || strlen(expected) != 2 * SETUP_HASH_SIZE ||
@@ -288,18 +287,18 @@ static const char *write_file(setup_t *setup, int params, long id)
     strcpy(path_copy, path);
     strcpy(expected_copy, expected);
 
-    show_step(setup, SETUP_WRITING, path_copy, (uint32_t)size);
-    error = setup->operations.create(path_copy, (uint32_t)size);
+    show_step(setup, SETUP_WRITING, path_copy, size);
+    error = setup->operations.create(path_copy, size);
     if (error != NULL) {
         setup->operations.discard();
         return error;
     }
     send_done(setup, id);
-    if (!store(setup, (uint32_t)size) || setup->status.step == SETUP_PROBLEM) {
+    if (!store(setup, size) || setup->status.step == SETUP_PROBLEM) {
         setup->operations.discard();
         return NULL;
     }
-    error = check_and_commit(setup, path_copy, (uint32_t)size, expected_copy);
+    error = check_and_commit(setup, path_copy, size, expected_copy);
     if (error != NULL) {
         setup->operations.discard();
         show_problem(setup, error);
@@ -309,6 +308,53 @@ static const char *write_file(setup_t *setup, int params, long id)
     setup->status.step = SETUP_CONNECTED;
     send_event(setup, "written", "path", path_copy);
     return NULL;
+}
+
+static const char *list(setup_t *setup, int params, long id)
+{
+    const char *path = json_string(&setup->json, json_member(&setup->json, params, "path"));
+    if (path == NULL || (path[0] != '\0' && !setup_path_valid(path))) {
+        return "path is not a valid directory name";
+    }
+    uint32_t from = 0;
+    int given = json_member(&setup->json, params, "from");
+    if (given != JSON_NONE && !json_size(&setup->json, given, &from)) {
+        return "from must be a whole number";
+    }
+    size_t count = 0;
+    bool more = false;
+    const char *error = setup->operations.list(path, from, setup->entries, SETUP_PAGE, &count, &more);
+    if (error != NULL) {
+        return error;
+    }
+    json_writer_t writer = begin_message(setup);
+    json_write(&writer, "{\"id\":%ld,\"result\":{\"entries\":[", id);
+    for (size_t i = 0; i < count; i++) {
+        json_write(&writer, "%s{\"name\":", i > 0 ? "," : "");
+        json_write_string(&writer, setup->entries[i].name);
+        json_write(&writer, ",\"size\":%" PRIu32 ",\"dir\":%s}", setup->entries[i].size,
+                   setup->entries[i].is_directory ? "true" : "false");
+    }
+    if (more) {
+        json_write(&writer, "],\"next\":%" PRIu32 "}}", from + (uint32_t)count);
+    } else {
+        json_write(&writer, "],\"next\":null}}");
+    }
+    send_message(setup, &writer);
+    return NULL;
+}
+
+static const char *remove_entry(setup_t *setup, int params, long id)
+{
+    const char *path;
+    const char *error = read_path(setup, params, &path);
+    if (error == NULL) {
+        error = setup->operations.remove(path);
+    }
+    if (error == NULL) {
+        send_done(setup, id);
+    }
+    return error;
 }
 
 static bool handle(setup_t *setup, size_t length)
@@ -336,6 +382,10 @@ static bool handle(setup_t *setup, size_t length)
         error = hash(setup, params, id);
     } else if (strcmp(method, "write") == 0) {
         error = write_file(setup, params, id);
+    } else if (strcmp(method, "list") == 0) {
+        error = list(setup, params, id);
+    } else if (strcmp(method, "remove") == 0) {
+        error = remove_entry(setup, params, id);
     } else if (strcmp(method, "finish") == 0) {
         setup->status.step = SETUP_DONE;
         send_done(setup, id);

@@ -4,10 +4,12 @@ import '../usb/dongle_update.dart';
 import '../usb/firmware.dart';
 import '../usb/flasher.dart';
 import 'frame.dart';
+import 'icons.dart';
 import 'navigation.dart';
 import 'plug_picture.dart';
 import 'scope.dart';
 import 'theme.dart';
+import 'usb_card.dart';
 import 'widgets.dart';
 
 class UsbPage extends StatefulWidget {
@@ -74,14 +76,13 @@ class _UsbPageState extends State<UsbPage> {
       context,
       isPlugged: update.stage == UpdateStage.running,
     ),
-    UpdateStage.card => const [
+    UpdateStage.card => buildCard(context, update),
+    UpdateStage.switching => const [
       PageIntro(
-        title: 'The dongle waits for the files of the SD card',
-        text:
-            'Filling the card is done on the website for now. Open its '
-            'page "Flash" in Chrome on a computer and choose "Only the SD '
-            'card".',
+        title: 'Opening the SD card',
+        text: 'The dongle is told to restart into its mode for the card.',
       ),
+      Inset(top: 18, child: LinearProgressIndicator()),
     ],
     UpdateStage.opening => const [
       PageIntro(title: 'Reading the dongle'),
@@ -100,8 +101,8 @@ class _UsbPageState extends State<UsbPage> {
       const Inset(
         top: 18,
         child: Note(
-          'The files on the SD card were not changed. When a release '
-          'changes them, fill the card on the website.',
+          'The files on the SD card were not changed. To update them, bring '
+          'the dongle into flashing mode again and open its SD card here.',
           isProblem: false,
         ),
       ),
@@ -178,6 +179,23 @@ class _UsbPageState extends State<UsbPage> {
     ];
   }
 
+  Future<void> _writeNew(
+    BuildContext context,
+    DongleUpdate update,
+    BoardPreset board,
+  ) async {
+    final isSure = await confirm(
+      context,
+      title: 'Write the firmware for the ${board.name}?',
+      text:
+          'Firmware ${update.release!.version} is written with the pins of '
+          'this board. With the wrong board the display stays dark; then '
+          'bring it into flashing mode again and choose another one.',
+      action: 'Write',
+    );
+    if (isSure) await update.write(board: board);
+  }
+
   List<Widget> _buildReady(BuildContext context, DongleUpdate update) {
     final facts = update.facts!;
     final release = update.release;
@@ -189,9 +207,8 @@ class _UsbPageState extends State<UsbPage> {
             : 'This board is not set up yet',
         text: facts.hasSettings
             ? null
-            : 'The first time, the firmware is written on the website, '
-                  'because the board has to be chosen there. After that, '
-                  'updates work here.',
+            : 'Choose your board, and the firmware is written with its '
+                  'settings.',
       ),
       const SizedBox(height: 10),
       if (facts.board case final board?) Fact('Board', board),
@@ -208,16 +225,46 @@ class _UsbPageState extends State<UsbPage> {
       ),
       if (update.releaseProblem case final problem?)
         Inset(child: Note(problem)),
-      if (!facts.hasSettings)
-        Inset(
-          top: 18,
-          child: FilledButton(
-            onPressed: () =>
-                AppScope.read(context).platform.openUrl(Uri.parse(flashPage)),
-            child: const FitText('Open the website'),
+      if (!facts.hasSettings) ...[
+        const Heading('Which board is it?'),
+        if (update.boards case final boards? when release?.boardOffset != null)
+          for (final board in boards)
+            LineButton(
+              icon: Lucide.cpu,
+              title: board.name,
+              subtitle: board.isTested
+                  ? 'Tested by us'
+                  : "From the manufacturer's documentation, not tested by us",
+              onTap: () => _writeNew(context, update, board),
+            )
+        else
+          const Inset(
+            child: Text(
+              'The list of the boards is not in this release. Use the '
+              'website for the first time.',
+            ),
           ),
-        )
-      else ...[
+        Inset(
+          top: 14,
+          child: Text(
+            'The firmware is written with the pins of this board. A board '
+            'that is not listed, or one you wired yourself, is set up on the '
+            'website.',
+            style: context.text.bodySmall,
+          ),
+        ),
+        Inset(
+          top: 12,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Pill(
+              label: 'Open the website',
+              onPressed: () =>
+                  AppScope.read(context).platform.openUrl(Uri.parse(flashPage)),
+            ),
+          ),
+        ),
+      ] else ...[
         Inset(
           top: 18,
           child: FilledButton(
@@ -241,6 +288,15 @@ class _UsbPageState extends State<UsbPage> {
             style: context.text.bodySmall,
           ),
         ),
+        if (update.canOpenCard) ...[
+          const Heading('SD card'),
+          LineButton(
+            icon: Lucide.hardDrive,
+            title: 'Files and images on the SD card',
+            subtitle: 'Update the files of rdbg, add or remove images',
+            onTap: update.openCard,
+          ),
+        ],
       ],
     ];
   }

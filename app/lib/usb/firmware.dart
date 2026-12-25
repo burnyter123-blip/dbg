@@ -27,11 +27,60 @@ class FirmwareFile {
   final String sha256;
 }
 
+class BoardPreset {
+  const BoardPreset(this.name, this.settings, {required this.isTested});
+
+  final String name;
+  final String settings;
+  final bool isTested;
+
+  static const _longest = 2048;
+
+  static List<BoardPreset> parse(String text) {
+    const damaged = FirmwareProblem('The list of the boards is damaged.');
+    final Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      throw damaged;
+    }
+    if (json case {
+      'boards': final List<Object?> boards,
+    } when boards.isNotEmpty) {
+      return [
+        for (final entry in boards)
+          if (entry
+              case {
+                'tested': final bool isTested,
+                'board': final Map<String, Object?> board,
+              }
+              when board['name'] is String &&
+                  utf8.encode(jsonEncode(board)).length <= _longest)
+            BoardPreset(
+              board['name']! as String,
+              jsonEncode(board),
+              isTested: isTested,
+            )
+          else
+            throw damaged,
+      ];
+    }
+    throw damaged;
+  }
+}
+
 class FirmwareRelease {
-  const FirmwareRelease(this.version, this.files);
+  const FirmwareRelease(
+    this.version,
+    this.files, {
+    this.boardOffset,
+    this.boardSize,
+  });
 
   final String version;
   final List<FirmwareFile> files;
+  final int? boardOffset;
+  final int? boardSize;
 
   int get size => files.fold(0, (sum, file) => sum + file.size);
 
@@ -73,7 +122,67 @@ class FirmwareRelease {
           throw damaged;
         }
       }
-      return FirmwareRelease(version, files);
+      final place = switch (json) {
+        {'board': {'offset': final int offset, 'size': final int size}}
+            when offset > 0 && offset % 4096 == 0 && size == 4096 =>
+          (offset, size),
+        _ => null,
+      };
+      return FirmwareRelease(
+        version,
+        files,
+        boardOffset: place?.$1,
+        boardSize: place?.$2,
+      );
+    }
+    throw damaged;
+  }
+}
+
+class ReleaseCardFile {
+  const ReleaseCardFile(this.path, this.file, this.size, this.sha256);
+
+  final String path;
+  final String file;
+  final int size;
+  final String sha256;
+
+  static final _path = RegExp(
+    r'^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$',
+  );
+  static const _largest = 0xffffffff;
+
+  static List<ReleaseCardFile> parse(String text) {
+    const damaged = FirmwareProblem(
+      'The list of the files for the SD card is damaged.',
+    );
+    final Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      throw damaged;
+    }
+    if (json case {'files': final List<Object?> files} when files.isNotEmpty) {
+      return [
+        for (final entry in files)
+          if (entry
+              case {
+                'path': final String path,
+                'file': final String file,
+                'size': final int size,
+                'sha256': final String sha256,
+              }
+              when _path.hasMatch(path) &&
+                  path.length <= 64 &&
+                  !path.split('/').any((part) => part.endsWith('.')) &&
+                  FirmwareRelease._name.hasMatch(file) &&
+                  FirmwareRelease._hash.hasMatch(sha256) &&
+                  size >= 0 &&
+                  size <= _largest)
+            ReleaseCardFile(path, file, size, sha256)
+          else
+            throw damaged,
+      ];
     }
     throw damaged;
   }
@@ -123,6 +232,34 @@ class FirmwareSource {
       );
     }
     return bytes.takeBytes();
+  }
+
+  Future<List<BoardPreset>> boards() async => BoardPreset.parse(
+    utf8.decode(await _get('boards.json', _listLimit), allowMalformed: true),
+  );
+
+  Future<List<ReleaseCardFile>> cardFiles() async => ReleaseCardFile.parse(
+    utf8.decode(await _get('card.json', _listLimit), allowMalformed: true),
+  );
+
+  Future<Stream<List<int>>> open(String name) async {
+    final http.StreamedResponse response;
+    try {
+      response = await _client
+          .send(http.Request('GET', Uri.parse('$base/$name')))
+          .timeout(_time);
+    } on Exception {
+      throw const FirmwareProblem(
+        'The release cannot be reached. Check the internet connection.',
+      );
+    }
+    if (response.statusCode != 200) {
+      throw FirmwareProblem(
+        '$name could not be loaded from the release '
+        '(answer ${response.statusCode}).',
+      );
+    }
+    return response.stream.timeout(_time);
   }
 
   Future<FirmwareRelease> latest() async => FirmwareRelease.parse(

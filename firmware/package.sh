@@ -11,7 +11,7 @@ trap 'rm -rf "$build"' EXIT
 idf.py -C "$firmware" -B "$build" -D SDKCONFIG="$build/sdkconfig" build
 
 mkdir -p "$dist"
-python3 - "$build" "$dist" "$IDF_PATH/components/partition_table" <<'PYTHON'
+python3 - "$build" "$dist" "$IDF_PATH/components/partition_table" "$firmware/../website/boards" <<'PYTHON'
 import hashlib
 import json
 import pathlib
@@ -39,6 +39,12 @@ board = table.find_by_name("board")
     "chip": project["target"],
     "parts": parts,
     "board": {"offset": board.offset, "size": board.size},
+}, indent=2) + "\n")
+
+presets = [json.loads(path.read_text()) for path in sorted(pathlib.Path(sys.argv[4]).glob("*.json"))]
+(dist / "boards.json").write_text(json.dumps({
+    "boards": [{"tested": preset["tested"], "board": preset["board"]}
+               for preset in sorted(presets, key=lambda preset: preset["order"]) if not preset.get("example")],
 }, indent=2) + "\n")
 PYTHON
 ls -l "$dist"

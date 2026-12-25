@@ -18,6 +18,8 @@ import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/window_frame.dart';
 import 'usb/android_usb.dart';
+import 'usb/card_native.dart';
+import 'usb/card_session.dart';
 import 'usb/dongle_update.dart';
 import 'usb/firmware.dart';
 import 'usb/flasher.dart';
@@ -48,6 +50,7 @@ Future<void> main() async {
 
 DongleUpdate? _dongleUpdate(NativeLibrary native) {
   final flasher = FlasherNative(native.library);
+  final card = CardNative(native.library);
   final UsbDongles usb;
   switch (Platform.operatingSystem) {
     case 'linux':
@@ -61,6 +64,7 @@ DongleUpdate? _dongleUpdate(NativeLibrary native) {
     usb,
     FirmwareSource(http.Client()),
     (port) => Flasher(flasher, port),
+    makeCard: (port) => CardSession(card, port),
   )..start();
 }
 

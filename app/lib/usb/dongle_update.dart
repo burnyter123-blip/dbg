@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'card_manager.dart';
+import 'card_session.dart';
 import 'firmware.dart';
 import 'flasher.dart';
 import 'usb.dart';
@@ -13,6 +15,7 @@ enum UpdateStage {
   card,
   opening,
   ready,
+  switching,
   loading,
   writing,
   done,
@@ -41,14 +44,18 @@ class UpdateProblem implements Exception {
 }
 
 typedef MakeFlasher = Flasher Function(UsbPort port);
+typedef MakeCard = CardSession Function(UsbPort port);
 
 class DongleUpdate extends ChangeNotifier {
   DongleUpdate(
     this._usb,
     this._source,
     this._makeFlasher, {
+    this.makeCard,
     this.settle = const Duration(milliseconds: 1500),
   });
+
+  final MakeCard? makeCard;
 
   final Duration settle;
 
@@ -58,6 +65,7 @@ class DongleUpdate extends ChangeNotifier {
   static const _descriptionMagic = 0xabcd5432;
   static const _settingsText = 2048;
   static const _erased = 0xff;
+  static const _cardRequest = (offset: 3072, text: 'CARD');
 
   final UsbDongles _usb;
   final FirmwareSource _source;
@@ -67,22 +75,35 @@ class DongleUpdate extends ChangeNotifier {
   DongleFacts? facts;
   FirmwareRelease? release;
   String? releaseProblem;
+  List<BoardPreset>? boards;
   UpdateProblem? problem;
   FlasherPhase phase = FlasherPhase.resting;
   double progress = 0;
   String? written;
+  CardManager? card;
+  String? cardProblem;
+  bool cardIsDone = false;
 
   StreamSubscription<List<UsbDongle>>? _watching;
   List<UsbDongle> _dongles = const [];
   Flasher? _flasher;
   UsbDongle? _open;
   UsbDongle? _refused;
+  ({int offset, int size})? _board;
+  Uint8List? _settings;
+  CardSession? _cardSession;
+  UsbDongle? _refusedCard;
+  bool _isOpeningCard = false;
   bool _isLoadingRelease = false;
   bool _isAttentive = false;
   bool _isDisposed = false;
 
   bool get isBusy =>
-      stage == UpdateStage.loading || stage == UpdateStage.writing;
+      stage == UpdateStage.loading ||
+      stage == UpdateStage.writing ||
+      stage == UpdateStage.switching;
+
+  bool get canOpenCard => makeCard != null && _settings != null;
 
   bool get isLoadingRelease => _isLoadingRelease;
 
@@ -96,8 +117,11 @@ class DongleUpdate extends ChangeNotifier {
     if (isAttentive) {
       if (release == null) unawaited(loadRelease());
       _onDongles(_dongles);
-    } else if (!isBusy && stage != UpdateStage.opening) {
+    } else if (!isBusy &&
+        stage != UpdateStage.opening &&
+        !(card?.isBusy ?? false)) {
       unawaited(_close());
+      unawaited(_closeCard());
       _refused = null;
       problem = null;
       stage = _idle;
@@ -112,6 +136,11 @@ class DongleUpdate extends ChangeNotifier {
     _changed();
     try {
       release = await _source.latest();
+      try {
+        boards = await _source.boards();
+      } on FirmwareProblem {
+        boards = null;
+      }
     } on FirmwareProblem catch (problem) {
       releaseProblem = problem.message;
     } finally {
@@ -136,26 +165,159 @@ class DongleUpdate extends ChangeNotifier {
   void _onDongles(List<UsbDongle> dongles) {
     _dongles = dongles;
     if (_refused != null && !dongles.contains(_refused)) _refused = null;
+    if (_refusedCard != null && !dongles.contains(_refusedCard)) {
+      _refusedCard = null;
+    }
     if (isBusy || stage == UpdateStage.opening) return;
+    _watchCard();
     final flashing = _first(UsbMode.flashing);
-    if (flashing != null && !_isAttentive) return;
+    if (flashing != null && (!_isAttentive || _awaitsCard)) return;
     if (flashing != null) {
-      if (flashing != _open && flashing != _refused) {
-        unawaited(_connect(flashing));
+      if (flashing != _open && flashing != _refused && flashing != _seen) {
+        unawaited(_consider(flashing));
       }
       return;
     }
     if (_open != null) unawaited(_close());
     if (stage == UpdateStage.done || stage == UpdateStage.failed) return;
+    if (stage == UpdateStage.card &&
+        (_awaitsCard ||
+            card != null ||
+            _isOpeningCard ||
+            cardIsDone ||
+            cardProblem != null)) {
+      return;
+    }
     stage = _idle;
     facts = null;
     _changed();
+  }
+
+  bool _awaitsCard = false;
+  UsbDongle? _seen;
+
+  Future<void> _consider(UsbDongle dongle) async {
+    _seen = dongle;
+    await Future<void>.delayed(settle);
+    if (_seen != dongle) return;
+    _seen = null;
+    if (_isDisposed || !_isAttentive || isBusy) return;
+    if (stage == UpdateStage.opening || !_dongles.contains(dongle)) return;
+    await _connect(dongle);
+  }
+
+  void _watchCard() {
+    final dongle = _first(UsbMode.card);
+    if (dongle == null) {
+      if (_cardSession != null && !_isOpeningCard) {
+        unawaited(_closeCard());
+        if (stage == UpdateStage.card && !cardIsDone) {
+          cardProblem ??= 'The dongle was unplugged.';
+        }
+        _changed();
+      }
+      return;
+    }
+    _awaitsCard = false;
+    if (!_isAttentive || makeCard == null || _isOpeningCard) return;
+    if (_cardSession != null || dongle == _refusedCard || cardIsDone) return;
+    unawaited(_connectCard(dongle));
+  }
+
+  Future<void> _closeCard() async {
+    final session = _cardSession;
+    final manager = card;
+    _cardSession = null;
+    card = null;
+    manager?.dispose();
+    await session?.close();
+  }
+
+  Future<void> _connectCard(UsbDongle dongle) async {
+    _isOpeningCard = true;
+    stage = UpdateStage.card;
+    cardIsDone = false;
+    _changed();
+    try {
+      final session = _cardSession = makeCard!(await _usb.open(dongle));
+      final manager = card = CardManager(
+        session,
+        _source,
+        onOutOfStep: (problem) => unawaited(_reopenCard(problem)),
+      );
+      cardProblem = null;
+      _changed();
+      await manager.refresh();
+    } on UsbProblem catch (found) {
+      _refusedCard = dongle;
+      cardProblem = '${found.title}. ${found.message}';
+    } finally {
+      _isOpeningCard = false;
+      _changed();
+    }
+  }
+
+  Future<void> _reopenCard(String problem) async {
+    await _closeCard();
+    cardProblem = problem;
+    _changed();
+    await Future<void>.delayed(settle);
+    if (!_isDisposed) _onDongles(_dongles);
+  }
+
+  void retryCard() {
+    _refusedCard = null;
+    cardProblem = null;
+    _changed();
+    _onDongles(_dongles);
+  }
+
+  Future<void> finishCard() async {
+    final manager = card;
+    if (manager == null || !await manager.finish()) return;
+    cardIsDone = true;
+    await _closeCard();
+    _changed();
+  }
+
+  Future<void> openCard() async {
+    final flasher = _flasher;
+    final board = _board;
+    final settings = _settings;
+    if (stage != UpdateStage.ready || flasher == null || board == null) return;
+    if (settings == null || makeCard == null) return;
+    stage = UpdateStage.switching;
+    cardProblem = null;
+    cardIsDone = false;
+    _changed();
+    try {
+      final asked = Uint8List.fromList(settings)
+        ..setAll(_cardRequest.offset, ascii.encode(_cardRequest.text));
+      await flasher.write([FlashPart('card request', board.offset, asked)]);
+      try {
+        await flasher.restart();
+      } on FlasherProblem {
+        phase = FlasherPhase.resting;
+      }
+      _refused = _open;
+      await _close();
+      _awaitsCard = true;
+      stage = UpdateStage.card;
+      _changed();
+    } on FlasherProblem catch (found) {
+      final dongle = _open;
+      await _close();
+      _refused = dongle;
+      _fail(_describe(found, isWriting: true));
+    }
   }
 
   Future<void> _close() async {
     final flasher = _flasher;
     _flasher = null;
     _open = null;
+    _board = null;
+    _settings = null;
     await flasher?.close();
   }
 
@@ -188,6 +350,8 @@ class DongleUpdate extends ChangeNotifier {
       final settings = board == null
           ? null
           : await flasher.read(board.offset, board.size);
+      _board = board;
+      _settings = settings;
       facts = DongleFacts(
         flashSize: flasher.flashSize,
         hasSettings: settings != null,
@@ -286,13 +450,14 @@ class DongleUpdate extends ChangeNotifier {
     ),
   };
 
-  Future<void> write() async {
+  Future<void> write({BoardPreset? board}) async {
     final flasher = _flasher;
     final release = this.release;
     if (stage != UpdateStage.ready || flasher == null || release == null) {
       return;
     }
-    if (!(facts?.hasSettings ?? false)) return;
+    final hasSettings = facts?.hasSettings ?? false;
+    if (!hasSettings && (board == null || release.boardOffset == null)) return;
     stage = UpdateStage.loading;
     progress = 0;
     phase = FlasherPhase.resting;
@@ -315,6 +480,12 @@ class DongleUpdate extends ChangeNotifier {
         loaded += file.size;
         progress = loaded / release.size;
         _changed();
+      }
+      if (board != null && release.boardOffset != null) {
+        final settings = Uint8List(release.boardSize!)
+          ..fillRange(0, release.boardSize!, _erased)
+          ..setAll(0, utf8.encode(board.settings));
+        parts.add(FlashPart('board settings', release.boardOffset!, settings));
       }
       stage = UpdateStage.writing;
       progress = 0;
@@ -356,6 +527,10 @@ class DongleUpdate extends ChangeNotifier {
   void again() {
     if (isBusy) return;
     _refused = null;
+    _refusedCard = null;
+    _awaitsCard = false;
+    cardIsDone = false;
+    cardProblem = null;
     problem = null;
     stage = _idle;
     _changed();
@@ -367,6 +542,7 @@ class DongleUpdate extends ChangeNotifier {
     _isDisposed = true;
     unawaited(_watching?.cancel());
     unawaited(_close());
+    unawaited(_closeCard());
     super.dispose();
   }
 }

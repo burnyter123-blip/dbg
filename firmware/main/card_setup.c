@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define DRIVE_NUMBER 0
 #define DRIVE "0:"
@@ -273,6 +274,61 @@ static const char *commit_file(const char *path)
     return describe(result);
 }
 
+static const char *list_directory(const char *path, uint32_t from, setup_entry_t *entries, size_t capacity, size_t *count,
+                                  bool *more)
+{
+    if (!state->mounted) {
+        return describe(FR_NO_FILESYSTEM);
+    }
+    FF_DIR directory;
+    FILINFO *found = malloc(sizeof(*found));
+    assert(found != NULL);
+    FRESULT result = f_opendir(&directory, on_card(path));
+    if (result == FR_NO_PATH || result == FR_NO_FILE) {
+        free(found);
+        return "There is no such directory on the SD card";
+    }
+    uint32_t index = 0;
+    while (result == FR_OK && (result = f_readdir(&directory, found)) == FR_OK && found->fname[0] != '\0') {
+        if (strlen(found->fname) > SETUP_PATH_MAX || strcasecmp(found->fname, SETUP_TEMPORARY) == 0 ||
+            (found->fattrib & (AM_HID | AM_SYS)) != 0) {
+            continue;
+        }
+        if (index++ < from) {
+            continue;
+        }
+        if (*count == capacity) {
+            *more = true;
+            break;
+        }
+        setup_entry_t *entry = &entries[(*count)++];
+        strcpy(entry->name, found->fname);
+        entry->size = (uint32_t)found->fsize;
+        entry->is_directory = (found->fattrib & AM_DIR) != 0;
+    }
+    f_closedir(&directory);
+    free(found);
+    return describe(result);
+}
+
+static const char *remove_entry(const char *path)
+{
+    if (!state->mounted) {
+        return describe(FR_NO_FILESYSTEM);
+    }
+    FRESULT result = f_chmod(on_card(path), 0, AM_RDO);
+    if (result == FR_OK) {
+        result = f_unlink(on_card(path));
+    }
+    if (result == FR_NO_FILE || result == FR_NO_PATH) {
+        return "There is no such file on the SD card";
+    }
+    if (result == FR_DENIED) {
+        return "The directory is not empty";
+    }
+    return describe(result);
+}
+
 static void hash_start(void)
 {
     mbedtls_sha256_init(&state->sha);
@@ -333,6 +389,8 @@ void card_setup_start(const board_t *board)
         .close = close_file,
         .commit = commit_file,
         .discard = discard_file,
+        .list = list_directory,
+        .remove = remove_entry,
         .hash_start = hash_start,
         .hash_update = hash_update,
         .hash_finish = hash_finish,

@@ -170,6 +170,26 @@ bool json_integer(const json_t *json, int token, long minimum, long maximum, lon
     return errno == 0 && *rest == '\0' && *value >= minimum && *value <= maximum;
 }
 
+bool json_size(const json_t *json, int token, uint32_t *value)
+{
+    if (token == JSON_NONE || json->tokens[token].type != JSMN_PRIMITIVE) {
+        return false;
+    }
+    const char *digit = json->text + json->tokens[token].start, *end = json->text + json->tokens[token].end;
+    uint64_t sum = 0;
+    if (digit == end || end - digit > 10 || (*digit == '0' && end - digit > 1)) {
+        return false;
+    }
+    for (; digit < end; digit++) {
+        if (*digit < '0' || *digit > '9') {
+            return false;
+        }
+        sum = sum * 10 + (uint64_t)(*digit - '0');
+    }
+    *value = (uint32_t)sum;
+    return sum <= UINT32_MAX;
+}
+
 void json_write(json_writer_t *writer, const char *format, ...)
 {
     size_t room = writer->capacity - writer->length;

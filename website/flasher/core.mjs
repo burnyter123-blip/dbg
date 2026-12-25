@@ -8,6 +8,21 @@ const DONE = 2
 export const ERRORS = ['ok', 'silent', 'refused', 'wrongChip', 'locked', 'mismatch', 'misused']
 export const PHASES = ['resting', 'connecting', 'reading', 'erasing', 'writing', 'checking', 'restarting']
 
+export const CARD_ERRORS = ['ok', 'silent', 'refused', 'garbled', 'misused']
+const CARD_KINDS = ['none', 'unreadable', 'ready']
+const NO_NEXT = 0xffffffff
+const CARD_CHUNK = 16 * 1024
+const TEXT_ROOM = 512
+
+export class CardCoreError extends Error {
+  constructor(code, problem, hasBegun = false) {
+    super(problem || `The card setup ended with “${code}”.`)
+    this.code = code
+    this.problem = problem
+    this.hasBegun = hasBegun
+  }
+}
+
 export class CoreError extends Error {
   constructor(code, detail) {
     super(`The flasher ended with “${code}” (${detail}).`)
@@ -60,8 +75,205 @@ export async function loadCore(source) {
   const flasher = take(x.flasher_size())
   const outgoing = take(CHUNK)
   const incoming = take(CHUNK)
+  const card = take(x.card_size())
+  const cardData = take(CARD_CHUNK)
+  const cardText = take(TEXT_ROOM)
   const room = top
   let isOpen = false
+  let isCardOpen = false
+
+  function text(at) {
+    const memory = bytes()
+    let end = at
+    while (memory[end] !== 0) end++
+    return new TextDecoder().decode(memory.subarray(at, end))
+  }
+
+  function words(...texts) {
+    const places = []
+    let at = cardText
+    for (const each of texts) {
+      const encoded = new TextEncoder().encode(each)
+      if (encoded.includes(0) || at + encoded.length + 1 > cardText + TEXT_ROOM) throw new CardCoreError('misused', 'The name is too long.')
+      bytes().set(encoded, at)
+      bytes()[at + encoded.length] = 0
+      places.push(at)
+      at += encoded.length + 1
+    }
+    return places
+  }
+
+  function openCard({ send, now = () => performance.now() }) {
+    if (isCardOpen) throw new Error('The card setup is already in use.')
+    isCardOpen = true
+    x.card_init(card)
+
+    let job = null
+    let broken = null
+    let isSending = false
+    let timer = null
+
+    function end(error) {
+      const { resolve, reject, result } = job
+      job = null
+      clearInterval(timer)
+      if (error) reject(error)
+      else resolve(result?.())
+    }
+
+    function fail(error) {
+      broken ??= error
+      if (job) end(broken)
+    }
+
+    function pump() {
+      if (!job) return
+      x.card_tick(card, Math.floor(now()) >>> 0)
+      const feed = job.feed
+      while (feed?.piece && x.card_room(card) > 0) {
+        job.hasBegun = true
+        const part = feed.piece.subarray(0, Math.min(x.card_room(card), CARD_CHUNK))
+        bytes().set(part, cardData)
+        const taken = x.card_give(card, cardData, part.length)
+        feed.piece = feed.piece.subarray(taken)
+        if (!feed.piece.length) {
+          feed.piece = null
+          feed.wake()
+        }
+      }
+      if (!isSending) {
+        const count = x.card_send(card, cardData, CARD_CHUNK)
+        if (count) {
+          isSending = true
+          const data = bytes().slice(cardData, cardData + count)
+          Promise.resolve()
+            .then(() => send(data))
+            .then(() => {
+              isSending = false
+              pump()
+            }, fail)
+        }
+      }
+      if (!job) return
+      job.onProgress?.(x.card_progress(card))
+      const state = x.card_state(card)
+      if (state === BUSY) return
+      if (state === DONE) end(null)
+      else end(new CardCoreError(CARD_ERRORS[x.card_error(card)], text(x.card_problem(card)), Boolean(job.hasBegun)))
+    }
+
+    function run(begin, { onProgress, result, feed } = {}) {
+      if (broken) return Promise.reject(broken)
+      if (job) return Promise.reject(new Error('The card setup is busy.'))
+      return new Promise((resolve, reject) => {
+        job = { resolve, reject, onProgress, result, feed }
+        try {
+          begin()
+        } catch (error) {
+          job = null
+          return reject(error)
+        }
+        timer = setInterval(pump, PERIOD)
+        pump()
+      })
+    }
+
+    const listPage = (path, from) =>
+      run(() => x.card_list(card, words(path)[0], from), {
+        result: () => ({
+          entries: Array.from({ length: x.card_entry_count(card) }, (_, index) => ({
+            name: text(x.card_entry_name(card, index)),
+            size: x.card_entry_size(card, index) >>> 0,
+            isDirectory: Boolean(x.card_entry_is_directory(card, index)),
+          })),
+          next: x.card_next(card) >>> 0,
+        }),
+      })
+
+    return {
+      receive(data) {
+        for (let at = 0; at < data.length; at += CHUNK) {
+          const piece = data.subarray(at, at + CHUNK)
+          bytes().set(piece, incoming)
+          x.card_receive(card, incoming, piece.length)
+          pump()
+        }
+      },
+
+      fail,
+
+      info: () =>
+        run(() => x.card_info(card), {
+          result: () => {
+            const boardProblem = text(x.card_board_problem(card))
+            return {
+              protocol: x.card_protocol(card) >>> 0,
+              firmware: text(x.card_firmware(card)),
+              board: text(x.card_board(card)),
+              card: CARD_KINDS[x.card_kind(card)],
+              size: Number(x.card_bytes(card)),
+              free: Number(x.card_free_bytes(card)),
+              ...(boardProblem ? { board_problem: boardProblem } : {}),
+            }
+          },
+        }),
+
+      async list(path) {
+        const entries = []
+        for (let from = 0; from !== NO_NEXT; ) {
+          const page = await listPage(path, from)
+          entries.push(...page.entries)
+          from = page.next
+        }
+        return entries
+      },
+
+      hash: (path, size, onProgress) =>
+        run(() => x.card_hash(card, words(path)[0], size), {
+          onProgress,
+          result: () => {
+            if (!x.card_found(card)) return { size: null }
+            return { size: x.card_file_size(card) >>> 0, sha256: text(x.card_file_hash(card)) || null }
+          },
+        }),
+
+      write({ path, size, sha256 }, onProgress) {
+        const feed = { piece: null, wake() {} }
+        let isOver = false
+        const done = run(
+          () => {
+            const [name, hash] = words(path, sha256)
+            x.card_write(card, name, size, hash)
+          },
+          { onProgress, feed },
+        ).finally(() => {
+          isOver = true
+          feed.wake()
+        })
+        done.catch(() => {})
+        return {
+          done,
+          async give(data) {
+            if (isOver || !data.length) return
+            feed.piece = data
+            await new Promise((resolve) => {
+              feed.wake = resolve
+              pump()
+            })
+          },
+        }
+      },
+
+      remove: (path) => run(() => x.card_remove(card, words(path)[0])),
+      format: () => run(() => x.card_format(card)),
+      finish: () => run(() => x.card_finish(card)),
+
+      close() {
+        fail(new Error('The card setup was closed.'))
+        isCardOpen = false
+      },
+    }
+  }
 
   return {
     sha256: (data) =>
@@ -86,6 +298,8 @@ export async function loadCore(source) {
         const view = new DataView(x.memory.buffer)
         return { offset: view.getUint32(found, true), size: view.getUint32(found + 4, true) }
       }),
+
+    openCard,
 
     open({ send, setBaud = async () => {}, now = () => performance.now() }) {
       if (isOpen) throw new Error('The flasher is already in use.')
