@@ -131,7 +131,7 @@ def marketing():
     unit = 19.2
     desktop = (f'<div class="screen" style="left:{54 * unit}px;top:{8.6 * unit}px;width:{62 * unit}px;'
                f'border-radius:{.9 * unit}px;box-shadow:0 0 0 {.45 * unit}px {INK}">{screenshot("desktop-light")}</div>')
-    body = desktop + phone(79 * unit, 17.5 * unit, 17 * unit, "phone-claude-light") + pointer(62.4 * unit, 15.4 * unit, 10.5 * unit)
+    body = desktop + phone(79 * unit, 17.5 * unit, 17 * unit, "phone-assistant-light") + pointer(62.4 * unit, 15.4 * unit, 10.5 * unit)
     jobs.append((output / "thumbnail.png", 1920, 1080, wide(1920, 1080, unit, body, 6)))
 
     # Google Play: pictures of the app.
@@ -139,7 +139,7 @@ def marketing():
         ("home", "Everything on the PC, on your phone"),
         ("terminal", "Type in its terminal"),
         ("files", "Copy files to it and back"),
-        ("claude", "Or let Claude look for the problem"),
+        ("assistant", "Or let the assistant find the problem"),
     ]
     for number, (name, caption) in enumerate(captions, 1):
         html = page(

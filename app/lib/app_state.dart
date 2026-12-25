@@ -7,9 +7,9 @@ import 'package:http/http.dart' as http;
 import 'actions/action.dart';
 import 'actions/library.dart';
 import 'actions/runner.dart';
-import 'assistant/claude_api.dart';
-import 'assistant/claude_oauth.dart';
+import 'assistant/chat_store.dart';
 import 'assistant/conversation.dart';
+import 'assistant/providers.dart';
 import 'catalog.dart';
 import 'core/backend.dart';
 import 'link/device_link.dart';
@@ -131,7 +131,7 @@ class AppState extends ChangeNotifier {
     settings.addListener(notifyListeners);
     actions.addListener(notifyListeners);
     rescue.addListener(notifyListeners);
-    unawaited(_loadActions());
+    unawaited(_loadFiles());
     backend.events.listen(_onEvent);
     simulator?.log.listen((line) {
       simulatorLog.add(line);
@@ -141,8 +141,9 @@ class AppState extends ChangeNotifier {
     unawaited(_startBackend());
   }
 
-  Future<void> _loadActions() async {
+  Future<void> _loadFiles() async {
     final data = await platform.dataDirectory();
+    unawaited(chats.load(Directory('${data.path}/chats')));
     await actions.load(Directory('${data.path}/actions'));
   }
 
@@ -173,8 +174,12 @@ class AppState extends ChangeNotifier {
   final SimulatedTransport? simulator;
   final Uri? claudeEndpoint;
   final http.Client _httpClient;
-  late final ClaudeOAuth _oauth = ClaudeOAuth(_httpClient);
-  Future<String>? _refreshing;
+  late final providers = Providers(
+    settings,
+    _httpClient,
+    claudeEndpoint: claudeEndpoint,
+  );
+  final chats = ChatStore();
 
   late final screen = RemoteScreen(
     backend,
@@ -190,9 +195,17 @@ class AppState extends ChangeNotifier {
       if (platform.isPhone) ...const {'upload', 'download'},
       if (!settings.screenAccess) ..._screenTools,
     },
-    // A chat keeps the tools it began with, but access ends at once.
-    mayUse: (tool) => settings.screenAccess || !_screenTools.contains(tool),
+    mayUse: _mayUse,
+    onChanged: _saveChat,
   );
+
+  /// A chat keeps the tools it began with, but access ends at once.
+  bool _mayUse(String tool) =>
+      settings.screenAccess || !_screenTools.contains(tool);
+
+  void _saveChat(Conversation chat) {
+    if (settings.keepsChats) chats.save(chat);
+  }
 
   Future<void> _sendScreenAccess() =>
       backend.call('set_screen_access', {'allowed': settings.screenAccess});
@@ -428,7 +441,7 @@ class AppState extends ChangeNotifier {
     return _sendChoice();
   }
 
-  /// The dongle shows the system, and Claude can ask for it.
+  /// The dongle shows the system, and the assistant can ask for it.
   Future<void> _sendChoice() async {
     final choice = this.choice;
     if (choice == null || status == null) return;
@@ -456,60 +469,49 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> say(String text) => conversation.say(
-    text,
-    ClaudeApi(
-      auth: _claudeAuth(),
-      client: _httpClient,
-      endpoint: claudeEndpoint,
-    ),
-    settings.model,
-  );
-
-  /// How the next request signs in, from the operator's choice.
-  ClaudeAuth _claudeAuth() => switch (settings.claudeAuthMethod) {
-    ClaudeAuthMethod.subscription => SubscriptionAuth(_freshToken),
-    ClaudeAuthMethod.apiKey => ApiKeyAuth(settings.apiKey!),
-  };
-
-  /// A valid subscription access token, refreshed once if it has expired even
-  /// when several requests ask at the same time.
-  Future<String> _freshToken() {
-    final subscription = settings.subscription;
-    if (subscription == null) {
-      return Future.error(
-        const ClaudeException('The Claude subscription is not connected.'),
-      );
-    }
-    if (subscription.fresh) return Future.value(subscription.access);
-    return _refreshing ??= _refresh(subscription.refresh);
-  }
-
-  Future<String> _refresh(String refreshToken) async {
+  /// Goes on with an earlier chat. Ends what the current one does.
+  Future<void> openChat(String id) async {
+    final summary = chats[id];
+    if (summary == null || id == conversation.id) return;
     try {
-      final tokens = await _oauth.refresh(refreshToken);
-      await settings.setSubscription(tokens);
-      return tokens.access;
-    } finally {
-      _refreshing = null;
+      final stored = await chats.read(id);
+      final opened = Conversation.restore(
+        backend,
+        summary,
+        stored,
+        mayUse: _mayUse,
+        onChanged: _saveChat,
+      );
+      conversation.stop();
+      conversation = opened;
+    } on Object catch (error) {
+      debugPrint('$error');
+      throw const BackendException('This chat cannot be read.');
     }
+    notifyListeners();
   }
 
-  /// Begins connecting a Claude subscription: the page to sign in on.
-  ClaudeAuthFlow startClaudeSignIn() => _oauth.start();
-
-  /// Opens the sign-in page in the browser.
-  Future<void> openSignIn(ClaudeAuthFlow flow) => platform.openUrl(flow.url);
-
-  /// Finishes the sign-in with the code the operator pasted back.
-  Future<void> completeClaudeSignIn(ClaudeAuthFlow flow, String pasted) async {
-    final tokens = await _oauth.exchange(flow, pasted);
-    await settings.setSubscription(tokens);
-    settings.claudeAuthMethod = ClaudeAuthMethod.subscription;
+  void renameChat(String id, String title) {
+    chats.rename(id, title);
+    if (conversation.id == id) conversation.title = title;
+    notifyListeners();
   }
 
-  /// Disconnects the Claude subscription.
-  Future<void> disconnectClaude() => settings.setSubscription(null);
+  void deleteChat(String id) {
+    chats.delete(id);
+    if (conversation.id == id) newConversation();
+  }
+
+  void deleteAllChats() {
+    final isKept = chats[conversation.id] != null;
+    chats.deleteAll();
+    if (isKept) newConversation();
+  }
+
+  Future<void> say(String text) =>
+      conversation.say(text, providers.current(), client: agent?.name);
+
+  Future<void> retry() => conversation.retry(providers.current());
 
   Future<void> startMcp() async {
     mcpProblem = null;

@@ -139,8 +139,9 @@ class _ShareDialogState extends State<_ShareDialog> {
           )
         else
           Text(
-            'The password is not stored, and Claude does not see it. The share '
-            'stays open for all tools, also for Claude, until the PC restarts.',
+            'The password is not stored, and the assistant does not see it. The '
+            'share stays open for all tools, also for the assistant, until the PC '
+            'restarts.',
             style: context.text.bodySmall,
           ),
       ],

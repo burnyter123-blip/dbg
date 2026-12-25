@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:rdbg_app/assistant/claude_api.dart';
 import 'package:rdbg_app/assistant/conversation.dart';
+import 'package:rdbg_app/assistant/model_api.dart';
 import 'package:rdbg_app/core/backend.dart';
 
 import 'support/fake_backend.dart';
@@ -31,7 +32,7 @@ void main() {
   late MockClaude claude;
   late FakeBackend backend;
   late Conversation conversation;
-  late ClaudeApi api;
+  late http.Client client;
 
   setUp(() async {
     claude = await MockClaude.start();
@@ -39,19 +40,21 @@ void main() {
       'call_tool': (params) => 'ran ${(params['arguments'] as Map)['command']}',
     });
     conversation = Conversation(backend);
-    final client = http.Client();
+    client = http.Client();
     addTearDown(client.close);
-    api = ClaudeApi(
-      auth: const ApiKeyAuth('test-key'),
-      client: client,
-      endpoint: claude.uri,
-      retryPause: const Duration(milliseconds: 1),
-    );
   });
   tearDown(() => claude.close());
 
-  Future<void> say(String text, [ClaudeModel? model]) =>
-      conversation.say(text, api, model ?? claudeModels.first);
+  ModelApi api([String model = 'claude-opus-5-6']) => ClaudeApi(
+    model: model,
+    auth: const ApiKeyAuth('test-key'),
+    client: client,
+    endpoint: claude.uri,
+    retryPause: const Duration(milliseconds: 1),
+  );
+
+  Future<void> say(String text, [String model = 'claude-opus-5-6']) =>
+      conversation.say(text, api(model));
 
   List<Notice> notices() => conversation.items.whereType<Notice>().toList();
 
@@ -243,6 +246,11 @@ void main() {
     await done;
     expect(conversation.messages, hasLength(1));
     expect(notices().single.text, 'Stopped.');
+    expect(conversation.canRetry, true);
+    claude.replyWith([text('Hi')], 'end_turn');
+    await conversation.retry(api());
+    expect(claude.bodies.last['messages'], hasLength(1));
+    expect(conversation.canRetry, false);
   });
 
   test('tools of a reply that was cut off do not run', () async {
@@ -314,8 +322,35 @@ void main() {
 
   test('Haiku is used without fallback', () async {
     claude.replyWith([text('Hi')], 'end_turn');
-    await say('Hello', claudeModels.last);
+    await say('Hello', 'claude-haiku-5-5');
     expect(claude.bodies.single.containsKey('fallbacks'), false);
     expect(claude.headers.single['anthropic-beta'], isNull);
   });
+
+  test(
+    'thoughts from before a change are dropped when Claude says so',
+    () async {
+      claude
+        ..replies.add((response) async {
+          response.statusCode = 400;
+          response.write(
+            '{"error": {"message": "messages.1.content.0: `thinking` block is '
+            'bound to a different conversation"}}',
+          );
+          await response.close();
+        })
+        ..replyWith([text('Fine.')], 'end_turn');
+      await say('Hello');
+      expect(notices(), isEmpty);
+      expect(claude.bodies.last['thinking'], {
+        'type': 'adaptive',
+        'display': 'summarized',
+        'block_binding': {'prefix_mismatch_behavior': 'drop_block'},
+      });
+      expect(
+        claude.headers.last['anthropic-beta'],
+        contains('thinking-binding-controls-2026-08-01'),
+      );
+    },
+  );
 }

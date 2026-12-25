@@ -387,7 +387,7 @@ class _ConsolePageState extends State<ConsolePage> {
       bottom: 22,
       child: Text(
         'Keyboard layout: ${keyboardLayouts[status.layout]}. The app forgets '
-        'the password when this is over. It is not stored, and Claude does '
+        'the password when this is over. It is not stored, and the assistant does '
         'not see it.',
         style: context.text.bodySmall,
       ),

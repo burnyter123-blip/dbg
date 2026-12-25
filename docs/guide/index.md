@@ -17,7 +17,7 @@ The app and the dongle talk over Bluetooth. The dongle and the agent talk over U
 - **The PC has no network**, and you need to find out why.
 - **Its keyboard or mouse is broken.** The dongle replaces both. It also works in the BIOS and at the login screen.
 - **The system does not start.** The dongle can start the PC with a [rescue system](/guide/rescue).
-- **You want help with the diagnosis.** [Claude](/guide/claude) can look at the PC and tell you what it finds.
+- **You want help with the diagnosis.** The [assistant](/guide/assistant) can look at the PC and tell you what it finds.
 
 ## What it may be used for
 

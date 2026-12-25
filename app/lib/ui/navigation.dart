@@ -17,7 +17,10 @@ enum AppPage {
   /// The text of an action.
   editor('Edit the action', Lucide.pencil),
   input('Keyboard and mouse', Lucide.keyboard),
-  claude('Claude', Lucide.messageCircle),
+  assistant('Assistant', Lucide.messageCircle),
+
+  /// Earlier chats. On computers they are in the panel of the assistant.
+  chats('Chats', Lucide.history),
   activity('Activity', Lucide.history),
 
   /// The dongle and the connection. Bears the name of the dongle.
@@ -48,7 +51,15 @@ enum AppPage {
   static const tools = [actions, screen, terminal, files, input];
 
   /// Only make sense on the way from another page.
-  static const inner = {action, editor, start, systems, console, ...rescue};
+  static const inner = {
+    action,
+    editor,
+    start,
+    systems,
+    console,
+    chats,
+    ...rescue,
+  };
 
   /// They come from the rescue system, which names them.
   static const rescue = {
@@ -90,9 +101,9 @@ abstract interface class PageControl {
   void jump(AppPage page);
   void back();
 
-  /// Opens Claude with [text] in the message line, if it could not be sent.
-  void openClaude({String text = ''});
-  void closeClaude();
+  /// Opens the assistant with [text] in the message line, if it could not be sent.
+  void openAssistant({String text = ''});
+  void closeAssistant();
   void setFullScreen(bool on);
 }
 
@@ -101,7 +112,7 @@ class Pages extends InheritedWidget {
     super.key,
     required this.control,
     required this.page,
-    required this.isClaudeOpen,
+    required this.isAssistantOpen,
     required this.isFullScreen,
     required super.child,
   });
@@ -112,7 +123,7 @@ class Pages extends InheritedWidget {
   final AppPage page;
 
   /// Whether the chat is open at the side.
-  final bool isClaudeOpen;
+  final bool isAssistantOpen;
 
   /// The picture of the PC has the window to itself.
   final bool isFullScreen;
@@ -127,7 +138,7 @@ class Pages extends InheritedWidget {
   @override
   bool updateShouldNotify(Pages old) =>
       old.page != page ||
-      old.isClaudeOpen != isClaudeOpen ||
+      old.isAssistantOpen != isAssistantOpen ||
       old.isFullScreen != isFullScreen;
 }
 

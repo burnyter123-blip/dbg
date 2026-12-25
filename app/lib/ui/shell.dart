@@ -7,7 +7,8 @@ import 'action_editor.dart';
 import 'action_page.dart';
 import 'actions_page.dart';
 import 'activity_page.dart';
-import 'claude_page.dart';
+import 'assistant_page.dart';
+import 'chat_list.dart';
 import 'connection_state.dart';
 import 'console_page.dart';
 import 'device_page.dart';
@@ -31,7 +32,7 @@ import 'theme.dart';
 import 'window_frame.dart';
 
 /// The window: one page after the other on phones; on computers a list at the
-/// side, a page, and Claude next to it.
+/// side, a page, and the chat next to it.
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -42,7 +43,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver
     implements PageControl {
-  static const _claudeWidth = 372.0;
+  static const _chatWidth = 372.0;
   static const _needsDongle = {
     AppPage.start,
     AppPage.systems,
@@ -60,11 +61,11 @@ class _ShellState extends State<Shell>
 
   /// Another layout moves the pages and the chat, it does not renew them.
   final _pagesKey = GlobalKey();
-  final _claudeKey = GlobalKey();
+  final _chatKey = GlobalKey();
 
   /// The message that is being written.
   final _message = TextEditingController();
-  bool _isClaudeOpen = false;
+  bool _isAssistantOpen = false;
   bool _isFullScreen = false;
   bool _isWide = false;
   String? _session;
@@ -104,15 +105,16 @@ class _ShellState extends State<Shell>
     super.didChangeDependencies();
     _isWide = context.isWide;
     // The chat has its own place there.
-    if (_isWide && _stack.contains(AppPage.claude)) {
-      final wasShown = _page == AppPage.claude;
-      _stack.remove(AppPage.claude);
-      _isClaudeOpen = true;
+    if (_isWide && _stack.contains(AppPage.assistant)) {
+      _stack.remove(AppPage.chats);
+      final wasShown = _page == AppPage.assistant;
+      _stack.remove(AppPage.assistant);
+      _isAssistantOpen = true;
       if (wasShown && _page == AppPage.screen) {
         AppScope.read(context).screen.resume();
       }
     }
-    if (!_isWide && _isClaudeOpen) _opened.add(AppPage.claude);
+    if (!_isWide && _isAssistantOpen) _opened.add(AppPage.assistant);
     final state = AppScope.of(context);
     final session = state.agent?.session;
     final hasNewAgent = session != null && session != _session;
@@ -153,7 +155,7 @@ class _ShellState extends State<Shell>
 
   @override
   void open(AppPage page) {
-    if (page == AppPage.claude && _isWide) return openClaude();
+    if (page == AppPage.assistant && _isWide) return openAssistant();
     _show([
       for (final other in _stack)
         if (other != page) other,
@@ -163,7 +165,7 @@ class _ShellState extends State<Shell>
 
   @override
   void jump(AppPage page) {
-    if (page == AppPage.claude && _isWide) return openClaude();
+    if (page == AppPage.assistant && _isWide) return openAssistant();
     _show([
       AppPage.first,
       if (page != AppPage.first) page,
@@ -179,17 +181,17 @@ class _ShellState extends State<Shell>
   }
 
   @override
-  void openClaude({String text = ''}) {
+  void openAssistant({String text = ''}) {
     if (text.isNotEmpty) _message.text = text;
     if (_isWide) {
-      setState(() => _isClaudeOpen = true);
+      setState(() => _isAssistantOpen = true);
     } else {
-      open(AppPage.claude);
+      open(AppPage.assistant);
     }
   }
 
   @override
-  void closeClaude() => setState(() => _isClaudeOpen = false);
+  void closeAssistant() => setState(() => _isAssistantOpen = false);
 
   @override
   void setFullScreen(bool on) {
@@ -250,7 +252,8 @@ class _ShellState extends State<Shell>
     AppPage.action => const ActionPage(),
     AppPage.editor => const ActionEditor(),
     AppPage.input => InputPage(isVisible: _page == AppPage.input),
-    AppPage.claude => _claude(),
+    AppPage.assistant => _assistant(),
+    AppPage.chats => const ChatsPage(),
     AppPage.activity => const ActivityPage(),
     AppPage.device => const DevicePage(),
     AppPage.start => const StartPage(),
@@ -264,7 +267,7 @@ class _ShellState extends State<Shell>
     AppPage.rescuePassword => const RescuePasswordPage(),
   };
 
-  Widget _claude() => ClaudePage(key: _claudeKey, message: _message);
+  Widget _assistant() => AssistantPage(key: _chatKey, message: _message);
 
   Widget _pages() {
     final visible = {_page, ?_other};
@@ -280,7 +283,7 @@ class _ShellState extends State<Shell>
       fit: StackFit.expand,
       children: [
         for (final page in order)
-          if (page != AppPage.claude || !_isWide)
+          if (page != AppPage.assistant || !_isWide)
             Offstage(
               key: ValueKey(page),
               offstage: !visible.contains(page),
@@ -320,7 +323,7 @@ class _ShellState extends State<Shell>
     child: Pages(
       control: this,
       page: _page,
-      isClaudeOpen: _isWide && _isClaudeOpen,
+      isAssistantOpen: _isWide && _isAssistantOpen,
       isFullScreen: _isFullScreen,
       child: Builder(
         // A phone in full screen is on its side, which can be wide.
@@ -344,8 +347,8 @@ class _ShellState extends State<Shell>
   }
 
   Widget _buildWide(BuildContext context) {
-    final showsClaude = _isClaudeOpen && !_isFullScreen;
-    final isBeside = showsClaude && context.hasRoomForChat;
+    final showsAssistant = _isAssistantOpen && !_isFullScreen;
+    final isBeside = showsAssistant && context.hasRoomForChat;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -362,18 +365,18 @@ class _ShellState extends State<Shell>
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          right: isBeside ? _claudeWidth : 0,
+                          right: isBeside ? _chatWidth : 0,
                           // Tab stays on the page, not in the list next to it.
                           child: FocusTraversalGroup(child: _pages()),
                         ),
-                        if (_isClaudeOpen)
+                        if (_isAssistantOpen)
                           Positioned(
                             top: 0,
                             right: 0,
                             bottom: 0,
-                            width: _claudeWidth,
+                            width: _chatWidth,
                             child: Offstage(
-                              offstage: !showsClaude,
+                              offstage: !showsAssistant,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: context.palette.page,
@@ -386,7 +389,7 @@ class _ShellState extends State<Shell>
                                       ? null
                                       : context.palette.shadow,
                                 ),
-                                child: _claude(),
+                                child: _assistant(),
                               ),
                             ),
                           ),

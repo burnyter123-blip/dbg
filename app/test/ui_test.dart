@@ -1,18 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdbg_app/app_state.dart';
-import 'package:rdbg_app/assistant/claude_oauth.dart';
+import 'package:rdbg_app/assistant/plan.dart';
+import 'package:rdbg_app/assistant/providers.dart';
 import 'package:rdbg_app/assistant/conversation.dart';
 import 'package:rdbg_app/core/backend.dart';
 import 'package:rdbg_app/link/device_link.dart';
 import 'package:rdbg_app/main.dart';
 import 'package:rdbg_app/settings.dart';
 import 'package:rdbg_app/screen/remote_screen.dart';
-import 'package:rdbg_app/ui/claude_page.dart';
+import 'package:rdbg_app/ui/assistant_page.dart';
 import 'package:rdbg_app/ui/navigation.dart';
 import 'package:rdbg_app/ui/screen_surface.dart';
 import 'package:rdbg_app/ui/theme.dart';
@@ -179,21 +181,21 @@ void main() {
         ? tester.pumpAndSettle()
         : tester.pump().then((_) => tester.pump(const Duration(seconds: 1)));
     final titles = find.byTooltip('Go to another page').hitTestable();
-    final panel = find.byTooltip('Open Claude').hitTestable();
+    final panel = find.byTooltip('Open the assistant').hitTestable();
     final Finder target;
     final isMissing =
         titles.evaluate().isEmpty &&
         panel.evaluate().isEmpty &&
         find.text(page.titleIn(state)).evaluate().isEmpty &&
         find.byTooltip(page.title).evaluate().isEmpty &&
-        !(page == AppPage.claude &&
-            find.byTooltip('Ask Claude').evaluate().isNotEmpty);
+        !(page == AppPage.assistant &&
+            find.byTooltip('Ask the assistant').evaluate().isNotEmpty);
     if (isMissing) {
       // Every other page leads there.
       await open(tester, AppPage.settings, settles: settles);
       return open(tester, page, settles: settles);
     }
-    if (page == AppPage.claude && panel.evaluate().isNotEmpty) {
+    if (page == AppPage.assistant && panel.evaluate().isNotEmpty) {
       target = panel;
     } else if (titles.evaluate().isNotEmpty) {
       await tester.tap(titles);
@@ -201,9 +203,9 @@ void main() {
       target = find.text(page.titleIn(state)).last;
     } else if (find.byTooltip(page.title).hitTestable().evaluate().isNotEmpty) {
       target = find.byTooltip(page.title).hitTestable();
-    } else if (page == AppPage.claude &&
-        find.byTooltip('Ask Claude').evaluate().isNotEmpty) {
-      target = find.byTooltip('Ask Claude');
+    } else if (page == AppPage.assistant &&
+        find.byTooltip('Ask the assistant').evaluate().isNotEmpty) {
+      target = find.byTooltip('Ask the assistant');
     } else {
       target = find.text(page.titleIn(state)).first;
     }
@@ -235,7 +237,7 @@ void main() {
     AppPage.files,
     AppPage.screen,
     AppPage.input,
-    AppPage.claude,
+    AppPage.assistant,
     AppPage.activity,
     AppPage.device,
     AppPage.settings,
@@ -561,10 +563,10 @@ steps:
 
   testWidgets('Enter sends the whole message', (tester) async {
     await start(tester, _desktop);
-    await state.settings.setApiKey('test-key');
-    await open(tester, AppPage.claude);
+    await state.settings.setKey(Provider.claude, 'test-key');
+    await open(tester, AppPage.assistant);
     final field = find.descendant(
-      of: find.byType(ClaudePage),
+      of: find.byType(AssistantPage),
       matching: find.byType(TextField),
     );
     await tester.enterText(field, 'Check the disk');
@@ -899,13 +901,15 @@ steps:
     ]);
     expect(state.conversation.hasTool('screenshot'), false);
     await open(tester, AppPage.settings);
-    await tester.tap(find.byType(Switch).first);
+    final access = find.textContaining('Let the assistant see the screen');
+    await reveal(tester, access);
+    await tester.tap(access);
     await tester.pumpAndSettle();
     expect(state.settings.screenAccess, true);
     expect(backend.sent('set_screen_access').last, {'allowed': true});
     expect(state.conversation.hasTool('screenshot'), true);
     expect(state.conversation.hasTool('pointer'), true);
-    await tester.tap(find.byType(Switch).first);
+    await tester.tap(access);
     await tester.pumpAndSettle();
     expect(backend.sent('set_screen_access').last, {'allowed': false});
     expect(state.conversation.hasTool('pointer'), false);
@@ -913,13 +917,13 @@ steps:
 
   testWidgets('a picture in the chat can be enlarged', (tester) async {
     await start(tester, _phone, isPhone: true);
-    await state.settings.setApiKey('test-key');
+    await state.settings.setKey(Provider.claude, 'test-key');
     state.conversation.items.add(
       ToolUse('screenshot', const {})
         ..state = ToolState.done
         ..pictures = [ToolPicture('image/png', onePixel)],
     );
-    await open(tester, AppPage.claude);
+    await open(tester, AppPage.assistant);
     await tester.tap(find.byTooltip('Enlarge the picture'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
@@ -962,7 +966,7 @@ steps:
     expect(find.text('Start the agent'), findsOne);
     for (final page in [
       AppPage.input,
-      AppPage.claude,
+      AppPage.assistant,
       AppPage.device,
       AppPage.activity,
       AppPage.settings,
@@ -1083,11 +1087,11 @@ steps:
     final window = FakeWindow();
     await start(tester, _desktop, window: window);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Open Claude'));
+    await tester.tap(find.byTooltip('Open the assistant'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Close Claude'));
+    await tester.tap(find.byTooltip('Close the assistant'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Open Claude').hitTestable(), findsOne);
+    expect(find.byTooltip('Open the assistant').hitTestable(), findsOne);
     expect(window.calls, isEmpty);
   });
 
@@ -1133,7 +1137,7 @@ steps:
   testWidgets('pages keep their state', (tester) async {
     await start(tester, _phone, isPhone: true);
     await connect(tester);
-    await state.settings.setApiKey('test-key');
+    await state.settings.setKey(Provider.claude, 'test-key');
     backend.answers['session_open'] = (_) => 7;
     var reads = 0;
     backend.answers['session_read'] = (_) => reads++ == 0
@@ -1146,7 +1150,7 @@ steps:
     await open(tester, AppPage.files);
     await tester.tap(find.text('Documents'));
     await tester.pumpAndSettle();
-    await open(tester, AppPage.claude);
+    await open(tester, AppPage.assistant);
     await tester.enterText(find.byType(TextField).hitTestable(), 'Look at');
 
     await open(tester, AppPage.terminal);
@@ -1157,7 +1161,7 @@ steps:
     await open(tester, AppPage.files);
     expect(find.text('Home').hitTestable(), findsOne);
     expect(backend.sent('list_directory'), hasLength(2));
-    await open(tester, AppPage.claude);
+    await open(tester, AppPage.assistant);
     expect(find.text('Look at').hitTestable(), findsOne);
     await tester.pumpWidget(const SizedBox());
   });
@@ -1168,18 +1172,18 @@ steps:
     await start(tester, _phone, isPhone: true);
     await connect(tester);
     await tester.enterText(find.byType(TextField), 'Check the disk');
-    await tester.tap(find.byTooltip('Ask Claude'));
+    await tester.tap(find.byTooltip('Ask the assistant'));
     await tester.pumpAndSettle();
-    // Without a key it waits until it can be sent.
-    expect(find.textContaining('is sent to the Claude API'), findsOne);
+    // Without a provider it waits until it can be sent.
+    expect(find.text('Set up the assistant'), findsOne);
     expect(state.conversation.items, isEmpty);
-    await state.settings.setApiKey('test-key');
+    await state.settings.setKey(Provider.claude, 'test-key');
     await tester.pumpAndSettle();
     expect(find.text('Check the disk').hitTestable(), findsOne);
 
     await back(tester);
     await tester.enterText(find.byType(TextField).hitTestable(), 'And memory');
-    await tester.tap(find.byTooltip('Ask Claude').hitTestable());
+    await tester.tap(find.byTooltip('Ask the assistant').hitTestable());
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(
@@ -1194,30 +1198,30 @@ steps:
   testWidgets('Claude can stay open next to every page', (tester) async {
     await start(tester, _desktop);
     await connect(tester);
-    await state.settings.setApiKey('test-key');
+    await state.settings.setKey(Provider.claude, 'test-key');
     await tester.pumpAndSettle();
-    expect(find.byType(ClaudePage), findsNothing);
-    await tester.tap(find.byTooltip('Open Claude'));
+    expect(find.byType(AssistantPage), findsNothing);
+    await tester.tap(find.byTooltip('Open the assistant'));
     await tester.pumpAndSettle();
-    final panel = find.byType(ClaudePage);
+    final panel = find.byType(AssistantPage);
     final field = find.descendant(of: panel, matching: find.byType(TextField));
     await tester.enterText(field, 'Look at');
     for (final page in pages) {
-      if (page == AppPage.claude) continue;
+      if (page == AppPage.assistant) continue;
       await open(tester, page);
       expect(panel.hitTestable(), findsOne, reason: '$page');
-      expect(find.byTooltip('Open Claude'), findsNothing);
+      expect(find.byTooltip('Open the assistant'), findsNothing);
     }
-    await tester.tap(find.byTooltip('Close Claude'));
+    await tester.tap(find.byTooltip('Close the assistant'));
     await tester.pumpAndSettle();
     expect(panel, findsNothing);
 
     // Without the room it lies over the page, which keeps its size.
     tester.view.physicalSize = const Size(900, 700);
     await tester.pumpAndSettle();
-    final close = find.byTooltip('Remove the API key');
+    final close = find.text('Add a provider');
     final before = tester.getRect(close);
-    await tester.tap(find.byTooltip('Open Claude'));
+    await tester.tap(find.byTooltip('Open the assistant'));
     await tester.pumpAndSettle();
     expect(find.text('Look at').hitTestable(), findsOne);
     expect(tester.getRect(close), before);
@@ -1226,12 +1230,12 @@ steps:
     tester.view.physicalSize = _phone;
     await tester.pumpAndSettle();
     expect(find.text('Look at').hitTestable(), findsNothing);
-    await open(tester, AppPage.claude);
+    await open(tester, AppPage.assistant);
     expect(find.text('Look at').hitTestable(), findsOne);
     tester.view.physicalSize = _desktop;
     await tester.pumpAndSettle();
     expect(find.text('Look at').hitTestable(), findsOne);
-    expect(find.byTooltip('Close Claude'), findsOne);
+    expect(find.byTooltip('Close the assistant'), findsOne);
   });
 
   testWidgets('the wide layout always shows connection, code and Stop', (
@@ -1424,7 +1428,7 @@ steps:
       ]) {
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
-        expect(find.byTooltip('Open Claude'), findsNothing);
+        expect(find.byTooltip('Open the assistant'), findsNothing);
         for (final page in pages) {
           await open(tester, page);
           tester.view.viewInsets = const FakeViewPadding(bottom: 200);
@@ -1551,37 +1555,216 @@ steps:
       }
     });
 
-    testWidgets(
-      'a Claude subscription is chosen and connected in the browser',
-      (tester) async {
-        await start(tester, _desktop);
-        await connect(tester);
-        await open(tester, AppPage.settings);
-        await reveal(tester, find.text('Subscription'));
-        await tester.tap(find.text('Subscription'));
-        await tester.pumpAndSettle();
-        // Nothing is connected yet, so the button to connect shows.
-        expect(find.text('Connect Claude'), findsOne);
+    testWidgets('a subscription is connected in the browser', (tester) async {
+      await start(tester, _desktop);
+      await open(tester, AppPage.settings);
+      await tester.tap(find.text('Add a provider'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Claude').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue with Claude'));
+      await tester.pumpAndSettle();
+      expect(platform.openedUrls.single.host, 'claude.ai');
+      expect(find.text('Code'), findsOne);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(state.settings.isAssistantReady, false);
 
-        await tester.tap(find.text('Connect Claude'));
-        await tester.pumpAndSettle();
-        // The sign-in page was opened in the browser and the code is asked for.
-        expect(platform.openedUrls.single.host, 'claude.ai');
-        expect(find.text('Paste the code'), findsOne);
-        await tester.tap(find.text('Cancel'));
-        await tester.pumpAndSettle();
+      await state.settings.setPlan(
+        Provider.claude,
+        PlanTokens(
+          access: 'a',
+          refresh: 'r',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Your Claude subscription'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Disconnect'));
+      await tester.pumpAndSettle();
+      expect(state.settings.connected, isEmpty);
+    });
 
-        // Once the subscription is connected, it can be disconnected again.
-        await state.settings.setSubscription(
-          ClaudeTokens(
-            access: 'a',
-            refresh: 'r',
-            expiresAt: DateTime.now().add(const Duration(hours: 1)),
-          ),
+    testWidgets('a server that refuses is not connected', (tester) async {
+      await start(tester, _phone, isPhone: true);
+      await open(tester, AppPage.settings);
+      await tester.tap(find.text('Add a provider'));
+      await tester.pumpAndSettle();
+      final server = find.text('OpenAI-compatible');
+      await tester.ensureVisible(server);
+      await tester.pumpAndSettle();
+      await tester.tap(server);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Write the address as'), findsOne);
+      final fields = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(fields.first, '192.168.1.5:1234');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Without https'), findsOne);
+      // Tests get an error from every web request.
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('OpenAI-compatible refused'), findsOne);
+      expect(state.settings.connected, isEmpty);
+    });
+
+    testWidgets('the model is changed below the message', (tester) async {
+      await start(tester, _desktop);
+      await state.settings.setKey(Provider.claude, 'test-key');
+      await state.settings.setKey(Provider.mistral, 'test-key');
+      await state.settings.setModels(Provider.mistral, [
+        for (var i = 1; i <= 50; i++) ModelInfo('model-$i', 'Model $i'),
+      ]);
+      await open(tester, AppPage.assistant);
+      await tester.tap(find.byTooltip('Choose the model'));
+      await tester.pumpAndSettle();
+      expect(find.text('20 more. Search to find them.'), findsOne);
+      final search = find.widgetWithText(TextField, 'Search models');
+      await tester.enterText(search, 'model 42');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Model 42'));
+      await tester.pumpAndSettle();
+      expect(state.settings.provider, Provider.mistral);
+      expect(find.text('Model 42'), findsOne);
+
+      await tester.tap(find.byTooltip('Choose the model'));
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'my-own');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use “my-own”'));
+      await tester.pumpAndSettle();
+      expect(state.settings.modelOf(Provider.mistral)!.id, 'my-own');
+    });
+  });
+
+  group('chats', () {
+    /// Files need real time, and what waits for them the time of the test.
+    Future<void> useFiles(WidgetTester tester) async {
+      for (var i = 0; i < 15; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+    }
+
+    /// Two stored chats, and a new one.
+    Future<void> fill(WidgetTester tester) async {
+      await state.settings.setKey(Provider.claude, 'test-key');
+      final folder = Directory.systemTemp.createTempSync('rdbg-ui-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      unawaited(state.chats.load(folder));
+      await useFiles(tester);
+      for (final title in ['Slow printer', 'No sound']) {
+        final chat = Conversation(backend, onChanged: state.chats.save);
+        unawaited(chat.say(title, state.providers.current(), client: 'DESK'));
+        chat.stop();
+        await useFiles(tester);
+      }
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapStored(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder);
+      await useFiles(tester);
+      await tester.pumpAndSettle();
+    }
+
+    for (final size in [_phone, _desktop]) {
+      final isPhone = size == _phone;
+      testWidgets('are found and opened, ${size.width}', (tester) async {
+        await start(tester, size, isPhone: isPhone);
+        await fill(tester);
+        await open(tester, AppPage.assistant);
+        expect(find.text('Recent chats'), findsOne);
+        await tester.tap(find.byTooltip('Chats'));
+        await tester.pumpAndSettle();
+        expect(find.text('Today').hitTestable(), findsOne);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Search chats'),
+          'printer',
         );
         await tester.pumpAndSettle();
-        expect(find.byTooltip('Disconnect the Claude subscription'), findsOne);
-      },
-    );
+        expect(find.text('No sound').hitTestable(), findsNothing);
+        await tapStored(tester, find.text('Slow printer').hitTestable());
+        expect(state.conversation.title, 'Slow printer');
+        expect(find.text('Stopped.').hitTestable(), findsOne);
+
+        await tester.tap(find.byTooltip('New chat').hitTestable());
+        await tester.pumpAndSettle();
+        expect(state.conversation.items, isEmpty);
+        await tapStored(tester, find.text('No sound').hitTestable());
+        expect(state.conversation.title, 'No sound');
+      });
+    }
+
+    testWidgets('are renamed and deleted', (tester) async {
+      await start(tester, _desktop);
+      await fill(tester);
+      await open(tester, AppPage.assistant);
+      await tester.tap(find.byTooltip('Chats'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Rename or delete').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(TextField),
+        ),
+        'Headset',
+      );
+      await tester.tap(find.text('Rename').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Headset'), findsOne);
+
+      await tester.tap(find.byTooltip('Rename or delete').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Headset'), findsNothing);
+      expect(state.chats.chats.single.title, 'Slow printer');
+    });
+
+    testWidgets('are not left by accident while one works', (tester) async {
+      await start(tester, _desktop);
+      await state.settings.setKey(Provider.claude, 'test-key');
+      await open(tester, AppPage.assistant);
+      unawaited(state.say('Check'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final working = state.conversation;
+      await tester.tap(find.byTooltip('New chat'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      if (working.isRunning) {
+        await tester.tap(find.text('Cancel'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(state.conversation, working);
+      }
+      working.stop();
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('are not stored if the operator does not want it', (
+      tester,
+    ) async {
+      await start(tester, _desktop);
+      await state.settings.setKey(Provider.claude, 'test-key');
+      state.settings.keepsChats = false;
+      unawaited(state.say('Check'));
+      state.conversation.stop();
+      await tester.pump(const Duration(seconds: 3));
+      expect(state.chats.chats, isEmpty);
+    });
   });
 }

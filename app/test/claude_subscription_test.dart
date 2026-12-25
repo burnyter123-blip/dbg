@@ -5,7 +5,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:rdbg_app/assistant/claude_api.dart';
-import 'package:rdbg_app/assistant/claude_oauth.dart';
+import 'package:rdbg_app/assistant/claude_login.dart';
+import 'package:rdbg_app/assistant/model_api.dart';
+import 'package:rdbg_app/assistant/plan.dart';
 
 import 'support/mock_claude.dart';
 
@@ -47,25 +49,24 @@ class _TokenServer {
 }
 
 void main() {
-  test('the sign-in URL carries PKCE and the Claude Code client id', () {
-    final flow = ClaudeOAuth(http.Client()).start();
+  test('the sign-in URL carries PKCE and the Claude Code client id', () async {
+    final flow = await ClaudeLogin(http.Client()).start();
     expect(flow.url.host, 'claude.ai');
     final query = flow.url.queryParameters;
     expect(query['client_id'], '9d1c250a-e61b-44d9-88ed-5944d1962f5e');
     expect(query['code_challenge_method'], 'S256');
     expect(query['code_challenge'], isNotEmpty);
-    expect(query['code_challenge'], isNot(flow.verifier));
-    expect(query['state'], flow.state);
+    expect(query['state'], isNotEmpty);
     expect(query['redirect_uri'], contains('console.anthropic.com'));
   });
 
   group('with a token server', () {
     late _TokenServer server;
-    late ClaudeOAuth oauth;
+    late ClaudeLogin login;
 
     setUp(() async {
       server = await _TokenServer.start();
-      oauth = ClaudeOAuth(http.Client(), tokenUrl: server.uri);
+      login = ClaudeLogin(http.Client(), tokenUrl: server.uri);
     });
     tearDown(() => server.close());
 
@@ -75,21 +76,30 @@ void main() {
         'refresh_token': 'ref-1',
         'expires_in': 3600,
       });
-      final flow = oauth.start();
-      final tokens = await oauth.exchange(flow, 'the-code#the-state');
+      final flow = await login.start();
+      final tokens = await flow.complete('the-code#the-state');
       expect(tokens.access, 'acc-1');
       expect(tokens.refresh, 'ref-1');
-      expect(tokens.fresh, true);
+      expect(tokens.isFresh, true);
       final body = server.bodies.single;
       expect(body['grant_type'], 'authorization_code');
       expect(body['code'], 'the-code');
       expect(body['state'], 'the-state');
-      expect(body['code_verifier'], flow.verifier);
+      expect(
+        challengeOf(body['code_verifier']! as String),
+        flow.url.queryParameters['code_challenge'],
+      );
     });
 
     test('refresh keeps the old refresh token when none comes back', () async {
       server.answers.add({'access_token': 'acc-2', 'expires_in': 3600});
-      final tokens = await oauth.refresh('ref-old');
+      final tokens = await login.refresh(
+        PlanTokens(
+          access: 'acc-1',
+          refresh: 'ref-old',
+          expiresAt: DateTime(2020),
+        ),
+      );
       expect(tokens.access, 'acc-2');
       expect(tokens.refresh, 'ref-old');
       expect(server.bodies.single['grant_type'], 'refresh_token');
@@ -99,10 +109,10 @@ void main() {
       server
         ..status = 400
         ..answers.add({'error': 'invalid_grant'});
-      final flow = oauth.start();
+      final flow = await login.start();
       await expectLater(
-        oauth.exchange(flow, 'bad#state'),
-        throwsA(isA<ClaudeException>()),
+        flow.complete('bad#state'),
+        throwsA(isA<AssistantException>()),
       );
     });
   });
@@ -118,17 +128,24 @@ void main() {
     });
     tearDown(() => claude.close());
 
-    Future<void> send(ClaudeAuth auth, {ClaudeModel? model}) {
+    Future<void> send(ClaudeAuth auth) {
       claude.replyWith([
         {'type': 'text', 'text': 'ok'},
       ], 'end_turn');
-      return ClaudeApi(auth: auth, client: client, endpoint: claude.uri).send(
-        model: model ?? claudeModels.first,
-        system: 'BASE PROMPT',
-        tools: const [],
-        messages: const [
-          {'role': 'user', 'content': 'hi'},
-        ],
+      return ClaudeApi(
+        auth: auth,
+        model: 'claude-opus-5-6',
+        client: client,
+        endpoint: claude.uri,
+      ).send(
+        const ModelRequest(
+          chat: 'chat',
+          system: 'BASE PROMPT',
+          tools: [],
+          messages: [
+            {'role': 'user', 'content': 'hi'},
+          ],
+        ),
         listener: _Collector(),
         stop: Completer<void>().future,
       );

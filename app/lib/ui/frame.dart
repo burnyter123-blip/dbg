@@ -85,7 +85,7 @@ class PageFrame extends StatelessWidget {
           duration: context.motion(Motion.fast),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: StopPill(isChat: page == AppPage.claude),
+            child: StopPill(isChat: page == AppPage.assistant),
           ),
         ),
       ?top,
@@ -304,15 +304,15 @@ class _WideBar extends StatelessWidget {
                 ),
               ),
             ),
-          if (!pages.isClaudeOpen && !pages.isFullScreen)
+          if (!pages.isAssistantOpen && !pages.isFullScreen)
             IconButton(
-              tooltip: 'Open Claude',
+              tooltip: 'Open the assistant',
               icon: const Icon(Lucide.panelRight),
-              onPressed: context.pages.openClaude,
+              onPressed: context.pages.openAssistant,
             ),
-          // Next to the page is Claude, which then has the buttons.
-          if (page == AppPage.claude ||
-              !pages.isClaudeOpen ||
+          // Next to the page is the chat, which then has the buttons.
+          if (page == AppPage.assistant ||
+              !pages.isAssistantOpen ||
               pages.isFullScreen)
             SizedBox(width: context.windowControlsRoom),
         ],

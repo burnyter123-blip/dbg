@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../assistant/claude_api.dart';
-import '../settings.dart';
 import 'frame.dart';
 import 'icons.dart';
+import 'model_picker.dart';
 import 'navigation.dart';
+import 'provider_setup.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -23,7 +23,8 @@ class SettingsPage extends StatelessWidget {
         children: [
           if (state.settings.secretProblem case final problem?)
             Inset(bottom: 12, child: Note(problem)),
-          const _ClaudeSettings(),
+          const _AssistantSettings(),
+          const _ChatSettings(),
           const _ScreenAccess(),
           if (state.platform.offersMcpServer) const _McpSettings(),
           const Heading('App', top: 34),
@@ -132,185 +133,100 @@ class _Explanation extends StatelessWidget {
       Inset(top: 6, child: Text(text, style: context.text.bodySmall));
 }
 
-class _ClaudeSettings extends StatefulWidget {
-  const _ClaudeSettings();
-
-  @override
-  State<_ClaudeSettings> createState() => _ClaudeSettingsState();
-}
-
-class _ClaudeSettingsState extends State<_ClaudeSettings> {
-  final _key = TextEditingController();
-
-  @override
-  void dispose() {
-    _key.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final key = _key.text.trim();
-    if (key.isEmpty) return;
-    AppScope.read(context).settings.setApiKey(key);
-    _key.clear();
-  }
-
-  bool _connecting = false;
-
-  Future<void> _connect() async {
-    final state = AppScope.read(context);
-    final flow = state.startClaudeSignIn();
-    try {
-      await state.openSignIn(flow);
-    } on Object {
-      await Clipboard.setData(ClipboardData(text: flow.url.toString()));
-      if (!mounted) return;
-      showMessage(
-        context,
-        'Could not open the browser. The sign-in link is copied: open it, '
-        'then paste the code here.',
-      );
-    }
-    if (!mounted) return;
-    final pasted = await askText(
-      context,
-      title: 'Paste the code',
-      action: 'Connect',
-      note:
-          'Sign in to Claude in the browser, allow access, then copy the code '
-          'it shows and paste it here.',
-    );
-    if (pasted == null || pasted.trim().isEmpty || !mounted) return;
-    setState(() => _connecting = true);
-    try {
-      await state.completeClaudeSignIn(flow, pasted);
-      if (mounted) showMessage(context, 'Claude subscription connected.');
-    } on ClaudeException catch (problem) {
-      if (mounted) showMessage(context, problem.message);
-    } finally {
-      if (mounted) setState(() => _connecting = false);
-    }
-  }
+class _AssistantSettings extends StatelessWidget {
+  const _AssistantSettings();
 
   @override
   Widget build(BuildContext context) {
     final settings = AppScope.of(context).settings;
-    final method = settings.claudeAuthMethod;
+    final connected = settings.connected.toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Heading('Claude', top: 0),
-        Inset(
-          top: 4,
-          bottom: 4,
-          child: Segments<ClaudeAuthMethod>(
-            options: const {
-              ClaudeAuthMethod.subscription: 'Subscription',
-              ClaudeAuthMethod.apiKey: 'API key',
-            },
-            selected: method,
-            onSelected: (chosen) => settings.claudeAuthMethod = chosen,
-          ),
-        ),
-        if (method == ClaudeAuthMethod.subscription)
-          _subscription(context, settings)
-        else
-          _apiKey(context, settings),
-        _Setting(
-          name: 'Model',
-          control: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220),
-            child: Choice(
-              tooltip: 'Model',
-              value: settings.model,
-              options: {for (final model in claudeModels) model: model.name},
-              onChanged: (model) => settings.model = model,
+        const Heading('Assistant', top: 0),
+        if (connected.isNotEmpty)
+          _Setting(
+            name: 'Model',
+            control: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
+              child: const ModelButton(),
             ),
           ),
+        for (final provider in connected)
+          LineButton(
+            title: provider.title,
+            subtitle: describeConnection(settings, provider),
+            onTap: () => showProvider(context, provider),
+          ),
+        LineButton(
+          icon: Lucide.plus,
+          title: 'Add a provider',
+          subtitle: connected.isEmpty
+              ? 'Claude, ChatGPT, Gemini, your own server and more'
+              : null,
+          trailing: null,
+          onTap: () => addProvider(context),
         ),
         _Explanation(
-          method == ClaudeAuthMethod.subscription
-              ? 'Your Claude subscription is used for requests to '
-                    'api.anthropic.com, the same way the Claude Code CLI uses '
-                    'it. Chats and the command output in them go there too.'
-              : 'The key is used for requests to api.anthropic.com only. Chats '
-                    'and the command output in them go there too. Claude Opus '
-                    '5.6 and Fable 5.2 need an API organization with 30-day '
-                    'data retention.',
+          'Chats, and what the assistant reads on the PC, go to the provider '
+          'of the chosen model. Keys and sign-ins are '
+          '${settings.secretProblem != null
+              ? 'kept until the app closes.'
+              : context.isPhone
+              ? 'encrypted by the Android Keystore.'
+              : 'stored in the system keyring.'}',
         ),
       ],
     );
   }
+}
 
-  Widget _subscription(BuildContext context, Settings settings) {
-    if (settings.subscription != null) {
-      return _Setting(
-        name: 'Claude subscription',
-        text: settings.secretProblem != null
-            ? 'Connected until the app closes'
-            : context.isPhone
-            ? 'Connected, encrypted by the Android Keystore'
-            : 'Connected, stored in the system keyring',
-        control: Pill(
-          label: 'Disconnect',
-          tooltip: 'Disconnect the Claude subscription',
-          onPressed: () => AppScope.read(context).disconnectClaude(),
-        ),
-      );
-    }
-    return Inset(
-      top: 10,
-      bottom: 8,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton(
-          onPressed: _connecting ? null : _connect,
-          child: Text(_connecting ? 'Connecting…' : 'Connect Claude'),
-        ),
-      ),
+class _ChatSettings extends StatelessWidget {
+  const _ChatSettings();
+
+  Future<void> _deleteAll(BuildContext context) async {
+    final sure = await confirm(
+      context,
+      title: 'Delete all chats?',
+      text: 'They are deleted from this ${context.host} and cannot come back.',
+      action: 'Delete',
+      isDestructive: true,
     );
+    if (sure && context.mounted) AppScope.read(context).deleteAllChats();
   }
 
-  Widget _apiKey(BuildContext context, Settings settings) {
-    if (settings.apiKey == null) {
-      return Inset(
-        top: 4,
-        bottom: 8,
-        child: Row(
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: state.chats,
+      builder: (context, _) {
+        final count = state.chats.chats.length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: TextField(
-                controller: _key,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                // Above the fade at the bottom of the page.
-                scrollPadding: const EdgeInsets.all(48),
-                style: context.text.bodyLarge,
-                decoration: const InputDecoration(
-                  hintText: 'API key, sk-ant-…',
-                ),
-                onSubmitted: (_) => _save(),
-              ),
+            const Heading('Chats', top: 34),
+            _SwitchLine(
+              name: 'Keep chats on this ${context.host}',
+              value: state.settings.keepsChats,
+              onChanged: (on) => state.settings.keepsChats = on,
             ),
-            const SizedBox(width: 10),
-            FilledButton(onPressed: _save, child: const Text('Save')),
+            if (count > 0)
+              LineButton(
+                icon: Lucide.trash2,
+                title: 'Delete all chats',
+                subtitle: count == 1 ? '1 chat' : '$count chats',
+                trailing: null,
+                onTap: () => _deleteAll(context),
+              ),
+            const _Explanation(
+              'A chat holds what the assistant read on the PC, pictures of '
+              'its screen included. The files are only for your user, but they '
+              'are not encrypted.',
+            ),
           ],
-        ),
-      );
-    }
-    return _Setting(
-      name: 'API key',
-      text: settings.secretProblem != null
-          ? 'Set until the app closes'
-          : context.isPhone
-          ? 'Stored, encrypted by the Android Keystore'
-          : 'Stored in the system keyring',
-      control: Pill(
-        label: 'Remove',
-        tooltip: 'Remove the API key',
-        onPressed: () => settings.setApiKey(null),
-      ),
+        );
+      },
     );
   }
 }
@@ -327,17 +243,16 @@ class _ScreenAccess extends StatelessWidget {
       children: [
         const Heading('Screen of the PC', top: 34),
         _SwitchLine(
-          name: 'Let Claude see the screen and use the pointer',
+          name: 'Let the assistant see the screen and use the pointer',
           value: allowed,
           onChanged: (on) => guarded(context, state.setScreenAccess(on)),
         ),
         _Explanation(
           [
-            "What is visible on the PC's screen is then sent to the Claude API",
+            "What is visible on the PC's screen is then sent to the provider",
             if (state.platform.offersMcpServer)
               ', also when Claude Code uses the MCP server',
-            '. Pictures that are already in a chat stay in it until you start '
-                'a new one.',
+            '. Pictures that are already in a chat stay in it.',
           ].join(),
         ),
         if (allowed &&
@@ -346,7 +261,7 @@ class _ScreenAccess extends StatelessWidget {
           const Inset(
             top: 12,
             child: Note(
-              'Claude can use it from the next new chat on.',
+              'The assistant can use it from the next new chat on.',
               isProblem: false,
             ),
           ),

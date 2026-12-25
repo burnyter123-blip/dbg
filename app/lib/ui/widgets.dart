@@ -889,6 +889,7 @@ class Composer extends StatelessWidget {
     this.maxLines = 1,
     this.isMultiline = false,
     this.inputFormatters = const [],
+    this.footer,
   });
 
   final TextEditingController controller;
@@ -919,6 +920,9 @@ class Composer extends StatelessWidget {
 
   final List<TextInputFormatter> inputFormatters;
 
+  /// Below the text, next to the button.
+  final Widget? footer;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -943,6 +947,61 @@ class Composer extends StatelessWidget {
             color: palette.ink,
           )
         : context.text.bodyLarge!;
+    final field = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: box),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: TextField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: autofocus,
+          style: style,
+          autocorrect: !isCode && !isPlain,
+          enableSuggestions: !isCode && !isPlain,
+          decoration: decoration,
+          minLines: 1,
+          maxLines: maxLines,
+          keyboardType: isMultiline ? TextInputType.multiline : null,
+          inputFormatters: inputFormatters,
+          onSubmitted: (_) => onSubmit(),
+          onEditingComplete: keepsKeyboard ? () {} : null,
+        ),
+      ),
+    );
+    final send = Semantics(
+      button: true,
+      child: Tooltip(
+        message: action,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onAction ?? onSubmit,
+            child: SizedBox.square(
+              dimension: box,
+              child: Center(
+                child: Ink(
+                  width: button,
+                  height: button,
+                  decoration: BoxDecoration(
+                    color: palette.main,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: icon == Lucide.square
+                        ? (isTouch ? 16 : 13)
+                        : (isTouch ? 20 : 16),
+                    color: palette.onMain,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return Container(
       constraints: BoxConstraints(minHeight: isTouch ? 56 : 50),
       padding: EdgeInsets.fromLTRB(isTouch ? 20 : 16, 4, 4, 4),
@@ -952,71 +1011,57 @@ class Composer extends StatelessWidget {
         boxShadow: palette.shadow,
         border: palette.outline,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                heightFactor: 1,
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  autofocus: autofocus,
-                  style: style,
-                  autocorrect: !isCode && !isPlain,
-                  enableSuggestions: !isCode && !isPlain,
-                  decoration: decoration,
-                  minLines: 1,
-                  maxLines: maxLines,
-                  keyboardType: isMultiline ? TextInputType.multiline : null,
-                  inputFormatters: inputFormatters,
-                  onSubmitted: (_) => onSubmit(),
-                  onEditingComplete: keepsKeyboard ? () {} : null,
+      child: footer == null
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: 6),
+                send,
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(right: isTouch ? 16 : 12),
+                  child: field,
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Semantics(
-            button: true,
-            child: Tooltip(
-              message: action,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onAction ?? onSubmit,
-                  child: SizedBox.square(
-                    dimension: box,
-                    child: Center(
-                      child: Ink(
-                        width: button,
-                        height: button,
-                        decoration: BoxDecoration(
-                          color: palette.main,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          icon,
-                          size: icon == Lucide.square
-                              ? (isTouch ? 16 : 13)
-                              : (isTouch ? 20 : 16),
-                          color: palette.onMain,
-                        ),
-                      ),
-                    ),
-                  ),
+                Row(
+                  children: [
+                    Expanded(child: footer!),
+                    const SizedBox(width: 6),
+                    send,
+                  ],
                 ),
-              ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
+}
+
+/// Narrows down a list while the operator types.
+class SearchField extends StatelessWidget {
+  const SearchField({super.key, required this.controller, required this.hint});
+
+  final TextEditingController controller;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    autocorrect: false,
+    textInputAction: TextInputAction.search,
+    style: context.text.bodyLarge,
+    decoration: InputDecoration(
+      hintText: hint,
+      prefixIcon: Icon(
+        Lucide.search,
+        size: context.isTouch ? 19 : 16,
+        color: context.palette.mute,
+      ),
+    ),
+  );
 }
 
 /// The key of a keyboard.
@@ -1195,11 +1240,15 @@ class AppDialog extends StatelessWidget {
     this.title,
     required this.content,
     required this.actions,
+    this.hasLongActions = false,
   });
 
   final String? title;
   final Widget content;
   final List<Widget> actions;
+
+  /// Phones show them below each other then.
+  final bool hasLongActions;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -1220,7 +1269,7 @@ class AppDialog extends StatelessWidget {
             ],
             content,
             const SizedBox(height: 24),
-            if (context.hasLargeText)
+            if (context.hasLargeText || hasLongActions && context.isPhone)
               Column(
                 spacing: 10,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

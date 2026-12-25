@@ -113,12 +113,13 @@ class ConnectionLine extends StatelessWidget {
   }
 }
 
-/// Stops every running call, Claude and other clients included. Only there while
+/// Stops every running call, the assistant and other clients included. Only there while
 /// something runs.
 class StopPill extends StatelessWidget {
   const StopPill({super.key, this.isChat = false, this.isWide = false});
 
-  /// Next to the chat, which has a button of its own for what Claude does.
+  /// Next to the chat, which has a button of its own for what the
+  /// assistant does.
   final bool isChat;
 
   /// Takes the whole width.
@@ -129,7 +130,7 @@ class StopPill extends StatelessWidget {
     List<ActivityEntry> running, {
     required bool isShort,
   }) {
-    if (running.isEmpty) return 'Claude is working';
+    if (running.isEmpty) return 'The assistant is working';
     if (running.length > 1) return '${running.length} running';
     final step = describeStep(
       running.single.tool,
@@ -146,12 +147,12 @@ class StopPill extends StatelessWidget {
       listenable: state.conversation,
       builder: (context, _) {
         final running = state.running.toList();
-        final isClaudeBusy = state.conversation.isRunning;
-        final isOnlyClaude = running.every(
+        final isAssistantBusy = state.conversation.isRunning;
+        final isOnlyAssistant = running.every(
           (entry) => entry.source == 'assistant',
         );
-        if (running.isEmpty && !isClaudeBusy ||
-            isChat && isClaudeBusy && isOnlyClaude) {
+        if (running.isEmpty && !isAssistantBusy ||
+            isChat && isAssistantBusy && isOnlyAssistant) {
           return const SizedBox.shrink();
         }
         final palette = context.palette;

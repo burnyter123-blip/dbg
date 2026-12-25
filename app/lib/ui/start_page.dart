@@ -293,10 +293,10 @@ class _StartPageState extends State<StartPage> {
         onTap: () => context.pages.open(AppPage.input),
       ),
       LineButton(
-        icon: AppPage.claude.icon,
-        title: AppPage.claude.title,
+        icon: AppPage.assistant.icon,
+        title: AppPage.assistant.title,
         subtitle: 'Can start the agent and use the keyboard',
-        onTap: () => context.pages.open(AppPage.claude),
+        onTap: () => context.pages.open(AppPage.assistant),
       ),
       LineButton(
         icon: AppPage.device.icon,

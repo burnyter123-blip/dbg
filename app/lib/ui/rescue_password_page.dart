@@ -14,7 +14,7 @@ import 'widgets.dart';
 
 /// Resets the password of a Windows or Linux account: which system and account,
 /// what will be done, a new password (or, for Windows, clearing it), and only
-/// after a question the reset itself. Claude never does this and never sees the
+/// after a question the reset itself. The assistant never does this and never sees the
 /// new password.
 class RescuePasswordPage extends StatefulWidget {
   const RescuePasswordPage({super.key});
@@ -116,15 +116,18 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
       context,
       title: confirmText,
       text: isLinux
-          ? 'Claude does not see the new password. It writes to the disk of the PC.'
-          : 'Claude does not do this. It writes to the disk of the PC.',
+          ? 'The assistant does not see the new password. It writes to the disk of the PC.'
+          : 'The assistant does not do this. It writes to the disk of the PC.',
       action: isLinux ? 'Reset' : 'Clear',
     );
     if (!sure || !mounted) return;
     _new.clear();
     _repeat.clear();
     _showSecret(false);
-    await onPc(context, _rescue.resetPassword(account[0], account[1], password));
+    await onPc(
+      context,
+      _rescue.resetPassword(account[0], account[1], password),
+    );
   }
 
   @override
@@ -222,7 +225,8 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
     }
     final isLinux = account[3] == 'linux';
     final confirmText =
-        records!.newest('confirm')?[0] ?? 'Reset the password of ${account[1]}?';
+        records!.newest('confirm')?[0] ??
+        'Reset the password of ${account[1]}?';
     return [
       PageIntro(title: account[1], text: 'This is what will be done:'),
       NumberedSteps(steps),
@@ -237,7 +241,7 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
         Inset(
           top: 10,
           child: Text(
-            'Claude does not see the new password.',
+            'The assistant does not see the new password.',
             style: context.text.bodySmall,
           ),
         ),
@@ -247,7 +251,9 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
           top: 14,
           child: Text(
             problem,
-            style: context.text.bodyMedium!.copyWith(color: context.palette.bad),
+            style: context.text.bodyMedium!.copyWith(
+              color: context.palette.bad,
+            ),
           ),
         ),
       Inset(
@@ -417,7 +423,8 @@ class _UnlockDialogState extends State<_UnlockDialog> {
           )
         else
           Text(
-            'The key is not stored, and Claude does not see it. The disk stays '
+            'The key is not stored, and the assistant does not see it. The '
+            'disk stays '
             'open for all tools until the PC restarts.',
             style: context.text.bodySmall,
           ),

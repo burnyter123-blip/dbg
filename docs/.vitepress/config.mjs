@@ -54,7 +54,7 @@ export default defineConfig({
           { text: 'Supported systems', link: '/guide/systems' },
           { text: 'Linux without a desktop', link: '/guide/bare-linux' },
           { text: 'Actions', link: '/guide/actions' },
-          { text: 'Claude and MCP', link: '/guide/claude' },
+          { text: 'Assistant and MCP', link: '/guide/assistant' },
           { text: 'Rescue system', link: '/guide/rescue' },
           { text: 'Security', link: '/guide/security' },
           { text: 'Troubleshooting', link: '/guide/troubleshooting' },

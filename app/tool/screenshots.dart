@@ -13,6 +13,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdbg_app/app_state.dart';
+import 'package:rdbg_app/assistant/chat_store.dart';
+import 'package:rdbg_app/assistant/providers.dart';
 import 'package:rdbg_app/assistant/conversation.dart';
 import 'package:rdbg_app/link/device_link.dart';
 import 'package:rdbg_app/main.dart';
@@ -97,6 +99,43 @@ List<ChatItem> _chat() => [
         'print a test page.',
 ];
 
+void _fillChats(AppState state) {
+  final now = DateTime.now();
+  for (final (index, (title, client, age)) in const [
+    ('The front desk printer does not print. Can…', 'FRONT-DESK', 0),
+    ('Outlook asks for the password again and again', 'OFFICE-2', 2),
+    ('Clean up drive C, it is almost full', 'FRONT-DESK', 26),
+    ('No sound in the meeting room', 'MEETING-ROOM', 75),
+    ('Set up the new laptop for Jonas', 'LAPTOP-14', 120),
+    ('Why does this PC start so slowly?', 'WORKSHOP', 300),
+  ].indexed) {
+    state.chats.add(
+      ChatSummary(
+        id: '$index',
+        title: title,
+        client: client,
+        updated: now.subtract(Duration(hours: age)),
+      ),
+    );
+  }
+}
+
+Future<void> _openChats(WidgetTester tester, AppState state) async {
+  await tester.tap(find.byTooltip('Chats'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _addProvider(WidgetTester tester, AppState state) async {
+  await tester.tap(find.text('Add a provider').first);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _connectChatGpt(WidgetTester tester, AppState state) async {
+  await _addProvider(tester, state);
+  await tester.tap(find.text('ChatGPT').last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openOffice(WidgetTester tester, AppState state) async {
   await tester.tap(find.text('Install Microsoft Office'));
   await tester.pumpAndSettle();
@@ -123,6 +162,7 @@ void main() {
       ('Geist', 'Geist'),
       ('Geist Mono', 'GeistMono'),
       ('Lucide', 'Lucide'),
+      ('Logos', 'Logos'),
     ]) {
       final loader = FontLoader(family)
         ..addFont(rootBundle.load('assets/fonts/$file.ttf'));
@@ -150,7 +190,7 @@ void main() {
     required bool isPhone,
     required bool isDark,
     required AppPage page,
-    bool withClaude = false,
+    bool withChat = false,
     Future<void> Function(WidgetTester tester, AppState state)? prepare,
   }) async {
     final size = isPhone ? const Size(400, 860) : const Size(1280, 800);
@@ -165,7 +205,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     var reads = 0;
     final backend = FakeBackend({
-      'payloads': (_) => {'payloads': <Object?>[]},
       'call_tool': (_) => 'done',
       'new_token': (_) => 't' * 43,
       'session_open': (_) => 7,
@@ -220,17 +259,23 @@ void main() {
     backend.emit({'event': 'agent', 'agent': _agent});
     await tester.pumpAndSettle();
     await loadActions(tester, state);
-    if (page == AppPage.claude || withClaude) {
-      await state.settings.setApiKey('test-key');
-      state.conversation.items.addAll(_chat());
+    if (page == AppPage.assistant || withChat) {
+      await state.settings.setKey(Provider.claude, 'test-key');
+      state.conversation
+        ..title = 'The front desk printer does not print. Can you check?'
+        ..items.addAll(_chat());
+      _fillChats(state);
       final button = isPhone
-          ? find.byTooltip('Ask Claude')
-          : find.byTooltip('Open Claude');
+          ? find.byTooltip('Ask the assistant')
+          : find.byTooltip('Open the assistant');
       await tester.tap(button.first);
       await tester.pumpAndSettle();
     }
-    if (page != AppPage.claude && page != AppPage.first) {
-      await tester.tap(find.text(page.title).first);
+    if (page != AppPage.assistant && page != AppPage.first) {
+      final gear = find.byTooltip(page.title).hitTestable();
+      await tester.tap(
+        gear.evaluate().isEmpty ? find.text(page.title).first : gear.first,
+      );
       await tester.pumpAndSettle();
     }
     if (page == AppPage.terminal) {
@@ -253,7 +298,7 @@ void main() {
       AppPage.first,
       AppPage.terminal,
       AppPage.files,
-      AppPage.claude,
+      AppPage.assistant,
     ]) {
       final title = page == AppPage.first ? 'home' : page.name;
       testWidgets('phone $title $theme', (tester) async {
@@ -298,6 +343,24 @@ void main() {
         );
       });
     }
+    for (final isPhone in [true, false]) {
+      final device = isPhone ? 'phone' : 'desktop';
+      for (final (name, page, prepare) in [
+        ('chats', AppPage.assistant, _openChats),
+        ('connect', AppPage.settings, _connectChatGpt),
+      ]) {
+        testWidgets('$device $name $theme', (tester) async {
+          await show(
+            tester,
+            name: '$device-$name-$theme',
+            isPhone: isPhone,
+            isDark: isDark,
+            page: page,
+            prepare: prepare,
+          );
+        });
+      }
+    }
     testWidgets('desktop $theme', (tester) async {
       await show(
         tester,
@@ -305,7 +368,7 @@ void main() {
         isPhone: false,
         isDark: isDark,
         page: AppPage.terminal,
-        withClaude: true,
+        withChat: true,
       );
     });
   }

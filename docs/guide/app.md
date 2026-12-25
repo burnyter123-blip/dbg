@@ -1,8 +1,8 @@
 # The app
 
-The app runs on Android 8 or newer and on Linux with BlueZ. It is the same app on both. A wide window shows Claude next to the page you are on.
+The app runs on Android 8 or newer and on Linux with BlueZ. It is the same app on both. A wide window shows the assistant next to the page you are on.
 
-<Screenshot name="desktop" alt="The app on Linux with a terminal on the PC and the chat with Claude next to it" />
+<Screenshot name="desktop" alt="The app on Linux with a terminal on the PC and the chat with the assistant next to it" />
 
 ## Screen
 
@@ -39,7 +39,7 @@ Prepared repairs with questions. See [Actions](/guide/actions).
 
 ## Activity
 
-Lists what has been done on the PC, by you, by Claude and by Claude Code. Live keyboard and mouse input is not in this list.
+Lists what has been done on the PC, by you, by the assistant and by Claude Code. Live keyboard and mouse input is not in this list.
 
 ## Dongle
 

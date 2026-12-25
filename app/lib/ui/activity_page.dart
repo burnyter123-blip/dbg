@@ -25,7 +25,7 @@ class ActivityPage extends StatelessWidget {
               title: 'Nothing done yet',
               text:
                   'Everything done on the PC appears here: by you'
-                  '${state.platform.offersMcpServer ? ', by Claude and by Claude Code over MCP' : ' and by Claude'}'
+                  '${state.platform.offersMcpServer ? ', by the assistant and by Claude Code over MCP' : ' and by the assistant'}'
                   '. Live keyboard and mouse input is not listed.',
             )
           : Builder(
@@ -50,7 +50,7 @@ class ActivityPage extends StatelessWidget {
 
 String sourceOf(ActivityEntry entry) => switch (entry.source) {
   'operator' => 'You',
-  'assistant' => 'Claude',
+  'assistant' => 'Assistant',
   'mcp' => 'MCP client',
   'app' => 'This app',
   final other => other,

@@ -7,27 +7,35 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../assistant/conversation.dart';
 import 'activity_page.dart';
+import 'chat_list.dart';
+import 'chat_text.dart';
+import 'format.dart';
 import 'frame.dart';
 import 'icons.dart';
+import 'model_picker.dart';
 import 'navigation.dart';
+import 'provider_setup.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'tool_text.dart';
 import 'widgets.dart';
 
-/// The chat with Claude, which works on the PC through the same tools. A page on
+/// The chat with a model, which works on the PC through the same tools. A page on
 /// phones, a panel next to the page on computers.
-class ClaudePage extends StatefulWidget {
-  const ClaudePage({super.key, required this.message});
+class AssistantPage extends StatefulWidget {
+  const AssistantPage({super.key, required this.message});
 
   final TextEditingController message;
 
   @override
-  State<ClaudePage> createState() => _ClaudePageState();
+  State<AssistantPage> createState() => _AssistantPageState();
 }
 
-class _ClaudePageState extends State<ClaudePage> {
+class _AssistantPageState extends State<AssistantPage> {
   late final _focus = FocusNode(onKeyEvent: _onKey);
+
+  /// Computers show the earlier chats in the same place.
+  bool _showsChats = false;
 
   /// Whether Shift was held when Enter went down.
   bool _newLine = false;
@@ -83,66 +91,91 @@ class _ClaudePageState extends State<ClaudePage> {
 
   Widget _build(BuildContext context, AppState state, double height) {
     final conversation = state.conversation;
-    final ready = state.settings.claudeReady;
+    final ready = state.settings.isAssistantReady;
     final canRenew = conversation.items.isNotEmpty;
+    if (_showsChats && context.isWide) return _buildChats(context);
     return PageFrame(
-      page: AppPage.claude,
-      action: RoundButton(
-        icon: Lucide.squarePen,
-        tooltip: 'New chat',
-        onPressed: canRenew ? state.newConversation : null,
+      page: AppPage.assistant,
+      action: Row(
+        spacing: 8,
+        children: [
+          RoundButton(
+            icon: AppPage.chats.icon,
+            tooltip: AppPage.chats.title,
+            onPressed: () => context.pages.open(AppPage.chats),
+          ),
+          RoundButton(
+            icon: Lucide.squarePen,
+            tooltip: 'New chat',
+            onPressed: canRenew ? () => startNewChat(context) : null,
+          ),
+        ],
       ),
       bar: [
         Expanded(
           child: Semantics(
             header: true,
             child: Text(
-              AppPage.claude.title,
+              canRenew ? conversation.title : AppPage.assistant.title,
               maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: context.text.titleMedium,
             ),
           ),
         ),
         IconButton(
-          tooltip: 'New chat',
-          icon: const Icon(Lucide.squarePen),
-          onPressed: canRenew ? state.newConversation : null,
+          tooltip: AppPage.chats.title,
+          icon: Icon(AppPage.chats.icon),
+          onPressed: () => setState(() => _showsChats = true),
         ),
         IconButton(
-          tooltip: 'Close Claude',
-          icon: const Icon(Lucide.panelRight),
-          onPressed: context.pages.closeClaude,
+          tooltip: 'New chat',
+          icon: const Icon(Lucide.squarePen),
+          onPressed: canRenew ? () => startNewChat(context) : null,
         ),
+        _closeButton(context),
       ],
       bottom: ready ? _buildInput(context, conversation, height) : null,
-      child: !ready
-          ? Missing(
-              title: 'Claude is not set up',
-              text:
-                  'Connect your Claude subscription or enter an API key in the '
-                  'settings first. What Claude does on the PC, and the output '
-                  'it reads there, is sent to the Claude API.',
-              actions: [
-                FilledButton(
-                  onPressed: () => context.pages.open(AppPage.settings),
-                  child: const FitText('Open settings'),
-                ),
-              ],
-            )
-          : conversation.items.isEmpty
-          ? Missing(
-              title: 'What should Claude do?',
-              text: [
-                state.agent == null
-                    ? 'No agent is connected yet. Claude can still start it '
-                          'and use the keyboard and mouse.'
-                    : 'Describe the problem on ${state.agent!.name}. You see '
-                          'every command as it runs and can stop at any time.',
-                'What it does and reads there is sent to the Claude API. '
-                    'Model: ${state.settings.model.name}.',
-              ].join('\n\n'),
-            )
-          : Builder(builder: (context) => _buildChat(context, conversation)),
+      child: conversation.items.isNotEmpty
+          ? Builder(builder: (context) => _buildChat(context, conversation))
+          : ready
+          ? _Welcome(onOpened: () => setState(() {}))
+          : const _Setup(),
+    );
+  }
+
+  Widget _closeButton(BuildContext context) => IconButton(
+    tooltip: 'Close the assistant',
+    icon: const Icon(Lucide.panelRight),
+    onPressed: context.pages.closeAssistant,
+  );
+
+  Widget _buildChats(BuildContext context) {
+    void close() => setState(() => _showsChats = false);
+    return PageFrame(
+      page: AppPage.assistant,
+      bar: [
+        IconButton(
+          tooltip: 'Back to the chat',
+          icon: const Icon(Lucide.arrowLeft),
+          onPressed: close,
+        ),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(AppPage.chats.title, style: context.text.titleMedium),
+          ),
+        ),
+        IconButton(
+          tooltip: 'New chat',
+          icon: const Icon(Lucide.squarePen),
+          onPressed: () async {
+            if (await startNewChat(context) && mounted) close();
+          },
+        ),
+        _closeButton(context),
+      ],
+      child: ChatList(onOpened: close),
     );
   }
 
@@ -160,8 +193,12 @@ class _ClaudePageState extends State<ClaudePage> {
       inputFormatters: [if (!context.isPhone) _enterSends],
       maxLines: (height ~/ 90).clamp(1, 6),
       isMultiline: true,
-      action: conversation.isRunning ? 'Stop Claude' : 'Send',
+      action: conversation.isRunning ? 'Stop the assistant' : 'Send',
       icon: conversation.isRunning ? Lucide.square : Lucide.arrowUp,
+      // Where there is little height, the text needs it.
+      footer: height < 420
+          ? null
+          : const Align(alignment: Alignment.centerLeft, child: ModelButton()),
       onSubmit: _send,
       onAction: conversation.isRunning
           ? () {
@@ -180,7 +217,8 @@ class _ClaudePageState extends State<ClaudePage> {
           ToolUse(state: ToolState.running) => false,
           _ => true,
         };
-    final extra = showsWork ? 1 : 0;
+    final canRetry = conversation.canRetry && _canSend(context);
+    final extra = showsWork || canRetry ? 1 : 0;
     final side = context.isWide ? 18.0 : 20.0;
     // Reversed: it stays at its end while the answer grows. A short chat still
     // starts at the top.
@@ -195,7 +233,9 @@ class _ClaudePageState extends State<ClaudePage> {
             EdgeInsets.symmetric(horizontal: side),
         itemCount: items.length + extra,
         itemBuilder: (context, index) {
-          if (index < extra) return const _Working();
+          if (index < extra) {
+            return canRetry ? const _Retry() : const _Working();
+          }
           final position = items.length - 1 - (index - extra);
           final item = items[position];
           return Padding(
@@ -209,6 +249,9 @@ class _ClaudePageState extends State<ClaudePage> {
     );
   }
 
+  static bool _canSend(BuildContext context) =>
+      AppScope.of(context).settings.isAssistantReady;
+
   /// Steps belong together, everything else stands apart.
   static double _gap(ChatItem before, ChatItem item) =>
       switch ((before, item)) {
@@ -217,6 +260,149 @@ class _ClaudePageState extends State<ClaudePage> {
         (_, ToolUse()) => 10,
         _ => 16,
       };
+}
+
+/// After a problem or a stop, so that nothing has to be typed again.
+class _Retry extends StatelessWidget {
+  const _Retry();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Pill(
+        icon: Lucide.refreshCw,
+        label: 'Try again',
+        onPressed: () => unawaited(AppScope.read(context).retry()),
+      ),
+    ),
+  );
+}
+
+/// Nothing is connected yet, or no model chosen.
+class _Setup extends StatelessWidget {
+  const _Setup();
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    final needsModel = settings.isConnected(settings.provider);
+    return Missing(
+      title: needsModel ? 'Choose a model' : 'Set up the assistant',
+      text: needsModel
+          ? '${settings.provider.title} is connected. Choose which of its '
+                'models should answer.'
+          : 'Connect Claude, ChatGPT or another provider, or your own server. '
+                'What the assistant does on the PC, and the output it reads '
+                'there, is sent to that provider.',
+      actions: [
+        FilledButton(
+          onPressed: () =>
+              needsModel ? chooseModel(context) : addProvider(context),
+          child: FitText(needsModel ? 'Choose a model' : 'Add a provider'),
+        ),
+      ],
+    );
+  }
+}
+
+/// An empty chat, with the way back to the last ones.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.onOpened});
+
+  final VoidCallback onOpened;
+
+  static const _mostRecent = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final provider = state.settings.provider;
+    return ListenableBuilder(
+      listenable: state.chats,
+      builder: (context, _) {
+        final recent = state.chats.chats.take(_mostRecent).toList();
+        return Missing(
+          title: 'What should the assistant do?',
+          text: [
+            state.agent == null
+                ? 'No agent is connected yet. The assistant can still start '
+                      'it and use the keyboard and mouse.'
+                : 'Describe the problem on ${state.agent!.name}. You see '
+                      'every command as it runs and can stop at any time.',
+            provider.hasOwnAddress
+                ? 'What it does and reads there is sent to your server.'
+                : 'What it does and reads there is sent to ${provider.title}.',
+          ].join('\n\n'),
+          actions: [
+            if (recent.isNotEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Recent chats', style: context.text.bodySmall),
+                  const SizedBox(height: 4),
+                  for (final chat in recent)
+                    _RecentChat(
+                      title: chat.title,
+                      when: formatWhen(chat.updated),
+                      onTap: () async {
+                        if (await openChat(context, chat.id)) onOpened();
+                      },
+                    ),
+                ],
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RecentChat extends StatelessWidget {
+  const _RecentChat({
+    required this.title,
+    required this.when,
+    required this.onTap,
+  });
+
+  final String title;
+  final String when;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          constraints: BoxConstraints(
+            minHeight: context.isTouch ? touchTarget : 34,
+          ),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.palette.line)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.bodyMedium,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(when, style: context.text.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Working extends StatelessWidget {
@@ -231,7 +417,7 @@ class _Working extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Claude is working',
+            'The assistant is working',
             style: context.text.bodyMedium!.copyWith(
               color: context.palette.mute,
             ),
@@ -264,20 +450,51 @@ class _ItemView extends StatelessWidget {
         child: SelectableText(text, style: context.text.bodyLarge),
       ),
     ),
-    AssistantText(:final text) => SelectableText(
-      text.trim(),
-      style: context.text.bodyLarge!.copyWith(height: 1.45),
-    ),
-    AssistantProgress(:final text) => Text(
-      text.trim(),
-      style: context.text.bodySmall,
-    ),
+    AssistantText(:final text) => ChatText(text),
+    AssistantProgress(:final text) => _Thoughts(text.trim()),
     final ToolUse use => _StepView(use: use),
     Notice(:final text) => Note(text),
   };
 }
 
-/// One line for what Claude did, with the rest behind it.
+/// What the model thinks. Some write pages of it, so only its end is shown.
+class _Thoughts extends StatefulWidget {
+  const _Thoughts(this.text);
+
+  final String text;
+
+  @override
+  State<_Thoughts> createState() => _ThoughtsState();
+}
+
+class _ThoughtsState extends State<_Thoughts> {
+  bool _isOpen = false;
+
+  static const _longest = 280;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    final style = context.text.bodySmall;
+    if (text.length <= _longest) return Text(text, style: style);
+    return Semantics(
+      button: true,
+      expanded: _isOpen,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _isOpen = !_isOpen),
+        child: Text(
+          _isOpen
+              ? text
+              : '…${text.substring(text.length - _longest).trimLeft()}',
+          style: style,
+        ),
+      ),
+    );
+  }
+}
+
+/// One line for what the assistant did, with the rest behind it.
 class _StepView extends StatefulWidget {
   const _StepView({required this.use});
 
@@ -415,7 +632,7 @@ class _StepViewState extends State<_StepView> {
   }
 }
 
-/// A picture that Claude got from a tool.
+/// A picture that the assistant got from a tool.
 class _Thumbnail extends StatelessWidget {
   const _Thumbnail(this.picture);
 

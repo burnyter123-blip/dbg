@@ -10,7 +10,7 @@ const FEATURES = [
   ['Files', 'View, edit, upload and download files.'],
   ['Keyboard and mouse', 'The dongle is a USB keyboard and mouse, so this also works in the BIOS and at the login screen.'],
   ['Actions', 'Run common repairs with a few questions, or write your own in YAML.'],
-  ['Claude', 'Describe the problem and let Claude look for the cause. You see every command it runs.'],
+  ['Assistant', 'Describe the problem and let Claude, ChatGPT or your own model look for the cause. You see every command it runs.'],
   ['Rescue system', 'Start a PC whose system is broken from the dongle, and check its disks, memory and network.'],
 ]
 </script>
@@ -51,7 +51,7 @@ const FEATURES = [
           <dd>{{ text }}</dd>
         </div>
       </dl>
-      <Screenshot name="desktop" alt="The app on Linux: a terminal on the PC, and Claude next to it, which has found that the print spooler was stopped" />
+      <Screenshot name="desktop" alt="The app on Linux: a terminal on the PC, and the assistant next to it, which has found that the print spooler was stopped" />
     </section>
 
     <section class="open" aria-labelledby="open">

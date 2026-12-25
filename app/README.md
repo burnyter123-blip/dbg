@@ -2,7 +2,7 @@
 
 Controls the rdbg USB device over Bluetooth LE: starts the agent on the client,
 runs commands, moves files, shows the client's screen, types and points, and lets
-Claude do the same.
+an AI assistant do the same.
 
 ## Build and run
 
@@ -31,13 +31,16 @@ commands on this computer.** With the simulator compiled in,
 - `lib/platform`: `PlatformServices`, what differs per operating system.
 - `lib/screen`: the live view of the client's screen: what part of it is asked
   for, where a position in the picture lies on the screen, and the pointer.
-- `lib/assistant`: the Messages API and the tool loop.
+- `lib/assistant`: the tool loop (`conversation.dart`), the stored chats, and the
+  providers. Each API is a `ModelApi`: Claude's Messages, OpenAI's Responses, and
+  Chat Completions for all others. A new provider of the last kind is an entry in
+  `Provider`.
 - `lib/actions`: the format of actions, DuckyScript import, and what runs them.
   The included actions are in `assets/actions`.
 - `lib/catalog.dart`: the systems a PC can run, from the core's `catalog.json`. A
   new one is an entry there, with its sources in `read`.
 - `lib/ui`: `Shell` holds the pages: one after the other below 860 px and on
-  phones, next to a list and the chat with Claude in larger windows. `frame.dart`
+  phones, next to a list and the chat in larger windows. `frame.dart`
   is what every page has in common, `theme.dart` the colours and letters.
 - `tool/icons.py`: builds the icon font and `lib/ui/icons.dart` from Lucide. An
   icon that is not in its list is not in the app.
@@ -88,8 +91,8 @@ person at the PC, also when the script would have answered.
 The live view needs the agent and uses most of the Bluetooth link, so it starts
 with a button and stops when the page or the app is left.
 
-"Let Claude see the screen and use the pointer" in the settings is off at first
-and applies to Claude in the app and to MCP clients. Turning it on reaches Claude
+"Let the assistant see the screen and use the pointer" in the settings is off at first
+and applies to the assistant and to MCP clients. Turning it on reaches the assistant
 with the next new chat, because the tools of a chat cannot change. A chat holds at
 most 100 pictures and 20 MB of them.
 

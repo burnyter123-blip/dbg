@@ -55,6 +55,14 @@ String formatDay(DateTime time) => time.year == DateTime.now().year
 String formatDateTime(DateTime time) =>
     '${formatDate(time)}, ${_two(time.hour)}:${_two(time.minute)}';
 
+/// The time if it is today, otherwise the day.
+String formatWhen(DateTime time) {
+  final now = DateTime.now();
+  final isToday =
+      time.year == now.year && time.month == now.month && time.day == now.day;
+  return isToday ? '${_two(time.hour)}:${_two(time.minute)}' : formatDay(time);
+}
+
 String formatAgo(Duration ago) => switch (ago) {
   Duration(inMinutes: < 1) => 'just now',
   Duration(inMinutes: 1) => '1 minute ago',

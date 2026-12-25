@@ -37,15 +37,15 @@ class _HomePageState extends State<HomePage> {
   void _ask() {
     final state = AppScope.read(context);
     final text = _question.text.trim();
-    if (text.isEmpty) return context.pages.openClaude();
+    if (text.isEmpty) return context.pages.openAssistant();
     _question.clear();
     FocusManager.instance.primaryFocus?.unfocus();
     context.tick();
-    if (!state.settings.claudeReady || state.conversation.isRunning) {
-      return context.pages.openClaude(text: text);
+    if (!state.settings.isAssistantReady || state.conversation.isRunning) {
+      return context.pages.openAssistant(text: text);
     }
     unawaited(state.say(text));
-    context.pages.openClaude();
+    context.pages.openAssistant();
   }
 
   @override
@@ -83,8 +83,8 @@ class _HomePageState extends State<HomePage> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Composer(
                 controller: _question,
-                hint: 'Ask Claude about this PC',
-                action: 'Ask Claude',
+                hint: 'Ask about this PC',
+                action: 'Ask the assistant',
                 onSubmit: _ask,
               ),
             ),

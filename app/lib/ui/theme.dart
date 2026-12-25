@@ -5,7 +5,7 @@ import 'icons.dart';
 /// From this width on, the pages are listed at the side.
 const wideLayout = 860.0;
 
-/// From this width on, the chat with Claude fits next to a page.
+/// From this width on, the chat fits next to a page.
 const panelLayout = 1100.0;
 
 /// The smallest side of anything that is tapped with a finger.

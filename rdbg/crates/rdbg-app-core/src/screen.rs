@@ -21,8 +21,8 @@ const UNKNOWN: u32 = u32::MAX;
 /// How long a button is down in a click. Programs miss shorter ones.
 const PRESS: Duration = Duration::from_millis(40);
 
-const NO_ACCESS: &str = "The technician has not allowed Claude to see the screen and use the \
-    pointer. They can allow it in the settings of the app; ask them if you need it.";
+const NO_ACCESS: &str = "The technician has not allowed the assistant to see the screen and \
+    use the pointer. They can allow it in the settings of the app; ask them if you need it.";
 
 /// The last picture a source has seen. Its coordinates refer to that.
 pub(crate) struct Seen {

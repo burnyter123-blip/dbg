@@ -47,7 +47,7 @@ abstract interface class PlatformServices {
   /// the list of recent apps.
   Future<void> setSecret(bool isSecret);
 
-  /// Opens a web page in the operator's browser, for signing in to Claude.
+  /// Opens a web page in the operator's browser, for signing in.
   Future<void> openUrl(Uri url);
 }
 

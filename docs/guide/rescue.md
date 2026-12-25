@@ -1,6 +1,6 @@
 # Rescue system
 
-If the PC does not start any more, it can start a small Debian Linux from the dongle. The agent runs in it with all rights, so you can use the terminal, the files and Claude as usual.
+If the PC does not start any more, it can start a small Debian Linux from the dongle. The agent runs in it with all rights, so you can use the terminal, the files and the assistant as usual.
 
 It is loaded into memory. It only reads the disks of the PC until you decide otherwise.
 
@@ -111,7 +111,7 @@ What you should know:
 - **Microsoft accounts are different.** If the account signs in online with a Microsoft account, clearing the local password may not let it in. Reset that at [account.microsoft.com](https://account.microsoft.com). A local account is reset here.
 - **Linux home folders.** If the home folder is encrypted with the login password (ecryptfs), it can no longer be opened after a reset. Full-disk encryption (LUKS) is not affected; it has its own key.
 - **Windows must be shut down properly.** If it is asleep or was switched off hard, the tool changes nothing and asks you to start Windows and shut it down with Restart first.
-- **Claude never does this.** Resetting a password is only for the technician, in the app or on the screen. Claude can see the accounts but cannot set a password, and never sees the one you type.
+- **The assistant never does this.** Resetting a password is only for the technician, in the app or on the screen. It can see the accounts but cannot set a password, and never sees the one you type.
 
 ### Unlock an encrypted disk
 

@@ -100,7 +100,7 @@ class RescueModule {
 }
 
 /// Something that runs on the PC, whoever started it: this app, the person at
-/// the PC or Claude.
+/// the PC or the assistant.
 class RescueJob {
   RescueJob(this.state, this.run, int seconds)
     : _started = DateTime.now().subtract(Duration(seconds: seconds));
@@ -492,7 +492,7 @@ class Rescue extends ChangeNotifier {
   Future<void> stop(RescueModule module) => _tellJobs(['stop', module.id]);
 
   /// Opens a network share on the PC. [password] is in no command, and neither
-  /// the activity nor Claude see it.
+  /// the activity nor the assistant see it.
   Future<void> openShare(String address, String user, String password) =>
       _backend.call('share_open', {
         'address': address,
@@ -502,12 +502,12 @@ class Rescue extends ChangeNotifier {
 
   /// Opens an encrypted disk on the PC with the owner's [key], so its accounts
   /// and files appear. [key] is in no command, and neither the activity nor
-  /// Claude see it.
+  /// the assistant see it.
   Future<void> unlockVolume(String device, String key) =>
       _backend.call('unlock_volume', {'device': device, 'key': key});
 
   /// Starts the password reset. [password] is in no command, and neither the
-  /// activity nor Claude see it. The job then shows like any other.
+  /// activity nor the assistant see it. The job then shows like any other.
   Future<void> resetPassword(String system, String account, String password) =>
       _backend.call('reset_password', {
         'system': system,
