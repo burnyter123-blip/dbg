@@ -21,14 +21,12 @@
 static StaticSemaphore_t lock_storage;
 static SemaphoreHandle_t lock;
 
-/* Protected by the lock. */
 static link_t link_state;
 static uplink_t uplink;
 static ring_t requests;
 static uint8_t requests_storage[CONTROL_BUFFER_SIZE];
 static bool answer_owed;
 
-/* Used by the control task only. */
 static frame_reader_t reader;
 static control_t control;
 static char reply[FRAME_MAX_PAYLOAD + 1];
@@ -287,7 +285,6 @@ static void control_task(void *argument)
             break;
         case FRAME_INVALID:
             ble_disconnect("invalid control message length");
-            /* What follows could be mistaken for a request. */
             while (bridge_request_alive()) {
                 vTaskDelay(pdMS_TO_TICKS(CONGESTED_WAIT_MS));
             }

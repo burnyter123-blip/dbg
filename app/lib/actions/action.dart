@@ -567,7 +567,6 @@ String fillIn(String text, Map<String, Object> values) => text.replaceAllMapped(
   },
 );
 
-/// The values are quoted, so that an answer is never run as a command.
 String scriptWith(String script, String shell, Map<String, Object> values) {
   final isPowerShell = shell == 'powershell' || shell == 'pwsh';
   if (shell == 'cmd') return script;

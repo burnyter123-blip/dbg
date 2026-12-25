@@ -64,12 +64,9 @@ function describe(error, isWriting) {
   )
 }
 
-// Of the RTC watchdog of the ESP32-S3, as in targets/esp32s3.py of esptool.
 const WATCHDOG = { config0: 0x60008098, config1: 0x6000809c, protect: 0x600080b0, key: 0x50d83aa1 }
 const FORCE_DOWNLOAD = 0x6000812c
 
-// The usual reset over USB leaves the chip in flashing mode when the button was held while
-// plugging in, because it does not look at the button again. A watchdog reset does.
 async function restartByWatchdog(loader) {
   await loader.writeReg(FORCE_DOWNLOAD, 0, 1)
   await loader.writeReg(WATCHDOG.protect, WATCHDOG.key)
@@ -126,7 +123,6 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
     const settings = partition && (await orLost(loader.readFlash(partition.offset, partition.size)))
 
     async function write(files, { eraseAll = false, onProgress = () => {} } = {}) {
-      // esptool-js would skip the erasing without saying so.
       if (eraseAll && !loader.IS_STUB) throw new FlashError('This board cannot be erased here', 'Untick "Erase everything first" and try again.')
       const total = files.reduce((sum, file) => sum + file.data.length, 0)
       try {

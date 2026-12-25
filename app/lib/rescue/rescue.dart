@@ -21,8 +21,6 @@ class RescueRecord {
 
   int number(int index) => int.tryParse(this[index]) ?? 0;
 
-  /// The values are between tabs. In them, tabs, line breaks and backslashes
-  /// are escaped.
   static List<String> split(String line) => [
     for (final part in line.split('\t'))
       part.replaceAllMapped(
@@ -326,7 +324,6 @@ class Rescue extends ChangeNotifier {
 
   void _take(List<RescueRecord> records, int? code) {
     final version = records.firstOrNull;
-    // A PC that only has the same name.
     if (code == 127) {
       phase = RescuePhase.none;
     } else if (version?.kind != 'version') {
@@ -381,7 +378,6 @@ class Rescue extends ChangeNotifier {
   }
 
   Future<void> _watch(String? session) async {
-    // Everything is told again from the beginning.
     final known = <String>{};
     var isComplete = false;
     final call = _follow = _start('rescue-job follow', watch: true, (line) {
@@ -393,9 +389,7 @@ class Rescue extends ChangeNotifier {
     });
     try {
       await call.result;
-    } on BackendException {
-      // Also the end of the connection.
-    }
+    } on BackendException catch (_) {}
     if (session != _session || !isReady) return;
     _timer = Timer(_retry, () => unawaited(_watch(session)));
   }
@@ -426,7 +420,6 @@ class Rescue extends ChangeNotifier {
         return;
     }
     final job = _jobs[parts[1]]!;
-    // Its lines can still follow, and one that was stopped has no result.
     if (job.state == 'ended') _results[parts[1]] = job;
     notifyListeners();
   }
@@ -438,7 +431,6 @@ class Rescue extends ChangeNotifier {
 
   Future<void> stop(RescueModule module) => _tellJobs(['stop', module.id]);
 
-  /// [password] is in no command: neither the activity nor the assistant see it.
   Future<void> openShare(String address, String user, String password) =>
       _backend.call('share_open', {
         'address': address,
@@ -446,11 +438,9 @@ class Rescue extends ChangeNotifier {
         'password': password,
       });
 
-  /// [key] is in no command: neither the activity nor the assistant see it.
   Future<void> unlockVolume(String device, String key) =>
       _backend.call('unlock_volume', {'device': device, 'key': key});
 
-  /// [password] is in no command: neither the activity nor the assistant see it.
   Future<void> resetPassword(String system, String account, String password) =>
       _backend.call('reset_password', {
         'system': system,

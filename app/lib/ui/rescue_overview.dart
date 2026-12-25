@@ -108,7 +108,6 @@ class RescueEnd extends StatelessWidget {
           'The rescue system ends. The PC then starts from its own disk again.',
       action: restart ? 'Restart' : 'Switch off',
     );
-    // A repair can have begun on the PC meanwhile.
     if (!sure || !context.mounted || _busyWith(state) != null) return;
     await onPc(context, state.leaveRescue(restart: restart));
   }

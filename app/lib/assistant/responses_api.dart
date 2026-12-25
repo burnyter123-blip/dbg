@@ -17,7 +17,6 @@ class ResponsesApi extends ModelApi {
 
   bool _dropsThoughts = false;
 
-  /// Older models have no thoughts, and refuse to be asked for them.
   bool get _thinks => isPlan || RegExp(r'^(o\d|gpt-[5-9])').hasMatch(model);
 
   @override
@@ -39,7 +38,6 @@ class ResponsesApi extends ModelApi {
       'instructions': request.system,
       'prompt_cache_key': request.chat,
       if (_thinks) 'include': ['reasoning.encrypted_content'],
-      // With a key, summaries need an organization that OpenAI has verified.
       if (isPlan) 'reasoning': {'summary': 'auto'},
       'tools': [
         for (final tool in request.tools)
@@ -168,7 +166,6 @@ class _ResponsesReader implements ReplyReader {
     return ModelReply(
       [for (final item in _items) ..._read(item)],
       _stopReason,
-      // The ids are only known to a server that stores them.
       native: [
         for (final item in _items)
           if (item['type'] != 'reasoning' || item['encrypted_content'] != null)

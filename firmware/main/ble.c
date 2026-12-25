@@ -17,9 +17,6 @@
 #include <stdatomic.h>
 #include <stdio.h>
 
-/* NimBLE has no call for answering a write later. An access result of 0x100 has ATT error 0 in its
- * low byte, for which ble_att_svr_tx_rsp() sends nothing; ble_answer_write() sends the answer once
- * there is room. Blocking the host task instead would stop notifications and lock both directions. */
 #if ESP_IDF_VERSION_MAJOR != 5 || ESP_IDF_VERSION_MINOR != 5
 #error "Check ble_att_svr_write() and ble_att_svr_tx_rsp() before using another ESP-IDF"
 #endif
@@ -32,7 +29,6 @@ struct os_mbuf *ble_hs_mbuf_l2cap_pkt(void);
 void ble_store_config_init(void);
 
 #define NOTIFICATION_OVERHEAD 3
-/* Fills two radio packets of 251 bytes, with 7 bytes of headers. */
 #define BEST_PAYLOAD 495
 #define SECURING_TIMEOUT_MS 30000
 #define BUTTON_POLL_MS 50
@@ -109,8 +105,6 @@ static bool knows_devices(void)
     return ble_store_util_count(BLE_STORE_OBJ_TYPE_PEER_SEC, &paired) != 0 || paired > 0;
 }
 
-/* Pairing needs no code, so security level 1 refuses it unless no device is known or the button was
- * pressed a moment ago. Runs in the host task, as the stack does. */
 static void update_pairing(void)
 {
     pairing_open = !knows_devices() || (button_window && ble_npl_time_get() - button_pressed_at < button_window);
@@ -119,7 +113,6 @@ static void update_pairing(void)
 
 static bool forget_devices(void)
 {
-    /* The stack does not remove a device while it advertises. */
     ble_gap_adv_stop();
     ble_addr_t devices[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
     int count = 0;
@@ -168,7 +161,6 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     if (context->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
         return BLE_ATT_ERR_UNLIKELY;
     }
-    /* This decides who may type on the PC, so it does not rest on the characteristic flags alone. */
     if (!is_paired(connection)) {
         return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
     }
@@ -294,8 +286,6 @@ static void on_encryption_changed(uint16_t connection, int status)
     update_pairing();
     ble_gap_set_prefered_le_phy(connection, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
     ble_gap_set_data_len(connection, 251, 2120);
-    /* The shortest interval: some adapters send only a few small packets per interval. Given a
-     * range, BlueZ takes the longest. */
     const struct ble_gap_upd_params fast = {
         .itvl_min = BLE_HCI_CONN_ITVL_MIN,
         .itvl_max = BLE_HCI_CONN_ITVL_MIN,
@@ -325,8 +315,6 @@ static void on_subscribed(uint16_t connection, uint16_t attribute, bool subscrib
     bridge_app_subscribed(attribute == data_out_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL, subscribed);
 }
 
-/* NimBLE would restore the subscriptions of a bonded app when it reconnects, and what is sent then
- * comes before the app listens. Its own write would no longer count as a change either. */
 static void forget_subscriptions(void)
 {
     union ble_store_key key = {.cccd = {.peer_addr = *BLE_ADDR_ANY}};
@@ -434,7 +422,6 @@ void ble_start(int button_gpio)
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_mitm = 0;
     ble_hs_cfg.sm_sc = 1;
-    /* That mode also demands a code. Legacy pairing is not compiled in. */
     ble_hs_cfg.sm_sc_only = 0;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;

@@ -16,11 +16,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * The engine outlives the activity: Android may destroy that while the operator
- * uses another app, and the connection must not end with it.
- */
-@SuppressLint("StaticFieldLeak") // Holds the application context only.
+@SuppressLint("StaticFieldLeak")
 object Host {
     var activity: MainActivity? = null
 
@@ -33,7 +29,6 @@ object Host {
 
     private fun create(context: Context): FlutterEngine {
         if (BuildConfig.SIMULATOR) {
-            // The simulated device runs its agent in this process.
             Os.setenv("HOME", context.filesDir.path, true)
             Os.setenv("TMPDIR", context.cacheDir.path, true)
         }

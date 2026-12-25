@@ -24,7 +24,6 @@ list_shares() {
     done
 }
 
-# Nobody waits at a pipe that is not used: after a while it is emptied and removed.
 make_key() {
     folder=$(mktemp -d /run/rescue-key.XXXXXX) && mkfifo -m 600 "$folder/key" || return
     setsid sh -c 'sleep 30; [ -p "$0/key" ] && exec 3<>"$0/key" && sleep 1; rm -rf "$0"' "$folder" </dev/null >/dev/null 2>&1 &

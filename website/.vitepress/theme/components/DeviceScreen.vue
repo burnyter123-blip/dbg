@@ -34,7 +34,6 @@ const rows = [
 .device-screen div {
   display: flex;
   align-items: center;
-  /* 20 characters fill a row, and Geist Mono is 0.6 em wide. */
   font-size: 8.2cqw;
   line-height: 1;
 }

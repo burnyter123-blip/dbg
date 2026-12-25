@@ -12,7 +12,6 @@ async function request(url, { accept, token }) {
   const isOurs = [repository.api, repository.url].some((known) => new URL(known).origin === new URL(url).origin)
   const headers = { Accept: accept, 'User-Agent': 'firmware-fetch' }
   if (token && isOurs) headers.Authorization = `token ${token}`
-  // fetch() leaves the Authorization header out when it is redirected to another server.
   return fetch(url, { headers, signal: AbortSignal.timeout(120_000) })
 }
 
@@ -24,7 +23,6 @@ export async function fromServer({ api, slug, kind }, token) {
   const read = async (name) => {
     const asset = release.assets?.find((candidate) => candidate.name === name)
     if (!asset) throw new Error(`the release ${release.tag_name} has no ${name}`)
-    // Assets of a private GitHub repository only come through the API.
     const url = kind === 'github' ? asset.url : asset.browser_download_url
     const file = await request(url, { accept: 'application/octet-stream', token })
     if (!file.ok) throw new Error(`${name} could not be downloaded (HTTP ${file.status})`)

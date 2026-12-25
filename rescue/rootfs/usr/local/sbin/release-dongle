@@ -4,5 +4,4 @@ loadkeys -q /etc/rescue.kmap
 drive=/dev/disk/by-label/RDBG-RESCUE
 [ -e "$drive" ] || exit 0
 udevadm info --query=property "$drive" | grep -qx ID_VENDOR_ID=303a || exit 0
-# Ejecting the drive ends the dongle's boot mode. It fails while the system still runs from the drive.
 eject --scsi "$drive"

@@ -32,7 +32,6 @@ static void start_nvs(void)
     ESP_ERROR_CHECK(error);
 }
 
-/* The request is cleared before anything else happens, so that it cannot come back after a crash. */
 static bool take_card_request(const esp_partition_t *partition)
 {
     char request[CARD_REQUEST_SIZE];

@@ -35,8 +35,6 @@ class ApiKeyAuth implements ClaudeAuth {
   String get rejected => 'The API key was not accepted';
 }
 
-/// Looks like the Claude Code CLI (Bearer token, OAuth beta, identity block
-/// first in the system prompt): Anthropic rejects the token otherwise.
 class SubscriptionAuth implements ClaudeAuth {
   const SubscriptionAuth(this.token);
 

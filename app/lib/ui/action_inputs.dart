@@ -88,7 +88,6 @@ class _Input extends StatelessWidget {
   final ActionInput input;
   final Answers answers;
 
-  /// With what is ticked now: two quick taps can come before the next frame.
   List<String> _toggled(String value) {
     final ticked = answers.of(input) as List<String>;
     return [

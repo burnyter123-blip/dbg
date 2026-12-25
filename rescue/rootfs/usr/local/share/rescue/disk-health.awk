@@ -42,7 +42,6 @@ END {
 
     worn = ""
     if (keys) worn = nvme["percentage_used"]
-    # These count down from 100.
     else if (has[231]) worn = 100 - left[231]
     else if (has[233]) worn = 100 - left[233]
     else if (has[202] && json["model_name"] ~ /CT[0-9]|Crucial|Micron/) worn = 100 - left[202]
@@ -50,7 +49,6 @@ END {
     if (worn != "" && worn < 0) worn = ""
 
     warning = nvme["critical_warning"] + 0
-    # Heat alone is also a "failed" of NVMe, and goes away.
     failing = passed == "false" && !(keys && warning == 2)
     lost = keys ? nvme["media_errors"] + 0 : raw[197] + 0 > raw[198] + 0 ? raw[197] : raw[198] + 0
     if (failing) judge(80, "fail", "is failing", "Copy its data before anything else.")

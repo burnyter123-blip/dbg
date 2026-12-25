@@ -71,8 +71,6 @@ const _picturesFull =
     'without seeing the screen, or ask the technician to start a new chat.';
 const _notRunResult = 'Not run: the reply was cut off.';
 
-/// The history only ever grows, and a stored chat keeps its instructions and
-/// tools: Claude rejects its own thoughts when anything before them has changed.
 class Conversation extends ChangeNotifier implements ReplyListener {
   Conversation(
     this._backend, {
@@ -118,8 +116,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     _showLog();
   }
 
-  /// Every request carries all pictures of the chat again. The API takes at least
-  /// 100 of 10 MB each; the total is lower for the sake of a phone's connection.
   static const maxPictures = 100;
   static const maxPictureLength = 10 * 1000 * 1000;
   static const maxPicturesLength = 20 * 1000 * 1000;
@@ -182,7 +178,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     _record({'role': 'notice', 'text': text});
   }
 
-  /// The app was closed while tools ran. No model accepts calls without results.
   void _finishCalls() {
     final last = messages.lastOrNull;
     if (last == null || last['role'] != 'assistant') return;
@@ -387,8 +382,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     return reply.stopReason == 'tool_use' || reply.stopReason == 'pause_turn';
   }
 
-  /// When the API switched to another model in the middle, the first model's
-  /// unfinished thoughts and calls must not be sent back. The marker must.
   static List<Map<String, Object?>> _echo(List<Map<String, Object?>> content) {
     final boundary = content.lastIndexWhere((b) => b['type'] == 'fallback');
     return [
@@ -400,7 +393,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     ];
   }
 
-  /// One after the other: they act on a real machine and can depend on order.
   Future<void> _runTools(
     List<Map<String, Object?>> calls,
     Completer<void> stop, {
@@ -447,8 +439,6 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     _record({'role': 'user', 'content': results});
   }
 
-  /// Pictures that do not fit are left out before they are first sent: what is in
-  /// the history cannot be removed again.
   Object _content(ToolUse use) {
     if (use.pictures.isEmpty) return use.result;
     final fitting = <ToolPicture>[];

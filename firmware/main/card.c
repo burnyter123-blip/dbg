@@ -6,7 +6,6 @@
 #include "driver/spi_master.h"
 #include "esp_vfs_fat.h"
 
-/* The display has SPI2. */
 #define SPI_HOST_SD SPI3_HOST
 
 static sdmmc_slot_config_t sdmmc_slot(const board_sd_t *sd)

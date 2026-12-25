@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing leaves this phone: the API key is bound to its Keystore. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

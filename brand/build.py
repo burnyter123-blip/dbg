@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Needs skia-pathops, fonttools, ImageMagick and Google Chrome or Chromium (set $CHROME).
 
 import os
 import subprocess
@@ -146,7 +145,6 @@ def logos():
         jobs.append((output / f"logo-{name}.png", 1600, 480, picture(logo(colour), 1600)))
     write(output / "icon.svg", icon())
     jobs.append((output / "icon.png", 1024, 1024, picture(icon(), 1024)))
-    # Google Play rounds the corners itself.
     jobs.append((output / "play-store-icon.png", 512, 512, picture(icon(radius=0), 512)))
     return jobs
 
@@ -168,7 +166,6 @@ def vector(size, viewport, width):
 
 
 def app_icons():
-    # Launchers cut the icon to their own shape, but never the middle 66 dp.
     write(ANDROID / "drawable/ic_launcher_foreground.xml", vector(108, 108, 40).format(colour=INK))
     write(ANDROID / "drawable/ic_notification.xml", vector(24, 24, 20).format(colour="#FFFFFF"))
 

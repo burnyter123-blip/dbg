@@ -1,4 +1,3 @@
-
 const CHIP = 'esp32s3'
 
 export const MANIFEST_NAME = 'firmware.json'
@@ -44,7 +43,6 @@ export function checkCard(card) {
     if (!parts.length || path.length > PATH_MAX || parts.some((part) => !/^[\w.-]+$/.test(part) || part === '.' || part === '..'))
       throw broken(`the path ${path} is not allowed.`)
     if (typeof file !== 'string' || !/^[\w.-]+$/.test(file) || !isSize(size) || !/^[0-9a-f]{64}$/.test(sha256)) throw broken(`the entry for ${path} is incomplete.`)
-    // FAT32 does not tell capital letters apart.
     for (const name of [`path ${path.toLowerCase()}`, `file ${file}`]) {
       if (seen.has(name)) throw broken(`it has two entries for ${name}.`)
       seen.add(name)

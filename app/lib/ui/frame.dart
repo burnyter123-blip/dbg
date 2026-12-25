@@ -473,8 +473,6 @@ class _EdgesState extends State<_Edges> {
 
   bool _measure(ScrollMetrics metrics, int depth, BuildContext? source) {
     if (depth != 0 || metrics.axis != Axis.vertical) return false;
-    // Texts that can be selected scroll, too. A list that is as high as its
-    // content does not count them as nested.
     if (source?.findAncestorWidgetOfExactType<EditableText>() != null) {
       return false;
     }
@@ -569,7 +567,6 @@ class _Edge extends StatelessWidget {
             : ClipRect(
                 child: ValueListenableBuilder(
                   valueListenable: amount,
-                  // A blur of nothing costs as much as one of something.
                   builder: (context, value, child) => BackdropFilter(
                     enabled: value > 0,
                     filter: ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma),

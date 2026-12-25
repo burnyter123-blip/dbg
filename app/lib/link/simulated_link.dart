@@ -6,8 +6,6 @@ import 'dart:typed_data';
 import '../core/native.dart';
 import 'device_link.dart';
 
-/// Only the dongle is simulated: its agent is real and runs commands on this
-/// computer.
 class SimulatedTransport implements DeviceTransport {
   SimulatedTransport(this._native, {this.speed = 12500});
 

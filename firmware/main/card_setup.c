@@ -28,7 +28,6 @@
 #define SMALLEST_CARD_SECTORS (64 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define ALIGNMENT_SECTORS (4 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define TASK_STACK 8192
-/* So that the PC gets the last answer. */
 #define BEFORE_RESTART_MS 1000
 
 static const char *TAG = "card setup";
@@ -64,7 +63,6 @@ static const char *describe(FRESULT result)
     return "The file system of the SD card is damaged";
 }
 
-/* The result is valid until the next call. */
 static const char *on_card(const char *path)
 {
     static char full[sizeof(DRIVE "/") + SETUP_PATH_MAX];
@@ -152,7 +150,6 @@ static const char *format(void)
         return "The SD card is too small for FAT32. It needs at least 64 MB";
     }
     unmount();
-    /* FatFs makes an MBR with one partition as long as FM_SFD is not given. */
     const MKFS_PARM options = {.fmt = FM_FAT32, .n_fat = 2, .align = ALIGNMENT_SECTORS};
     FRESULT result = f_mkfs(DRIVE, &options, state->setup.buffer, state->setup.buffer_size);
     if (result == FR_OK) {
@@ -247,8 +244,6 @@ static const char *create_file(const char *path, uint32_t size)
     }
     state->file_open = true;
     if (size > 0) {
-        /* One piece saves looking for clusters while writing. A fragmented card may have none
-         * (FR_DENIED); the file then grows as it is written. */
         result = f_expand(&state->file, size, 1);
         if (result == FR_OK) {
             result = f_sync(&state->file);

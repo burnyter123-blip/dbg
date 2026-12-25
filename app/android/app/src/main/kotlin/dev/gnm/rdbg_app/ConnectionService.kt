@@ -86,7 +86,6 @@ class ConnectionService : Service() {
             }
             if (!needsPermission) return answer()
             Host.request(context, listOf(Manifest.permission.POST_NOTIFICATIONS)) {
-                // A notification from before the permission stays hidden.
                 update(context)
                 answer()
             }
@@ -97,16 +96,11 @@ class ConnectionService : Service() {
             context.stopService(Intent(context, ConnectionService::class.java))
         }
 
-        /**
-         * Android refuses to start the service while the app is in the background, so
-         * this is repeated when the app comes to the front.
-         */
         fun update(context: Context) {
             if (device == null || !isAllowed(context)) return
             try {
                 context.startService(Intent(context, ConnectionService::class.java))
             } catch (_: IllegalStateException) {
-                // In the background.
             }
         }
 

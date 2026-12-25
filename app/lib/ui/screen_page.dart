@@ -39,7 +39,6 @@ class _ScreenPageState extends State<ScreenPage> {
   late final AppLifecycleListener _lifecycle;
   final _captureFocus = FocusNode(debugLabel: 'screen keyboard capture');
 
-  // Kept when a rotated phone gets another layout.
   final _surfaceKey = GlobalKey();
   final _keyboardKey = GlobalKey();
   bool _holdsWhileDragging = true;
@@ -251,7 +250,6 @@ class _ScreenPageState extends State<ScreenPage> {
         }
       }
 
-      // Not focusable: Space and Enter must reach the PC.
       return ExcludeFocus(
         child: isRound
             ? RoundButton(

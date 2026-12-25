@@ -14,8 +14,6 @@ class CompletionsApi extends ModelApi {
   final Uri address;
   final String? apiKey;
 
-  /// Whether a message of the operator cannot follow the result of a tool, as
-  /// it does after a stop.
   final bool needsReply;
 
   bool _isBlind = false;
@@ -58,8 +56,6 @@ class CompletionsApi extends ModelApi {
     final messages = <Map<String, Object?>>[
       {'role': 'system', 'content': request.system},
     ];
-    // Providers are strict about the ids of others, so a call that came from
-    // elsewhere gets one that all of them take.
     final ids = <String, String>{};
     String idOf(Object? id) =>
         ids[id! as String] ??= 'c${'${ids.length}'.padLeft(8, '0')}';
@@ -109,7 +105,6 @@ class CompletionsApi extends ModelApi {
     };
   }
 
-  /// The results of tools take text only, so their pictures come after them.
   Iterable<Map<String, Object?>> _said(
     List<Map<String, Object?>> parts,
     String Function(Object?) idOf,
@@ -255,7 +250,6 @@ class _CompletionsReader implements ReplyReader {
   void _addCall(Map<String, Object?> piece) {
     final id = piece['id'] as String? ?? '';
     final known = _byIndex[piece['index']];
-    // Some number all calls with 0, and only the id tells them apart.
     final isNew =
         known == null || id.isNotEmpty && known.id.isNotEmpty && id != known.id;
     final call = isNew ? _byIndex[piece['index']] = _Call() : known;
@@ -278,7 +272,6 @@ class _CompletionsReader implements ReplyReader {
     }
   }
 
-  /// OpenRouter wants these back in one piece.
   void _addDetail(Map<String, Object?> piece) {
     final last = _details.lastOrNull;
     if (last == null ||
@@ -318,7 +311,6 @@ class _CompletionsReader implements ReplyReader {
       switch (_ending) {
         'length' => 'max_tokens',
         'content_filter' => 'refusal',
-        // Not every provider says that it waits for a tool.
         _ => _calls.isEmpty ? 'end_turn' : 'tool_use',
       },
       native: {

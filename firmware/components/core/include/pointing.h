@@ -3,7 +3,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* The PC sees two devices, so only one of them may hold buttons at a time. */
 typedef struct {
     int16_t dx;
     int16_t dy;

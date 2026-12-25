@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-/// The values of `crates/app-core/src/ffi.rs`.
 abstract final class Kind {
   static const writeControl = 1;
   static const writeData = 2;

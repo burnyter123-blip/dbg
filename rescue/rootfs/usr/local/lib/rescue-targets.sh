@@ -9,8 +9,6 @@ tell_volume() {
     tell volume "$1" "$name" "$(system_name "$4"), $3, disk $2" "$6"
 }
 
-# A volume may be written to only if it is on a USB disk, not on the dongle, and
-# not on the disk that is being rescued.
 may_be_target() {
     local disk
     disk=$(disk_of "$1")

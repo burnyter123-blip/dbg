@@ -125,7 +125,6 @@ class HidSender {
       try {
         await _backend.call('live_input', input);
       } on BackendException catch (problem) {
-        // The device holds mouse buttons until it is told otherwise.
         final release = _queue.any((waiting) => waiting.containsKey('mouse'));
         _queue.clear();
         if (release) {

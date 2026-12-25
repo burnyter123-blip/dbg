@@ -12,7 +12,6 @@ import 'scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The assistant never does this and never sees the new password.
 class RescuePasswordPage extends StatefulWidget {
   const RescuePasswordPage({super.key});
 
@@ -51,7 +50,6 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
 
   Rescue get _rescue => AppScope.read(context).rescue;
 
-  /// A password is on the screen, so screenshots and the live view are held.
   void _showSecret(bool on) {
     if (_secret == on) return;
     _secret = on;
@@ -324,7 +322,6 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
   }
 }
 
-/// The key is in its field until it is sent, and nowhere else.
 Future<bool?> _unlockDialog(BuildContext context, String device) =>
     showDialog<bool>(
       context: context,

@@ -17,13 +17,8 @@ import android.os.Looper
 import java.util.UUID
 import kotlin.math.min
 
-/**
- * Everything runs on the main thread: Android calls back on threads of its own.
- * Android allows one GATT operation at a time and drops a second one, so all of
- * them go through [queue].
- */
-@SuppressLint("MissingPermission") // The caller has checked it.
-@Suppress("DEPRECATION") // The calls before Android 13.
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION")
 class GattLink(
     private val context: Context,
     private val device: BluetoothDevice,
@@ -72,10 +67,6 @@ class GattLink(
         if (device.bondState == BluetoothDevice.BOND_BONDED) open() else pair()
     }
 
-    /**
-     * Pairs before connecting: Android treats the device's own request for pairing
-     * as a stranger's and first asks in a notification whether to pair at all.
-     */
     private fun pair() {
         state = State.PAIRING
         within(PAIR_MS, "The dongle was not paired in time.")
@@ -104,7 +95,6 @@ class GattLink(
     private fun prepare() {
         state = State.PREPARING
         within(PREPARE_MS, "The device did not answer in time.")
-        // Without a larger MTU it still works, only slowly.
         run({ gatt!!.requestMtu(PREFERRED_MTU) }) {
             payload = min(mtu - 3, MAX_WRITE)
             run({ gatt!!.discoverServices() }) { problem ->
@@ -122,8 +112,6 @@ class GattLink(
         if (control == null || dataIn == null || dataOut == null) {
             return end("The rdbg service of the device is incomplete.")
         }
-        // The device may still count this app as subscribed from the last connection, and has then
-        // already sent what it sends once. Only a change makes it start over.
         subscribe(control!!, false) { problem ->
             if (problem != null) return@subscribe end("Cannot subscribe to the device: $problem")
             subscribe(control!!, true) { problem ->
@@ -166,8 +154,6 @@ class GattLink(
             BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
         }
         val start = {
-            // Android stays registered while unsubscribed: the device decides
-            // what it sends, and it stops before it answers.
             gatt!!.setCharacteristicNotification(characteristic, true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 gatt!!.writeDescriptor(switch, value) == BluetoothStatusCodes.SUCCESS
@@ -200,7 +186,6 @@ class GattLink(
         done: (String?) -> Unit,
     ) {
         if (characteristic == null) return done(CLOSED)
-        // Android would turn it into a long write, which the device refuses.
         if (bytes.size > payload) return done("A write of ${bytes.size} bytes is longer than $payload.")
         val start = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -225,7 +210,6 @@ class GattLink(
 
     private fun disconnected(status: Int) {
         val isEarly = state == State.CONNECTING
-        // Often the first attempt fails for no reason and the next one works.
         if (isEarly && attempt < ATTEMPTS) {
             gatt?.close()
             return open()
@@ -273,7 +257,6 @@ class GattLink(
         }
 
         override fun onMtuChanged(from: BluetoothGatt, size: Int, status: Int) = pass(from) {
-            // The device may also start this.
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = size
             if (state == State.PREPARING && payload == 0) finished(status)
         }
@@ -289,7 +272,6 @@ class GattLink(
         override fun onCharacteristicChanged(from: BluetoothGatt, changed: BluetoothGattCharacteristic, value: ByteArray) =
             received(from, changed.uuid, value)
 
-        // Before Android 13. The next notification overwrites the value, so it is copied here.
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(from: BluetoothGatt, changed: BluetoothGattCharacteristic) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) received(from, changed.uuid, changed.value.copyOf())
@@ -306,7 +288,6 @@ class GattLink(
     private companion object {
         const val ATTEMPTS = 3
         const val CONNECT_MS = 20_000L
-        /** The device gives up after 60 seconds. */
         const val PAIR_MS = 70_000L
         const val PREPARE_MS = 20_000L
         const val CLOSE_MS = 2_000L
@@ -317,11 +298,9 @@ class GattLink(
         const val CLOSED = "The connection is closed."
         val CLIENT_CONFIGURATION: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
-        /** Hidden in BluetoothDevice, but part of the broadcast in all versions. */
         const val EXTRA_REASON = "android.bluetooth.device.extra.REASON"
 
         fun bondProblem(reason: Int) = when (reason) {
-            // Refused by the device, or cancelled: Android does not tell them apart.
             1, 2, 3, 8 -> "The dongle did not pair. If it was paired before, press the button on it " +
                 "and try again within a minute."
             4 -> "Pairing failed: the device is out of range."

@@ -14,7 +14,6 @@ fail() {
 fill() {
     cp -r "$here/files/." "$1/"
     cp "$agents/rdbg.exe" "$1/rdbg.exe"
-    # The names under which VFAT mounts let them run, see rdbg.sh.
     cp "$agents/rdbg" "$1/rdbg-linux.com"
     cp "$agents/rdbg-wayland" "$1/rdbg-wayland.com"
     mkdir -p "$1/images" "$1/tools"

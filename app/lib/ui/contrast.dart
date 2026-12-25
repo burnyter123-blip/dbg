@@ -33,9 +33,7 @@ class _SystemContrastState extends State<SystemContrast> {
     try {
       final isHigh = await _channel.invokeMethod<bool>('highContrast') ?? false;
       if (mounted && isHigh != _isHigh) setState(() => _isHigh = isHigh);
-    } on MissingPluginException {
-      // Only Android answers.
-    }
+    } on MissingPluginException catch (_) {}
   }
 
   @override

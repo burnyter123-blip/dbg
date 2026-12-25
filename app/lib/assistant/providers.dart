@@ -267,7 +267,6 @@ List<ModelInfo> readModels(String body) {
       if (entry['visibility'] == null || entry['visibility'] == 'list')
         if ((entry['slug'] ?? entry['id'] ?? entry['name'])
             case final String id)
-          // Gemini names its models like files.
           id.replaceFirst('models/', ''):
               (entry['display_name'] ?? entry['name']) as String? ??
               id.replaceFirst('models/', ''),

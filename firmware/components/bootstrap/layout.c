@@ -63,7 +63,6 @@ static bool read_hex_digit(const char **text, uint8_t *value)
     return true;
 }
 
-/* A layout file must not make text press Enter, function or cursor keys. */
 static bool prints(uint8_t usage)
 {
     return (usage >= 0x04 && usage <= 0x27) || (usage >= 0x2c && usage <= 0x38) || usage == 0x64;

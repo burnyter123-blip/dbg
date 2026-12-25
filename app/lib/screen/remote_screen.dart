@@ -160,9 +160,7 @@ class RemoteScreen extends ChangeNotifier {
     await pointer.idle.timeout(_releaseTime, onTimeout: pointer.reset);
     try {
       await _backend.call('screen_stop');
-    } on BackendException {
-      // Then there is nothing left to stop.
-    }
+    } on BackendException catch (_) {}
   }
 
   void _ended(String? reason) {
@@ -299,7 +297,6 @@ class RemoteScreen extends ChangeNotifier {
       }
     } on BackendException catch (exception) {
       if (generation != _generation) return;
-      // A request ends the view before it, also when it fails.
       _ended(exception.message);
     } finally {
       if (identical(_call, call)) _call = null;

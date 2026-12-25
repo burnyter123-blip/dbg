@@ -87,9 +87,7 @@ class ChatGptLogin implements PlanLogin {
           },
         );
       }
-    } on Exception {
-      // It is forgotten here either way.
-    }
+    } on Exception catch (_) {}
   }
 
   Future<Map<String, Object?>> _post(

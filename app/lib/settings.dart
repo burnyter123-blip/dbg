@@ -42,7 +42,6 @@ class Settings extends ChangeNotifier {
   static const _mcpTokenName = 'mcp_token';
   static const defaultMcpPort = 47610;
 
-  // Stored names: changing one loses the secret that is stored under it.
   static String _keyName(Provider provider) => provider == Provider.claude
       ? 'anthropic_api_key'
       : '${provider.name}_key';
@@ -205,7 +204,6 @@ class Settings extends ChangeNotifier {
   }
 
   Future<void> _writeSecret(String name, String? value) async {
-    // The first write can take a while on Android: it creates the key.
     notifyListeners();
     try {
       await _secrets.write(name, value);

@@ -12,7 +12,6 @@
 #include <stdatomic.h>
 #include <string.h>
 
-/* Also the clock of the link reset, whose pauses are 20 ms. */
 #define TASK_PERIOD_MS 5
 #define REPORT_TIMEOUT_MS 1000
 #define BEFORE_RECONNECT_MS 200
@@ -142,7 +141,6 @@ static void usb_task(void *argument)
     usb_start_controller();
     while (true) {
         tud_task_ext(TASK_PERIOD_MS, false);
-        /* A bus reset clears DTR without a callback. */
         bridge_set_dtr(port_open(), endpoint_busy());
         move_agent_to_app();
         move_app_to_agent();
@@ -185,7 +183,6 @@ const char *usb_keyboard_report(uint8_t modifiers, const uint8_t usages[KEYS_PER
     }
     hid_keyboard_report_t report = {.modifier = modifiers};
     memcpy(report.keycode, usages, KEYS_PER_REPORT);
-    /* A BIOS asks for the boot protocol, whose reports have no id. */
     uint8_t id = tud_hid_get_protocol() == HID_PROTOCOL_BOOT ? 0 : REPORT_ID_KEYBOARD;
     return tud_hid_report(id, &report, sizeof(report)) ? NULL : "the key press could not be sent";
 }

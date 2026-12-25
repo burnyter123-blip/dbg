@@ -2,18 +2,11 @@
 
 #include <string.h>
 
-/* Each burst of zeros waits until the PC has read the one before, or a packet of zeros would sit
- * in the endpoint when the agent closes the port and spoil its next handshake. */
-
-/* Two zeros end a session that waits for a frame. Its agent gets the long pause to close the port. */
 #define FIRST_BURST 2
 #define FIRST_PAUSE_MS 500
-/* Avoids a trailing empty packet. */
 #define BURST 1023
 #define BURST_PAUSE_MS 20
 
-/* The agent waits one second before it opens the port again. A packet that is read sooner went to
- * the session that just ended. */
 #define LEFTOVER_AFTER_MS 200
 
 static bool forwarding(const link_t *link)
@@ -47,7 +40,6 @@ static void start_reset(link_t *link)
 static void push_event(link_t *link, link_event_t event)
 {
     if (link->event_count == LINK_MAX_EVENTS) {
-        /* The two kinds alternate, so dropping a pair keeps the order valid. */
         memmove(link->events, link->events + 2, (LINK_MAX_EVENTS - 2) * sizeof(link->events[0]));
         link->event_count -= 2;
     }

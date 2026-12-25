@@ -58,7 +58,6 @@ String? rescueProgress(Rescue rescue, RescueModule module) {
 double? copiedPart(RescueJob job) {
   final total = job.records.newest('total')?.number(0);
   if (total == null) return null;
-  // A clone that is compared begins again with a new total.
   final last = job.records.lastWhere(
     (record) => record.kind == 'total' || record.kind == 'done',
   );

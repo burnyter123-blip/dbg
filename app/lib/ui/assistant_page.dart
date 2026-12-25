@@ -43,8 +43,6 @@ class _AssistantPageState extends State<AssistantPage> {
     return KeyEventResult.ignored;
   }
 
-  /// Enter sends, Shift+Enter starts a new line. Decided on the text and not on
-  /// the key, which would overtake the characters typed just before it.
   late final _enterSends = TextInputFormatter.withFunction((before, after) {
     final position = after.selection.baseOffset;
     final isEnter =

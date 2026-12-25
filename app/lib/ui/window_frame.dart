@@ -13,7 +13,6 @@ const _wideBar = 56.0;
 
 const _narrowBar = 40.0;
 
-/// Same radius as in `linux/runner/window_frame.cc`.
 const _corners = BorderRadius.all(Radius.circular(12));
 
 extension WindowRoom on BuildContext {
@@ -97,7 +96,6 @@ class _DragAreaState extends State<_DragArea> {
 
   bool _isInside(PointerEvent event) => event.localPosition.dy < widget.height;
 
-  /// A recognizer for double clicks would delay every button in the bars.
   void _onClick(TapUpDetails details) {
     final now = _clock.elapsed;
     final before = _clickedAt;

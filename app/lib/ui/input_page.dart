@@ -32,7 +32,6 @@ class _InputPageState extends State<InputPage> {
   late final KeyboardModel _keyboard;
   final _captureFocus = FocusNode(debugLabel: 'keyboard capture');
 
-  // Kept when a rotated phone gets another layout.
   final _padKey = GlobalKey();
 
   static const _keysHeight = 188.0;
@@ -266,7 +265,6 @@ class _Capture extends StatelessWidget {
             style: context.text.bodyMedium,
           ),
           const SizedBox(height: 12),
-          // Not focusable: Space and Enter must reach the PC.
           ExcludeFocus(
             child: Pill(
               label: isActive ? 'Stop sending keys' : 'Send my keys',
@@ -521,7 +519,6 @@ class _PadSurfaceState extends State<_PadSurface> {
     if (_pointers.length == 1) {
       if (_travelled > _tapDistance) widget.onMove(event.delta);
     } else {
-      // Every finger reports its own movement.
       widget.onScroll(event.delta.dy / _pointers.length);
     }
   }

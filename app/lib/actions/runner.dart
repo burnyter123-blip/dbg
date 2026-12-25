@@ -167,7 +167,6 @@ class ActionRun extends ChangeNotifier {
     final result =
         await _request(
               backend.tool('operator', 'run_command', {
-                // The first line names it in the list of what was done.
                 'command': shell == 'cmd'
                     ? script
                     : '# ${action.name}: ${step.name}\n$script',

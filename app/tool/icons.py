@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Builds assets/fonts/Lucide.ttf and lib/ui/icons.dart from the package
-lucide-static (npm), with the icons below and lines of 1.75 instead of 2.
-
-    pip install fonttools skia-pathops
-    tool/icons.py path/to/lucide-static && dart format lib/ui/icons.dart
-"""
 
 import json
 import pathlib
@@ -49,7 +43,6 @@ def main(package):
     glyphs = {".notdef": TTGlyphPen(None).glyph()}
     for name in ICONS:
         pen = TTGlyphPen(None)
-        # A picture counts down from the top, a font up from the base line.
         flip = TransformPen(
             Cu2QuPen(pen, 1, reverse_direction=False), (UNIT, 0, 0, -UNIT, 0, 24 * UNIT)
         )

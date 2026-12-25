@@ -46,9 +46,27 @@ class KeyStroke extends Stroke {
 
   static const modifiers = {'ctrl', 'shift', 'alt', 'altgr', 'win'};
   static const _names = {
-    'enter', 'esc', 'tab', 'space', 'backspace', 'delete', 'insert', 'home', //
-    'end', 'pageup', 'pagedown', 'up', 'down', 'left', 'right', 'menu',
-    'printscreen', 'capslock', 'numlock', 'scrolllock', 'pause',
+    'enter',
+    'esc',
+    'tab',
+    'space',
+    'backspace',
+    'delete',
+    'insert',
+    'home',
+    'end',
+    'pageup',
+    'pagedown',
+    'up',
+    'down',
+    'left',
+    'right',
+    'menu',
+    'printscreen',
+    'capslock',
+    'numlock',
+    'scrolllock',
+    'pause',
   };
   static final _simple = RegExp(r'^([a-z0-9]|f([1-9]|1[0-2]))$');
 
@@ -73,8 +91,6 @@ final _asksForRights = RegExp(
   caseSensitive: false,
 );
 
-/// The person at the PC answers a prompt for administrator rights, so the
-/// keystrokes that would answer it are left out.
 List<List<Stroke>> splitAtPrompts(List<Stroke> strokes) {
   final parts = <List<Stroke>>[[]];
   var opensPrompt = false;

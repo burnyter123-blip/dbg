@@ -52,11 +52,8 @@ class _ShellState extends State<Shell>
   final _stack = [AppPage.first];
   AppPage get _page => _stack.last;
 
-  /// Pages that were opened stay alive, so that a shell or a half-typed message
-  /// survives leaving them.
   final _opened = {AppPage.first};
 
-  /// Another layout moves the pages and the chat, it does not renew them.
   final _pagesKey = GlobalKey();
   final _chatKey = GlobalKey();
 

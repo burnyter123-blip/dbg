@@ -8,7 +8,6 @@
 #define PIN_BOOT 0
 #define LAST_PIN 48
 
-/* Stored as the size of a key that was read, so that unknown keys can be found. */
 #define KEY_READ (-1)
 
 /* Pins, offsets and orientation are LILYGO's, from examples/lcd in

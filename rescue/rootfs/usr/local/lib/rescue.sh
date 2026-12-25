@@ -2,7 +2,6 @@ bold=$'\e[1;37m' dim=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' plain
 run=${RESCUE_STATE:-/run/rescue} shared=${RESCUE_SHARED:-/usr/local/share/rescue} sys=${RESCUE_SYS:-/sys}
 [ -t 1 ] || bold='' dim='' good='' warn='' bad='' plain=''
 
-# Escaped as put_escaped in copy.c does it; the readers undo it.
 tell() {
     local field line=$1
     shift
@@ -131,7 +130,6 @@ used_part() {
     umount "$place" 2>/dev/null
 }
 
-# The kernel cannot write to the volume: it gets a read-only loop device, and no journal is replayed.
 open_volume() {
     place=${volume_places:-$run}/${1##*/}
     if mountpoint -q "$place"; then echo "$place"; return; fi
@@ -146,7 +144,6 @@ open_volume() {
         exfat) set -- -o ro,iocharset=utf8 ;;
         *) set -- -o ro ;;
     esac
-    # In a scope of its own: ntfs-3g is a program that has to stay when the agent or the interface ends.
     systemd-run --scope --quiet --collect mount "$@" "$device" "$place" 2>/run/rescue/mount-error
     status=$?
     losetup --detach "$device"
@@ -154,7 +151,6 @@ open_volume() {
 }
 close_volume() { [ -e "/run/rescue/${1##*/}.kept" ] || umount "/run/rescue/${1##*/}" 2>/dev/null; }
 
-# The secret never becomes an argument, so that it is in no command line or log.
 read_secret() {
     case $2 in
         '') IFS= read -rs "$1" ;;

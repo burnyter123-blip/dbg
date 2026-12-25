@@ -52,7 +52,6 @@ class AndroidTransport implements DeviceTransport {
       onListen: () async {
         try {
           await _call('startScan');
-          // Cancelled while Android asked for the permission.
           if (!controller.hasListener) await _call('stopScan');
         } on LinkException catch (problem) {
           controller.addError(problem);
@@ -70,7 +69,6 @@ class AndroidTransport implements DeviceTransport {
 
   @override
   Future<DeviceLink> connect(FoundDevice device) async {
-    // Created first: notifications can come right behind the answer.
     final link = _link = _AndroidLink(_nextLink++);
     link.payload = await _call<int>('connect', {
       'link': link.id,

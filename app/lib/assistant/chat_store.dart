@@ -66,7 +66,6 @@ class ChatStore extends ChangeNotifier {
     try {
       await directory.create(recursive: true);
       if (Platform.isLinux) {
-        // What a command printed on a client is nobody else's business.
         await Process.run('chmod', ['700', directory.path]);
       }
       await for (final file in directory.list()) {

@@ -3,7 +3,6 @@ import { presets } from '../boards.mjs'
 
 const { display, sd } = presets.find((entry) => entry.id === 'diy-devkitc-1').board
 
-// The left row of the ESP32-S3-DevKitC-1 with the USB sockets at the bottom, top to bottom.
 const HEADER = ['3V3', '3V3', 'RST', 4, 5, 6, 7, 15, 16, 17, 18, 8, 3, 46, 9, 10, 11, 12, 13, 14, '5V', 'G']
 const STEP = 20
 const TOP = 34

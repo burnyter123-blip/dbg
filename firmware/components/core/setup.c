@@ -16,7 +16,6 @@ bool setup_path_valid(const char *path)
     while (true) {
         size_t length = strcspn(path, "/");
         if (length == 0 || path[length - 1] == '.') {
-            /* Also "." and "..". FAT drops a dot at the end. */
             return false;
         }
         for (size_t i = 0; i < length; i++) {
@@ -91,7 +90,6 @@ static void show_step(setup_t *setup, setup_step_t step, const char *path, uint3
     const char *slash = strrchr(path, '/');
     const char *name = slash != NULL ? slash + 1 : path;
     size_t length = strnlen(name, sizeof(setup->status.file) - 1);
-    /* The display reads it meanwhile, so it always has an end. */
     memset(setup->status.file, 0, sizeof(setup->status.file));
     memcpy(setup->status.file, name, length);
     setup->status.bytes_done = 0;
@@ -229,7 +227,6 @@ static bool store(setup_t *setup, uint32_t size)
         }
         error = setup->operations.write(setup->buffer, length);
         if (error != NULL) {
-            /* The browser still sends the rest. */
             show_problem(setup, error);
             send_event(setup, "failed", "error", error);
             continue;
@@ -280,7 +277,6 @@ static const char *write_file(setup_t *setup, int params, long id)
         strspn(expected, "0123456789abcdef") != 2 * SETUP_HASH_SIZE) {
         return "sha256 must be 64 lowercase hexadecimal digits";
     }
-    /* Both are in the buffer of the messages, which the next event overwrites. */
     char path_copy[SETUP_PATH_MAX + 1], expected_copy[2 * SETUP_HASH_SIZE + 1];
     strcpy(path_copy, path);
     strcpy(expected_copy, expected);

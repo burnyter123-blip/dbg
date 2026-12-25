@@ -112,7 +112,6 @@ static void safe_name(const char *name, char *safe)
     *out = 0;
 }
 
-/* Names that differ only in capitals are the same on many targets. */
 static void number_name(const char *name, int number, char *numbered)
 {
     const char *dot = strrchr(name, '.');
@@ -320,7 +319,6 @@ int main(int count, char **arguments)
         return list(arguments[2]);
     }
     signal(SIGTERM, stop);
-    /* Nobody reads the progress any more. */
     signal(SIGPIPE, stop);
     struct statfs system;
     int target = count > 2 ? open(arguments[1], O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1;

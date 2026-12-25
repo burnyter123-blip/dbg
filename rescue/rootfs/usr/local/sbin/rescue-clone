@@ -145,7 +145,6 @@ is_closed_ntfs() {
     ! ntfscat "$1" hiberfil.sys 2>/dev/null | head -c 4 | grep -qi hibr
 }
 
-# Only a file system that was closed tells the truth about its used parts.
 is_closed() {
     case $2 in
         ntfs) is_closed_ntfs "$1" ;;
@@ -164,7 +163,6 @@ used_parts() {
                 echo "$device" >>"$work/open"
             elif "partclone.${system/vfat/fat}" -D -q -F -L "$used.log" -s "$device" -O "$used" --offset_domain="$start" >/dev/null 2>&1; then
                 grep '+ *$' "$used"
-                # The boot sectors at both ends belong to no file.
                 echo "$start $((size < head ? size : head))"
                 echo "$((size < head ? start : start + size - head)) $head"
                 return
@@ -211,7 +209,6 @@ check_room() {
     [ "$room" -lt "$size" ] || return
     end=$(end_of_parts)
     [ "$end" = 0 ] && end=$size
-    # The second copy of the partition table needs a place behind them.
     [ "$table" = gpt ] && end=$((end + 16384 + sector))
     [ "$room" -ge "$end" ] || refuse "The target is $(bytes_words $((end - room))) too small. The volumes of the source reach up to $(bytes_words "$end"). Choose a larger disk."
 }
@@ -289,7 +286,6 @@ check_image_room() {
     [ "$free" -ge "$needed" ] || refuse "The image needs $(bytes_words "$needed"), and there is only $(bytes_words "$free") free. Choose another place."
 }
 
-# The names in /dev do not count for what a person agrees to: they can change places.
 identity() {
     if [ -b "$1" ]; then
         lsblk -bdnPo MODEL,SERIAL,WWN,SIZE,PTUUID "$1"
@@ -460,7 +456,6 @@ follow_ddrescue() {
             *"rescued:"*"bad areas"*)
                 copied=$(plain_number "$(sed 's/.*rescued: *//; s/,.*//' <<<"$line")")
                 tell_done "$copied" "$speed" "$1" "$bad"
-                # Without the disk it would count every sector as bad.
                 [ -b "$disk" ] || pkill -P $$ -x ddrescue
                 ;;
         esac
@@ -551,9 +546,6 @@ compare() {
     tell same
 }
 
-# The first piece, with the partition table, is written last, so that a target that is not
-# complete does not look like a clone.
-
 clear_target() {
     put_away "$target_disk"
     [ -z "$(not_a_target "$target_disk")" ] && ! lsblk -nro TYPE "$target_disk" | grep -qvE '^(disk|part)$' ||
@@ -572,7 +564,6 @@ write_head() {
         failed "The partition table cannot be written to the target. It may be damaged."
     read_partitions
 }
-# udev may just look at the old ones, and then the kernel refuses.
 read_partitions() {
     for try in 1 2 3 4 5; do
         udevadm settle -t 10
@@ -596,7 +587,6 @@ new_table() {
 }
 write_table() {
     new_table | sfdisk -q --force --no-reread --no-tell-kernel --wipe never --wipe-partitions never "$target_disk" >"$work/sfdisk.log" 2>&1 || return 1
-    # sfdisk leaves out the boot loader that lies in front of an MBR.
     dd if="$work/head" of="$target_disk" bs=440 count=1 conv=notrunc,fsync status=none
     read_partitions
 }
@@ -605,7 +595,6 @@ move_recovery() {
     dd if="$target_disk" of="$target_disk" bs=$head iflag=skip_bytes,count_bytes,fullblock oflag=seek_bytes skip="$move_from" seek="$move_to" \
         count="$move_bytes" conv=notrunc,fsync status=none 2>/dev/null &&
         cmp -s -n "$move_bytes" -i "$move_from:$move_to" "$target_disk" "$target_disk" || return 1
-    # Both boot sectors of NTFS say where their partition begins.
     [ "$(dd if="$target_disk" iflag=skip_bytes,count_bytes skip=$((move_to + 3)) count=4 status=none)" = NTFS ] || return 0
     for at in $move_to $((move_to + move_bytes - sector)); do
         printf '%08x' $((move_to / sector)) | sed 's/\(..\)\(..\)\(..\)\(..\)/\\x\4\\x\3\\x\2\\x\1/' | xargs -0 printf '%b' |
@@ -613,7 +602,6 @@ move_recovery() {
     done
 }
 
-# The source is write-protected meanwhile, because its file systems have the same ids.
 grow_mounted() {
     mkdir -p "$work/grow"
     blockdev --setro "$disk"
@@ -707,8 +695,6 @@ run() {
     rm -rf "$work"
     trap 'stopping=1' TERM INT
     trap '' PIPE
-    # Held open from before the check, the target stays the same disk, also if it is unplugged and
-    # another one comes.
     [ ! -b "$2" ] || exec 8<"$2"
     step "Looking at both disks"
     inspect "$1" "$2" "${@:4}"

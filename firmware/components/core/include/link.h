@@ -4,10 +4,7 @@
 
 #define LINK_BUFFER_SIZE 16384
 #define LINK_MAX_WRITE 512
-/* Two length bytes plus the largest frame they can announce. */
 #define LINK_RESET_ZEROS 65537
-
-/* Not thread safe: the caller holds one lock around every call to the link and the uplink. */
 
 typedef enum {
     LINK_AGENT_CONNECTED,

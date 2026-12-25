@@ -89,7 +89,6 @@ abstract class ModelApi {
 
   String get rejected;
 
-  /// Must be true only once for each reason, or the request is sent forever.
   bool adapts(int status, String problem, ModelRequest request) => false;
 
   Future<ModelReply> send(
@@ -200,9 +199,7 @@ Map<String, Object?> readArguments(String text) {
     if (jsonDecode(text) case final Map<String, Object?> arguments) {
       return arguments;
     }
-  } on FormatException {
-    // Below.
-  }
+  } on FormatException catch (_) {}
   return {};
 }
 

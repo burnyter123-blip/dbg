@@ -8,8 +8,6 @@ import 'package:dbus/dbus.dart';
 
 import 'device_link.dart';
 
-/// Talks to BlueZ directly: pairing needs an agent, and notifications must
-/// arrive complete and in order, which only a socket (AcquireNotify) gives.
 class BluezTransport implements DeviceTransport {
   BlueZClient? _client;
   final _bus = DBusClient.system();
@@ -28,7 +26,6 @@ class BluezTransport implements DeviceTransport {
         capability: BlueZAgentCapability.noInputNoOutput,
       );
     } on Object {
-      // The package throws strings when BlueZ is missing.
       await client.close();
       throw const LinkException(
         'Bluetooth is not available: the BlueZ service is not running.',
@@ -78,9 +75,7 @@ class BluezTransport implements DeviceTransport {
     } finally {
       try {
         await adapter.stopDiscovery();
-      } on DBusMethodResponseException {
-        // The adapter went away or was turned off; nothing is left to stop.
-      }
+      } on DBusMethodResponseException catch (_) {}
     }
   }
 
@@ -114,14 +109,11 @@ class BluezTransport implements DeviceTransport {
       try {
         await device.connect();
       } on DBusMethodResponseException {
-        // Often an attempt fails for no reason and the next one works.
         if (attempt == _attempts) rethrow;
       }
     }
   }
 
-  /// A property as BlueZ has it now. The package's copy misses changes that
-  /// follow each other quickly, such as a new connection after an old one.
   Future<bool> _property(BlueZDevice device, String name) async {
     final value = await DBusRemoteObject(
       _bus,
@@ -161,9 +153,7 @@ class BluezTransport implements DeviceTransport {
 Future<void> _hangUp(BlueZDevice device) async {
   try {
     await device.disconnect();
-  } on DBusMethodResponseException {
-    // It was not connected any more.
-  }
+  } on DBusMethodResponseException catch (_) {}
 }
 
 LinkException _problem(String what, DBusMethodResponseException error) {
@@ -269,7 +259,6 @@ class _BluezLink implements DeviceLink {
       (event) {
         if (event == RawSocketEvent.readClosed) onClosed?.call();
         if (event != RawSocketEvent.read) return;
-        // Reading an empty socket is an error for Dart, which then closes it.
         while (socket.available() > 0) {
           final packet = socket.read();
           if (packet == null) return;
@@ -321,7 +310,6 @@ class _BluezLink implements DeviceLink {
         _forward(notify.socket, _data);
         return;
       } on DBusMethodResponseException catch (error) {
-        // BlueZ needs a moment to notice that the old socket was closed.
         if (DateTime.now().isAfter(deadline)) {
           throw _problem('Cannot subscribe to the agent', error);
         }

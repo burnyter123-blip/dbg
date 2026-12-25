@@ -18,7 +18,6 @@ RUN bash -c '. "$IDF_PATH/export.sh" && /src/firmware/package.sh'
 FROM scratch AS firmware
 COPY --from=build-firmware /src/dist/firmware/ /
 
-# After the agents and the rescue system are in dist.
 FROM python:3.12-slim AS build-card
 COPY dist/agents/ /src/dist/agents/
 COPY dist/rescue/ /src/dist/rescue/

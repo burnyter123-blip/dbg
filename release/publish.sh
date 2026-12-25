@@ -8,7 +8,6 @@ https://github.com) api=https://api.github.com/repos/$REPOSITORY ;;
 *) api=$SERVER/api/v1/repos/$REPOSITORY ;;
 esac
 
-# The token goes through standard input, so that it is not in the list of processes.
 call() { printf 'header = "Authorization: token %s"\n' "$TOKEN" | curl -fsS --config - "$@"; }
 json='Content-Type: application/json'
 
@@ -18,7 +17,6 @@ if [ "v$version" != "$tag" ]; then
     exit 1
 fi
 
-# A draft until all files are there, so that nobody gets half a release.
 id=$(call -H "$json" -d "{\"tag_name\": \"$tag\", \"name\": \"$tag\", \"draft\": true}" "$api/releases" |
     grep -oE '"id": *[0-9]+' | head -n 1 | grep -oE '[0-9]+')
 trap 'echo "The draft $id is incomplete. Delete it before you try again." >&2' EXIT

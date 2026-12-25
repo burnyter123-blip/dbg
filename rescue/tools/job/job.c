@@ -16,7 +16,6 @@
 #define MODULES "/usr/local/share/rescue/modules"
 #define JOBS "/run/rescue/jobs"
 #define MOST 64
-/* The job inherits its lock under this number. */
 #define LOCK 9
 #define ALIVE_SECONDS 10
 #define DONE_SECONDS .5
@@ -135,7 +134,6 @@ static bool look_at(const char *name, struct state *state)
         return false;
     }
     if (!strcmp(state->word, "running") && !is_locked(name)) {
-        /* It may have ended in between. */
         read_state(name, state);
         if (!strcmp(state->word, "running")) {
             strcpy(state->word, "failed");
@@ -248,7 +246,6 @@ static int run(const struct module *module, char **arguments, int count)
     read_state(module->name, &state);
     int output = open(output_place(module->name, state.run), O_WRONLY | O_APPEND | O_CLOEXEC);
     int process = run_tool(command_of(module, arguments, count), output);
-    /* A repair and a password reset must not be stopped in the middle of a write. */
     bool may_stop = strcmp(module->kind, "repair") && strcmp(module->kind, "password");
     int status = wait_for(process, may_stop, &stopped);
     bool good = status == 0 && fstat(output, &written) == 0 && written.st_size > 0;
@@ -270,8 +267,6 @@ static void begin_run(const char *name)
     unlink(output_place(name, before));
 }
 
-/* A scope of its own, so that the job stays when the service of the agent or of
- * the interface, from which it is started, ends. */
 static void become_job(const char *name, char **arguments, int count, int told)
 {
     char description[64], *start[] = {"systemd-run", "--scope", "--quiet", "--collect", "--expand-environment=no", description,
@@ -318,7 +313,6 @@ static int start(const struct module *module, char **arguments, int count)
         printf("running\t%s\n", module->name);
         return 0;
     }
-    /* Two that start at the same moment both see the other one, and neither runs. */
     const char *other = other_writer(module);
     if (other) {
         printf("error\t%s is running. Wait for its end, or stop it.\n", other);

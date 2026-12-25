@@ -101,8 +101,6 @@ static const char *prepare(json_t *json, int step, keyboard_layout_t layout, act
     return NULL;
 }
 
-/* Ctrl+Shift+Enter asks for administrator rights. Nothing may follow it: the person at the PC
- * answers the prompt, never a payload. */
 static bool opens_prompt(const action_t *action)
 {
     return action->kind == STEP_KEYS && action->chord.usage == USAGE_ENTER &&
@@ -131,7 +129,6 @@ static const char *type_text(const char *text, keyboard_layout_t layout, const b
         uint32_t character;
         keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
-        /* check_text() has seen every character, so neither call can fail. */
         utf8_next(&text, &character);
         layout_character(character, layout, strokes, &count);
         for (size_t i = 0; i < count; i++) {

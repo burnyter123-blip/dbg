@@ -27,30 +27,83 @@ class _Converter {
   int _defaultDelay = 0;
 
   static const _ignored = {
-    'ID', 'BLE_ID', 'BT_ID', 'ATTACKMODE', 'SAVE_ATTACKMODE', 'LOCALE', //
-    'RESTORE_ATTACKMODE', 'DUCKY_LANG', 'LED_OFF', 'LED_R', 'LED_G', 'LED',
-    'DEFAULT_STRING_DELAY', 'DEFAULTSTRINGDELAY', 'STRING_DELAY',
-    'STRINGDELAY', 'DEFAULTCHARDELAY', 'DEFAULT_CHAR_DELAY', 'HIDE_PAYLOAD',
-    'RESTORE_PAYLOAD', 'DISABLE_BUTTON', 'ENABLE_BUTTON', 'STOP_PAYLOAD',
-    'SAVE_HOST_KEYBOARD_LOCK_STATE', 'RESTORE_HOST_KEYBOARD_LOCK_STATE',
+    'ID',
+    'BLE_ID',
+    'BT_ID',
+    'ATTACKMODE',
+    'SAVE_ATTACKMODE',
+    'LOCALE',
+    'RESTORE_ATTACKMODE',
+    'DUCKY_LANG',
+    'LED_OFF',
+    'LED_R',
+    'LED_G',
+    'LED',
+    'DEFAULT_STRING_DELAY',
+    'DEFAULTSTRINGDELAY',
+    'STRING_DELAY',
+    'STRINGDELAY',
+    'DEFAULTCHARDELAY',
+    'DEFAULT_CHAR_DELAY',
+    'HIDE_PAYLOAD',
+    'RESTORE_PAYLOAD',
+    'DISABLE_BUTTON',
+    'ENABLE_BUTTON',
+    'STOP_PAYLOAD',
+    'SAVE_HOST_KEYBOARD_LOCK_STATE',
+    'RESTORE_HOST_KEYBOARD_LOCK_STATE',
   };
   static const _logic = {
-    'IF', 'ELSE', 'WHILE', 'FUNCTION', 'EXTENSION', 'BUTTON_DEF', //
+    'IF',
+    'ELSE',
+    'WHILE',
+    'FUNCTION',
+    'EXTENSION',
+    'BUTTON_DEF',
     'RESTART_PAYLOAD',
   };
   static const _keys = {
-    'CTRL': 'ctrl', 'CONTROL': 'ctrl', 'SHIFT': 'shift', 'ALT': 'alt', //
-    'GUI': 'win', 'WINDOWS': 'win', 'COMMAND': 'win', 'ALTGR': 'altgr',
-    'ENTER': 'enter', 'RETURN': 'enter', 'ESC': 'esc', 'ESCAPE': 'esc',
-    'TAB': 'tab', 'SPACE': 'space', 'BACKSPACE': 'backspace',
-    'DELETE': 'delete', 'DEL': 'delete', 'INSERT': 'insert', 'HOME': 'home',
-    'END': 'end', 'PAGEUP': 'pageup', 'PAGEDOWN': 'pagedown', 'UP': 'up',
-    'UPARROW': 'up', 'UP_ARROW': 'up', 'DOWN': 'down', 'DOWNARROW': 'down',
-    'DOWN_ARROW': 'down', 'LEFT': 'left', 'LEFTARROW': 'left',
-    'LEFT_ARROW': 'left', 'RIGHT': 'right', 'RIGHTARROW': 'right',
-    'RIGHT_ARROW': 'right', 'MENU': 'menu', 'APP': 'menu',
-    'PRINTSCREEN': 'printscreen', 'CAPSLOCK': 'capslock',
-    'NUMLOCK': 'numlock', 'SCROLLLOCK': 'scrolllock', 'PAUSE': 'pause',
+    'CTRL': 'ctrl',
+    'CONTROL': 'ctrl',
+    'SHIFT': 'shift',
+    'ALT': 'alt',
+    'GUI': 'win',
+    'WINDOWS': 'win',
+    'COMMAND': 'win',
+    'ALTGR': 'altgr',
+    'ENTER': 'enter',
+    'RETURN': 'enter',
+    'ESC': 'esc',
+    'ESCAPE': 'esc',
+    'TAB': 'tab',
+    'SPACE': 'space',
+    'BACKSPACE': 'backspace',
+    'DELETE': 'delete',
+    'DEL': 'delete',
+    'INSERT': 'insert',
+    'HOME': 'home',
+    'END': 'end',
+    'PAGEUP': 'pageup',
+    'PAGEDOWN': 'pagedown',
+    'UP': 'up',
+    'UPARROW': 'up',
+    'UP_ARROW': 'up',
+    'DOWN': 'down',
+    'DOWNARROW': 'down',
+    'DOWN_ARROW': 'down',
+    'LEFT': 'left',
+    'LEFTARROW': 'left',
+    'LEFT_ARROW': 'left',
+    'RIGHT': 'right',
+    'RIGHTARROW': 'right',
+    'RIGHT_ARROW': 'right',
+    'MENU': 'menu',
+    'APP': 'menu',
+    'PRINTSCREEN': 'printscreen',
+    'CAPSLOCK': 'capslock',
+    'NUMLOCK': 'numlock',
+    'SCROLLLOCK': 'scrolllock',
+    'PAUSE': 'pause',
     'BREAK': 'pause',
   };
   static final _header = RegExp(
@@ -140,7 +193,6 @@ class _Converter {
       case 'STRINGLN':
         _add([..._text(rest), _enter]);
       case 'REPEAT' || 'REPLAY':
-        // Some scripts name the key here instead of repeating the last line.
         final [count, ...key] = value.split(RegExp(r'\s+'));
         final times = int.tryParse(count);
         final chord = key.isEmpty ? null : _chord(key.join(' '));
@@ -228,7 +280,6 @@ class _Converter {
     if (command == 'VAR') return;
     final words = name.replaceAll(RegExp(r'\W+'), '').toLowerCase();
     var id = RegExp('^[a-z]').hasMatch(words) ? words : 'value_$words';
-    // Names such as "home" mean something in scripts.
     id = '${id}_text';
     _variables[name] = id;
     _inputs.removeWhere((input) => input.id == id);

@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Builds assets/fonts/Logos.ttf and lib/ui/logos.dart from the package
-simple-icons (npm), with the logos that the catalog of the core names.
-
-    pip install fonttools skia-pathops
-    tool/logos.py path/to/simple-icons && dart format lib/ui/logos.dart
-
-Simple Icons is CC0, but some logos have a license of their own. Those in
-LICENSED are named in assets/fonts/Logos-LICENSE.txt. Without a logo, the app
-shows the first letter of the name.
-"""
 
 import json
 import pathlib
@@ -55,7 +45,6 @@ def main(package):
     for name, slug in LOGOS.items():
         assert (slug in licensed) == (name in LICENSED), name
         pen = TTGlyphPen(None)
-        # A picture counts down from the top, a font up from the base line.
         flip = TransformPen(
             Cu2QuPen(pen, 1, reverse_direction=False), (UNIT, 0, 0, -UNIT, 0, 24 * UNIT)
         )

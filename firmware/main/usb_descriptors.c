@@ -8,7 +8,6 @@
 
 #define VENDOR_ID 0x303a
 #define PRODUCT_ID 0x4007
-/* Windows remembers the interfaces of a product, so each set of them has its own id. */
 #define PRODUCT_ID_BOOT 0x4008
 #define PRODUCT_ID_CARD_SETUP 0x4012
 
@@ -84,8 +83,6 @@ static const tusb_desc_device_t CARD_SETUP_DEVICE = {
     .bNumConfigurations = 1,
 };
 
-/* The S3 has four IN endpoints besides endpoint 0, so keyboard, mouse and pointer share one
- * interface. */
 static const uint8_t HID_REPORT[] = {
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(REPORT_ID_KEYBOARD)),
     HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
@@ -121,8 +118,6 @@ static const uint8_t HID_REPORT[] = {
             HID_INPUT(HID_DATA | HID_VARIABLE | HID_RELATIVE),
         HID_COLLECTION_END,
     HID_COLLECTION_END,
-    /* Not a second mouse collection: Linux would merge the two into one device and ignore the
-     * buttons and the wheel of this one. */
     HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
     HID_USAGE(HID_USAGE_DESKTOP_POINTER),
     HID_COLLECTION(HID_COLLECTION_APPLICATION),

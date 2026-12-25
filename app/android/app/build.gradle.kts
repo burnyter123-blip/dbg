@@ -4,7 +4,6 @@ import org.gradle.process.ExecOperations
 
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -58,7 +57,6 @@ android {
     }
 
     packaging {
-        // Flutter adds its own library for 32-bit phones, but there is no core for them.
         jniLibs.excludes += "lib/armeabi-v7a/**"
     }
 }
@@ -127,7 +125,6 @@ abstract class BuildCore @Inject constructor(private val processes: ExecOperatio
     }
 }
 
-// What `flutter run` and `flutter build --target-platform` ask for.
 val wantedPlatforms = (findProperty("target-platform") as String?)?.split(',')
 val coreTargets = listOf(
     Triple("android-arm64", "arm64-v8a", "aarch64-linux-android"),
@@ -146,7 +143,6 @@ androidComponents {
             features = if (isDebug || simulatorRequested) "simulator" else ""
             profile = if (isDebug) "dev" else "release"
             minSdk = variant.minSdk.apiLevel
-            // Cargo knows best whether something has changed.
             outputs.upToDateWhen { false }
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(task, BuildCore::libraries)

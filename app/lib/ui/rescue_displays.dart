@@ -330,7 +330,6 @@ class _Hint extends StatelessWidget {
       Inset(top: 16, child: Text(text, style: context.text.bodySmall));
 }
 
-/// The kinds of the lines are those of `emit` in the rescue system.
 class RescueReport extends StatefulWidget {
   const RescueReport(this.records, {super.key, this.isRunning = false});
 
@@ -419,7 +418,6 @@ class _RescueReportState extends State<RescueReport> {
   };
 }
 
-/// part NAME MORE ICON
 class _Part extends StatelessWidget {
   const _Part(this.record, {required this.isFirst});
 
@@ -487,7 +485,6 @@ class _Bar extends StatelessWidget {
   );
 }
 
-/// meter NAME VALUE PERCENT STATE MEANING, scale NAME VALUE PERCENT
 class _Meter extends StatelessWidget {
   const _Meter(this.record, {this.isComparison = false});
 
@@ -558,7 +555,6 @@ class _Meter extends StatelessWidget {
   }
 }
 
-/// condition PERCENT STATE TEXT MEANING
 class _Condition extends StatelessWidget {
   const _Condition(this.record);
 
@@ -631,7 +627,6 @@ class _Condition extends StatelessWidget {
   }
 }
 
-/// piece NAME BYTES KIND WORDS USED LABEL
 class _DiskMap extends StatelessWidget {
   const _DiskMap(this.pieces);
 
@@ -789,7 +784,6 @@ class _PiecePainter extends CustomPainter {
       old.color != color || old.used != used || old.isLocked != isLocked;
 }
 
-/// hop NAME STATE VALUE
 class _Way extends StatelessWidget {
   const _Way(this.hops);
 
@@ -917,7 +911,6 @@ class _LinePainter extends CustomPainter {
       old.color != color || old.isBroken != isBroken;
 }
 
-/// entry NUMBER NAME STATE TEXT
 class _Entry extends StatelessWidget {
   const _Entry(this.record);
 
@@ -979,7 +972,6 @@ class _Entry extends StatelessWidget {
   }
 }
 
-/// group NAME COUNT STATE MEANING
 class _Group extends StatelessWidget {
   const _Group(this.record, {required this.isFirst});
 
@@ -1031,7 +1023,6 @@ class _Group extends StatelessWidget {
   );
 }
 
-/// event WHEN STATE TITLE TEXT MEANING
 class _Event extends StatelessWidget {
   const _Event(this.record, {required this.hasNext});
 
@@ -1098,7 +1089,6 @@ class _Event extends StatelessWidget {
   }
 }
 
-/// progress PERCENT TEXT
 class _Progress extends StatelessWidget {
   const _Progress(this.record);
 
@@ -1118,7 +1108,6 @@ class _Progress extends StatelessWidget {
   );
 }
 
-/// more NAME, and the values that it hides
 class _More extends StatelessWidget {
   const _More(
     this.title,

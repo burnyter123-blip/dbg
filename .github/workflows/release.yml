@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   release:
-    # GitHub has no runner of this name. Set the variable to ubuntu-latest there.
     runs-on: ${{ vars.DOCKER_RUNNER || 'docker' }}
     defaults:
       run:
@@ -21,7 +20,6 @@ jobs:
       SERVER: ${{ github.server_url }}
       REPOSITORY: ${{ github.repository }}
     steps:
-      # Without actions/checkout, which is in another place on every server.
       - name: Check out
         run: |
           set -euo pipefail
@@ -37,7 +35,6 @@ jobs:
       - name: Build the agents
         run: docker build -f release/Dockerfile --target agents --output dist/agents .
 
-      # Without the cache of docker, so that it has the present packages of Debian.
       - name: Build the rescue system
         run: rescue/build.sh --no-cache
 
@@ -47,7 +44,6 @@ jobs:
       - name: Publish
         run: release/publish.sh "$TAG" dist/firmware dist/sdcard
 
-      # A release that a workflow has made may not start other workflows by itself.
       - name: Build the website with the new files
         env:
           API: ${{ github.api_url }}/repos/${{ github.repository }}

@@ -22,7 +22,6 @@ kind_of() {
         BitLocker) echo bitlk ;;
         crypto_LUKS) echo luks ;;
         *)
-            # FileVault has no own file system type; cryptsetup can tell.
             cryptsetup bitlkDump "$1" >/dev/null 2>&1 && { echo bitlk; return; }
             cryptsetup isLuks "$1" 2>/dev/null && { echo luks; return; }
             cryptsetup fvault2Dump "$1" >/dev/null 2>&1 && echo fvault2

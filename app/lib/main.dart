@@ -22,8 +22,6 @@ Future<void> main() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   _addFontLicences();
   final native = NativeLibrary.bundled();
-  // For trying the assistant against a mock, only next to the simulator. Android
-  // apps have no environment, so there it is set with --dart-define.
   const built = String.fromEnvironment('RDBG_CLAUDE_ENDPOINT');
   final claudeEndpoint = native.hasSimulator
       ? Platform.environment['RDBG_CLAUDE_ENDPOINT'] ??

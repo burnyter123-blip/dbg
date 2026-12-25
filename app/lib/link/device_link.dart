@@ -51,21 +51,16 @@ abstract interface class DeviceTransport {
   Future<void> forget(FoundDevice device);
 }
 
-/// Writes and [startData] can overlap: an implementation on a stack that
-/// allows one GATT operation at a time (Android) must queue them.
 abstract interface class DeviceLink {
   int get payload;
 
   Stream<Uint8List> get control;
   Stream<Uint8List> get data;
 
-  /// With response, never a long (prepared) write: the device refuses those.
   Future<void> writeControl(Uint8List bytes);
 
   Future<void> writeData(Uint8List bytes);
 
-  /// Subscribe to *data out*. If it is subscribed already, unsubscribe first:
-  /// the device resets the agent's side when it sees a new subscription.
   Future<void> startData();
 
   Future<void> get closed;

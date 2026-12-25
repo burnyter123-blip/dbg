@@ -159,7 +159,6 @@ async function write() {
     if (target.value === 'firmware') hasForgottenDevices.value = eraseAll.value
     go(fillsCard.value ? 4 : 5)
   } catch (error) {
-    // After a download that failed the board is still connected and untouched.
     if (error.title) await disconnect()
     fail(error)
   } finally {
@@ -183,7 +182,6 @@ function finishCard(result) {
   cardResult.value = result
   go(5)
 }
-// The board only takes files once after it was asked to, so it has to be asked again.
 function restartCard(isErased) {
   target.value = 'card'
   if (isErased) eraseCard.value = false

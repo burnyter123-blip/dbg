@@ -8,7 +8,6 @@ WorkingDirectory=/root
 ExecStart=/usr/local/bin/rdbg --serial
 Restart=always
 RestartSec=2
-# The interface shows this file.
 StandardOutput=append:/run/rdbg.log
 StandardError=append:/run/rdbg.log
 ExecStopPost=/bin/echo "The agent has ended. It starts again by itself."

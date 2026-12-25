@@ -33,7 +33,6 @@ new_folder() {
 copy() {
     source=$1 to=$2 place=$target
     shift 2
-    # Stopped by the interface, it still lets go of the target.
     trap : TERM INT PIPE
     if [ -b "$to" ]; then
         take_target "$to" "$source"

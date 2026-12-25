@@ -14,7 +14,6 @@ class ClaudeLogin implements PlanLogin {
   final http.Client _client;
   final Uri _tokenUrl;
 
-  // The public identifier the Claude Code CLI uses for this flow.
   static const _clientId = '9d1c250a-e61b-44d9-88ed-5944d1962f5e';
   static final _authorize = Uri.parse('https://claude.ai/oauth/authorize');
   static const _redirect = 'https://console.anthropic.com/oauth/code/callback';

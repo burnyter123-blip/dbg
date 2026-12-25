@@ -54,8 +54,6 @@ class DesktopKeys extends StatelessWidget {
 
 enum _Step { open, look, signIn, wait }
 
-/// The password is in the text field until it is typed, and in [_password]
-/// until this attempt is over. It goes nowhere but to the dongle.
 class ConsolePage extends StatefulWidget {
   const ConsolePage({super.key, required this.isVisible});
 
@@ -66,7 +64,6 @@ class ConsolePage extends StatefulWidget {
 }
 
 class _ConsolePageState extends State<ConsolePage> {
-  /// systemd keeps this one free for a login.
   static const _usualConsole = 6;
 
   static const _attempt = Duration(minutes: 3);

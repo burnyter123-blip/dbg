@@ -30,7 +30,6 @@ List<Widget> shareLines(
 Future<String?> openShare(BuildContext context) =>
     showDialog<String>(context: context, builder: (_) => const _ShareDialog());
 
-/// The password is in its text field until it is sent, and nowhere else.
 class _ShareDialog extends StatefulWidget {
   const _ShareDialog();
 

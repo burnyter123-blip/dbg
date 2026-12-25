@@ -23,7 +23,6 @@ const activity = ref('')
 let port = null
 let card = null
 let isGone = false
-// Erasing again on a later try would throw away the files that are already written.
 const hasErased = ref(false)
 
 const size = computed(() => (info.value?.size ? `${(info.value.size / 1e9).toFixed(info.value.size < 1e10 ? 1 : 0)} GB` : ''))

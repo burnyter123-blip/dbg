@@ -26,7 +26,6 @@ dump_event() {
         PAGEDUMP) code=$(number_at "$1" 40 4) time=$(number_at "$1" 4032 8) ;;
         *) return ;;
     esac
-    # Windows counts tenths of microseconds since 1601.
     printf '%s\tdump\t0\t%s\n' "$((time / 10000000 - 11644473600))" "$code"
 }
 

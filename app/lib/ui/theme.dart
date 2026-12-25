@@ -8,8 +8,6 @@ const panelLayout = 1100.0;
 
 const touchTarget = 48.0;
 
-/// Read them through [ThemeLookup.motion], which follows the system setting for
-/// reduced motion.
 abstract final class Motion {
   static const fast = Duration(milliseconds: 120);
   static const medium = Duration(milliseconds: 220);
@@ -415,7 +413,6 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
       textStyle: text.labelSmall!.copyWith(color: palette.onMain),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     ),
-    // Android shows the page below while the back gesture is still moving.
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),

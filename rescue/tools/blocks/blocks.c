@@ -102,8 +102,6 @@ static void tell(bool now)
     }
 }
 
-/* Read again from the disk, and not from memory. The source is read in the same
- * sectors as by ddrescue, because next to them there can be one that is bad. */
 static bool open_disk(int number, const char *name)
 {
     int file = disks.file[number] = open(name, O_RDONLY | O_CLOEXEC | (number == 0 ? O_DIRECT : 0));

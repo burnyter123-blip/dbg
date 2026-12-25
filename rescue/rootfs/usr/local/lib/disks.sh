@@ -34,7 +34,6 @@ bytes_words() { numfmt --to=iec --format=%.1f "$1" | sed -E 's/\.0//; s/([KMGT])
 show_map() {
     local disk=$1 total readable=1
     total=$(lsblk -bdno SIZE "$disk" | tr -d ' ')
-    # Reading more than needed can be the end of a disk that fails.
     if smartctl --json=g -H "$disk" 2>/dev/null | grep -q 'smart_status.passed = false'; then readable=; fi
     emit map "$(disk_name "$disk")" "$total"
     while IFS=$'\t' read -r device size kind system label use; do

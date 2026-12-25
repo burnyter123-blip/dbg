@@ -6,11 +6,9 @@ typedef struct {
   GtkWindow* window;
   FlMethodChannel* channel;
   GtkWidget* input;
-  // The compositor wants to know which press starts a move.
   GdkEvent* press;
 } WindowFrame;
 
-// Same radius as in lib/ui/window_frame.dart.
 static const char kStyle[] =
     "window.rdbg { background: transparent; }"
     "window.rdbg decoration { border-radius: 12px; }"
@@ -31,7 +29,6 @@ static const char* shape_of(WindowFrame* frame, GdkWindowState state) {
                        GDK_WINDOW_STATE_BOTTOM_TILED |
                        GDK_WINDOW_STATE_LEFT_TILED |
                        GDK_WINDOW_STATE_RIGHT_TILED;
-  // Without a compositor the corners would be black.
   if ((state & straight) != 0 ||
       !gdk_screen_is_composited(gtk_window_get_screen(frame->window))) {
     return "tiled";
@@ -71,8 +68,6 @@ static void move(WindowFrame* frame) {
   gtk_window_begin_move_drag(frame->window, press->button.button,
                              press->button.x_root, press->button.y_root,
                              press->button.time);
-  // From now on the compositor has the mouse. Without its release the app would
-  // believe that the button is still down.
   g_autoptr(GdkEvent) release = gdk_event_copy(press);
   release->type = GDK_BUTTON_RELEASE;
   gtk_widget_event(frame->input, release);
@@ -131,7 +126,6 @@ void window_frame_attach(GtkWindow* window, FlView* view) {
       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
   gtk_style_context_add_class(gtk_widget_get_style_context(widget), "rdbg");
 
-  // A title bar of its own keeps the desktop from adding one. It stays hidden.
   gtk_window_set_titlebar(window, gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));
 
   find_event_box(GTK_WIDGET(view), &frame->input);

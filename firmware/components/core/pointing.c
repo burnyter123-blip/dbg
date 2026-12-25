@@ -47,8 +47,6 @@ const char *pointing_move_pointer(pointing_t *pointing, const pointer_input_t *i
     if (error != NULL) {
         return error;
     }
-    /* Linux ignores a position equal to the previous one, even if another mouse has moved the
-     * cursor since. Coming from the position next to it makes the cursor go there every time. */
     const pointer_input_t beside = {.x = input->x ^ 1, .y = input->y, .buttons = pointing->pointer_buttons};
     error = send_pointer(pointing, &beside);
     return error != NULL ? error : send_pointer(pointing, input);

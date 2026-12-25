@@ -17,10 +17,7 @@
 #define TASK_STACK 4096
 
 static StreamBufferHandle_t received, to_send;
-/* Odd while the port is open. Only the USB task changes it. */
 static _Atomic uint32_t opened;
-/* The value of `opened` being served. While it differs, the USB task leaves the buffers alone,
- * so they can be emptied. */
 static _Atomic uint32_t accepted;
 
 bool setup_port_connected(void)
@@ -86,7 +83,6 @@ static void port_task(void *argument)
     usb_start_controller();
     while (true) {
         tud_task_ext(TASK_PERIOD_MS, false);
-        /* A bus reset clears DTR without a callback. */
         setup_port_set_open(tud_mounted() && (tud_cdc_get_line_state() & 1));
         if ((opened & 1) != 0 && setup_port_connected()) {
             move_bytes();

@@ -1,8 +1,6 @@
 #!/bin/sh
 
 directory=$(cd "$(dirname "$0")" && pwd)
-# VFAT drives are usually mounted with "showexec": only files named .exe, .com
-# or .bat can be started. This is a Linux program despite its name.
 agent=$directory/rdbg-linux.com
 
 terminals="x-terminal-emulator -e
@@ -34,7 +32,6 @@ xterm -e"
 open_terminal() {
     while read -r terminal; do
         if command -v "${terminal%% *}" >/dev/null; then
-            # The options in $terminal are separate words.
             exec $terminal sh "$directory/rdbg.sh" --in-terminal "$@" </dev/null
         fi
     done <<END
@@ -51,7 +48,6 @@ as_root() {
     fi
     for tool in pkexec sudo doas run0; do
         path=$(command -v $tool) || continue
-        # Some systems have a pkexec that cannot work. run0 needs no such right.
         if [ -u "$path" ] || [ $tool = run0 ]; then
             $tool "$@"
             return
@@ -103,8 +99,6 @@ run_agent() {
     "$agent" --serial
 }
 
-# A function is read completely before it runs, so the script does not need the
-# drive any more when the dongle is unplugged.
 main() {
     case $1 in
     --in-terminal | --here) mode=$1 ;;

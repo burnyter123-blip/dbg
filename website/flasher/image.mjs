@@ -1,4 +1,3 @@
-
 const IMAGE_MAGIC = 0xe9
 const HEADER_LENGTH = 24
 const HASH_LENGTH = 32
@@ -16,12 +15,10 @@ function hashOffset(image) {
     if (offset + 8 > image.length) return -1
     offset += 8 + view.getUint32(offset + 4, true)
   }
-  // One byte of checksum closes the last block of 16.
   offset = (Math.floor(offset / 16) + 1) * 16
   return offset + HASH_LENGTH <= image.length ? offset : -1
 }
 
-// esptool-js 0.8.0 can set the flash size too but leaves an outdated SHA-256, so it is told to keep the image.
 export async function withFlashSize(bootloader, flashBytes) {
   const [, code] = SIZE_CODES.find(([size]) => flashBytes >= size) ?? []
   if (code === undefined) throw new Error('The flash memory is smaller than 4 MB.')

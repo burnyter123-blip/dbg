@@ -3,7 +3,6 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 dist=$here/../dist/sdcard
-# Beside dist and not in /tmp: the files are renamed into dist, and /tmp is often in memory.
 card=$(mktemp -d "$here/card.XXXXXX")
 trap 'rm -rf "$card"' EXIT
 

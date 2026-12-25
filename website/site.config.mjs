@@ -1,4 +1,3 @@
-// 'forgejo' or 'github'
 const kind = 'forgejo'
 const server = 'https://git.gnm.dev'
 const slug = 'Mathias/dbg-device'

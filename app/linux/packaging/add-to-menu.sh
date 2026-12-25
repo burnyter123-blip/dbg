@@ -1,8 +1,4 @@
 #!/bin/sh
-# Adds the app to the menu of the desktop, with its icon, for the current user.
-#
-#   add-to-menu.sh             add it; run it again after moving the app
-#   add-to-menu.sh --remove    remove it
 set -eu
 
 id=dev.gnm.rdbg_app
@@ -29,6 +25,5 @@ Terminal=false
 Categories=System;RemoteAccess;
 StartupWMClass=$id
 ENTRY
-# Some desktops only look at the icons again when the directory changes.
 touch "$data/icons/hicolor"
 echo "Added rdbg to the menu"

@@ -229,7 +229,6 @@ class KeyCapture extends StatelessWidget {
       win: keyboard.isMetaPressed,
     );
     if (input != null) sender.send(input);
-    // The back and volume buttons of a phone belong to the phone.
     return input == null && context.isPhone
         ? KeyEventResult.ignored
         : KeyEventResult.handled;

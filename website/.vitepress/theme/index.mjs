@@ -23,7 +23,6 @@ export default {
     app.component('Source', Source)
     app.component('SystemList', SystemList)
     app.component('WiringDrawing', WiringDrawing)
-    // Only loaded in the browser: Web Serial and esptool-js do not exist while the site is built.
     app.component('FlashTool', defineAsyncComponent(() => import('./components/FlashTool.vue')))
   },
 }

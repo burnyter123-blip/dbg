@@ -41,11 +41,9 @@ class Documents(private val context: Context) {
 
     private fun inBackground(result: MethodChannel.Result, work: () -> Any?) = worker.execute {
         try {
-            // Flutter cannot carry a Unit.
             val value = work().takeIf { it != Unit }
             main.post { result.success(value) }
         } catch (problem: Exception) {
-            // Any app can provide documents, and throw what it likes.
             main.post { result.error("file", problem.message, null) }
         }
     }
@@ -74,7 +72,6 @@ class Documents(private val context: Context) {
     private fun pickDestination(name: String, result: MethodChannel.Result) {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            // Another type would make Android add an ending to the name.
             .setType("application/octet-stream")
             .putExtra(Intent.EXTRA_TITLE, name)
         Host.open(intent) { answer ->
@@ -85,7 +82,6 @@ class Documents(private val context: Context) {
         }
     }
 
-    /** The name comes from another app or from the client and must not leave the folder. */
     private fun safeName(name: String): String {
         val safe = name.map { if (it == '/' || it.isISOControl()) '_' else it }.joinToString("")
         return if (safe.isBlank() || safe == "." || safe == "..") "file" else safe
@@ -118,7 +114,6 @@ class Documents(private val context: Context) {
         try {
             DocumentsContract.deleteDocument(context.contentResolver, uri)
         } catch (_: UnsupportedOperationException) {
-            // The empty document stays: this storage cannot delete.
         }
     }
 

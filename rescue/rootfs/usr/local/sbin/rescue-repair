@@ -48,7 +48,6 @@ find_systems() {
         print "note\t" name " is " ($6 == "locked" ? "locked" : "part of LVM or a RAID") ", so it was not looked into."}'
 }
 
-# A name such as /dev/sda1 can mean another device tomorrow, so it does not count.
 device_of() {
     case $1 in
         UUID=*) field=UUID ;;
@@ -217,8 +216,6 @@ install_suse() {
     if [ "$firmware" = bios ]; then inside grub2-install --target=i386-pc "$disk"; else inside update-bootloader --reinit; fi
 }
 
-# The signed files of Fedora come from its packages; grub2-install would put unsigned ones in
-# their place.
 fedora_files_are_good() {
     changed=$(chroot $place rpm -V shim-x64 grub2-efi-x64 2>&1) || true
     printf '%s\n' "$changed" >>$log
@@ -258,7 +255,6 @@ write_menu() {
         arch) inside grub-mkconfig -o $config ;;
         *) inside grub2-mkconfig -o $config ;;
     esac || return
-    # Without SELinux here, new files miss the labels that Fedora wants.
     labels=/etc/selinux/targeted/contexts/files/file_contexts
     [ ! -e "$place$labels" ] || [ ! -x $place/usr/sbin/setfiles ] || inside setfiles -F $labels /boot
     grep -q -E 'menuentry|blscfg' "$place$config"
@@ -271,7 +267,6 @@ run() {
     rm -f "/run/rescue/${device##*/}.kept"
     close_volume "$device"
     trap 'umount -R $place 2>/dev/null; sync' EXIT
-    # Half a repair is worse than waiting for its end.
     trap '' TERM INT HUP PIPE
     findmnt -n "$device" >/dev/null && refuse "This volume is in use. Unmount it first."
     step "Opening $name"

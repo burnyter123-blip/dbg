@@ -1,5 +1,3 @@
-// The firmware refuses the same things: keep this in step with firmware/components/core/board.c.
-
 export const PARTITION_SIZE = 4096
 const JSON_MAX = 2048
 export const NAME_MAX = 40

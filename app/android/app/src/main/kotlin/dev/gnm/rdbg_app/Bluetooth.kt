@@ -33,7 +33,7 @@ object DeviceUuid {
 
 private const val NAME_PREFIX = "rdbg-"
 
-@SuppressLint("MissingPermission") // Checked by ready().
+@SuppressLint("MissingPermission")
 class Bluetooth(private val context: Context, private val channel: MethodChannel) : MethodChannel.MethodCallHandler {
     private class Seen(val device: BluetoothDevice, val name: String?, val signal: Int, val time: Long)
 
@@ -163,14 +163,12 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
         "paired" to (device.bondState == BluetoothDevice.BOND_BONDED),
     )
 
-    /** The scanned one knows its address type, which the address alone does not tell. */
     private fun device(address: String): BluetoothDevice =
         seen[address]?.device
             ?: adapter!!.bondedDevices.orEmpty().firstOrNull { it.address == address }
             ?: adapter!!.getRemoteDevice(address)
 
     private fun connect(id: Int, address: String, result: MethodChannel.Result) {
-        // Scanning takes radio time from the connection.
         stopScan()
         link?.end("Another connection was opened.")
         val opened = GattLink(context, device(address), id, object : GattLink.Listener {
@@ -194,7 +192,6 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
 
     private fun forget(address: String, result: MethodChannel.Result) {
         val removed = try {
-            // Not part of the public API, but there is no other way in an app.
             BluetoothDevice::class.java.getMethod("removeBond").invoke(device(address)) as Boolean
         } catch (_: ReflectiveOperationException) {
             false
@@ -218,10 +215,6 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
     }
 }
 
-/**
- * Bluetooth's broadcasts do not count as coming from the system, so the receiver
- * must be exported. Only the system may send these actions.
- */
 fun Context.registerForBluetooth(receiver: BroadcastReceiver, action: String) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_EXPORTED)

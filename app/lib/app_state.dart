@@ -142,7 +142,6 @@ class AppState extends ChangeNotifier {
     await actions.load(Directory('${data.path}/actions'));
   }
 
-  /// External clients come after the setting that limits them.
   Future<void> _startBackend() async {
     try {
       final json = await backend.call('catalog') as Map<String, Object?>;
@@ -180,8 +179,6 @@ class AppState extends ChangeNotifier {
     isPhone: platform.isPhone,
   );
 
-  /// The assistant must not read or write the app's own files, which are the
-  /// only ones a path can name on a phone.
   Conversation _createConversation() => Conversation(
     backend,
     withoutTools: {
@@ -192,7 +189,6 @@ class AppState extends ChangeNotifier {
     onChanged: _saveChat,
   );
 
-  /// A chat keeps the tools it began with, but access ends at once.
   bool _mayUse(String tool) =>
       settings.screenAccess || !_screenTools.contains(tool);
 
@@ -268,8 +264,6 @@ class AppState extends ChangeNotifier {
   bool mcpRunning = false;
   String? mcpProblem;
 
-  /// When the app connects, the device makes a waiting agent reopen the port,
-  /// so a short absence of the agent still counts as connecting.
   bool get agentIsConnecting =>
       agent == null &&
       ((status?.agentConnected ?? false) || _agentAbsence != null);
@@ -292,7 +286,6 @@ class AppState extends ChangeNotifier {
     (entry) => entry.state == ActivityState.running && !entry.isWatching,
   );
 
-  /// The simulated PC is this computer, which must not be switched off.
   Future<void> leaveRescue({required bool restart}) async {
     if (isSimulated) {
       throw const BackendException('The simulated PC cannot do this.');

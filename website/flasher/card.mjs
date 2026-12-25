@@ -1,4 +1,3 @@
-
 const CARD_PORT = { usbVendorId: 0x303a, usbProductId: 0x4012 }
 
 export const RESCUE = 'images/rescue.img'
@@ -45,7 +44,6 @@ export async function chooseCardPort() {
 export async function openCard(port) {
   try {
     await port.open({ baudRate: 115200, bufferSize: BUFFER })
-    // The device takes this as the beginning of a conversation.
     await port.setSignals({ dataTerminalReady: true })
   } catch (error) {
     throw new CardError(
@@ -151,7 +149,6 @@ export async function openCard(port) {
         if (message.event === 'failed') throw failed(message.error)
         if (message.event === 'written') isWritten = true
       }
-      // May already come while the last piece is on its way.
       let isWritten = false
       let sent = 0
       for await (const chunk of content) {
@@ -185,7 +182,6 @@ async function* download(base, { file, size, sha256 }, fetchFile) {
   const changed = () => new CardError('A file is missing on the website', `${file} could not be loaded. The website may have changed: reload this page and try again.`)
   const response = await fetchFile(`${base}firmware/${file}?${sha256.slice(0, 12)}`).catch(() => null)
   if (!response?.ok) throw changed()
-  // Before the device waits for a file that will never come.
   yield null
   const reader = response.body.getReader()
   try {

@@ -8,7 +8,6 @@ dist=$firmware/../dist/firmware
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 
-# Not with the developer's sdkconfig, which may differ from the defaults.
 idf.py -C "$firmware" -B "$build" -D SDKCONFIG="$build/sdkconfig" build
 
 mkdir -p "$dist"

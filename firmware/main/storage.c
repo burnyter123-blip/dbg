@@ -95,7 +95,6 @@ void storage_init(const board_sd_t *sd)
         card = NULL;
         return;
     }
-    /* The most that f_getlabel() writes. */
     char label[34] = "";
     label_wrong = !read_label(label) || strcmp(label, STORAGE_VOLUME_LABEL) != 0;
     strcpy(image_name, "agent");
@@ -155,7 +154,6 @@ static void show(const char *name, int file, uint32_t blocks)
     block_count = blocks;
     ahead.ready = false;
     ahead.blocks = 0;
-    /* Readers without the lock may see a name that is being replaced, never one without end. */
     memset(image_name, 0, sizeof(image_name));
     strcpy(image_name, name);
     medium_replace(&medium, blocks > 0);

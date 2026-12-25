@@ -22,7 +22,6 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
   gtk_window_set_title(window, "rdbg");
-  // For X11. Wayland desktops take it from the entry in the app menu.
   g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
   if (program != nullptr) {
     g_autofree gchar* directory = g_path_get_dirname(program);
@@ -38,14 +37,12 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // The app draws round corners.
   gdk_rgba_parse(&background_color, "#00000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   window_frame_attach(window, view);
 
-  // The view must be realized before it can render its first frame.
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
@@ -90,7 +87,6 @@ static void my_application_class_init(MyApplicationClass* klass) {
 static void my_application_init(MyApplication* self) {}
 
 MyApplication* my_application_new() {
-  // Desktops find the .desktop file by this name.
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
