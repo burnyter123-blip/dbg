@@ -26,12 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
-      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124
       - name: Build the firmware
-        run: |
-          docker buildx build -f release/Dockerfile --target firmware --output dist/firmware \
-            --cache-from type=gha,scope=firmware --cache-to type=gha,mode=max,scope=firmware .
+        run: docker build -f release/Dockerfile --target firmware --output dist/firmware .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: firmware
@@ -53,10 +49,12 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          keep=()
-          if [ "$GROUP" = windows ]; then keep=(--cache-to type=gha,mode=max,scope=agents); fi
+          if [ "$GROUP" = windows ]; then
+            docker buildx build -f release/Dockerfile --target agents-tools \
+              --cache-from type=gha,scope=agents-tools --cache-to type=gha,mode=max,scope=agents-tools .
+          fi
           docker buildx build -f release/Dockerfile --target agents --build-arg "AGENTS=$GROUP" \
-            --output dist/agents --cache-from type=gha,scope=agents "${keep[@]}" .
+            --output dist/agents --cache-from type=gha,scope=agents-tools .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: agents-${{ matrix.group }}
@@ -109,7 +107,8 @@ jobs:
           set -euo pipefail
           options=()
           if [ "$SYSTEM" = android ]; then
-            options=(--cache-to type=gha,mode=max,scope=apps)
+            docker buildx build -f release/Dockerfile --target apps-tools \
+              --cache-from type=gha,scope=apps-tools --cache-to type=gha,mode=max,scope=apps-tools .
             if [ -n "$KEYSTORE" ]; then
               keys=$(mktemp -d)
               printf '%s\n' "$KEY" > "$keys/key.properties"
@@ -120,7 +119,7 @@ jobs:
             fi
           fi
           docker buildx build -f release/Dockerfile --target apps --build-arg "APPS=$SYSTEM" \
-            --output dist/apps --cache-from type=gha,scope=apps "${options[@]}" .
+            --output dist/apps --cache-from type=gha,scope=apps-tools "${options[@]}" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: apps-${{ matrix.system }}

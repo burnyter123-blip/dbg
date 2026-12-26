@@ -1,6 +1,6 @@
 ARG FLUTTER=3.44.6
 
-FROM rust:1.99.0-trixie AS build-agents
+FROM rust:1.99.0-trixie AS agents-tools
 RUN apt-get update \
     && apt-get install -y --no-install-recommends mingw-w64 musl-tools python3-pip llvm-19 clang-19 \
     && ln -s /usr/lib/llvm-19/bin/llvm-windres /usr/local/bin/aarch64-w64-mingw32-windres \
@@ -10,6 +10,8 @@ RUN apt-get update \
     && rustup target add x86_64-pc-windows-gnu i686-pc-windows-gnu aarch64-pc-windows-gnullvm \
         x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf \
         i686-unknown-linux-musl aarch64-unknown-linux-gnu
+
+FROM agents-tools AS build-agents
 COPY Cargo.toml Cargo.lock /src/
 COPY crates/ /src/crates/
 COPY release/agents.sh /src/release/
@@ -36,7 +38,7 @@ RUN /src/sdcard/package.sh
 FROM scratch AS card
 COPY --from=build-card /src/dist/sdcard/ /
 
-FROM ghcr.io/cirruslabs/android-sdk:36 AS build-apps
+FROM ghcr.io/cirruslabs/android-sdk:36 AS apps-tools
 ARG FLUTTER
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev git curl unzip xz-utils \
@@ -45,6 +47,8 @@ COPY --from=rust:1.99.0-trixie /usr/local/cargo /usr/local/cargo
 COPY --from=rust:1.99.0-trixie /usr/local/rustup /usr/local/rustup
 ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/opt/flutter/bin:/usr/local/cargo/bin:$PATH
 RUN rustup target add aarch64-linux-android x86_64-linux-android && flutter precache --android --linux
+
+FROM apps-tools AS build-apps
 COPY Cargo.toml Cargo.lock /src/
 COPY crates/ /src/crates/
 COPY flasher/ /src/flasher/
