@@ -17,6 +17,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
 #include <sys/stat.h>
@@ -60,14 +61,13 @@ static shown_t shown = SHOWN_NONE;
 static char image_name[IMAGE_NAME_SIZE] = "none";
 static struct {
     char file[IMAGE_NAME_SIZE];
-    FIL part;
+    FIL *part;
     bool is_open;
     unsigned open_part;
     unsigned parts;
     uint32_t part_bytes;
     DWORD cluster_map[CLUSTER_MAP_SIZE];
 } image;
-static FIL probe;
 static bool is_disc;
 static uint32_t block_size = STORAGE_BLOCK_SIZE;
 static uint32_t block_count;
@@ -119,9 +119,11 @@ static bool recall_boot_image(char name[IMAGE_NAME_SIZE], image_as_t *as)
 static void close_files(void)
 {
     if (image.is_open) {
-        f_close(&image.part);
+        f_close(image.part);
         image.is_open = false;
     }
+    free(image.part);
+    image.part = NULL;
     if (drive_file != NO_FILE) {
         close(drive_file);
         drive_file = NO_FILE;
@@ -235,12 +237,15 @@ static bool read_first_sector(const char *file, uint8_t sector[IMAGE_SECTOR_SIZE
 {
     char path[IMAGE_PATH_SIZE];
     part_path(path, file, 0);
-    if (f_open(&probe, path, FA_READ) != FR_OK) {
+    FIL *probe = malloc(sizeof(*probe));
+    if (probe == NULL || f_open(probe, path, FA_READ) != FR_OK) {
+        free(probe);
         return false;
     }
     UINT count = 0;
-    FRESULT result = f_read(&probe, sector, IMAGE_SECTOR_SIZE, &count);
-    f_close(&probe);
+    FRESULT result = f_read(probe, sector, IMAGE_SECTOR_SIZE, &count);
+    f_close(probe);
+    free(probe);
     return result == FR_OK && count == IMAGE_SECTOR_SIZE;
 }
 
@@ -250,18 +255,18 @@ static bool open_part(unsigned part)
         return true;
     }
     if (image.is_open) {
-        f_close(&image.part);
+        f_close(image.part);
         image.is_open = false;
     }
     char path[IMAGE_PATH_SIZE];
     part_path(path, image.file, part);
-    if (f_open(&image.part, path, FA_READ) != FR_OK) {
+    if (image.part == NULL || f_open(image.part, path, FA_READ) != FR_OK) {
         return false;
     }
     image.cluster_map[0] = CLUSTER_MAP_SIZE;
-    image.part.cltbl = image.cluster_map;
-    if (f_lseek(&image.part, CREATE_LINKMAP) != FR_OK) {
-        image.part.cltbl = NULL;
+    image.part->cltbl = image.cluster_map;
+    if (f_lseek(image.part, CREATE_LINKMAP) != FR_OK) {
+        image.part->cltbl = NULL;
     }
     image.is_open = true;
     image.open_part = part;
@@ -275,8 +280,8 @@ static bool read_image(uint64_t offset, uint8_t *buffer, size_t length)
         uint32_t within = (uint32_t)(offset % image.part_bytes);
         size_t chunk = MIN(length, image.part_bytes - within);
         UINT count = 0;
-        if (part >= image.parts || !open_part(part) || f_lseek(&image.part, within) != FR_OK ||
-            f_read(&image.part, buffer, chunk, &count) != FR_OK || count != chunk) {
+        if (part >= image.parts || !open_part(part) || f_lseek(image.part, within) != FR_OK ||
+            f_read(image.part, buffer, chunk, &count) != FR_OK || count != chunk) {
             return false;
         }
         offset += chunk;
@@ -305,6 +310,11 @@ static const char *show_boot_image(const char *name, image_as_t as)
         return problem;
     }
     close_files();
+    image.part = malloc(sizeof(*image.part));
+    if (image.part == NULL) {
+        show(SHOWN_NONE, "none", 0);
+        return "the dongle has too little memory left for an image";
+    }
     strcpy(image.file, file);
     image.parts = parts;
     image.part_bytes = part_bytes;
