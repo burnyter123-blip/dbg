@@ -1,0 +1,4 @@
+#include "ephemeral/Flutter-Generated.xcconfig"
+OTHER_LDFLAGS = $(inherited) -force_load $(SRCROOT)/../build/macos-core/librdbg_app_core.a -Wl,-export_dynamic
+STRIP_STYLE = non-global
+ARCHS = arm64

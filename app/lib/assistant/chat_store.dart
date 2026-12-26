@@ -65,7 +65,7 @@ class ChatStore extends ChangeNotifier {
   Future<void> load(Directory directory) async {
     try {
       await directory.create(recursive: true);
-      if (Platform.isLinux) {
+      if (Platform.isLinux || Platform.isMacOS) {
         await Process.run('chmod', ['700', directory.path]);
       }
       await for (final file in directory.list()) {

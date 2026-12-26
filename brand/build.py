@@ -173,7 +173,9 @@ def app_icons():
     write(icons / f"scalable/apps/{APPLICATION}.svg", icon())
     sizes = {16: 74, 24: 72, 32: 68, 48: 64, 64: 60, 128: 58, 256: 58}
     apple = ROOT / "app/ios/Runner/Assets.xcassets/AppIcon.appiconset/icon.png"
+    mac = ROOT / "app/macos/Runner/Assets.xcassets/AppIcon.appiconset"
     return [(apple, 1024, 1024, picture(icon(radius=0), 1024))] + [
+        (mac / f"app_icon_{size}.png", size, size, picture(icon(), size)) for size in (16, 32, 64, 128, 256, 512, 1024)] + [
         (icons / f"{size}x{size}/apps/{APPLICATION}.png", size, size, picture(icon(width), size))
         for size, width in sizes.items()]
 

@@ -61,6 +61,7 @@ PlatformServices platformServices() => switch (Platform.operatingSystem) {
   'windows' => WindowsServices(),
   'android' => AndroidServices(),
   'ios' => IosServices(),
+  'macos' => MacServices(),
   final other => throw UnsupportedError('No platform services for $other'),
 };
 
@@ -129,6 +130,19 @@ class WindowsServices extends _ComputerServices {
   @override
   Future<void> openUrl(Uri url) async {
     await Process.run('rundll32', ['url.dll,FileProtocolHandler', '$url']);
+  }
+}
+
+class MacServices extends _ComputerServices {
+  @override
+  AppWindow? get window => null;
+
+  @override
+  DeviceTransport createBluetooth() => const WindowsTransport(isApple: true);
+
+  @override
+  Future<void> openUrl(Uri url) async {
+    await Process.run('open', [url.toString()]);
   }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "rdbg-app-core"
-version = "0.3.5"
+version = "0.3.6"
 edition = "2024"
 description = "Core of the controller app: talks to the USB device over a byte link and offers the tools"
 

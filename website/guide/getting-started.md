@@ -40,9 +40,10 @@ The app is part of each <Releases>release</Releases>.
 | `rdbg-android.apk` | Android 8 or newer | Open the file on the phone and allow the installation. |
 | `rdbg-linux-x64.tar.gz` | Linux from 2024 or newer, such as Ubuntu 24.04 or Debian 13, on a 64-bit Intel or AMD processor | Unpack it and start `rdbg_app`. `add-to-menu.sh` puts it into the menu of your desktop. |
 | `rdbg-windows-x64.zip` | Windows 10 or 11, 64-bit | Unpack it and start `rdbg_app.exe`. |
+| `rdbg-macos-arm64.zip` | macOS 12 or newer on a Mac with Apple silicon | Unpack it. It is not signed: open it the first time with a right click and “Open”, or allow it under Privacy & Security in the settings. |
 | `rdbg-ios-unsigned.ipa` | iPhone with iOS 15 or newer | It is not signed. Sign it with your own Apple account, for example with Xcode or a sideloading tool, and install it. |
 
-The apps for Windows and for the iPhone are new. We could build them, but not yet try them on a real device. On the iPhone there is no “Firmware over USB” and no voice input, and a pairing is removed in the Bluetooth settings of the iPhone.
+The apps for Windows, for the Mac and for the iPhone are new. We could build them, but not yet try them with a dongle. On the Mac and the iPhone there is no “Firmware over USB” and no voice input, and a pairing is removed in the Bluetooth settings of the system.
 
 ## Pair
 

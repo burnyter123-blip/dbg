@@ -38,7 +38,7 @@ class WindowsTransport implements DeviceTransport {
         throw PermissionException(
           isApple
               ? 'This app may not use Bluetooth. Allow it in the settings of '
-                    'the iPhone.'
+                    'the system.'
               : 'Windows does not let this app use Bluetooth. Allow it in the '
                     'privacy settings of Windows.',
         );
@@ -140,9 +140,8 @@ class WindowsTransport implements DeviceTransport {
   Future<void> forget(FoundDevice found) {
     if (isApple) {
       throw const LinkException(
-        'An app cannot remove a pairing on the iPhone. Open Settings, '
-        'Bluetooth, tap the i beside the dongle and choose "Forget This '
-        'Device".',
+        'An app cannot remove a pairing here. Remove the dongle in the '
+        'Bluetooth settings of the system.',
       );
     }
     return _guarded(

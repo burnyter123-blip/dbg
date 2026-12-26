@@ -26,7 +26,9 @@ abstract interface class SecretStore {
 }
 
 class SystemSecretStore implements SecretStore {
-  static const _storage = FlutterSecureStorage();
+  static const _storage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
 
   @override
   Future<String?> read(String name) => _storage.read(key: name);
