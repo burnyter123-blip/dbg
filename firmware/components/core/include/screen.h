@@ -128,6 +128,7 @@ void screen_compose(const screen_status_t *status, screen_t *screen);
 led_color_t screen_led(const screen_status_t *status);
 void screen_compose_setup(const setup_status_t *status, const char *firmware, screen_t *screen);
 void screen_compose_splash(const char *firmware, screen_t *screen);
+void screen_compose_card_lock(screen_t *screen);
 led_color_t screen_setup_led(const setup_status_t *status);
 
 typedef struct {

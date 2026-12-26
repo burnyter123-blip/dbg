@@ -47,6 +47,8 @@ struct card {
     uint32_t time;
     uint32_t deadline;
 
+    bool is_greeted;
+    bool is_locked;
     uint8_t kind;
     uint32_t protocol;
     uint64_t bytes;
@@ -171,6 +173,13 @@ static void ask(card_t *c)
     if (length > REQUEST_ROOM) return fail(c, CARD_MISUSED, "The request is too long.");
     c->out[0] = (uint8_t)(length >> 8);
     c->out[1] = (uint8_t)length;
+    if (c->is_greeted) return;
+    static const char GREETING[] = "rdbg-card\n";
+    uint32_t greeting = sizeof(GREETING) - 1;
+    for (uint32_t i = c->out_length; i > 0; i--) c->out[i - 1 + greeting] = c->out[i - 1];
+    for (uint32_t i = 0; i < greeting; i++) c->out[i] = (uint8_t)GREETING[i];
+    c->out_length += greeting;
+    c->is_greeted = true;
 }
 
 static void put_path(card_t *c, const char *path)
@@ -323,6 +332,7 @@ static bool take_info(card_t *c, const char *result, const char *end)
     }
     number_of(member(result, end, "protocol"), end, &protocol);
     c->protocol = (uint32_t)protocol;
+    c->is_locked = is_word(member(result, end, "locked"), end, "true");
     c->kind = same(kind, "ready") ? CARD_READY : same(kind, "unreadable") ? CARD_UNREADABLE : CARD_MISSING;
     text_of(member(result, end, "firmware"), end, c->firmware, sizeof(c->firmware));
     text_of(member(result, end, "board"), end, c->board, sizeof(c->board));
@@ -559,6 +569,7 @@ int card_kind(const card_t *c) { return c->kind; }
 uint64_t card_bytes(const card_t *c) { return c->bytes; }
 uint64_t card_free_bytes(const card_t *c) { return c->free_bytes; }
 uint32_t card_protocol(const card_t *c) { return c->protocol; }
+bool card_is_locked(const card_t *c) { return c->is_locked; }
 const char *card_firmware(const card_t *c) { return c->firmware; }
 const char *card_board(const card_t *c) { return c->board; }
 const char *card_board_problem(const card_t *c) { return c->board_problem; }

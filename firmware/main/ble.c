@@ -2,6 +2,7 @@
 
 #include "net.h"
 #include "button.h"
+#include "card_setup.h"
 #include "clock.h"
 #include "driver/gpio.h"
 #include "esp_check.h"
@@ -139,6 +140,9 @@ static void on_button_poll(struct ble_npl_event *event)
     uint32_t now = now_ms();
     switch (button_update(&button, gpio_get_level(button_pin) == 0, now)) {
     case BUTTON_PRESSED:
+        if (card_setup_button()) {
+            break;
+        }
         button_pressed_at = ble_npl_time_get();
         button_window = ble_npl_time_ms_to_ticks32(PAIRING_WINDOW_MS);
         break;

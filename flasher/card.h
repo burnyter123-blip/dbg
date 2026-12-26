@@ -62,6 +62,7 @@ CARD_API int card_kind(const card_t *card);
 CARD_API uint64_t card_bytes(const card_t *card);
 CARD_API uint64_t card_free_bytes(const card_t *card);
 CARD_API uint32_t card_protocol(const card_t *card);
+CARD_API bool card_is_locked(const card_t *card);
 CARD_API const char *card_firmware(const card_t *card);
 CARD_API const char *card_board(const card_t *card);
 CARD_API const char *card_board_problem(const card_t *card);

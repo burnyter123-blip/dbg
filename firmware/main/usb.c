@@ -17,6 +17,8 @@
 #define REPORT_TIMEOUT_MS 1000
 #define BEFORE_RECONNECT_MS 200
 #define DISCONNECTED_MS 500
+#define CARD_GREETING "rdbg-card\n"
+#define AGENT_AFTER_MS 300
 
 typedef struct __attribute__((packed)) {
     uint8_t buttons;
@@ -85,11 +87,50 @@ void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
         tud_cdc_write_clear();
         tud_cdc_read_flush();
     }
-    if (usb_descriptors_mode() == USB_MODE_CARD_SETUP) {
-        setup_port_set_open(dtr);
-        return;
+}
+
+static void serve_port(void)
+{
+    static const char GREETING[] = CARD_GREETING;
+    static struct {
+        bool is_open, is_card, is_agent;
+        size_t matched;
+        TickType_t opened_at;
+    } port;
+    bool is_open = port_open();
+    if (is_open != port.is_open) {
+        if (port.is_card) {
+            setup_port_set_open(false);
+        }
+        memset(&port, 0, sizeof(port));
+        port.is_open = is_open;
+        port.opened_at = xTaskGetTickCount();
     }
-    bridge_set_dtr(dtr, endpoint_busy());
+    uint8_t byte;
+    while (is_open && !port.is_card && !port.is_agent && tud_cdc_peek(&byte)) {
+        if (byte != (uint8_t)GREETING[port.matched]) {
+            port.is_agent = true;
+            bridge_set_dtr(true, endpoint_busy());
+            bridge_agent_write((const uint8_t *)GREETING, port.matched);
+        } else {
+            tud_cdc_read(&byte, 1);
+            port.is_card = ++port.matched == sizeof(GREETING) - 1;
+            if (port.is_card) {
+                setup_port_set_open(true);
+            }
+        }
+    }
+    if (is_open && !port.is_card && !port.is_agent && port.matched == 0 &&
+        xTaskGetTickCount() - port.opened_at >= pdMS_TO_TICKS(AGENT_AFTER_MS)) {
+        port.is_agent = true;
+    }
+    bridge_set_dtr(is_open && port.is_agent, endpoint_busy());
+    if (port.is_card) {
+        setup_port_move();
+    } else if (port.is_agent) {
+        move_agent_to_app();
+        move_app_to_agent();
+    }
 }
 
 static usb_mode_t wanted_mode(void)
@@ -149,9 +190,7 @@ static void usb_task(void *argument)
     usb_start_controller();
     while (true) {
         tud_task_ext(TASK_PERIOD_MS, false);
-        bridge_set_dtr(port_open(), endpoint_busy());
-        move_agent_to_app();
-        move_app_to_agent();
+        serve_port();
         usb_net_poll();
         if (mode_changed) {
             reconnect();

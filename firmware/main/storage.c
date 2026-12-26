@@ -3,6 +3,7 @@
 #include "card.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -36,6 +37,8 @@ typedef enum {
 } shown_t;
 
 static sdmmc_card_t *card;
+static const board_sd_t *slot;
+static bool held;
 
 #define AHEAD_BLOCKS (CFG_TUD_MSC_EP_BUFSIZE / STORAGE_BLOCK_SIZE)
 static struct {
@@ -210,6 +213,7 @@ void storage_init(const board_sd_t *sd)
     static StaticTask_t tcb;
     static StackType_t stack[3072];
     ahead_task = xTaskCreateStaticPinnedToCore(read_ahead, "card", sizeof(stack), NULL, 6, stack, &tcb, 0);
+    slot = sd;
     if (sd->type == SD_NONE) {
         return;
     }
@@ -228,6 +232,57 @@ void storage_init(const board_sd_t *sd)
         }
     }
     medium_reconnected(&medium);
+}
+
+bool storage_hold(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    bool free_to_hold = shown != SHOWN_BOOT;
+    if (free_to_hold) {
+        close_files();
+        show(SHOWN_NONE, "none", NO_FILE, 0);
+        held = true;
+    }
+    xSemaphoreGive(lock);
+    return free_to_hold;
+}
+
+void storage_release(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    held = false;
+    show_agents();
+    xSemaphoreGive(lock);
+}
+
+void storage_unmount(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    close_files();
+    if (card != NULL) {
+        esp_vfs_fat_sdcard_unmount(STORAGE_ROOT, card);
+        card = NULL;
+    }
+    xSemaphoreGive(lock);
+}
+
+bool storage_mount(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    if (card == NULL && slot != NULL && slot->type != SD_NONE && card_mount(slot, STORAGE_ROOT, &card) != ESP_OK) {
+        card = NULL;
+    }
+    bool mounted = card != NULL;
+    if (mounted && !held && shown == SHOWN_NONE) {
+        show_agents();
+    }
+    xSemaphoreGive(lock);
+    return mounted;
+}
+
+uint64_t storage_card_bytes(void)
+{
+    return card != NULL ? (uint64_t)card->csd.capacity * STORAGE_BLOCK_SIZE : 0;
 }
 
 bool storage_present(void)

@@ -163,7 +163,8 @@ static void get_info(setup_t *setup, long id)
     json_write_string(&writer, setup->firmware);
     json_write(&writer, ",\"board\":");
     json_write_string(&writer, setup->board);
-    json_write(&writer, ",\"card\":\"%s\",\"size\":%" PRIu64 ",\"free\":%" PRIu64, CARDS[info.card], info.size, info.free);
+    json_write(&writer, ",\"card\":\"%s\",\"size\":%" PRIu64 ",\"free\":%" PRIu64 ",\"locked\":%s", CARDS[info.card],
+               info.size, info.free, setup->operations.locked() ? "true" : "false");
     if (setup->board_problem[0] != '\0') {
         json_write(&writer, ",\"board_problem\":");
         json_write_string(&writer, setup->board_problem);
@@ -376,6 +377,13 @@ static bool handle(setup_t *setup, size_t length)
         error = "method must be a string";
     } else if (strcmp(method, "info") == 0) {
         get_info(setup, id);
+    } else if (strcmp(method, "finish") == 0) {
+        setup->status.step = SETUP_DONE;
+        send_done(setup, id);
+        return true;
+    } else if ((error = setup->operations.gate()) != NULL) {
+        send_error(setup, id, error);
+        return false;
     } else if (strcmp(method, "format") == 0) {
         error = format(setup, id);
     } else if (strcmp(method, "hash") == 0) {
@@ -386,10 +394,6 @@ static bool handle(setup_t *setup, size_t length)
         error = list(setup, params, id);
     } else if (strcmp(method, "remove") == 0) {
         error = remove_entry(setup, params, id);
-    } else if (strcmp(method, "finish") == 0) {
-        setup->status.step = SETUP_DONE;
-        send_done(setup, id);
-        return true;
     } else {
         error = "unknown method";
     }

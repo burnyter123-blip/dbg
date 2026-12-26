@@ -16,6 +16,11 @@ const char *storage_image(void);
 bool storage_boot_mode(void);
 const char *storage_set_image(const char *name);
 void storage_eject(void);
+bool storage_hold(void);
+void storage_release(void);
+void storage_unmount(void);
+bool storage_mount(void);
+uint64_t storage_card_bytes(void);
 void storage_reconnected(void);
 void storage_host_configured(void);
 

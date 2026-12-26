@@ -77,8 +77,7 @@ void app_main(void)
     static board_t board;
     read_board(&board, partition);
     if (card_requested) {
-        card_setup_start(&board);
-        return;
+        card_setup_allow();
     }
     device_set_board(&board);
     start_nvs();
@@ -88,6 +87,7 @@ void app_main(void)
     layout_init(storage_present() ? STORAGE_ROOT : NULL);
     display_start(&board.display, &board.led, display_device_status);
     bridge_start();
+    card_setup_start(&board);
     usb_start();
     ble_start(board.button);
 }

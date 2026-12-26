@@ -203,4 +203,9 @@ class CardNative {
         Pointer<Utf8> Function(Pointer<Void>),
         Pointer<Utf8> Function(Pointer<Void>)
       >('rdbg_card_file_hash');
+
+  late final isLocked = library
+      .lookupFunction<Bool Function(Pointer<Void>), bool Function(Pointer<Void>)>(
+        'rdbg_card_is_locked',
+      );
 }

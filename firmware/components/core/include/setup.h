@@ -45,6 +45,8 @@ typedef struct {
     void (*discard)(void);
     const char *(*list)(const char *path, uint32_t from, setup_entry_t *entries, size_t capacity, size_t *count, bool *more);
     const char *(*remove)(const char *path);
+    bool (*locked)(void);
+    const char *(*gate)(void);
     void (*hash_start)(void);
     void (*hash_update)(const uint8_t *data, size_t length);
     void (*hash_finish)(uint8_t hash[SETUP_HASH_SIZE]);

@@ -5,10 +5,8 @@
 #include "device.h"
 #include "diskio_impl.h"
 #include "diskio_sdmmc.h"
-#include "display.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_system.h"
 #include "ff.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -17,6 +15,7 @@
 #include "setup_port.h"
 #include "storage.h"
 #include <assert.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,23 +28,21 @@
 #define SMALLEST_CARD_SECTORS (64 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define ALIGNMENT_SECTORS (4 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define TASK_STACK 8192
-#define BEFORE_RESTART_MS 1000
+#define BEFORE_RETRY_MS 100
 
 static const char *TAG = "card setup";
 
 typedef struct {
     setup_t setup;
     const board_sd_t *sd;
-    sdmmc_card_t card;
-    bool card_open;
-    bool mounted;
-    FATFS fs;
     FIL file;
     bool file_open;
     mbedtls_sha256_context sha;
 } state_t;
 
 static state_t *state;
+static _Atomic bool allowed, asked, serving;
+static bool holding;
 
 static const char *describe(FRESULT result)
 {
@@ -71,55 +68,9 @@ static const char *on_card(const char *path)
     return full;
 }
 
-static void unmount(void)
+static bool mounted(void)
 {
-    f_mount(NULL, DRIVE, 0);
-    state->mounted = false;
-}
-
-static FRESULT mount(void)
-{
-    FRESULT result = f_mount(&state->fs, DRIVE, 1);
-    if (result == FR_OK && state->fs.fs_type != FS_FAT32) {
-        result = FR_NO_FILESYSTEM;
-    }
-    state->mounted = result == FR_OK;
-    if (!state->mounted) {
-        unmount();
-    }
-    return result;
-}
-
-static void close_card(void)
-{
-    if (state->card_open) {
-        unmount();
-        ff_diskio_unregister(DRIVE_NUMBER);
-        card_close(&state->card);
-        state->card_open = false;
-    }
-}
-
-static void look_for_card(void)
-{
-    if (state->sd->type == SD_NONE) {
-        return;
-    }
-    if (state->card_open && sdmmc_get_status(&state->card) != ESP_OK) {
-        close_card();
-    }
-    if (!state->card_open) {
-        esp_err_t error = card_open(state->sd, &state->card);
-        if (error != ESP_OK) {
-            ESP_LOGW(TAG, "no SD card: %s", esp_err_to_name(error));
-            return;
-        }
-        ff_diskio_register_sdmmc(DRIVE_NUMBER, &state->card);
-        state->card_open = true;
-    }
-    if (!state->mounted && mount() == FR_OK) {
-        f_unlink(TEMPORARY);
-    }
+    return storage_present() || storage_mount();
 }
 
 static FRESULT read_free(uint64_t *bytes)
@@ -133,39 +84,63 @@ static FRESULT read_free(uint64_t *bytes)
 
 static void get_card(setup_card_info_t *info)
 {
-    look_for_card();
-    if (!state->card_open) {
+    if (mounted()) {
+        info->size = storage_card_bytes();
+        info->card = read_free(&info->free) == FR_OK ? SETUP_CARD_READY : SETUP_CARD_UNREADABLE;
         return;
     }
-    info->size = (uint64_t)state->card.csd.capacity * STORAGE_BLOCK_SIZE;
-    info->card = state->mounted && read_free(&info->free) == FR_OK ? SETUP_CARD_READY : SETUP_CARD_UNREADABLE;
+    sdmmc_card_t *card = malloc(sizeof(*card));
+    assert(card != NULL);
+    if (state->sd->type != SD_NONE && card_open(state->sd, card) == ESP_OK) {
+        info->size = (uint64_t)card->csd.capacity * STORAGE_BLOCK_SIZE;
+        info->card = SETUP_CARD_UNREADABLE;
+        card_close(card);
+    }
+    free(card);
 }
 
-static const char *format(void)
+static const char *format_raw(sdmmc_card_t *card, FATFS *fs)
 {
-    look_for_card();
-    if (!state->card_open) {
-        return "There is no SD card";
-    }
-    if (state->card.csd.capacity < SMALLEST_CARD_SECTORS) {
+    if (card->csd.capacity < SMALLEST_CARD_SECTORS) {
         return "The SD card is too small for FAT32. It needs at least 64 MB";
     }
-    unmount();
+    ff_diskio_register_sdmmc(DRIVE_NUMBER, card);
     const MKFS_PARM options = {.fmt = FM_FAT32, .n_fat = 2, .align = ALIGNMENT_SECTORS};
     FRESULT result = f_mkfs(DRIVE, &options, state->setup.buffer, state->setup.buffer_size);
     if (result == FR_OK) {
-        result = mount();
+        result = f_mount(fs, DRIVE, 1);
     }
     if (result == FR_OK) {
         result = f_setlabel(DRIVE STORAGE_VOLUME_LABEL);
     }
+    f_mount(NULL, DRIVE, 0);
+    ff_diskio_unregister(DRIVE_NUMBER);
     return describe(result);
+}
+
+static const char *format(void)
+{
+    sdmmc_card_t *card = malloc(sizeof(*card));
+    FATFS *fs = malloc(sizeof(*fs));
+    assert(card != NULL && fs != NULL);
+    storage_unmount();
+    const char *error = "There is no SD card";
+    if (state->sd->type != SD_NONE && card_open(state->sd, card) == ESP_OK) {
+        error = format_raw(card, fs);
+        card_close(card);
+    }
+    free(fs);
+    free(card);
+    if (error == NULL && !storage_mount()) {
+        error = "The SD card cannot be read after formatting";
+    }
+    return error;
 }
 
 static const char *open_file(const char *path, bool *found, uint32_t *size)
 {
     *found = false;
-    if (!state->mounted) {
+    if (!mounted()) {
         return describe(FR_NO_FILESYSTEM);
     }
     FRESULT result = f_open(&state->file, on_card(path), FA_READ);
@@ -197,7 +172,7 @@ static const char *close_file(void)
 static void discard_file(void)
 {
     close_file();
-    if (state->mounted) {
+    if (storage_present()) {
         f_unlink(TEMPORARY);
     }
 }
@@ -217,7 +192,7 @@ static FRESULT make_directories(const char *path)
 
 static const char *create_file(const char *path, uint32_t size)
 {
-    if (!state->mounted) {
+    if (!mounted()) {
         return describe(FR_NO_FILESYSTEM);
     }
     FRESULT result = make_directories(path);
@@ -228,14 +203,16 @@ static const char *create_file(const char *path, uint32_t size)
     if (is_directory) {
         return "There is a directory of that name on the SD card";
     }
-    uint64_t available = 0;
+    DWORD clusters = 0;
+    FATFS *fs = NULL;
     if (result == FR_OK) {
-        result = read_free(&available);
+        result = f_getfree(DRIVE, &clusters, &fs);
     }
     if (result != FR_OK) {
         return describe(result);
     }
-    uint32_t cluster = state->fs.csize * STORAGE_BLOCK_SIZE;
+    uint32_t cluster = fs->csize * STORAGE_BLOCK_SIZE;
+    uint64_t available = (uint64_t)clusters * cluster;
     if (((uint64_t)size + cluster - 1) / cluster * cluster > available) {
         return "There is not enough space on the SD card";
     }
@@ -277,7 +254,7 @@ static const char *commit_file(const char *path)
 static const char *list_directory(const char *path, uint32_t from, setup_entry_t *entries, size_t capacity, size_t *count,
                                   bool *more)
 {
-    if (!state->mounted) {
+    if (!mounted()) {
         return describe(FR_NO_FILESYSTEM);
     }
     FF_DIR directory;
@@ -313,7 +290,7 @@ static const char *list_directory(const char *path, uint32_t from, setup_entry_t
 
 static const char *remove_entry(const char *path)
 {
-    if (!state->mounted) {
+    if (!mounted()) {
         return describe(FR_NO_FILESYSTEM);
     }
     FRESULT result = f_chmod(on_card(path), 0, AM_RDO);
@@ -346,34 +323,87 @@ static void hash_finish(uint8_t hash[SETUP_HASH_SIZE])
     mbedtls_sha256_free(&state->sha);
 }
 
-static void show_setup(screen_t *screen, led_color_t *led)
+static bool is_locked(void)
 {
-    screen_compose_setup(&state->setup.status, state->setup.firmware, screen);
-    *led = screen_setup_led(&state->setup.status);
+    return !allowed;
+}
+
+static const char *gate(void)
+{
+    if (!allowed) {
+        asked = true;
+        return "Press the button on the dongle to allow changes to the SD card";
+    }
+    if (!holding) {
+        if (!storage_hold()) {
+            return "The PC uses an image from the SD card. End that in the app first";
+        }
+        holding = true;
+    }
+    return NULL;
+}
+
+void card_setup_allow(void)
+{
+    allowed = true;
+}
+
+bool card_setup_button(void)
+{
+    if (!asked || allowed) {
+        return false;
+    }
+    allowed = true;
+    return true;
+}
+
+bool card_setup_showing(const setup_status_t **status, bool *locked)
+{
+    if (state == NULL || !serving) {
+        return false;
+    }
+    *locked = asked && !allowed;
+    *status = &state->setup.status;
+    return *locked || holding;
 }
 
 static void setup_task(void *argument)
 {
-    do {
+    while (true) {
         setup_port_accept();
-    } while (!setup_serve(&state->setup));
-    if (state->mounted) {
-        FRESULT result = f_setlabel(DRIVE STORAGE_VOLUME_LABEL);
-        if (result != FR_OK) {
-            ESP_LOGE(TAG, "the label was not set: FatFs error %d", result);
+        if (state->setup.buffer == NULL) {
+            state->setup.buffer = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_DMA);
+            state->setup.buffer_size = BUFFER_SIZE;
+        }
+        if (state->setup.buffer == NULL) {
+            ESP_LOGE(TAG, "no memory for the SD card service");
+            vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
+            continue;
+        }
+        serving = true;
+        setup_serve(&state->setup);
+        discard_file();
+        if (holding) {
+            f_setlabel(DRIVE STORAGE_VOLUME_LABEL);
+            storage_release();
+            holding = false;
+        }
+        asked = false;
+        serving = false;
+        while (setup_port_connected()) {
+            vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
         }
     }
-    close_card();
-    vTaskDelay(pdMS_TO_TICKS(BEFORE_RESTART_MS));
-    setup_port_stop();
-    esp_restart();
 }
 
 void card_setup_start(const board_t *board)
 {
     state = calloc(1, sizeof(*state));
-    uint8_t *buffer = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_DMA);
-    assert(state != NULL && buffer != NULL);
+    if (state == NULL || !setup_port_start()) {
+        ESP_LOGE(TAG, "no memory for the SD card service");
+        state = NULL;
+        return;
+    }
     state->sd = &board->sd;
     state->setup.operations = (setup_operations_t){
         .receive = setup_port_receive,
@@ -391,6 +421,8 @@ void card_setup_start(const board_t *board)
         .discard = discard_file,
         .list = list_directory,
         .remove = remove_entry,
+        .locked = is_locked,
+        .gate = gate,
         .hash_start = hash_start,
         .hash_update = hash_update,
         .hash_finish = hash_finish,
@@ -398,10 +430,6 @@ void card_setup_start(const board_t *board)
     state->setup.firmware = device_firmware_version();
     state->setup.board = board->name;
     state->setup.board_problem = board->problem;
-    state->setup.buffer = buffer;
-    state->setup.buffer_size = BUFFER_SIZE;
-    display_start(&board->display, &board->led, show_setup);
-    setup_port_start();
     BaseType_t created = xTaskCreatePinnedToCore(setup_task, "setup", TASK_STACK, NULL, 5, NULL, 0);
     assert(created == pdPASS);
 }

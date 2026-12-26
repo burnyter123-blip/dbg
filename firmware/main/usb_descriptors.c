@@ -9,22 +9,18 @@
 #define VENDOR_ID 0x303a
 #define PRODUCT_ID 0x4007
 #define PRODUCT_ID_BOOT 0x4008
-#define PRODUCT_ID_CARD_SETUP 0x4012
 #define PRODUCT_ID_NET 0x4009
 
 enum { INTERFACE_CDC, INTERFACE_CDC_DATA, INTERFACE_MSC, INTERFACE_HID, INTERFACE_COUNT };
 enum { NET_INTERFACE_CARD, NET_INTERFACE_CARD_DATA, NET_INTERFACE_MSC, NET_INTERFACE_HID, NET_INTERFACE_COUNT };
 enum { BOOT_INTERFACE_MSC, BOOT_INTERFACE_HID, BOOT_INTERFACE_COUNT };
-enum { STRING_LANGUAGE, STRING_MANUFACTURER, STRING_PRODUCT, STRING_SERIAL, STRING_CDC, STRING_MSC, STRING_HID, STRING_CARD_SETUP, STRING_NET, STRING_MAC, STRING_COUNT };
+enum { STRING_LANGUAGE, STRING_MANUFACTURER, STRING_PRODUCT, STRING_SERIAL, STRING_CDC, STRING_MSC, STRING_HID, STRING_NET, STRING_MAC, STRING_COUNT };
 
 #define CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
 
 #define NET_CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_CDC_NCM_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
 
 #define BOOT_CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN + TUD_HID_DESC_LEN)
-
-#define CARD_SETUP_INTERFACE_COUNT 2
-#define CARD_SETUP_CONFIGURATION_LENGTH (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN)
 
 static char serial_number[13];
 static char card_address[13];
@@ -37,7 +33,6 @@ static const char *const STRINGS[STRING_COUNT] = {
     [STRING_CDC] = "rdbg agent port",
     [STRING_MSC] = "rdbg drive",
     [STRING_HID] = "rdbg keyboard and mouse",
-    [STRING_CARD_SETUP] = "rdbg card setup",
     [STRING_NET] = "rdbg network",
     [STRING_MAC] = card_address,
 };
@@ -86,23 +81,6 @@ static const tusb_desc_device_t BOOT_DEVICE = {
     .bcdDevice = 0x0100,
     .iManufacturer = STRING_MANUFACTURER,
     .iProduct = STRING_PRODUCT,
-    .iSerialNumber = STRING_SERIAL,
-    .bNumConfigurations = 1,
-};
-
-static const tusb_desc_device_t CARD_SETUP_DEVICE = {
-    .bLength = sizeof(tusb_desc_device_t),
-    .bDescriptorType = TUSB_DESC_DEVICE,
-    .bcdUSB = 0x0200,
-    .bDeviceClass = TUSB_CLASS_MISC,
-    .bDeviceSubClass = MISC_SUBCLASS_COMMON,
-    .bDeviceProtocol = MISC_PROTOCOL_IAD,
-    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
-    .idVendor = VENDOR_ID,
-    .idProduct = PRODUCT_ID_CARD_SETUP,
-    .bcdDevice = 0x0100,
-    .iManufacturer = STRING_MANUFACTURER,
-    .iProduct = STRING_CARD_SETUP,
     .iSerialNumber = STRING_SERIAL,
     .bNumConfigurations = 1,
 };
@@ -201,18 +179,12 @@ static const uint8_t NET_CONFIGURATION[] = {
                        CFG_TUD_HID_EP_BUFSIZE, 4),
 };
 
-static const uint8_t CARD_SETUP_CONFIGURATION[] = {
-    TUD_CONFIG_DESCRIPTOR(1, CARD_SETUP_INTERFACE_COUNT, 0, CARD_SETUP_CONFIGURATION_LENGTH, 0, 500),
-    TUD_CDC_DESCRIPTOR(INTERFACE_CDC, STRING_CARD_SETUP, ENDPOINT_CDC_NOTIFICATION, 8, ENDPOINT_CDC_OUT, ENDPOINT_CDC_IN, 64),
-};
-
 static const struct {
     const tusb_desc_device_t *device;
     const uint8_t *configuration;
 } MODES[] = {
     [USB_MODE_NORMAL] = {&DEVICE, CONFIGURATION},
     [USB_MODE_BOOT] = {&BOOT_DEVICE, BOOT_CONFIGURATION},
-    [USB_MODE_CARD_SETUP] = {&CARD_SETUP_DEVICE, CARD_SETUP_CONFIGURATION},
     [USB_MODE_NET] = {&NET_DEVICE, NET_CONFIGURATION},
 };
 

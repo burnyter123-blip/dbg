@@ -185,16 +185,13 @@ void screen_compose_setup(const setup_status_t *status, const char *firmware, sc
     memset(screen, 0, sizeof(*screen));
     screen->view = VIEW_PROGRESS;
     screen->percent = SCREEN_NO_PROGRESS;
-    SET(screen->name, "Card setup");
+    SET(screen->name, "SD card");
     SET(screen->corner, "%s", firmware);
     switch (status->step) {
     case SETUP_WAITING:
-        say(screen, TONE_PLAIN, "Waiting");
-        SET(screen->detail, "Choose this device on the website");
-        break;
     case SETUP_CONNECTED:
-        say(screen, TONE_PLAIN, "Connected");
-        SET(screen->detail, "The website fills the card");
+        say(screen, TONE_PLAIN, "SD card open");
+        SET(screen->detail, "The PC does not see the drive meanwhile");
         break;
     case SETUP_FORMATTING:
         say(screen, TONE_WARN, "Formatting");
@@ -215,7 +212,7 @@ void screen_compose_setup(const setup_status_t *status, const char *firmware, sc
         break;
     case SETUP_DONE:
         alert(screen, TONE_GOOD, SIGN_CHECK, "Card ready");
-        SET(screen->detail, "Restarting");
+        SET(screen->detail, "The drive comes back");
         break;
     }
 }
@@ -228,6 +225,14 @@ led_color_t screen_setup_led(const setup_status_t *status)
     case SETUP_DONE: return (led_color_t){0, 160, 0};
     default: return (led_color_t){0, 0, 200};
     }
+}
+
+void screen_compose_card_lock(screen_t *screen)
+{
+    memset(screen, 0, sizeof(*screen));
+    screen->percent = SCREEN_NO_PROGRESS;
+    alert(screen, TONE_WARN, SIGN_CARD, "SD card");
+    SET(screen->detail, "Press the button to let the app change it");
 }
 
 void screen_compose_splash(const char *firmware, screen_t *screen)
@@ -393,6 +398,7 @@ static const asset_image_t *big_sign(uint8_t sign)
     case SIGN_CHECK: return &ASSET_CHECK_BIG;
     case SIGN_ALERT: return &ASSET_ALERT_BIG;
     case SIGN_DOWNLOAD: return &ASSET_DOWNLOAD_BIG;
+    case SIGN_CARD: return &ASSET_CARD_BIG;
     default: return NULL;
     }
 }

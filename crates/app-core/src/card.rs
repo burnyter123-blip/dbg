@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn card_bytes(card: *const c_void) -> u64;
     fn card_free_bytes(card: *const c_void) -> u64;
     fn card_protocol(card: *const c_void) -> u32;
+    fn card_is_locked(card: *const c_void) -> bool;
     fn card_firmware(card: *const c_void) -> *const c_char;
     fn card_board(card: *const c_void) -> *const c_char;
     fn card_board_problem(card: *const c_void) -> *const c_char;
@@ -203,4 +204,9 @@ pub unsafe extern "C" fn rdbg_card_file_size(card: *const c_void) -> u32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rdbg_card_file_hash(card: *const c_void) -> *const c_char {
     unsafe { card_file_hash(card) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rdbg_card_is_locked(card: *const c_void) -> bool {
+    unsafe { card_is_locked(card) }
 }
