@@ -10,41 +10,30 @@ import 'theme.dart';
 import 'widgets.dart';
 
 List<Widget> buildCard(BuildContext context, DongleUpdate update) {
-  if (update.cardIsDone) {
-    return [
-      const PageIntro(
-        title: 'The SD card is ready',
-        text: 'The dongle has restarted. Unplug it and use it.',
-      ),
-      Inset(
-        top: 18,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Pill(label: 'Back to the start', onPressed: update.again),
-        ),
-      ),
-    ];
-  }
   final card = update.card;
   if (card == null) {
     final problem = update.cardProblem;
     return [
       PageIntro(
         title: problem == null
-            ? 'Waiting for the dongle'
+            ? 'Opening the SD card'
             : 'The SD card cannot be reached',
-        text:
-            problem ??
-            'It restarts into the mode in which the SD card can be changed.',
+        text: problem,
       ),
       if (problem == null)
         const Inset(top: 18, child: LinearProgressIndicator())
       else
         Inset(
           top: 18,
-          child: FilledButton(
-            onPressed: update.retryCard,
-            child: const FitText('Try again'),
+          child: Row(
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: update.retryCard,
+                child: const FitText('Try again'),
+              ),
+              Pill(label: 'Back', onPressed: update.again),
+            ],
           ),
         ),
     ];
@@ -88,9 +77,37 @@ List<Widget> _buildManager(
     top: 28,
     child: FilledButton(
       onPressed: card.isBusy ? null : update.finishCard,
-      child: const FitText('Done, restart the dongle'),
+      child: const FitText('Done'),
     ),
   );
+  if (info.isLocked) {
+    return [
+      const PageIntro(
+        title: 'Press the button on the dongle',
+        text:
+            'Its display shows "SD card" and asks for the button. One short '
+            'press lets the app change the card until the dongle is '
+            'unplugged. This page goes on by itself.',
+      ),
+      const Inset(top: 18, child: LinearProgressIndicator()),
+      ...activity,
+      Inset(
+        top: 14,
+        child: Text(
+          'While the card is open here, the PC does not see the drive of '
+          'the dongle.',
+          style: context.text.bodySmall,
+        ),
+      ),
+      Inset(
+        top: 18,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Pill(label: 'Back', onPressed: update.again),
+        ),
+      ),
+    ];
+  }
   if (info.kind != CardKind.ready) {
     final isMissing = info.kind == CardKind.missing;
     return [

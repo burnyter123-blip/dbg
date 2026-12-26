@@ -16,7 +16,7 @@ The website writes the firmware and then fills the microSD card, which stays in 
 3. Choose your board. If it is not in the list, enter its pins.
 4. Hold BOOT on the board while you plug it into your computer. This starts its flashing mode.
 5. Click “Connect”, choose the port, check what will be written and confirm.
-6. The board restarts to take the files for the card. The browser sees it as another device then, so it asks for the port a second time. Choose “rdbg card setup”.
+6. The board restarts as the dongle and takes the files for the card. The browser sees it as another device then, so it asks for the port a second time. Choose “rdbg service dongle”.
 7. Leave the board plugged in until the page says that the dongle is ready.
 
 The display now shows the name of the dongle, such as `rdbg-1234`.
@@ -29,7 +29,7 @@ The rescue system is by far the largest file. Without it, there is little to sen
 
 ### Update
 
-Do the same again. Paired devices stay, and files on the card that have not changed are skipped. To renew only the card, choose “Only the SD card” before you confirm.
+Do the same again. Paired devices stay, and files on the card that have not changed are skipped. To renew only the card, plug the dongle in as usual, without holding BOOT, and choose “Fill only the SD card” on the first step of the page. The page then asks you to press the button on the dongle once. Its display asks for that too.
 
 ## Get the app
 

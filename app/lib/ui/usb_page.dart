@@ -74,16 +74,11 @@ class _UsbPageState extends State<UsbPage> {
   ) => switch (update.stage) {
     UpdateStage.looking || UpdateStage.running => _buildGuide(
       context,
+      update,
       isPlugged: update.stage == UpdateStage.running,
     ),
     UpdateStage.card => buildCard(context, update),
-    UpdateStage.switching => const [
-      PageIntro(
-        title: 'Opening the SD card',
-        text: 'The dongle is told to restart into its mode for the card.',
-      ),
-      Inset(top: 18, child: LinearProgressIndicator()),
-    ],
+    UpdateStage.finishing => _buildFinishing(context, update),
     UpdateStage.opening => const [
       PageIntro(title: 'Reading the dongle'),
       Inset(child: LinearProgressIndicator()),
@@ -94,18 +89,37 @@ class _UsbPageState extends State<UsbPage> {
     UpdateStage.done => [
       PageIntro(
         title: 'Firmware ${update.written} is on the dongle',
-        text:
-            'It has restarted. The pairing and the settings are as '
-            'before. Unplug it and use it.',
+        text: update.cardWasChecked
+            ? 'The files on its SD card are those of this release too. '
+                  'The pairing and the settings are as before. Unplug it '
+                  'and use it.'
+            : 'It has restarted. The pairing and the settings are as '
+                  'before.',
       ),
-      const Inset(
-        top: 18,
-        child: Note(
-          'The files on the SD card were not changed. To update them, bring '
-          'the dongle into flashing mode again and open its SD card here.',
-          isProblem: false,
+      if (update.cardNote case final note?)
+        Inset(
+          top: 18,
+          child: Note(
+            'The firmware is written, but the files on the SD card were '
+            'not updated. $note',
+          ),
         ),
-      ),
+      if (update.cardNote != null && update.canOpenCard)
+        Inset(
+          top: 12,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Pill(
+              label: 'Open the SD card',
+              icon: Lucide.hardDrive,
+              isMain: true,
+              onPressed: () {
+                update.again();
+                update.openCard();
+              },
+            ),
+          ),
+        ),
       Inset(
         top: 18,
         child: Align(
@@ -126,7 +140,52 @@ class _UsbPageState extends State<UsbPage> {
     ],
   };
 
-  List<Widget> _buildGuide(BuildContext context, {required bool isPlugged}) {
+  List<Widget> _buildFinishing(BuildContext context, DongleUpdate update) {
+    final card = update.card;
+    return [
+      const PageIntro(
+        title: 'Updating the SD card',
+        text:
+            'The firmware is written and the dongle restarts. Leave it '
+            'plugged in until this is done.',
+      ),
+      if (card == null) ...[
+        const Inset(top: 18, child: LinearProgressIndicator()),
+        Inset(
+          top: 10,
+          child: Text('Waiting for the dongle', style: context.text.bodyMedium),
+        ),
+      ] else
+        ListenableBuilder(
+          listenable: card,
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Inset(
+                top: 18,
+                child: LinearProgressIndicator(value: card.progress),
+              ),
+              Inset(
+                top: 10,
+                child: Text(
+                  card.progress == null
+                      ? card.activity ?? 'Comparing the files'
+                      : '${card.activity}, '
+                            '${(card.progress! * 100).floor()} %',
+                  style: context.text.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _buildGuide(
+    BuildContext context,
+    DongleUpdate update, {
+    required bool isPlugged,
+  }) {
     final host = context.isPhone ? 'this phone' : 'this computer';
     final steps = [
       if (isPlugged) 'Unplug the dongle.',
@@ -140,11 +199,28 @@ class _UsbPageState extends State<UsbPage> {
             ? 'The dongle is plugged in the usual way'
             : 'Plug the dongle in with its button held',
         text: isPlugged
-            ? 'Its firmware runs, so it cannot be changed now. It has to '
-                  'start in flashing mode.'
-            : 'That starts it in flashing mode, in which new firmware can be '
-                  'written over the cable.',
+            ? 'Its SD card can be changed like this. For new firmware it '
+                  'has to start in flashing mode.'
+            : 'That starts it in flashing mode. The firmware and the files '
+                  'on its SD card are then written in one go.',
       ),
+      if (update.canOpenCard)
+        LineButton(
+          icon: Lucide.hardDrive,
+          title: 'SD card',
+          subtitle: 'Update the files of rdbg, add or remove images',
+          onTap: update.openCard,
+        ),
+      if (update.hasNetworkOn)
+        const Inset(
+          top: 14,
+          child: Note(
+            'The dongle shares a network with the PC. To change its SD '
+            'card, turn the network for the PC off under "Network" first.',
+            isProblem: false,
+          ),
+        ),
+      if (isPlugged) const Heading('New firmware'),
       Inset(
         top: 18,
         child: PlugPicture(key: ValueKey(isPlugged), startsPlugged: isPlugged),
@@ -284,19 +360,11 @@ class _UsbPageState extends State<UsbPage> {
             isSame
                 ? 'This firmware is already on the dongle.'
                 : 'The pairing, the saved Wi-Fi networks and the settings of '
-                      'the board stay.',
+                      'the board stay. Afterwards the files on the SD card '
+                      'are compared and updated too.',
             style: context.text.bodySmall,
           ),
         ),
-        if (update.canOpenCard) ...[
-          const Heading('SD card'),
-          LineButton(
-            icon: Lucide.hardDrive,
-            title: 'Files and images on the SD card',
-            subtitle: 'Update the files of rdbg, add or remove images',
-            onTap: update.openCard,
-          ),
-        ],
       ],
     ];
   }

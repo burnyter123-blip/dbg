@@ -37,6 +37,7 @@ class CardManager extends ChangeNotifier {
   String? problem;
   bool isFinished = false;
   bool _isDisposed = false;
+  bool _isLooking = false;
 
   bool get isBusy => activity != null;
 
@@ -102,7 +103,14 @@ class CardManager extends ChangeNotifier {
 
   Future<void> _read() async {
     final info = this.info = await _session.info();
-    if (info.kind != CardKind.ready || !info.canList) {
+    if (info.isLocked) {
+      try {
+        await _session.list('');
+      } on CardProblem catch (refusal) {
+        if (refusal.error != CardError.refused) rethrow;
+      }
+    }
+    if (info.isLocked || info.kind != CardKind.ready || !info.canList) {
       found = const [];
       others = const [];
       return;
@@ -122,6 +130,19 @@ class CardManager extends ChangeNotifier {
   }
 
   Future<void> refresh() => _do('Reading the card', _read);
+
+  Future<void> lookAtLock() async {
+    if (isBusy || isFinished || _isLooking) return;
+    _isLooking = true;
+    try {
+      final now = await _session.info();
+      if (!now.isLocked) await refresh();
+    } on CardProblem {
+      await refresh();
+    } finally {
+      _isLooking = false;
+    }
+  }
 
   Future<void> updateFiles() => _do(
     'Loading the list of the release',

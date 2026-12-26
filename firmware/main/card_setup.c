@@ -325,6 +325,9 @@ static void hash_finish(uint8_t hash[SETUP_HASH_SIZE])
 
 static bool is_locked(void)
 {
+    if (!allowed) {
+        asked = true;
+    }
     return !allowed;
 }
 

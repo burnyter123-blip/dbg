@@ -5,11 +5,16 @@ import { chooseCardPort, describeTime, fillCard, knownCardPort, openCard } from 
 const props = defineProps({
   files: { type: Array, required: true },
   erase: Boolean,
+  only: Boolean,
 })
-const emit = defineEmits(['done', 'restart', 'skip'])
+const emit = defineEmits(['done', 'skip'])
 
 const RETURN_TIME = 10_000
 const PHASES = { compare: 'Comparing', write: 'Writing', check: 'Checking' }
+const OLD_FIRMWARE = {
+  title: 'The dongle does not answer this page',
+  message: 'Its firmware may be too old to fill the card this way. Write the firmware first: go back, bring the board into flashing mode and write the firmware together with the card.',
+}
 
 const state = ref('port')
 const isWaiting = ref(true)
@@ -23,6 +28,7 @@ const activity = ref('')
 let port = null
 let card = null
 let isGone = false
+let isFirst = false
 const hasErased = ref(false)
 
 const size = computed(() => (info.value?.size ? `${(info.value.size / 1e9).toFixed(info.value.size < 1e10 ? 1 : 0)} GB` : ''))
@@ -37,6 +43,7 @@ async function show(next) {
 const warnBeforeLeaving = (event) => event.preventDefault()
 
 onMounted(async () => {
+  if (props.only) return (isWaiting.value = false)
   const end = Date.now() + RETURN_TIME
   while (!isGone && state.value === 'port' && Date.now() < end) {
     const known = await knownCardPort()
@@ -51,11 +58,13 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   isGone = true
   removeEventListener('beforeunload', warnBeforeLeaving)
-  card?.close()
+  const last = card
+  card = null
+  last?.close()
 })
 
 async function choose() {
-  const chosen = await chooseCardPort()
+  const chosen = (props.only && (await knownCardPort())) || (await chooseCardPort())
   wasAsked.value = true
   if (!chosen) return
   port = chosen
@@ -69,8 +78,14 @@ async function run({ format = false } = {}) {
   addEventListener('beforeunload', warnBeforeLeaving)
   try {
     card = await openCard(port)
+    isFirst = true
     info.value = await card.info()
+    isFirst = false
     if (info.value.card === 'none') return await show('missing')
+    if (info.value.locked) {
+      info.value = await card.unlock({ onLocked: () => state.value !== 'locked' && show('locked') })
+      state.value = 'working'
+    }
     const mayErase = format || (props.erase && !hasErased.value)
     if (info.value.card === 'unreadable' && !mayErase) return await show('unreadable')
     if (mayErase) {
@@ -88,7 +103,8 @@ async function run({ format = false } = {}) {
     await card.finish()
     emit('done', result)
   } catch (error) {
-    problem.value = error
+    if (isGone) return
+    problem.value = isFirst && error.isSilent ? OLD_FIRMWARE : error
     await show('problem')
   } finally {
     removeEventListener('beforeunload', warnBeforeLeaving)
@@ -97,19 +113,35 @@ async function run({ format = false } = {}) {
     await last?.close()
   }
 }
+
+function again() {
+  wasAsked.value = false
+  show('port')
+}
 </script>
 
 <template>
-  <div v-if="state === 'port'">
-    <p>The board has restarted, and the browser sees it as another device now. It only lets this page use a port that you have chosen, so it asks once more.</p>
-    <ol class="guide">
-      <li>Click “Continue” and choose “rdbg card setup”.</li>
-      <li>If it is not in the list, unplug the board and plug it in again without holding the button. Then click “Continue” again.</li>
-    </ol>
-    <p v-if="wasAsked">No port was chosen. The board only waits for the files until it is unplugged. If its display shows the name of the dongle, <button type="button" class="link" @click="emit('restart', hasErased)">ask it again</button>.</p>
+  <div v-if="state === 'port'" ref="box" tabindex="-1" class="box">
+    <template v-if="only">
+      <p>The dongle fills its card while it runs as usual. The firmware and the settings on it stay as they are.</p>
+      <slot />
+      <ol class="guide">
+        <li>Plug the dongle in as usual, without holding its button, with the card in it.</li>
+        <li>Click “Continue” and choose “rdbg service dongle”.</li>
+        <li>Press the button on the dongle once when this page asks for it.</li>
+      </ol>
+    </template>
+    <template v-else>
+      <p>The board has restarted as the dongle, and the browser sees it as another device now. It only lets this page use a port that you have chosen, so it asks once more.</p>
+      <ol class="guide">
+        <li>Click “Continue” and choose “rdbg service dongle”.</li>
+        <li>If it is not in the list, unplug the board and plug it in again without holding the button. Then click “Continue” again.</li>
+      </ol>
+    </template>
+    <p v-if="wasAsked">No port was chosen. The dongle is in the list while it is plugged in and its display shows its name. While it shares the internet of the phone with the PC it has no port: end that in the app first.</p>
     <div class="end">
       <button type="button" class="main" @click="choose">Continue</button>
-      <button type="button" class="plain" @click="emit('skip')">Fill the card later</button>
+      <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
       <p v-if="isWaiting" class="hint">If you have allowed this before, it goes on by itself.</p>
     </div>
   </div>
@@ -122,7 +154,17 @@ async function run({ format = false } = {}) {
   </div>
 
   <div v-else ref="box" class="box" tabindex="-1">
-    <template v-if="state === 'missing'">
+    <template v-if="state === 'locked'">
+      <div class="notice" role="status">
+        <strong>Press the button on the dongle</strong>
+        <p>Its display says “SD card” and asks for the button. One short press lets this page change the card until the dongle is unplugged. After that it goes on by itself.</p>
+      </div>
+      <div class="end">
+        <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
+      </div>
+    </template>
+
+    <template v-else-if="state === 'missing'">
       <div class="notice" role="alert">
         <strong>There is no card in the board</strong>
         <p>If you can reach the slot while the board is plugged in, put a card in and look again. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it, put the card in and start again.</p>
@@ -130,8 +172,8 @@ async function run({ format = false } = {}) {
       </div>
       <div class="end">
         <button type="button" class="main" @click="run()">Look again</button>
-        <button type="button" class="plain" @click="emit('restart', hasErased)">Start again after unplugging</button>
-        <button type="button" class="plain" @click="emit('skip')">Fill the card later</button>
+        <button type="button" class="plain" @click="again">Start again after unplugging</button>
+        <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
       </div>
     </template>
 
@@ -152,11 +194,12 @@ async function run({ format = false } = {}) {
         <p>{{ problem.message }}</p>
       </div>
       <div class="end">
-        <button v-if="problem.isLost" type="button" class="main" @click="emit('restart', hasErased)">Start again</button>
+        <button v-if="problem.isLost" type="button" class="main" @click="again">Start again</button>
         <template v-else>
           <button type="button" class="main" @click="run()">Try again</button>
           <button type="button" class="plain" @click="run({ format: true })">Erase the card and try again</button>
-          <button type="button" class="plain" @click="emit('restart', hasErased)">Start again after unplugging</button>
+          <button type="button" class="plain" @click="again">Start again after unplugging</button>
+          <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
         </template>
       </div>
     </template>
@@ -166,12 +209,6 @@ async function run({ format = false } = {}) {
 <style scoped>
 .box:focus {
   outline: none;
-}
-.link {
-  text-decoration: underline;
-  text-decoration-color: var(--brand-yellow);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
 }
 p {
   max-width: 44em;

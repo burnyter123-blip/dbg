@@ -227,10 +227,6 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
         await write([{ name: 'board settings', address: partition.offset, data: encodeBoard(board) }], { onProgress })
       },
 
-      async requestCard({ onProgress }) {
-        await write([{ name: 'the request to fill the card', address: partition.offset, data: withCardRequest(settings) }], { onProgress })
-      },
-
       async restart() {
         try {
           await session.restart()

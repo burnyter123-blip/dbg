@@ -121,7 +121,7 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
         if (control != null) {
             connection.controlTransfer(CLASS_OUT, SET_LINE_CODING, 0, control.id, LINE_CODING, LINE_CODING.size, TIME_MS)
         }
-        val needsSignal = control != null && device.productId == CARD_PRODUCT
+        val needsSignal = control != null && device.productId != FLASHING_PRODUCT
         if (needsSignal) {
             connection.controlTransfer(CLASS_OUT, SET_LINE_STATE, TERMINAL_READY, control!!.id, null, 0, TIME_MS)
         }
@@ -186,7 +186,7 @@ class Usb(private val context: Context, private val channel: MethodChannel) : Me
         const val SET_LINE_CODING = 0x20
         const val SET_LINE_STATE = 0x22
         const val TERMINAL_READY = 1
-        const val CARD_PRODUCT = 0x4012
+        const val FLASHING_PRODUCT = 0x1001
         val LINE_CODING = byteArrayOf(0x00, 0xc2.toByte(), 0x01, 0x00, 0, 0, 8)
     }
 }

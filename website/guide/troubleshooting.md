@@ -23,13 +23,23 @@ Sign out and in again afterwards.
 
 Bring the board into flashing mode again and repeat. The flashing mode is in the chip and cannot be overwritten.
 
-### “rdbg card setup” is not in the list
+### “rdbg service dongle” is not in the list
 
-Unplug the board and plug it in again without holding the button, then click “Continue” once more. The board waits for the files until it is unplugged. If its display shows the name of the dongle instead, it is no longer waiting: bring it into flashing mode and choose “Only the SD card”.
+Unplug the board and plug it in again without holding the button, then click “Continue” once more. The port is there while the display shows the name of the dongle. It is missing while the dongle shares the [network of the phone](/guide/network) with the PC: end that in the app first.
+
+### The page asks for the button of the dongle
+
+The dongle only lets a page or the app change its SD card after somebody has pressed its button once. The display says “SD card” and asks for it. One short press is enough, and it holds until the dongle is unplugged. Right after the firmware was written together with the card, the dongle does not ask.
+
+While the card is open like this, the PC does not see the drive of the dongle. It comes back when the page is done.
+
+### “The PC uses an image from the SD card”
+
+The PC was started from the rescue system or another image on the card, so the card cannot be changed now. End that in the app first.
 
 ### The page finds no card
 
-Many boards have a slot that you can reach while they are plugged in. Put the card in and click “Look again”. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it, put the card in, bring it into flashing mode and choose “Only the SD card”.
+Many boards have a slot that you can reach while they are plugged in. Put the card in and click “Look again”. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it, put the card in, plug it in again and click “Start again after unplugging”. The page then asks for the button of the dongle.
 
 ### Filling the card stops
 
@@ -59,7 +69,7 @@ If the dongle has forgotten its devices, every phone and computer that was paire
 | It shows | What to do |
 |---|---|
 | “No SD card” | The card is missing or cannot be read. Unplug the dongle, put the card in and plug it in again. |
-| “SD card has no agents” | The directory `drive` of the card is empty or missing. Choose “Only the SD card” in the [flasher](/flash). |
+| “SD card has no agents” | The directory `drive` of the card is empty or missing. Plug the dongle into your computer and choose “Fill only the SD card” in the [flasher](/flash). |
 | “PC can start from rescue” | The rescue mode is on. End it in the app. |
 | “No agent on the PC” | The agent is not running on the PC. |
 

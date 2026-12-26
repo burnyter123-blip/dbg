@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <usb-device vendor-id="12346" product-id="4097" />
-    <usb-device vendor-id="12346" product-id="16402" />
+    <usb-device vendor-id="12346" product-id="16391" />
+    <usb-device vendor-id="12346" product-id="16392" />
 </resources>

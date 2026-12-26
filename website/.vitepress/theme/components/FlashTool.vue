@@ -42,18 +42,14 @@ const progress = ref(0)
 const activity = ref('')
 const written = ref('')
 const cardResult = ref(null)
+const isCardOnly = ref(false)
 const hasForgottenDevices = ref(false)
 
 const megabytes = (files) => Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1e6)
 const allCardFiles = computed(() => release.value?.card?.files ?? [])
 const cardFiles = computed(() => allCardFiles.value.filter((file) => wantsRescue.value || file.path !== RESCUE))
 const canFillCard = computed(() => allCardFiles.value.length > 0 && Boolean(board.value.sd))
-const fillsCard = computed(() => target.value === 'card' || (target.value === 'firmware' && canFillCard.value && wantsCard.value))
-const cardOnlyProblem = computed(() => {
-  if (!allCardFiles.value.length) return 'This release has no files for the card.'
-  if (!device.value?.info.hasSettings) return 'Not possible: the board has no firmware that can fill it.'
-  return device.value.info.hasCard ? '' : 'Not possible: the settings on the board have no SD card.'
-})
+const fillsCard = computed(() => target.value === 'firmware' && canFillCard.value && wantsCard.value)
 
 const date = computed(() => (release.value?.date ? new Date(release.value.date).toLocaleDateString('en-GB', { dateStyle: 'long' }) : ''))
 const flashingHelp = computed(() => entry.value?.flashing ?? 'Hold BOOT while you plug the board in. If it is already plugged in and has a RESET button, hold BOOT, press RESET, then release BOOT.')
@@ -88,6 +84,7 @@ async function fail(error) {
 }
 
 function choose() {
+  isCardOnly.value = false
   isEditing.value = chosen.value === CUSTOM
   if (!isEditing.value) board.value = structuredClone(entry.value.board)
   go(1)
@@ -119,7 +116,7 @@ async function openPort(showAll) {
         go(2).then(() => fail({ title: 'The board was unplugged', message: 'Nothing was written. Bring it into flashing mode and connect again.' }))
       },
     })
-    if (target.value !== 'card' || cardOnlyProblem.value) target.value = release.value ? 'firmware' : 'settings'
+    target.value = release.value ? 'firmware' : 'settings'
     eraseAll.value = false
     go(3)
   } catch (error) {
@@ -146,8 +143,6 @@ async function write() {
       const parts = await downloadParts(import.meta.env.BASE_URL, manifest)
       activity.value = eraseAll.value ? 'Erasing everything' : 'Writing'
       await device.value.writeFirmware({ manifest, parts, board: settings, fillsCard: fillsCard.value, eraseAll: eraseAll.value, onProgress })
-    } else if (target.value === 'card') {
-      await device.value.requestCard({ onProgress })
     } else {
       await device.value.writeSettings({ board: settings, onProgress })
     }
@@ -169,26 +164,31 @@ async function write() {
 
 const writeLabel = computed(() => {
   if (target.value === 'settings') return 'Write the settings'
-  if (target.value === 'card') return 'Fill the card'
   return eraseAll.value ? 'Erase and write' : fillsCard.value ? 'Write the firmware and fill the card' : 'Write the firmware'
 })
 
 const doneTitle = computed(() => {
   if (cardResult.value) return 'The dongle is ready'
-  return { firmware: 'The firmware is written', settings: 'The settings are written', card: 'The card is not filled' }[written.value]
+  return { firmware: 'The firmware is written', settings: 'The settings are written' }[written.value]
 })
 
 function finishCard(result) {
   cardResult.value = result
   go(5)
 }
-function restartCard(isErased) {
-  target.value = 'card'
-  if (isErased) eraseCard.value = false
-  go(2)
+function fillOnlyCard() {
+  isCardOnly.value = true
+  written.value = ''
+  cardResult.value = null
+  eraseCard.value = false
+  go(4)
+}
+function leaveCard() {
+  go(isCardOnly.value ? 0 : 5)
 }
 function startAgain() {
   target.value = 'firmware'
+  isCardOnly.value = false
   hasForgottenDevices.value = false
   go(0)
 }
@@ -201,7 +201,7 @@ const currentSettings = computed(() => {
 })
 
 const canWrite = computed(
-  () => device.value && !isWriting.value && !checkBoard(board.value).errors.length && { firmware: Boolean(release.value), settings: device.value.info.hasSettings, card: !cardOnlyProblem.value }[target.value],
+  () => device.value && !isWriting.value && !checkBoard(board.value).errors.length && { firmware: Boolean(release.value), settings: device.value.info.hasSettings }[target.value],
 )
 </script>
 
@@ -252,6 +252,10 @@ const canWrite = computed(
           <a :href="withBase('/hardware/')">Compare the boards</a>
         </div>
       </form>
+      <p v-if="allCardFiles.length" class="aside">
+        A dongle that already runs needs no flashing mode to get new files on its SD card.
+        <button type="button" class="link" :disabled="!isSupported" @click="fillOnlyCard">Fill only the SD card</button>
+      </p>
     </section>
 
     <section v-else-if="step === 1">
@@ -308,10 +312,8 @@ const canWrite = computed(
           <dd>{{ device.info.chip }}, {{ device.info.flashSize / 1024 / 1024 }} MB of flash</dd>
           <dt>Settings on it now</dt>
           <dd>{{ currentSettings }}</dd>
-          <template v-if="target !== 'card'">
-            <dt>New settings</dt>
-            <dd>{{ board.name || 'Without a name' }}</dd>
-          </template>
+          <dt>New settings</dt>
+          <dd>{{ board.name || 'Without a name' }}</dd>
         </dl>
         <fieldset class="targets">
           <legend class="hidden">What to write</legend>
@@ -327,14 +329,10 @@ const canWrite = computed(
             <input v-model="target" type="radio" name="target" value="settings" :disabled="!device.info.hasSettings" />
             <span><strong>Only the board settings</strong><br />{{ device.info.hasSettings ? 'Keeps the firmware as it is.' : 'Not possible: the board has no firmware that reads them.' }}</span>
           </label>
-          <label class="check">
-            <input v-model="target" type="radio" name="target" value="card" :disabled="!!cardOnlyProblem" />
-            <span><strong>Only the SD card</strong><br />{{ cardOnlyProblem || 'Updates its files and keeps the firmware and the settings on the board.' }}</span>
-          </label>
         </fieldset>
-        <fieldset v-if="target === 'card' || (target === 'firmware' && board.sd)" class="targets">
+        <fieldset v-if="target === 'firmware' && board.sd" class="targets">
           <legend class="hidden">SD card</legend>
-          <label v-if="target === 'firmware'" class="check">
+          <label class="check">
             <input v-model="wantsCard" type="checkbox" :disabled="!canFillCard" />
             <span><strong>Fill the SD card</strong><br />{{ canFillCard ? `The card must be in the board now. It gets the agent and the keyboard layouts. Files that are already the same are skipped.` : 'This release has no files for the card.' }}</span>
           </label>
@@ -365,22 +363,33 @@ const canWrite = computed(
 
     <section v-else-if="step === 4">
       <h2 ref="heading" tabindex="-1">Fill the SD card</h2>
-      <CardSetup :files="cardFiles" :erase="eraseCard" @done="finishCard" @restart="restartCard" @skip="go(5)" />
+      <CardSetup :files="cardFiles" :erase="eraseCard" :only="isCardOnly" @done="finishCard" @skip="leaveCard">
+        <fieldset v-if="isCardOnly" class="targets">
+          <legend class="hidden">SD card</legend>
+          <label class="check">
+            <input v-model="wantsRescue" type="checkbox" />
+            <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => file.path !== RESCUE)) }} MB.</span>
+          </label>
+          <label class="check">
+            <input v-model="eraseCard" type="checkbox" />
+            <span><strong>Erase the card first</strong><br />Deletes everything on it. Otherwise your own files stay.</span>
+          </label>
+        </fieldset>
+      </CardSetup>
     </section>
 
     <section v-else>
       <h2 ref="heading" tabindex="-1">{{ doneTitle }}</h2>
       <p v-if="cardResult">
-        {{ cardResult.written ? `${cardResult.written} ${cardResult.written === 1 ? 'file was' : 'files were'} written to the card` : 'All files on the card were already up to date' }}{{ cardResult.written && cardResult.unchanged ? `, ${cardResult.unchanged} did not need to change` : '' }}. The board restarts by itself.
+        {{ cardResult.written ? `${cardResult.written} ${cardResult.written === 1 ? 'file was' : 'files were'} written to the card` : 'All files on the card were already up to date' }}{{ cardResult.written && cardResult.unchanged ? `, ${cardResult.unchanged} did not need to change` : '' }}. The PC sees the drive of the dongle again.
       </p>
-      <p v-else-if="fillsCard">Unplug the board and plug it in again, this time without holding the button.</p>
       <p v-else>The board has confirmed the checksum of everything that was written. If its display stays dark, unplug it and plug it in again, this time without holding the button.</p>
       <div v-if="hasForgottenDevices" class="notice">
         <strong>Pair your phones and computers again</strong>
         <p>The dongle has forgotten them, but they still remember the dongle. In the app of each one, open the menu of the dongle in the list, choose “Unpair” and pair again.</p>
       </div>
       <ol class="guide">
-        <li v-if="!cardResult && board.sd && written === 'firmware'">The SD card is not filled yet. Do that here with “Only the SD card”, whenever you like.</li>
+        <li v-if="!cardResult && board.sd && written === 'firmware'">The SD card is not filled yet. Do that with “Fill only the SD card” on the first step of this page, whenever you like. It needs no flashing mode.</li>
         <li><a :href="withBase('/guide/getting-started#get-the-app')">Get the app</a> for your phone or Linux computer.</li>
         <li>Plug the dongle into the PC and <a :href="withBase('/guide/getting-started#pair')">pair</a>. The display shows “Ready” and the name of the dongle.</li>
       </ol>
@@ -618,6 +627,21 @@ const canWrite = computed(
   gap: 12px;
 }
 .tool .end {
+  margin-top: 28px;
+}
+.tool .link {
+  display: inline;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--brand-yellow);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.tool .link:disabled {
+  background: none;
+}
+.tool section > .aside {
   margin-top: 28px;
 }
 .tool .main,

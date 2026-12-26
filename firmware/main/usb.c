@@ -93,7 +93,7 @@ static void serve_port(void)
 {
     static const char GREETING[] = CARD_GREETING;
     static struct {
-        bool is_open, is_card, is_agent;
+        bool is_open, is_card, is_agent, is_known;
         size_t matched;
         TickType_t opened_at;
     } port;
@@ -107,27 +107,28 @@ static void serve_port(void)
         port.opened_at = xTaskGetTickCount();
     }
     uint8_t byte;
-    while (is_open && !port.is_card && !port.is_agent && tud_cdc_peek(&byte)) {
+    while (is_open && !port.is_known && tud_cdc_peek(&byte)) {
         if (byte != (uint8_t)GREETING[port.matched]) {
-            port.is_agent = true;
+            port.is_known = port.is_agent = true;
             bridge_set_dtr(true, endpoint_busy());
             bridge_agent_write((const uint8_t *)GREETING, port.matched);
         } else {
             tud_cdc_read(&byte, 1);
-            port.is_card = ++port.matched == sizeof(GREETING) - 1;
-            if (port.is_card) {
-                setup_port_set_open(true);
-            }
+            port.is_known = port.is_card = ++port.matched == sizeof(GREETING) - 1;
         }
     }
-    if (is_open && !port.is_card && !port.is_agent && port.matched == 0 &&
-        xTaskGetTickCount() - port.opened_at >= pdMS_TO_TICKS(AGENT_AFTER_MS)) {
+    if (port.is_card && port.is_agent) {
+        port.is_agent = false;
+    }
+    if (port.is_card) {
+        setup_port_set_open(true);
+    } else if (is_open && port.matched == 0 && xTaskGetTickCount() - port.opened_at >= pdMS_TO_TICKS(AGENT_AFTER_MS)) {
         port.is_agent = true;
     }
     bridge_set_dtr(is_open && port.is_agent, endpoint_busy());
     if (port.is_card) {
         setup_port_move();
-    } else if (port.is_agent) {
+    } else if (port.is_agent && (port.is_known || port.matched == 0)) {
         move_agent_to_app();
         move_app_to_agent();
     }

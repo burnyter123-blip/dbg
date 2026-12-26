@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-enum UsbMode { running, flashing, card }
+enum UsbMode { running, network, flashing }
 
 class UsbDongle {
   const UsbDongle(this.id, this.mode);
@@ -12,8 +12,8 @@ class UsbDongle {
 
   static UsbMode? modeOf(int product) => switch (product) {
     0x1001 => UsbMode.flashing,
-    0x4012 => UsbMode.card,
-    0x4007 || 0x4008 || 0x4009 => UsbMode.running,
+    0x4007 || 0x4008 => UsbMode.running,
+    0x4009 => UsbMode.network,
     _ => null,
   };
 

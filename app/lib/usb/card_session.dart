@@ -27,6 +27,7 @@ class CardInfo {
     required this.bytes,
     required this.free,
     required this.protocol,
+    required this.isLocked,
     required this.firmware,
     required this.board,
     required this.boardProblem,
@@ -36,6 +37,7 @@ class CardInfo {
   final int bytes;
   final int free;
   final int protocol;
+  final bool isLocked;
   final String firmware;
   final String board;
   final String boardProblem;
@@ -181,6 +183,7 @@ class CardSession {
       bytes: _native.bytes(_card),
       free: _native.freeBytes(_card),
       protocol: _native.protocol(_card),
+      isLocked: _native.isLocked(_card),
       firmware: _native.firmware(_card).toDartString(),
       board: _native.board(_card).toDartString(),
       boardProblem: _native.boardProblem(_card).toDartString(),

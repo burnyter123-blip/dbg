@@ -53,7 +53,7 @@ On Linux and Android the app can write the firmware to a dongle over the cable a
 2. Plug it into the phone or the computer while you hold the button, then let go.
 3. The page shows the board, the firmware on it and the newest release. Tap “Write firmware”.
 
-The page tells you when the dongle is plugged in the usual way, and shows how to start it in flashing mode. The pairing, the saved Wi-Fi networks and the settings of the board stay. The app loads the firmware from the newest release, so it needs internet for that.
+The page tells you when the dongle is plugged in the usual way, and shows how to start it in flashing mode. The pairing, the saved Wi-Fi networks and the settings of the board stay. After the firmware, the dongle restarts and the app updates the files on its SD card in the same go. The app loads the firmware from the newest release, so it needs internet for that.
 
 A board that was never set up asks which board it is. Choose it from the list, and the firmware is written with the pins of that board. A board that is not in the list, or one you wired yourself, is set up on the [website](/flash).
 
@@ -61,9 +61,10 @@ On Linux your user needs access to serial ports, usually through the group `dial
 
 ### The SD card
 
-In flashing mode, tap “Files and images on the SD card”. The dongle restarts into its mode for the card, and the page shows the size and the free room of the card.
+The SD card needs no flashing mode. Plug the dongle in the usual way and open “SD card” on the same page. The app asks you to press the button on the dongle once, and the display of the dongle asks for it too. That allows changes to the card until the dongle is unplugged. The page then shows the size and the free room of the card. While the card is open, the PC does not see the drive of the dongle.
 
 - **Compare and update** compares the files of rdbg on the card with the newest release and writes only those that differ: the agents, the launchers, the keyboard layouts and the rescue system.
 - **Images the PC can start from** lists the images on the card. “Add an image” copies a raw disk image (`.img`) of up to 4 GB from the phone or the computer to the card; the bin removes one. The dongle writes about 1 MB per second, so a large image takes a while. An `.iso` file can be kept on the card, but a PC cannot start from it yet.
 - **Format the card** erases everything on it.
-- **Done** restarts the dongle into its usual mode.
+
+When you leave the page, the drive comes back. The dongle does not restart.

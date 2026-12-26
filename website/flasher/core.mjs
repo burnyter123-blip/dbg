@@ -16,7 +16,7 @@ const TEXT_ROOM = 512
 
 export class CardCoreError extends Error {
   constructor(code, problem, hasBegun = false) {
-    super(problem || `The card setup ended with “${code}”.`)
+    super(problem || `The work on the card ended with “${code}”.`)
     this.code = code
     this.problem = problem
     this.hasBegun = hasBegun
@@ -104,7 +104,7 @@ export async function loadCore(source) {
   }
 
   function openCard({ send, now = () => performance.now() }) {
-    if (isCardOpen) throw new Error('The card setup is already in use.')
+    if (isCardOpen) throw new Error('The card is already in use.')
     isCardOpen = true
     x.card_init(card)
 
@@ -164,7 +164,7 @@ export async function loadCore(source) {
 
     function run(begin, { onProgress, result, feed } = {}) {
       if (broken) return Promise.reject(broken)
-      if (job) return Promise.reject(new Error('The card setup is busy.'))
+      if (job) return Promise.reject(new Error('The card is busy.'))
       return new Promise((resolve, reject) => {
         job = { resolve, reject, onProgress, result, feed }
         try {
@@ -213,6 +213,7 @@ export async function loadCore(source) {
               card: CARD_KINDS[x.card_kind(card)],
               size: Number(x.card_bytes(card)),
               free: Number(x.card_free_bytes(card)),
+              locked: Boolean(x.card_is_locked(card)),
               ...(boardProblem ? { board_problem: boardProblem } : {}),
             }
           },
@@ -269,7 +270,7 @@ export async function loadCore(source) {
       finish: () => run(() => x.card_finish(card)),
 
       close() {
-        fail(new Error('The card setup was closed.'))
+        fail(new Error('The card was closed.'))
         isCardOpen = false
       },
     }

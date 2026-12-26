@@ -27,7 +27,6 @@ There is little logic on the dongle on purpose. Many boards have no memory besid
 | `303a:4007` | As usual: serial port, keyboard, mouse, drive |
 | `303a:4008` | Rescue mode: only drive and keyboard, which every BIOS understands |
 | `303a:4009` | Network for the PC: network card (CDC-NCM), keyboard, mouse, drive. No serial port, so no agent |
-| `303a:4012` | Card setup: only a serial port that takes the files for the SD card |
 | `303a:1001` | Flashing mode, made by the chip itself |
 
 ## Agent
@@ -48,15 +47,17 @@ The surface is written in Flutter. Below it is a library in Rust that talks to t
 | `0x8000` | | Partition table |
 | `0x9000` | 24 KB | `nvs`: paired devices and the rescue mode |
 | `0x10000` | 1500 KB | Firmware |
-| `0x190000` | 4 KB | `board`: [board settings](/hardware/custom) as JSON, and the request for card setup |
+| `0x190000` | 4 KB | `board`: [board settings](/hardware/custom) as JSON, and the request to open the SD card |
 
 The flasher does not write to `nvs`, so an update keeps the paired devices.
 
-## Card setup
+## The SD card over USB
 
-The flashing mode of the chip cannot reach the SD card, so the firmware does it. The flasher writes a request behind the board settings and restarts the board. The firmware deletes the request at once and starts as a plain serial port, without Bluetooth, keyboard and drive. The page asks for the checksum of each file and sends those that differ. The dongle writes a file under a temporary name, compares the checksum and only then replaces the old one. At the end it restarts as usual.
+The flashing mode of the chip cannot reach the SD card, so the running firmware does it, on the same serial port that the agent uses. The flasher sends the line `rdbg-card` first. A frame of the agent can never begin like that, so the firmware knows who is there. After that come requests as JSON with a length in front: `info`, `list`, `hash`, `write`, `remove`, `format` and `finish`. The flasher asks for the checksum of each file and sends those that differ. The dongle writes a file under a temporary name, compares the checksum and only then replaces the old one. `finish` ends it, and the PC sees the drive again. There is no card service in the network mode, which has no serial port.
 
-Only somebody who can put the board into flashing mode can start this. The request works once.
+The card is locked when the dongle starts. Then only `info` and `finish` work, and `info` says that it is locked. Everything else is refused, and the display asks for the button. One short press unlocks the card until the dongle loses power. So a program on a PC cannot change the card on its own: somebody has to stand at the dongle. The other way is a request that the flasher writes behind the board settings in flashing mode, which also needs the button. The firmware deletes that request when it starts, and the card is unlocked for that one run.
+
+While the card is open, the PC does not see the drive of the dongle. A card that a PC has started from is not opened.
 
 ## Releases
 
