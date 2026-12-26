@@ -125,6 +125,10 @@ The agent then does not start, and nothing is copied to the PC. Some companies s
 
 The dongle has no agent for the processor of the PC. [Supported systems](/guide/systems) lists the ones it has. Keyboard and mouse still work.
 
+### Another program has the port of the dongle open
+
+The agent needs the serial port of the dongle for itself. On Linux, a program that opens every serial port it finds can take it first. The agent names that program and waits a few seconds. If the program keeps the port, the agent asks it to end and says so. Start that program again when you are done; if it comes back by itself and takes the port again, stop it by hand.
+
 ## In a session
 
 ### The screen is hidden

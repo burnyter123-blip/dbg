@@ -2,6 +2,7 @@ use crate::{Kind, UiEvent, UiSink, conn};
 use anyhow::{Context, Result, bail};
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_serial::{SerialPortBuilderExt, SerialPortType, SerialStream};
@@ -12,6 +13,7 @@ const BAUD_RATE: u32 = 115_200;
 const NETWORK_DEVICE: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(10, 87, 162, 1), 4007);
 const NETWORK_PATIENCE: Duration = Duration::from_secs(3);
 const MOVE_PATIENCE_HALF_SECONDS: u32 = 24;
+const BUSY_PATIENCE_TRIES: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SerialTarget {
@@ -139,7 +141,7 @@ fn open(path: &str) -> Result<SerialStream> {
         .open_native_async()
         .map_err(|problem| {
             if problem.description.contains("exclusive lock") {
-                anyhow::anyhow!("another program on this PC has {path} open; close it first")
+                anyhow::anyhow!("{}", busy(path))
             } else {
                 anyhow::Error::new(problem).context(format!("cannot open {path}"))
             }
@@ -148,6 +150,52 @@ fn open(path: &str) -> Result<SerialStream> {
     tokio_serial::SerialPort::write_data_terminal_ready(&mut port, true)
         .with_context(|| format!("cannot signal the device on {path}"))?;
     Ok(port)
+}
+
+fn busy(path: &str) -> String {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    let holders = holders(path);
+    if holders.is_empty() {
+        return format!("another program on this PC has {path} open; close it first");
+    }
+    let names: Vec<&str> = holders.iter().map(|(_, name)| name.as_str()).collect();
+    let names = names.join(", ");
+    if TRIES.fetch_add(1, Ordering::Relaxed) < BUSY_PATIENCE_TRIES {
+        return format!("{names} has {path} open, the port of the dongle; waiting for it to let go");
+    }
+    TRIES.store(0, Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    for (process, _) in &holders {
+        unsafe { libc::kill(*process, libc::SIGTERM) };
+    }
+    format!("asked {names} to end, because it kept {path} open, the port of the dongle")
+}
+
+#[cfg(target_os = "linux")]
+fn holders(path: &str) -> Vec<(i32, String)> {
+    let own = std::process::id() as i32;
+    let has_open = |process: i32| {
+        std::fs::read_dir(format!("/proc/{process}/fd")).is_ok_and(|files| {
+            files.flatten().any(|file| std::fs::read_link(file.path()).is_ok_and(|to| to.as_os_str() == path))
+        })
+    };
+    let name = |process: i32| {
+        std::fs::read_to_string(format!("/proc/{process}/comm"))
+            .map_or_else(|_| process.to_string(), |name| name.trim().to_string())
+    };
+    std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|process| *process != own && *process > 1 && has_open(*process))
+        .map(|process| (process, name(process)))
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn holders(_path: &str) -> Vec<(i32, String)> {
+    Vec::new()
 }
 
 async fn wait_for_device(ui: &UiSink) -> Place {
