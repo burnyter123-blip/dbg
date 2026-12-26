@@ -1,11 +1,17 @@
 use crate::{Kind, UiEvent, UiSink, conn};
 use anyhow::{Context, Result, bail};
+use std::fmt;
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::time::Duration;
+use tokio::net::TcpStream;
 use tokio_serial::{SerialPortBuilderExt, SerialPortType, SerialStream};
 
 const ESPRESSIF_VENDOR_ID: u16 = 0x303a;
 const USB_JTAG_SERIAL_PRODUCT_ID: u16 = 0x1001;
 const BAUD_RATE: u32 = 115_200;
+const NETWORK_DEVICE: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(10, 87, 162, 1), 4007);
+const NETWORK_PATIENCE: Duration = Duration::from_secs(3);
+const MOVE_PATIENCE_HALF_SECONDS: u32 = 24;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SerialTarget {
@@ -13,34 +19,55 @@ pub enum SerialTarget {
     Path(String),
 }
 
+#[derive(Clone)]
+enum Place {
+    Serial(String),
+    Network,
+}
+
+impl Place {
+    fn is_present(&self) -> bool {
+        match self {
+            Place::Serial(path) => is_present(path),
+            Place::Network => is_on_network(),
+        }
+    }
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Place::Serial(path) => f.write_str(path),
+            Place::Network => f.write_str("its network"),
+        }
+    }
+}
+
 pub async fn run(target: SerialTarget, ui: UiSink) {
-    let mut opened: Option<String> = None;
+    let mut opened: Option<Place> = None;
     let mut waiting = false;
     loop {
-        let path = match &opened {
-            Some(path) if is_present(path) => path.clone(),
-            Some(path) => {
-                ui(UiEvent::Log(Kind::Note, format!("{path} was unplugged")));
-                return;
-            }
+        let place = match &opened {
+            Some(place) if place.is_present() => place.clone(),
+            Some(place) => match moved(&target).await {
+                Some(other) => other,
+                None => {
+                    ui(UiEvent::Log(Kind::Note, format!("{place} was unplugged")));
+                    return;
+                }
+            },
             None => {
                 ui(UiEvent::Searching);
                 match &target {
-                    SerialTarget::Path(path) => path.clone(),
+                    SerialTarget::Path(path) => Place::Serial(path.clone()),
                     SerialTarget::Detect => wait_for_device(&ui).await,
                 }
             }
         };
         if !waiting {
-            ui(UiEvent::Connecting(path.clone()));
+            ui(UiEvent::Connecting(place.to_string()));
         }
-        let result = match open(&path) {
-            Ok(stream) => {
-                opened = Some(path.clone());
-                conn::serve(stream, path, &ui).await
-            }
-            Err(e) => Err(e),
-        };
+        let result = serve(&place, &mut opened, &ui).await;
         waiting = result.as_ref().is_err_and(|e| e.is::<conn::NoHandshake>());
         if !waiting {
             let reason = match result {
@@ -49,6 +76,59 @@ pub async fn run(target: SerialTarget, ui: UiSink) {
             };
             ui(UiEvent::Disconnected(reason));
         }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
+async fn serve(place: &Place, opened: &mut Option<Place>, ui: &UiSink) -> Result<()> {
+    match place {
+        Place::Serial(path) => {
+            let stream = open(path)?;
+            *opened = Some(place.clone());
+            conn::serve(stream, place.to_string(), ui).await
+        }
+        Place::Network => {
+            let stream = tokio::time::timeout(NETWORK_PATIENCE, TcpStream::connect(NETWORK_DEVICE))
+                .await
+                .context("the device does not answer on its network")?
+                .context("cannot reach the device on its network")?;
+            stream.set_nodelay(true)?;
+            *opened = Some(place.clone());
+            tokio::select! {
+                result = conn::serve(stream, place.to_string(), ui) => result,
+                () = left_network() => bail!("the network of the device is gone"),
+            }
+        }
+    }
+}
+
+fn find() -> Result<Option<Place>> {
+    let network = || is_on_network().then_some(Place::Network);
+    Ok(detect()?.map(Place::Serial).or_else(network))
+}
+
+async fn moved(target: &SerialTarget) -> Option<Place> {
+    for _ in 0..MOVE_PATIENCE_HALF_SECONDS {
+        if *target != SerialTarget::Detect {
+            break;
+        }
+        if let Ok(Some(place)) = find() {
+            return Some(place);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    None
+}
+
+fn is_on_network() -> bool {
+    let near = |own: Ipv4Addr| own.octets()[..3] == NETWORK_DEVICE.ip().octets()[..3];
+    UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+        .and_then(|socket| socket.connect(NETWORK_DEVICE).and_then(|()| socket.local_addr()))
+        .is_ok_and(|own| matches!(own, std::net::SocketAddr::V4(own) if near(*own.ip())))
+}
+
+async fn left_network() {
+    while is_on_network() {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
@@ -64,11 +144,11 @@ fn open(path: &str) -> Result<SerialStream> {
     Ok(port)
 }
 
-async fn wait_for_device(ui: &UiSink) -> String {
+async fn wait_for_device(ui: &UiSink) -> Place {
     let mut reported = String::new();
     loop {
-        match detect() {
-            Ok(Some(path)) => return path,
+        match find() {
+            Ok(Some(place)) => return place,
             Ok(None) => {}
             Err(e) => {
                 let problem = format!("{e:#}");

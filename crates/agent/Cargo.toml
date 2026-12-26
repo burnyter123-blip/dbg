@@ -1,6 +1,6 @@
 [package]
 name = "rdbg-agent"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 
 [[bin]]
@@ -14,7 +14,7 @@ portable-pty = "0.9.0"
 rdbg-proto = { version = "0.3.1", path = "../proto" }
 rdbg-screen = { version = "0.3.1", path = "../screen" }
 sha2 = "0.11.1"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "io-util", "process", "sync", "time", "macros", "signal"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "io-util", "net", "process", "sync", "time", "macros", "signal"] }
 tokio-serial = "5.5.0"
 
 [target."cfg(unix)".dependencies]

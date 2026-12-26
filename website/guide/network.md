@@ -6,7 +6,7 @@ It is off until you turn it on, and it is off again after the dongle was unplugg
 
 ## What changes while it is on
 
-- **No agent can be connected.** The chip of the dongle cannot be a network card and a serial port at the same time. A connected agent ends, and it can start again when you turn the network off. Keyboard, mouse and the drive stay.
+- **The agent talks to the dongle over this network.** The chip of the dongle cannot be a network card and a serial port at the same time, so the agent reaches the dongle at `10.87.162.1`, port 4007, over the cable. A running agent pauses for a few seconds while the PC sets the card up, then goes on. This needs the address of the dongle left as it is: with another address under “Change the addresses”, no agent can connect while the network is on. Keyboard, mouse and the drive stay.
 - **The app still talks to the dongle over Bluetooth only.** The Wi-Fi is for the PC. The dongle offers nothing in the Wi-Fi, and the password of the Wi-Fi goes to it over Bluetooth.
 - **The display of the dongle shows it.**
 

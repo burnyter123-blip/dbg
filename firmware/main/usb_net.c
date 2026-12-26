@@ -1,19 +1,33 @@
 #include "usb_net.h"
 
+#include "bridge.h"
 #include "esp_check.h"
+#include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/task.h"
 #include "lwip/def.h"
+#include "lwip/sockets.h"
 #include "tusb.h"
 #include "usb.h"
 #include "usb_descriptors.h"
+#include <assert.h>
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 
 #define QUEUE_LENGTH 12
+#define AGENT_PORT 4007
+#define AGENT_SEND_SECONDS 5
+#define AGENT_IDLE_MS 5
+#define AGENT_RETRY_MS 500
+#define AGENT_STACK 4096
+
+static const char *TAG = "usb net";
 
 typedef struct {
     uint16_t length;
@@ -149,6 +163,64 @@ void usb_net_configure(const netconf_t *settings, uint32_t wifi_dns)
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_napt_enable(card));
 }
 
+static void serve_agent(int client)
+{
+    static uint8_t buffer[512];
+    const struct timeval patience = {.tv_sec = AGENT_SEND_SECONDS};
+    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof(patience));
+    setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &(int){1}, sizeof(int));
+    bridge_set_dtr(true, false);
+    bool alive = true;
+    while (alive && active() && tud_mounted()) {
+        bool moved = false;
+        size_t room = bridge_agent_room();
+        if (room > 0) {
+            ssize_t received = recv(client, buffer, MIN(room, sizeof(buffer)), MSG_DONTWAIT);
+            if (received > 0) {
+                bridge_agent_write(buffer, (size_t)received);
+                moved = true;
+            } else if (received == 0 || errno != EWOULDBLOCK) {
+                alive = false;
+            }
+        }
+        uint32_t generation;
+        size_t length = bridge_agent_read(buffer, sizeof(buffer), true, &generation);
+        for (size_t sent = 0; alive && sent < length;) {
+            ssize_t count = send(client, buffer + sent, length - sent, 0);
+            alive = count > 0;
+            sent += alive ? (size_t)count : 0;
+        }
+        if (!moved && length == 0) {
+            vTaskDelay(pdMS_TO_TICKS(AGENT_IDLE_MS));
+        }
+    }
+    bridge_set_dtr(false, false);
+}
+
+static void agent_task(void *argument)
+{
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    struct ifreq interface = {0};
+    const struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(AGENT_PORT)};
+    if (listener < 0 || esp_netif_get_netif_impl_name(card, interface.ifr_name) != ESP_OK ||
+        setsockopt(listener, SOL_SOCKET, SO_BINDTODEVICE, &interface, sizeof(interface)) != 0 ||
+        bind(listener, (const struct sockaddr *)&address, sizeof(address)) != 0 || listen(listener, 1) != 0) {
+        ESP_LOGE(TAG, "no agent over the network of the PC: %d", errno);
+        vTaskDelete(NULL);
+    }
+    while (true) {
+        int client = accept(listener, NULL, NULL);
+        if (client < 0) {
+            vTaskDelay(pdMS_TO_TICKS(AGENT_RETRY_MS));
+            continue;
+        }
+        if (active()) {
+            serve_agent(client);
+        }
+        close(client);
+    }
+}
+
 void usb_net_start(void)
 {
     if (card != NULL) {
@@ -179,4 +251,6 @@ void usb_net_start(void)
     card = esp_netif_new(&config);
     ESP_ERROR_CHECK(esp_netif_set_mac(card, own));
     esp_netif_action_start(card, NULL, 0, NULL);
+    BaseType_t created = xTaskCreatePinnedToCore(agent_task, "agent", AGENT_STACK, NULL, 5, NULL, 0);
+    assert(created == pdPASS);
 }

@@ -18,7 +18,7 @@ It does two separate things.
 
 **It is a keyboard, a mouse and a drive.** The app sends it commands for this on a second Bluetooth channel, as JSON. The dongle types text with the keyboard layouts on the SD card. The drive is not the SD card. The firmware makes up a read-only FAT16 volume named `RDBG` whose only content is the files in the directory `drive` of the card, and reads their content from the card when the PC asks for it. The PC never reads a block of the card itself. In rescue mode the drive is the image `images/rescue.img`; after the rescue system has started, it is made up from the directory `tools` until a PC sets the dongle up again.
 
-**It can be a network card.** The chip has four endpoints towards the PC besides the control endpoint, and serial port, keyboard and drive use all of them. A network card needs two, so it replaces the serial port while it is on. The dongle joins a Wi-Fi as a client and routes between the two with address translation (IPv4). It hands the PC an address by DHCP unless that is turned off. Nothing on the dongle listens on the Wi-Fi side, and the app keeps talking to it over Bluetooth only: the Wi-Fi name and password travel over the paired Bluetooth connection and stay in the flash of the dongle.
+**It can be a network card.** The chip has four endpoints towards the PC besides the control endpoint, and serial port, keyboard and drive use all of them. A network card needs two, so it replaces the serial port while it is on. The agent then connects to TCP port 4007 of the dongle over that card instead; the dongle accepts this on the card only, never from the Wi-Fi, and passes the bytes on like those of the serial port. The dongle joins a Wi-Fi as a client and routes between the two with address translation (IPv4). It hands the PC an address by DHCP unless that is turned off. Nothing on the dongle listens on the Wi-Fi side, and the app keeps talking to it over Bluetooth only: the Wi-Fi name and password travel over the paired Bluetooth connection and stay in the flash of the dongle.
 
 There is little logic on the dongle on purpose. Many boards have no memory besides the 512 KB in the chip, so it sends data on at once and collects nothing.
 
@@ -26,7 +26,7 @@ There is little logic on the dongle on purpose. Many boards have no memory besid
 |---|---|
 | `303a:4007` | As usual: serial port, keyboard, mouse, drive |
 | `303a:4008` | Rescue mode: only drive and keyboard, which every BIOS understands |
-| `303a:4009` | Network for the PC: network card (CDC-NCM), keyboard, mouse, drive. No serial port, so no agent |
+| `303a:4009` | Network for the PC: network card (CDC-NCM), keyboard, mouse, drive. No serial port; the agent connects over the card |
 | `303a:1001` | Flashing mode, made by the chip itself |
 
 ## Agent

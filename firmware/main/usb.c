@@ -166,6 +166,7 @@ static void reconnect(void)
     noticed = false;
     mode_changed = false;
     tud_disconnect();
+    bridge_set_dtr(false, false);
     vTaskDelay(pdMS_TO_TICKS(DISCONNECTED_MS));
     storage_reconnected();
     usb_descriptors_set_mode(wanted_mode());
@@ -191,7 +192,9 @@ static void usb_task(void *argument)
     usb_start_controller();
     while (true) {
         tud_task_ext(TASK_PERIOD_MS, false);
-        serve_port();
+        if (usb_descriptors_mode() != USB_MODE_NET) {
+            serve_port();
+        }
         usb_net_poll();
         if (mode_changed) {
             reconnect();

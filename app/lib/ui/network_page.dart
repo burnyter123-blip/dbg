@@ -58,16 +58,14 @@ class _NetworkPageState extends State<NetworkPage> {
   Future<void> _turn(bool on) async {
     if (_isChanging) return;
     if (on) {
-      final hasAgent = AppScope.read(context).agent != null;
       final isSure = await confirm(
         context,
         title: 'Give the PC a network?',
         text:
             'The dongle becomes a network card for the PC and passes on the '
             'Wi-Fi that you choose.\n\n'
-            '${hasAgent ? 'The connection to the agent ends, and no' : 'No'} '
-            'agent can connect while this is on. Keyboard, mouse and the '
-            'drive stay.\n\n'
+            'The agent goes on over this network, after a short break. '
+            'Keyboard, mouse and the drive stay.\n\n'
             'Windows 11 and Linux know this card. Windows 10 has no driver '
             'for it.',
         action: 'Turn on',

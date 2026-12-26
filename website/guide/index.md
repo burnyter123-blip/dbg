@@ -38,4 +38,4 @@ It does not hide, does not stay on the PC, does not work around antivirus progra
 - **The agent needs Windows 10 or newer or Linux.** It runs on processors from Intel and AMD and on ARM. See [Supported systems](/guide/systems).
 - **There is no app for iPhone or macOS.** The app for Windows is new and has not been tried on a real PC yet.
 - **The rescue system needs a 64-bit processor from Intel or AMD.**
-- **The dongle is either a serial port for the agent or a [network card for the PC](/guide/network), not both.**
+- **While the dongle is a [network card for the PC](/guide/network), the agent only connects if the address of the dongle is the usual one.**
