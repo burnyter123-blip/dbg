@@ -22,7 +22,7 @@ bool setup_port_connected(void)
 
 void setup_port_set_open(bool open)
 {
-    if (received != NULL && (opened & 1) != open) {
+    if ((opened & 1) != open) {
         opened++;
     }
 }
@@ -80,5 +80,20 @@ bool setup_port_start(void)
 {
     received = xStreamBufferCreate(RECEIVE_BUFFER, 1);
     to_send = xStreamBufferCreate(SEND_BUFFER, 1);
-    return received != NULL && to_send != NULL;
+    if (received == NULL || to_send == NULL) {
+        setup_port_stop();
+        return false;
+    }
+    return true;
+}
+
+void setup_port_stop(void)
+{
+    if (received != NULL) {
+        vStreamBufferDelete(received);
+    }
+    if (to_send != NULL) {
+        vStreamBufferDelete(to_send);
+    }
+    received = to_send = NULL;
 }

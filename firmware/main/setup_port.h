@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 bool setup_port_start(void);
+void setup_port_stop(void);
 void setup_port_set_open(bool open);
 void setup_port_move(void);
 void setup_port_accept(void);

@@ -1,6 +1,7 @@
 #include "usb.h"
 
 #include "bridge.h"
+#include "card_setup.h"
 #include "device/usbd_pvt.h"
 #include "esp_private/usb_phy.h"
 #include "freertos/FreeRTOS.h"
@@ -93,7 +94,7 @@ static void serve_port(void)
 {
     static const char GREETING[] = CARD_GREETING;
     static struct {
-        bool is_open, is_card, is_agent, is_known;
+        bool is_open, is_card, is_agent, is_known, is_greeted;
         size_t matched;
         TickType_t opened_at;
     } port;
@@ -114,14 +115,16 @@ static void serve_port(void)
             bridge_agent_write((const uint8_t *)GREETING, port.matched);
         } else {
             tud_cdc_read(&byte, 1);
-            port.is_known = port.is_card = ++port.matched == sizeof(GREETING) - 1;
+            port.is_known = port.is_greeted = ++port.matched == sizeof(GREETING) - 1;
         }
     }
-    if (port.is_card && port.is_agent) {
+    if (port.is_greeted && !port.is_card && card_setup_open()) {
+        port.is_card = true;
         port.is_agent = false;
-    }
-    if (port.is_card) {
         setup_port_set_open(true);
+    }
+    if (port.is_greeted) {
+        port.is_agent = false;
     } else if (is_open && port.matched == 0 && xTaskGetTickCount() - port.opened_at >= pdMS_TO_TICKS(AGENT_AFTER_MS)) {
         port.is_agent = true;
     }

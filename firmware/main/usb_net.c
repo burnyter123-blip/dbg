@@ -141,8 +141,14 @@ void usb_net_uplink(bool is_up)
     usb_wake();
 }
 
+static void agent_task(void *argument);
+
 void usb_net_configure(const netconf_t *settings, uint32_t wifi_dns)
 {
+    static bool serves_agent;
+    if (!serves_agent) {
+        serves_agent = xTaskCreatePinnedToCore(agent_task, "agent", AGENT_STACK, NULL, 5, NULL, 0) == pdPASS;
+    }
     esp_netif_dhcps_stop(card);
     esp_netif_ip_info_t address = {
         .ip = {.addr = htonl(settings->address)},
@@ -251,6 +257,4 @@ void usb_net_start(void)
     card = esp_netif_new(&config);
     ESP_ERROR_CHECK(esp_netif_set_mac(card, own));
     esp_netif_action_start(card, NULL, 0, NULL);
-    BaseType_t created = xTaskCreatePinnedToCore(agent_task, "agent", AGENT_STACK, NULL, 5, NULL, 0);
-    assert(created == pdPASS);
 }

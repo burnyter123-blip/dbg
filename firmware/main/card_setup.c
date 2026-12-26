@@ -41,7 +41,9 @@ typedef struct {
 } state_t;
 
 static state_t *state;
-static _Atomic bool allowed, asked, serving;
+static const board_t *board;
+static portMUX_TYPE shown = portMUX_INITIALIZER_UNLOCKED;
+static _Atomic bool allowed, asked, serving, alive;
 static bool holding;
 
 static const char *describe(FRESULT result)
@@ -360,27 +362,24 @@ bool card_setup_button(void)
     return true;
 }
 
-bool card_setup_showing(const setup_status_t **status, bool *locked)
+bool card_setup_showing(setup_status_t *status, bool *locked)
 {
-    if (state == NULL || !serving) {
-        return false;
+    portENTER_CRITICAL(&shown);
+    bool showing = state != NULL && serving;
+    if (showing) {
+        *status = state->setup.status;
     }
+    portEXIT_CRITICAL(&shown);
     *locked = asked && !allowed;
-    *status = &state->setup.status;
-    return *locked || holding;
+    return showing && (*locked || holding);
 }
 
 static void setup_task(void *argument)
 {
-    while (true) {
-        setup_port_accept();
-        state->setup.buffer = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_DMA);
-        state->setup.buffer_size = BUFFER_SIZE;
-        if (state->setup.buffer == NULL) {
-            ESP_LOGE(TAG, "no memory for the SD card service");
-            vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
-            continue;
-        }
+    setup_port_accept();
+    state->setup.buffer = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_DMA);
+    state->setup.buffer_size = BUFFER_SIZE;
+    if (state->setup.buffer != NULL) {
         serving = true;
         setup_serve(&state->setup);
         discard_file();
@@ -391,21 +390,38 @@ static void setup_task(void *argument)
         }
         asked = false;
         serving = false;
-        free(state->setup.buffer);
-        state->setup.buffer = NULL;
-        while (setup_port_connected()) {
-            vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
-        }
+    } else {
+        ESP_LOGE(TAG, "no memory for the SD card service");
     }
+    while (setup_port_connected()) {
+        vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
+    }
+    portENTER_CRITICAL(&shown);
+    state_t *ended = state;
+    state = NULL;
+    portEXIT_CRITICAL(&shown);
+    free(ended->setup.buffer);
+    free(ended);
+    setup_port_stop();
+    alive = false;
+    vTaskDelete(NULL);
 }
 
-void card_setup_start(const board_t *board)
+void card_setup_start(const board_t *the_board)
 {
+    board = the_board;
+}
+
+bool card_setup_open(void)
+{
+    if (board == NULL || alive) {
+        return false;
+    }
     state = calloc(1, sizeof(*state));
     if (state == NULL || !setup_port_start()) {
-        ESP_LOGE(TAG, "no memory for the SD card service");
+        free(state);
         state = NULL;
-        return;
+        return false;
     }
     state->sd = &board->sd;
     state->setup.operations = (setup_operations_t){
@@ -433,6 +449,12 @@ void card_setup_start(const board_t *board)
     state->setup.firmware = device_firmware_version();
     state->setup.board = board->name;
     state->setup.board_problem = board->problem;
-    BaseType_t created = xTaskCreatePinnedToCore(setup_task, "setup", TASK_STACK, NULL, 5, NULL, 0);
-    assert(created == pdPASS);
+    alive = true;
+    if (xTaskCreatePinnedToCore(setup_task, "setup", TASK_STACK, NULL, 5, NULL, 0) != pdPASS) {
+        free(state);
+        state = NULL;
+        setup_port_stop();
+        alive = false;
+    }
+    return alive;
 }

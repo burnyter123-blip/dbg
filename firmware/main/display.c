@@ -286,15 +286,15 @@ static void set_ws2812(led_color_t color)
 
 void display_device_status(screen_t *screen, led_color_t *color)
 {
-    const setup_status_t *setup;
+    setup_status_t setup;
     bool locked;
     if (device_input_activity() == INPUT_NONE && card_setup_showing(&setup, &locked)) {
         if (locked) {
             screen_compose_card_lock(screen);
             *color = (led_color_t){160, 100, 0};
         } else {
-            screen_compose_setup(setup, device_firmware_version(), screen);
-            *color = screen_setup_led(setup);
+            screen_compose_setup(&setup, device_firmware_version(), screen);
+            *color = screen_setup_led(&setup);
         }
         return;
     }
