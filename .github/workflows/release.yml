@@ -126,6 +126,27 @@ jobs:
           path: dist/apps
           if-no-files-found: error
 
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the app for iOS, unsigned
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ARG FLUTTER=//p' release/Dockerfile)
+          flutter=$(mktemp -d)/flutter
+          git clone -q --depth 1 --branch "$version" https://github.com/flutter/flutter.git "$flutter"
+          export PATH="$flutter/bin:$PATH"
+          rustup target add aarch64-apple-ios
+          release/ios.sh device
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apps-ios
+          path: dist/apps
+          if-no-files-found: error
+
   windows:
     runs-on: windows-latest
     steps:
@@ -153,7 +174,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [firmware, card, apps, windows]
+    needs: [firmware, card, apps, windows, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -163,7 +184,7 @@ jobs:
         with:
           path: dist
       - name: Publish
-        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps-android dist/apps-linux dist/windows
+        run: release/publish.sh "$TAG" dist/firmware dist/sdcard dist/apps-android dist/apps-linux dist/apps-ios dist/windows
 
       - name: Build the website with the new files
         env:

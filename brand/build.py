@@ -172,8 +172,10 @@ def app_icons():
     icons = LINUX / "icons/hicolor"
     write(icons / f"scalable/apps/{APPLICATION}.svg", icon())
     sizes = {16: 74, 24: 72, 32: 68, 48: 64, 64: 60, 128: 58, 256: 58}
-    return [(icons / f"{size}x{size}/apps/{APPLICATION}.png", size, size, picture(icon(width), size))
-            for size, width in sizes.items()]
+    apple = ROOT / "app/ios/Runner/Assets.xcassets/AppIcon.appiconset/icon.png"
+    return [(apple, 1024, 1024, picture(icon(radius=0), 1024))] + [
+        (icons / f"{size}x{size}/apps/{APPLICATION}.png", size, size, picture(icon(width), size))
+        for size, width in sizes.items()]
 
 
 def windows_icon():

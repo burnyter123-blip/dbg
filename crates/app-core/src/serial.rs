@@ -1,6 +1,6 @@
 use std::ffi::c_char;
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod port {
     use std::ffi::c_char;
     use std::mem::MaybeUninit;
@@ -74,7 +74,7 @@ mod port {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(target_os = "linux"))]
 mod port {
     use std::ffi::c_char;
 

@@ -7,6 +7,10 @@ import 'package:universal_ble/universal_ble.dart';
 import 'device_link.dart';
 
 class WindowsTransport implements DeviceTransport {
+  const WindowsTransport({this.isApple = false});
+
+  final bool isApple;
+
   static const _preferredMtu = 517;
   static const _connectTimeout = Duration(seconds: 20);
   static const _pairTimeout = Duration(seconds: 60);
@@ -25,11 +29,18 @@ class WindowsTransport implements DeviceTransport {
       case AvailabilityState.poweredOff:
         throw const LinkException('Bluetooth is turned off.');
       case AvailabilityState.unsupported:
-        throw const LinkException('This computer has no Bluetooth adapter.');
+        throw LinkException(
+          isApple
+              ? 'This device has no Bluetooth.'
+              : 'This computer has no Bluetooth adapter.',
+        );
       case AvailabilityState.unauthorized:
-        throw const PermissionException(
-          'Windows does not let this app use Bluetooth. Allow it in the '
-          'privacy settings of Windows.',
+        throw PermissionException(
+          isApple
+              ? 'This app may not use Bluetooth. Allow it in the settings of '
+                    'the iPhone.'
+              : 'Windows does not let this app use Bluetooth. Allow it in the '
+                    'privacy settings of Windows.',
         );
       case AvailabilityState.unknown || AvailabilityState.resetting:
         throw const LinkException('Bluetooth is not available.');
@@ -78,7 +89,7 @@ class WindowsTransport implements DeviceTransport {
     await _ready();
     final id = found.id;
     try {
-      if (await UniversalBle.isPaired(id) != true) {
+      if (!isApple && await UniversalBle.isPaired(id) != true) {
         await UniversalBle.pair(id, timeout: _pairTimeout);
       }
       await UniversalBle.connect(id, timeout: _connectTimeout);
@@ -126,10 +137,19 @@ class WindowsTransport implements DeviceTransport {
   }
 
   @override
-  Future<void> forget(FoundDevice found) => _guarded(
-    'Cannot remove the pairing',
-    () => UniversalBle.unpair(found.id),
-  );
+  Future<void> forget(FoundDevice found) {
+    if (isApple) {
+      throw const LinkException(
+        'An app cannot remove a pairing on the iPhone. Open Settings, '
+        'Bluetooth, tap the i beside the dongle and choose "Forget This '
+        'Device".',
+      );
+    }
+    return _guarded(
+      'Cannot remove the pairing',
+      () => UniversalBle.unpair(found.id),
+    );
+  }
 }
 
 Future<void> _hangUp(String id) async {

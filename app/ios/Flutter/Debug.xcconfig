@@ -1,0 +1,4 @@
+#include "Generated.xcconfig"
+OTHER_LDFLAGS = $(inherited) -force_load $(SRCROOT)/../build/ios-core/$(PLATFORM_NAME)/librdbg_app_core.a -Wl,-export_dynamic
+STRIP_STYLE = non-global
+ARCHS[sdk=iphonesimulator*] = arm64

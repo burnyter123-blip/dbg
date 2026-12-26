@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' as selector;
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../link/bluez_link.dart';
@@ -59,6 +60,7 @@ PlatformServices platformServices() => switch (Platform.operatingSystem) {
   'linux' => LinuxServices(),
   'windows' => WindowsServices(),
   'android' => AndroidServices(),
+  'ios' => IosServices(),
   final other => throw UnsupportedError('No platform services for $other'),
 };
 
@@ -128,6 +130,35 @@ class WindowsServices extends _ComputerServices {
   Future<void> openUrl(Uri url) async {
     await Process.run('rundll32', ['url.dll,FileProtocolHandler', '$url']);
   }
+}
+
+class IosServices extends _ComputerServices {
+  static const _channel = MethodChannel('dev.gnm.rdbg/platform');
+
+  @override
+  AppWindow? get window => null;
+
+  @override
+  bool get isPhone => true;
+
+  @override
+  bool get offersMcpServer => false;
+
+  @override
+  DeviceTransport createBluetooth() => const WindowsTransport(isApple: true);
+
+  @override
+  Future<Destination?> pickDestination(String name) async {
+    final folder = await getApplicationDocumentsDirectory();
+    return _LocalDestination('${folder.path}/$name');
+  }
+
+  @override
+  Future<void> openAppSettings() => _channel.invokeMethod('openAppSettings');
+
+  @override
+  Future<void> openUrl(Uri url) =>
+      _channel.invokeMethod('openUrl', url.toString());
 }
 
 class _LocalFile implements PickedFile {
