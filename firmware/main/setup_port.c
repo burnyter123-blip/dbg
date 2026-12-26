@@ -7,7 +7,7 @@
 #include <assert.h>
 #include <stdatomic.h>
 
-#define RECEIVE_BUFFER (32 * 1024)
+#define RECEIVE_BUFFER (4 * 1024)
 #define SEND_BUFFER 2048
 #define WAIT_MS 50
 

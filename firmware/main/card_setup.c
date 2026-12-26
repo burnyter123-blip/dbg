@@ -24,7 +24,7 @@
 #define DRIVE_NUMBER 0
 #define DRIVE "0:"
 #define TEMPORARY DRIVE "/" SETUP_TEMPORARY
-#define BUFFER_SIZE (32 * 1024)
+#define BUFFER_SIZE (8 * 1024)
 #define SMALLEST_CARD_SECTORS (64 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define ALIGNMENT_SECTORS (4 * 1024 * 1024 / STORAGE_BLOCK_SIZE)
 #define TASK_STACK 8192
@@ -374,10 +374,8 @@ static void setup_task(void *argument)
 {
     while (true) {
         setup_port_accept();
-        if (state->setup.buffer == NULL) {
-            state->setup.buffer = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_DMA);
-            state->setup.buffer_size = BUFFER_SIZE;
-        }
+        state->setup.buffer = heap_caps_malloc(BUFFER_SIZE, MALLOC_CAP_DMA);
+        state->setup.buffer_size = BUFFER_SIZE;
         if (state->setup.buffer == NULL) {
             ESP_LOGE(TAG, "no memory for the SD card service");
             vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
@@ -393,6 +391,8 @@ static void setup_task(void *argument)
         }
         asked = false;
         serving = false;
+        free(state->setup.buffer);
+        state->setup.buffer = NULL;
         while (setup_port_connected()) {
             vTaskDelay(pdMS_TO_TICKS(BEFORE_RETRY_MS));
         }
