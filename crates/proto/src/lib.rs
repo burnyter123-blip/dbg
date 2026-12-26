@@ -1,5 +1,6 @@
 pub mod secure;
 pub mod stall;
+pub mod typed;
 
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +86,13 @@ pub enum Request {
     },
     ScreenStop,
     PointerMove { screen: u32, x: u32, y: u32 },
+    TerminalOpen {
+        shell: String,
+        cwd: Option<String>,
+        cols: u16,
+        rows: u16,
+    },
+    SessionResize { session: u32, cols: u16, rows: u16 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

@@ -8,6 +8,8 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::time::Duration;
 
+const SCREEN_SIZE: (u16, u16) = (100, 30);
+
 pub fn definitions() -> Vec<Value> {
     let path = |what: &str| json!({"type": "string", "description": what});
     vec![
@@ -46,6 +48,12 @@ pub fn definitions() -> Vec<Value> {
             json!({
                 "shell": {"type": "string", "enum": ["powershell", "cmd", "pwsh", "bash", "sh"]},
                 "cwd": {"type": "string", "description": "Starting directory."},
+                "screen": {"type": "boolean", "description":
+                    "For programs that draw the whole terminal, like htop, vim, less or a menu of \
+                     an installer. session_send and session_read then return the screen of a \
+                     100x30 terminal as it is now, not the text printed since the last call. \
+                     Send keys as characters: \\u001b[A B C D for the arrows up, down, right, \
+                     left, \\u001b for Esc, \\t for Tab, with `enter` false. Default false."},
             }),
             &[],
         ),
@@ -349,7 +357,10 @@ fn render_session(out: SessionOutput, empty: &str) -> String {
     if out.dropped > 0 {
         text.push_str(&format!("[{} bytes of older output were dropped]\n", out.dropped));
     }
-    let cleaned = clean_terminal(&out.data);
+    let cleaned = match &out.screen {
+        Some(screen) => format!("[the screen of the terminal now]\n{}", screen.trim_end()),
+        None => clean_terminal(&out.data),
+    };
     if cleaned.trim().is_empty() {
         text.push_str(empty);
     } else {
@@ -365,8 +376,12 @@ fn render_session(out: SessionOutput, empty: &str) -> String {
 }
 
 async fn session_open(client: &Client, args: &Value) -> Result<String, String> {
-    let session =
-        client.open_session(opt_str(args, "shell").unwrap_or(""), opt_str(args, "cwd")).await?;
+    let terminal = opt_bool(args, "screen").unwrap_or(false).then_some(SCREEN_SIZE);
+    if terminal.is_some() && !client.has_terminals() {
+        return Err("the agent on the SD card of the dongle is too old for `screen`; update the card".into());
+    }
+    let shell = opt_str(args, "shell").unwrap_or("");
+    let session = client.open_session(shell, opt_str(args, "cwd"), terminal).await?;
     let out = client
         .read_session(session, Duration::from_millis(500), Duration::from_secs(5))
         .await?;

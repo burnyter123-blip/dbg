@@ -292,8 +292,10 @@ impl Core {
             }
             "session_open" => {
                 let shell = text("shell")?;
+                let size = |key: &str| params[key].as_u64().map(|n| n.clamp(2, 500) as u16);
+                let terminal = size("cols").zip(size("rows"));
                 let client = self.hub.client()?;
-                let open = async { Ok(client.open_session(&shell, None).await?.to_string()) };
+                let open = async { Ok(client.open_session(&shell, None, terminal).await?.to_string()) };
                 let arguments = json!({"shell": shell});
                 let session = self.activity.run("operator", "session_open", &arguments, open).await?;
                 let session: u32 = session.parse().map_err(|_| "bad session id".to_string())?;
@@ -302,31 +304,44 @@ impl Core {
             "session_write" => {
                 let session = number("session")? as u32;
                 let input = text("input")?;
-                let arguments = json!({"session": session, "input": input});
                 let client = self.hub.client()?;
+                if params["keys"] == true {
+                    for line in client.typed_lines(session, input.as_bytes()) {
+                        let arguments = json!({"session": session, "input": line});
+                        let typed = async { Ok(String::new()) };
+                        self.activity.run("operator", "session_send", &arguments, typed).await?;
+                    }
+                    let data = input.into_bytes();
+                    return client.request(Request::SessionWrite { session, data }).await.map(|_| Value::Null);
+                }
+                let arguments = json!({"session": session, "input": input});
                 let write = async {
                     let data = input.into_bytes();
                     client.request(Request::SessionWrite { session, data }).await.map(|_| String::new())
                 };
                 self.activity.run("operator", "session_send", &arguments, write).await.map(Value::from)
             }
+            "session_resize" => {
+                let size = |key: &str| number(key).map(|n| n.clamp(2, 500) as u16);
+                let (session, cols, rows) = (number("session")? as u32, size("cols")?, size("rows")?);
+                self.hub.client()?.resize_session(session, cols, rows).await.map(|()| Value::Null)
+            }
             "session_read" => {
                 let session = number("session")? as u32;
                 let wait = Duration::from_millis(number("wait_ms")?);
-                let out = self
-                    .hub
-                    .client()?
-                    .read_session(session, Duration::from_millis(60), wait)
-                    .await?;
+                let is_raw = params["raw"] == true;
+                let idle = Duration::from_millis(if is_raw { 10 } else { 60 });
+                let out = self.hub.client()?.read_session(session, idle, wait).await?;
+                let ended = json!({"ended": out.exited.is_some(), "code": out.exited.flatten()});
+                if is_raw {
+                    let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &out.data);
+                    return Ok(json!({"data": data, "ended": ended["ended"], "code": ended["code"]}));
+                }
                 let mut text = clean_terminal(&out.data);
                 if out.data.ends_with(b" ") {
                     text.push(' ');
                 }
-                Ok(json!({
-                    "text": text,
-                    "ended": out.exited.is_some(),
-                    "code": out.exited.flatten(),
-                }))
+                Ok(json!({"text": text, "ended": ended["ended"], "code": ended["code"]}))
             }
             "session_close" => {
                 let session = number("session")? as u32;

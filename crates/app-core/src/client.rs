@@ -5,6 +5,7 @@ use rdbg_proto::{
     AgentInfo, AgentMsg, Area, DirEntry, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Picture, Request,
     Response, ScreenUpdate, Size, Stream,
 };
+use std::num::NonZero;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,6 +14,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
 const SESSION_BUFFER: usize = 2 * 1024 * 1024;
+const FIRST_WITH_TERMINALS: [u32; 3] = [0, 3, 11];
 const OUTPUT_LIMIT: usize = 40_000;
 const LIVE_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -53,8 +55,14 @@ impl Drop for KillOnDrop<'_> {
     }
 }
 
+fn at_least_one(number: u16) -> NonZero<u16> {
+    NonZero::new(number).unwrap_or(NonZero::<u16>::MIN)
+}
+
 #[derive(Default)]
 struct SessionBuf {
+    screen: Option<vt100::Parser>,
+    typed: Vec<u8>,
     data: Vec<u8>,
     dropped: usize,
     last_output: Option<Instant>,
@@ -73,6 +81,7 @@ pub struct View {
 }
 
 pub struct SessionOutput {
+    pub screen: Option<String>,
     pub data: Vec<u8>,
     pub dropped: usize,
     pub exited: Option<Option<i32>>,
@@ -178,6 +187,9 @@ impl Client {
                 AgentMsg::SessionOutput { session, data } => {
                     let mut sessions = self.sessions.lock().unwrap();
                     let s = sessions.entry(session).or_default();
+                    if let Some(screen) = &mut s.screen {
+                        screen.process(&data);
+                    }
                     s.data.extend_from_slice(&data);
                     if s.data.len() > SESSION_BUFFER {
                         let excess = s.data.len() - SESSION_BUFFER;
@@ -372,20 +384,51 @@ impl Client {
         }
     }
 
-    pub async fn open_session(&self, shell: &str, cwd: Option<&str>) -> Result<u32, String> {
-        let request = Request::SessionOpen {
-            shell: shell.to_string(),
-            cwd: cwd.map(str::to_string),
-            cols: 200,
-            rows: 50,
+    pub fn has_terminals(&self) -> bool {
+        let mut parts = self.info.agent_version.split('.').map(|part| part.parse::<u32>().unwrap_or(0));
+        let version: [u32; 3] = std::array::from_fn(|_| parts.next().unwrap_or(0));
+        version >= FIRST_WITH_TERMINALS
+    }
+
+    pub async fn open_session(
+        &self,
+        shell: &str,
+        cwd: Option<&str>,
+        terminal: Option<(u16, u16)>,
+    ) -> Result<u32, String> {
+        let (shell, cwd) = (shell.to_string(), cwd.map(str::to_string));
+        let (cols, rows) = terminal.unwrap_or((200, 50));
+        let request = if terminal.is_some() && self.has_terminals() {
+            Request::TerminalOpen { shell, cwd, cols, rows }
+        } else {
+            Request::SessionOpen { shell, cwd, cols, rows }
         };
         match self.request(request).await? {
             Response::SessionOpened { session } => {
-                self.sessions.lock().unwrap().entry(session).or_default();
+                let mut sessions = self.sessions.lock().unwrap();
+                sessions.entry(session).or_default().screen =
+                    terminal.map(|(cols, rows)| vt100::Parser::new(at_least_one(rows), at_least_one(cols), 0));
                 Ok(session)
             }
             other => Err(unexpected(other)),
         }
+    }
+
+    pub async fn resize_session(&self, session: u32, cols: u16, rows: u16) -> Result<(), String> {
+        if let Some(buf) = self.sessions.lock().unwrap().get_mut(&session)
+            && let Some(screen) = &mut buf.screen
+        {
+            screen.screen_mut().set_size(at_least_one(rows), at_least_one(cols));
+        }
+        if !self.has_terminals() {
+            return Ok(());
+        }
+        self.request(Request::SessionResize { session, cols, rows }).await.map(|_| ())
+    }
+
+    pub fn typed_lines(&self, session: u32, data: &[u8]) -> Vec<String> {
+        let mut sessions = self.sessions.lock().unwrap();
+        sessions.get_mut(&session).map_or_else(Vec::new, |buf| rdbg_proto::typed::lines(&mut buf.typed, data))
     }
 
     pub async fn close_session(&self, session: u32) -> Result<(), String> {
@@ -422,6 +465,7 @@ impl Client {
                 let ready = (!s.data.is_empty() && quiet) || s.exited.is_some();
                 if ready || Instant::now() >= deadline {
                     let out = SessionOutput {
+                        screen: s.screen.as_ref().map(|screen| screen.screen().contents()),
                         data: std::mem::take(&mut s.data),
                         dropped: std::mem::take(&mut s.dropped),
                         exited: s.exited,

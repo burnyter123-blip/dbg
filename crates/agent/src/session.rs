@@ -9,8 +9,9 @@ use tokio::sync::mpsc;
 
 struct Session {
     input: std_mpsc::Sender<Vec<u8>>,
-    _master: Box<dyn MasterPty + Send>,
+    master: Box<dyn MasterPty + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
+    typed: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -30,23 +31,18 @@ fn take_cursor_query(output: &mut Vec<u8>) -> bool {
     found.is_some()
 }
 
-fn command_for(shell: &str) -> CommandBuilder {
+fn command_for(shell: &str, is_terminal: bool) -> CommandBuilder {
     let mut cmd;
     match shell {
         "powershell" | "pwsh" => {
             cmd = CommandBuilder::new(if shell == "pwsh" { "pwsh" } else { "powershell.exe" });
-            cmd.args([
-                "-NoLogo",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-NoExit",
-                "-Command",
-                "Remove-Module PSReadLine -ErrorAction SilentlyContinue",
-            ]);
+            cmd.args(["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass"]);
+            if !is_terminal {
+                cmd.args(["-NoExit", "-Command", "Remove-Module PSReadLine -ErrorAction SilentlyContinue"]);
+            }
         }
         "cmd" => cmd = CommandBuilder::new("cmd.exe"),
-        "bash" => {
+        "bash" if !is_terminal => {
             cmd = CommandBuilder::new("bash");
             cmd.args(["--noprofile", "--norc", "-i"]);
         }
@@ -56,7 +52,7 @@ fn command_for(shell: &str) -> CommandBuilder {
         }
     }
     if cfg!(unix) {
-        cmd.env("TERM", "dumb");
+        cmd.env("TERM", if is_terminal { "xterm-256color" } else { "dumb" });
     }
     cmd
 }
@@ -68,6 +64,7 @@ impl Sessions {
         cwd: Option<&str>,
         cols: u16,
         rows: u16,
+        is_terminal: bool,
         tx: mpsc::Sender<AgentMsg>,
     ) -> Result<u32, String> {
         let shell = crate::exec::pick_shell(shell)?;
@@ -80,7 +77,7 @@ impl Sessions {
                 pixel_height: 0,
             })
             .map_err(err)?;
-        let mut cmd = command_for(&shell);
+        let mut cmd = command_for(&shell, is_terminal);
         match cwd {
             Some(dir) => cmd.cwd(crate::fs::expand(dir)),
             None => {
@@ -106,8 +103,9 @@ impl Sessions {
             session,
             Session {
                 input,
-                _master: pair.master,
+                master: pair.master,
                 killer,
+                typed: Vec::new(),
             },
         );
 
@@ -148,10 +146,19 @@ impl Sessions {
         Ok(session)
     }
 
-    pub fn write(&self, session: u32, data: Vec<u8>) -> Result<(), String> {
+    pub fn write(&self, session: u32, data: Vec<u8>) -> Result<Vec<String>, String> {
+        let mut map = self.map.lock().unwrap();
+        let s = map.get_mut(&session).ok_or_else(|| no_session(session))?;
+        let lines = rdbg_proto::typed::lines(&mut s.typed, &data);
+        s.input.send(data).map_err(|_| no_session(session))?;
+        Ok(lines)
+    }
+
+    pub fn resize(&self, session: u32, cols: u16, rows: u16) -> Result<(), String> {
         let map = self.map.lock().unwrap();
         let s = map.get(&session).ok_or_else(|| no_session(session))?;
-        s.input.send(data).map_err(|_| no_session(session))
+        let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
+        s.master.resize(size).map_err(|e| format!("cannot resize the terminal: {e}"))
     }
 
     pub fn close(&self, session: u32) -> Result<(), String> {

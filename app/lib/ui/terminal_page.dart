@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:xterm/xterm.dart';
 
 import '../app_state.dart';
 import '../core/backend.dart';
@@ -33,9 +35,7 @@ class _TerminalPageState extends State<TerminalPage> {
 
   final _input = TextEditingController();
   final _focus = FocusNode();
-  final _scroll = ScrollController();
-
-  String? _held;
+  final _keys = FocusNode();
 
   @override
   void didChangeDependencies() {
@@ -45,7 +45,7 @@ class _TerminalPageState extends State<TerminalPage> {
     _agentSession = agent.session;
     _session?.dispose();
     _session = _ShellSession(AppScope.read(context).backend)
-      ..addListener(_onOutput);
+      ..addListener(_onChange);
     _runs.clear();
   }
 
@@ -54,35 +54,21 @@ class _TerminalPageState extends State<TerminalPage> {
     _session?.dispose();
     _input.dispose();
     _focus.dispose();
-    _scroll.dispose();
+    _keys.dispose();
     super.dispose();
   }
 
-  void _onOutput() {
-    setState(() {});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) _scroll.jumpTo(0);
-    });
-  }
+  void _onChange() => setState(() {});
 
   Future<void> _open(String shell) async {
     context.tick();
     final session = _session!;
     await guarded(context, session.open(shell));
-    if (mounted && session.isOpen) _focus.requestFocus();
-  }
-
-  Future<void> _send(String input) async {
-    if (_held != null) setState(() => _held = null);
-    await guarded(context, _session!.send(input));
+    if (mounted && session.isOpen) _keys.requestFocus();
   }
 
   void _submit(String shell) {
-    if (_keepsShell) {
-      _send('${_input.text}\r');
-    } else {
-      _run(shell);
-    }
+    _run(shell);
     _input.clear();
     _focus.requestFocus();
   }
@@ -107,25 +93,6 @@ class _TerminalPageState extends State<TerminalPage> {
     }
     if (mounted) setState(() => run.output = output.trimRight());
   }
-
-  late final _heldKeys = TextInputFormatter.withFunction((before, after) {
-    final held = _held;
-    final position = after.selection.baseOffset;
-    if (held == null ||
-        after.text.length != before.text.length + 1 ||
-        position < 1) {
-      return after;
-    }
-    final letter = after.text[position - 1];
-    scheduleMicrotask(
-      () => _send(
-        held == 'Ctrl'
-            ? String.fromCharCode(letter.toUpperCase().codeUnitAt(0) & 0x1f)
-            : '\x1b$letter',
-      ),
-    );
-    return before;
-  });
 
   @override
   Widget build(BuildContext context) {
@@ -255,65 +222,84 @@ class _TerminalPageState extends State<TerminalPage> {
     _ShellSession session,
     String shell,
   ) {
-    if (!session.isOpen && session.output.isEmpty) {
-      return Missing(
-        title: shellName(shell),
-        text: _shellNote,
-        actions: [
-          FilledButton(
-            onPressed: () => _open(shell),
-            child: FitText('Open ${shellName(shell)}'),
-          ),
-          if (!context.isWide)
-            OutlinedButton(
-              onPressed: () => _setMode(false),
-              child: const FitText('Run single commands'),
-            ),
-        ],
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, size) => SingleChildScrollView(
-        controller: _scroll,
-        reverse: true,
-        child: Container(
-          constraints: BoxConstraints(minHeight: size.maxHeight),
-          padding:
-              context.edges() +
-              EdgeInsets.symmetric(horizontal: context.isWide ? 26 : 20),
-          alignment: Alignment.topLeft,
-          child: SelectableText.rich(_colored(context, session)),
+    final start = Missing(
+      title: shellName(shell),
+      text: _shellNote,
+      actions: [
+        FilledButton(
+          onPressed: () => _open(shell),
+          child: FitText('Open ${shellName(shell)}'),
         ),
-      ),
-    );
-  }
-
-  static final _prompt = RegExp(
-    r'^(PS [^\n>]*>|[A-Za-z]:\\[^\n>]*>|[^\s@]+@[^\n#$]*[#$])(?=\s|$)',
-    multiLine: true,
-  );
-
-  static TextSpan _colored(BuildContext context, _ShellSession session) {
-    final text = session.output;
-    final quiet = TextStyle(color: context.palette.faint);
-    var end = 0;
-    return TextSpan(
-      style: monospace.copyWith(color: context.palette.ink),
-      children: [
-        for (final match in _prompt.allMatches(text)) ...[
-          TextSpan(text: text.substring(end, match.start)),
-          TextSpan(
-            text: text.substring(match.start, end = match.end),
-            style: quiet,
-          ),
-        ],
-        TextSpan(text: text.substring(end)),
-        if (session.isOpen)
-          TextSpan(
-            text: '\u00a0',
-            style: TextStyle(backgroundColor: context.palette.ink),
+        if (!context.isWide)
+          OutlinedButton(
+            onPressed: () => _setMode(false),
+            child: const FitText('Run single commands'),
           ),
       ],
+    );
+    final palette = context.palette;
+    final view = TerminalView(
+      session.terminal,
+      focusNode: _keys,
+      readOnly: !session.isOpen,
+      theme: _terminalTheme(palette, Theme.of(context).brightness),
+      textStyle: TerminalStyle(
+        fontFamily: monospace.fontFamily!,
+        fontFamilyFallback: monospace.fontFamilyFallback!,
+        fontSize: context.isWide ? 13.5 : 12,
+        height: 1.25,
+      ),
+      padding:
+          context.edges(vertical: 10) +
+          EdgeInsets.symmetric(horizontal: context.isWide ? 22 : 12),
+      keyboardType: TextInputType.visiblePassword,
+      keyboardAppearance: Theme.of(context).brightness,
+      deleteDetection: context.isTouch,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.keyC, control: true, shift: true):
+            CopySelectionTextIntent.copy,
+        SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true):
+            PasteTextIntent(SelectionChangedCause.keyboard),
+      },
+    );
+    return session.isOpen || session.hasOutput
+        ? view
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(child: view),
+              start,
+            ],
+          );
+  }
+
+  static TerminalTheme _terminalTheme(Palette palette, Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    Color pick(int dark, int light) => Color(isDark ? dark : light);
+    return TerminalTheme(
+      cursor: palette.ink,
+      selection: palette.main.withValues(alpha: 0.3),
+      foreground: palette.ink,
+      background: palette.page,
+      black: pick(0xff2b2b2b, 0xff1f1f1f),
+      red: pick(0xffef6b6b, 0xffc0362c),
+      green: pick(0xff6fcf7f, 0xff2a7d3f),
+      yellow: pick(0xffe0c060, 0xff96690a),
+      blue: pick(0xff6fa8ef, 0xff2459b8),
+      magenta: pick(0xffc58af0, 0xff8a3fb0),
+      cyan: pick(0xff5fcfd0, 0xff167f86),
+      white: pick(0xffd0d0d0, 0xff6b6b6b),
+      brightBlack: pick(0xff7a7a7a, 0xff8a8a8a),
+      brightRed: pick(0xffff8f8f, 0xffd9483d),
+      brightGreen: pick(0xff8fe59f, 0xff35994e),
+      brightYellow: pick(0xfff0d680, 0xffb07f10),
+      brightBlue: pick(0xff8fc0ff, 0xff3470d8),
+      brightMagenta: pick(0xffd9a8ff, 0xffa255c8),
+      brightCyan: pick(0xff80e4e4, 0xff1e98a0),
+      brightWhite: pick(0xffffffff, 0xff3a3a3a),
+      searchHitBackground: palette.warnFill,
+      searchHitBackgroundCurrent: palette.warn,
+      searchHitForeground: palette.ink,
     );
   }
 
@@ -342,7 +328,7 @@ class _TerminalPageState extends State<TerminalPage> {
   ) {
     final sides = EdgeInsets.symmetric(horizontal: context.isWide ? 18 : 16);
     if (_keepsShell && !session.isOpen) {
-      return session.output.isEmpty
+      return !session.hasOutput
           ? null
           : Padding(
               padding: sides,
@@ -355,156 +341,170 @@ class _TerminalPageState extends State<TerminalPage> {
               ),
             );
     }
-    final composer = Padding(
+    if (_keepsShell) return context.isTouch ? _buildKeys(context) : null;
+    return Padding(
       padding: sides,
       child: Composer(
         controller: _input,
         focusNode: _focus,
         hint: 'Command',
-        action: _keepsShell ? 'Send' : 'Run',
+        action: 'Run',
         isCode: true,
         keepsKeyboard: true,
-        inputFormatters: [if (_keepsShell) _heldKeys],
         onSubmit: () => _submit(shell),
       ),
-    );
-    if (!_keepsShell) return composer;
-    final hasKeys =
-        MediaQuery.sizeOf(context).height -
-            View.of(context).viewInsets.bottom /
-                View.of(context).devicePixelRatio >
-        360;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (hasKeys) _buildKeys(context),
-        CallbackShortcuts(
-          bindings: {
-            if (!_hasSelection)
-              const SingleActivator(
-                LogicalKeyboardKey.keyC,
-                control: true,
-              ): () =>
-                  _send('\x03'),
-          },
-          child: composer,
-        ),
-      ],
     );
   }
 
   Widget _buildKeys(BuildContext context) {
-    Widget key(String label, String input, [IconData? icon]) => Pill(
+    final session = _session!;
+    Widget key(
+      String label,
+      TerminalKey key, {
+      IconData? icon,
+      bool ctrl = false,
+    }) => Pill(
       label: icon == null ? label : null,
       icon: icon,
       tooltip: icon == null ? null : label,
       isMonospaced: true,
       onPressed: () {
         context.tick();
-        _send(input);
+        session.terminal.keyInput(key, ctrl: ctrl);
+        _keys.requestFocus();
       },
     );
     Widget holding(String label) => Pill(
       label: label,
       isMonospaced: true,
-      isHeld: _held == label,
+      isHeld: session.held == label,
       onPressed: () {
         context.tick();
-        setState(() => _held = _held == label ? null : label);
-        if (_held != null) _focus.requestFocus();
+        session.hold(session.held == label ? null : label);
+        _keys.requestFocus();
       },
     );
     return Align(
       alignment: Alignment.centerLeft,
+      heightFactor: 1,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.fromLTRB(
-          context.isWide ? 18 : 16,
-          0,
-          16,
-          context.isTouch ? 8 : 10,
-        ),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: Row(
           spacing: 8,
           children: [
-            key('Esc', '\x1b'),
-            key('Tab', '\t'),
+            key('Esc', TerminalKey.escape),
+            key('Tab', TerminalKey.tab),
             holding('Ctrl'),
             holding('Alt'),
-            key('Up', '\x1b[A', Lucide.arrowUp),
-            key('Down', '\x1b[B', Lucide.arrowDown),
-            key('Ctrl+C', '\x03'),
-            key('Ctrl+D', '\x04'),
+            key('Up', TerminalKey.arrowUp, icon: Lucide.arrowUp),
+            key('Down', TerminalKey.arrowDown, icon: Lucide.arrowDown),
+            key('Left', TerminalKey.arrowLeft, icon: Lucide.arrowLeft),
+            key('Right', TerminalKey.arrowRight, icon: Lucide.arrowRight),
+            key('Ctrl+C', TerminalKey.keyC, ctrl: true),
+            key('Ctrl+D', TerminalKey.keyD, ctrl: true),
           ],
         ),
       ),
     );
   }
-
-  bool get _hasSelection =>
-      _input.selection.isValid && !_input.selection.isCollapsed;
 }
 
 class _ShellSession extends ChangeNotifier {
-  _ShellSession(this._backend);
-
-  static const _maxOutput = 200000;
+  _ShellSession(this._backend) {
+    terminal.onOutput = _type;
+    terminal.onResize = (columns, rows, _, _) => _resize(columns, rows);
+  }
 
   final Backend _backend;
+  final terminal = Terminal(maxLines: 5000);
   int? _id;
   bool _isDisposed = false;
+  bool _hasOutput = false;
   String shell = '';
-  String output = '';
+
+  String? held;
+  Future<void> _sending = Future.value();
 
   bool get isOpen => _id != null;
+  bool get hasOutput => _hasOutput;
 
   Future<void> open(String shell) async {
-    final id = await _backend.call('session_open', {'shell': shell}) as int;
+    final id =
+        await _backend.call('session_open', {
+              'shell': shell,
+              'cols': terminal.viewWidth,
+              'rows': terminal.viewHeight,
+            })
+            as int;
     if (_isDisposed) return _closeAtClient(id);
     _id = id;
     this.shell = shell;
-    output = '';
+    if (_hasOutput) terminal.write('\r\n');
+    _hasOutput = true;
     notifyListeners();
     unawaited(_read(id));
   }
 
   Future<void> _read(int id) async {
+    final text = const Utf8Decoder(
+      allowMalformed: true,
+    ).startChunkedConversion(_TerminalSink(terminal));
     try {
       while (_id == id) {
         final read =
             await _backend.call('session_read', {
                   'session': id,
                   'wait_ms': 1000,
+                  'raw': true,
                 })
                 as Map<String, Object?>;
         if (_isDisposed) return;
-        _append(read['text'] as String);
-        if (read['ended'] as bool) {
-          _append('\n[the shell ended]\n');
+        text.add(base64Decode(read['data']! as String));
+        if (read['ended']! as bool) {
+          _say('the shell ended');
           break;
         }
       }
     } on BackendException catch (problem) {
       if (_id != id) return;
-      _append('\n[${problem.message}]\n');
+      _say(problem.message);
     }
     if (_id != id) return;
     _id = null;
     notifyListeners();
   }
 
-  void _append(String text) {
-    if (text.isEmpty) return;
-    output += text;
-    if (output.length > _maxOutput) {
-      output = output.substring(output.length - _maxOutput);
-    }
+  void _say(String text) => terminal.write('\r\n[$text]\r\n');
+
+  void hold(String? key) {
+    held = key;
     notifyListeners();
   }
 
-  Future<void> send(String input) async {
+  void _type(String input) {
+    final id = _id;
+    if (id == null) return;
+    if (held case final key? when input.length == 1) {
+      input = key == 'Ctrl'
+          ? String.fromCharCode(input.toUpperCase().codeUnitAt(0) & 0x1f)
+          : '\x1b$input';
+    }
+    if (held != null) hold(null);
+    _sending = _sending.then(
+      (_) => _backend
+          .call('session_write', {'session': id, 'input': input, 'keys': true})
+          .then((_) {}, onError: (_) {}),
+    );
+  }
+
+  void _resize(int columns, int rows) {
     if (_id case final id?) {
-      await _backend.call('session_write', {'session': id, 'input': input});
+      _backend.call('session_resize', {
+        'session': id,
+        'cols': columns,
+        'rows': rows,
+      }).ignore();
     }
   }
 
@@ -512,7 +512,8 @@ class _ShellSession extends ChangeNotifier {
     final id = _id;
     if (id == null) return;
     _id = null;
-    _append('\n[closed]\n');
+    _say('closed');
+    notifyListeners();
     _closeAtClient(id);
   }
 
@@ -526,6 +527,18 @@ class _ShellSession extends ChangeNotifier {
     _id = null;
     super.dispose();
   }
+}
+
+class _TerminalSink implements Sink<String> {
+  _TerminalSink(this.terminal);
+
+  final Terminal terminal;
+
+  @override
+  void add(String text) => terminal.write(text);
+
+  @override
+  void close() {}
 }
 
 class _Run {

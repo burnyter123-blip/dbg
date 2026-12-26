@@ -126,6 +126,7 @@ async fn reply(conn: &Conn, id: u64, body: Result<Response, String>) {
 
 async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
     let log = |kind: Kind, line: String| (conn.ui)(UiEvent::Log(kind, line));
+    let is_terminal = matches!(body, Request::TerminalOpen { .. });
     match body {
         Request::Exec {
             shell,
@@ -167,26 +168,22 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             }
             reply(conn, id, Ok(Response::Ok)).await;
         }
-        Request::SessionOpen {
-            shell,
-            cwd,
-            cols,
-            rows,
-        } => {
-            let result = conn
-                .sessions
-                .open(&shell, cwd.as_deref(), cols, rows, conn.tx.clone());
+        Request::SessionOpen { shell, cwd, cols, rows } | Request::TerminalOpen { shell, cwd, cols, rows } => {
+            let result = conn.sessions.open(&shell, cwd.as_deref(), cols, rows, is_terminal, conn.tx.clone());
             if let Ok(session) = &result {
                 log(Kind::Command, format!("shell session {session} opened"));
             }
             reply(conn, id, result.map(|session| Response::SessionOpened { session })).await;
         }
         Request::SessionWrite { session, data } => {
-            let text = String::from_utf8_lossy(&data);
-            if !text.trim().is_empty() {
-                log(Kind::Command, format!("[{session}]> {}", first_line(text.trim())));
-            }
             let result = conn.sessions.write(session, data);
+            for line in result.iter().flatten() {
+                log(Kind::Command, format!("[{session}]> {}", first_line(line)));
+            }
+            reply(conn, id, result.map(|_| Response::Ok)).await;
+        }
+        Request::SessionResize { session, cols, rows } => {
+            let result = conn.sessions.resize(session, cols, rows);
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
         Request::SessionClose { session } => {

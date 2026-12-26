@@ -30,7 +30,8 @@ and drive. All other tools need the rdbg agent running on the client. Start with
 no agent is connected, check get_status and offer to fire the payload for the client's system.
 
 Prefer run_command and the file tools over keyboard input whenever the agent is connected. Use \
-session_* when state must persist or a program is interactive. The link carries about 25 KB per \
+session_* when state must persist or a program is interactive; open the session with `screen` \
+for a program that draws the whole terminal. The link carries about 25 KB per \
 second to the client and 60 KB back: keep command output short (filter on the client) and do not \
 move files of more than one or two MB; for those, suggest a USB stick or a download on the client.
 

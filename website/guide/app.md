@@ -17,7 +17,7 @@ Some things cannot be seen:
 
 ## Terminal
 
-“Open shell” keeps one shell open, as if you were sitting at the PC. “Single commands” runs one command after the other and shows how each one ended. You can choose the shell, such as PowerShell or cmd on Windows and bash or sh on Linux.
+“Open shell” is a full terminal on the PC: you type straight into it, and programs that draw the whole window, such as htop, vim or a text installer, work as on the PC itself. On a phone, a row above the keyboard has Esc, Tab, Ctrl, Alt and the arrow keys. Copy with Ctrl+Shift+C and paste with Ctrl+Shift+V. The agent on the SD card has to be version 0.3.11 or newer for this; with an older one the shell still opens, but without colours and full-window programs. “Single commands” runs one command after the other and shows how each one ended. You can choose the shell, such as PowerShell or cmd on Windows and bash or sh on Linux.
 
 ## Files
 
