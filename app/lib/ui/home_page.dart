@@ -136,39 +136,7 @@ class _HomePageState extends State<HomePage> {
             if (!context.isWide) const Heading('Tools'),
           ],
           if (!context.isWide) ...[
-            LineButton(
-              icon: AppPage.actions.icon,
-              title: AppPage.actions.title,
-              subtitle: runningAction(state) ?? 'Install, remove and repair',
-              onTap: () => open(AppPage.actions),
-            ),
-            if (!isRescue)
-              LineButton(
-                icon: AppPage.screen.icon,
-                title: AppPage.screen.title,
-                subtitle: 'Watch and click',
-                onTap: () => open(AppPage.screen),
-              ),
-            LineButton(
-              icon: AppPage.terminal.icon,
-              title: AppPage.terminal.title,
-              subtitle: agent.shells.isEmpty
-                  ? 'No shell found'
-                  : shellName(agent.shells.first),
-              onTap: () => open(AppPage.terminal),
-            ),
-            LineButton(
-              icon: AppPage.files.icon,
-              title: AppPage.files.title,
-              subtitle: 'View, upload and download',
-              onTap: () => open(AppPage.files),
-            ),
-            LineButton(
-              icon: AppPage.input.icon,
-              title: AppPage.input.title,
-              subtitle: 'Works without the agent too',
-              onTap: () => open(AppPage.input),
-            ),
+            ...toolLines(context, state),
           ] else if (!isRescue) ...[
             Fact('System', '${agent.osVersion}, ${agent.arch}'),
             Fact('User', agent.user),
@@ -193,6 +161,43 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+List<Widget> toolLines(BuildContext context, AppState state) {
+  final agent = state.agent;
+  const needsAgent = 'Starts with the agent';
+  final network = state.status?.network;
+  final subtitles = {
+    AppPage.actions:
+        runningAction(state) ??
+        (agent == null
+            ? 'Some only need the keyboard of the dongle'
+            : 'Install, remove and repair'),
+    AppPage.screen: agent == null ? needsAgent : 'Watch and click',
+    AppPage.terminal: agent == null
+        ? needsAgent
+        : agent.shells.isEmpty
+        ? 'No shell found'
+        : shellName(agent.shells.first),
+    AppPage.files: agent == null ? needsAgent : 'View, upload and download',
+    AppPage.input: 'Type and point through the dongle',
+    AppPage.network: network != null && network.isEnabled
+        ? network.summary
+        : 'Share a Wi-Fi with the PC through the dongle',
+    AppPage.media: 'An ISO as a DVD drive or a USB stick',
+  };
+  return [
+    for (final page in AppPage.tools)
+      if (!(page == AppPage.screen && state.rescue.isReady) &&
+          !(page == AppPage.network && network == null))
+        LineButton(
+          icon: page.icon,
+          title: page.title,
+          subtitle: subtitles[page],
+          isMuted: !page.isUsefulIn(state),
+          onTap: () => context.pages.open(page),
+        ),
+  ];
 }
 
 class _Recent extends StatefulWidget {

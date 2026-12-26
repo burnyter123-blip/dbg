@@ -200,7 +200,7 @@ class _RescueClonePageState extends State<RescueClonePage> {
     final rescue = AppScope.of(context).rescue;
     final module = rescue.ofKind(RescueKind.clone);
     final job = module == null ? null : rescue.shown(module);
-    return RescueFrame(
+    final frame = RescueFrame(
       page: AppPage.rescueClone,
       bottom: job == null && _step == _Step.folders && _isForTarget
           ? Center(
@@ -241,7 +241,26 @@ class _RescueClonePageState extends State<RescueClonePage> {
         );
       },
     );
+    return InnerBack(
+      page: AppPage.rescueClone,
+      onBack: job == null ? _stepBack : null,
+      child: frame,
+    );
   }
+
+  VoidCallback? get _stepBack => switch (_step) {
+    _Step.sources => null,
+    _Step.targets => () => setState(_showSources),
+    _Step.places => () => setState(_isForTarget ? _showTargets : _showSources),
+    _Step.folders => () => setState(_folderUp),
+    _Step.plan => () => setState(
+      _isDisk(_target) ? _showTargets : () => _showFolder(_folder),
+    ),
+  };
+
+  void _folderUp() => _folder == _top
+      ? _showPlaces(forTarget: _isForTarget)
+      : _showFolder(_folder.substring(0, _folder.lastIndexOf('/')));
 
   Widget _back(String title, VoidCallback onTap) => LineButton(
     icon: Lucide.arrowLeft,
@@ -363,11 +382,7 @@ class _RescueClonePageState extends State<RescueClonePage> {
         icon: Lucide.arrowUp,
         title: isTop ? 'Another place' : 'Up',
         trailing: null,
-        onTap: () => setState(() {
-          isTop
-              ? _showPlaces(forTarget: _isForTarget)
-              : _showFolder(_folder.substring(0, _folder.lastIndexOf('/')));
-        }),
+        onTap: () => setState(_folderUp),
       ),
       if (_problem case final problem?)
         Inset(top: 12, child: Note(problem))

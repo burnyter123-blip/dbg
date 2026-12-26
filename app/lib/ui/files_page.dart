@@ -52,12 +52,15 @@ class _FilesPageState extends State<FilesPage> {
   String? _problem;
   int _request = 0;
 
+  final _trail = <RemotePath>[];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final agent = AppScope.of(context).agent;
     if (agent?.session == _session) return;
     _session = agent?.session;
+    _trail.clear();
     if (agent != null) _open(RemotePath.home(isWindows: agent.isWindows));
   }
 
@@ -88,7 +91,12 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   void _go(RemotePath path) => setState(() {
+    if (path.text != _path.text) _trail.add(_path);
     unawaited(_open(path));
+  });
+
+  void _goBack() => setState(() {
+    unawaited(_open(_trail.removeLast()));
   });
 
   void _goHome() => _go(RemotePath.home(isWindows: _path.isWindows));
@@ -284,65 +292,69 @@ class _FilesPageState extends State<FilesPage> {
       icon: const Icon(Lucide.arrowUp),
       onPressed: () => _go(_path.parent),
     );
-    return PageFrame(
+    return InnerBack(
       page: AppPage.files,
-      action: Builder(
-        builder: (context) => RoundButton(
-          icon: Lucide.plus,
-          tooltip: 'Add and go to',
-          onPressed: () => showMenuOf(
-            context,
-            title: 'Files',
-            entries: [
-              MenuEntry('Upload a file here', _upload, icon: Lucide.upload),
-              MenuEntry('New folder', _newFolder, icon: Lucide.folderPlus),
-              ..._places,
+      onBack: _trail.isEmpty ? null : _goBack,
+      child: PageFrame(
+        page: AppPage.files,
+        action: Builder(
+          builder: (context) => RoundButton(
+            icon: Lucide.plus,
+            tooltip: 'Add and go to',
+            onPressed: () => showMenuOf(
+              context,
+              title: 'Files',
+              entries: [
+                MenuEntry('Upload a file here', _upload, icon: Lucide.upload),
+                MenuEntry('New folder', _newFolder, icon: Lucide.folderPlus),
+                ..._places,
+              ],
+            ),
+          ),
+        ),
+        bar: [
+          up,
+          Expanded(
+            child: _Crumbs(path: _path, onOpen: _go),
+          ),
+          Pill(
+            icon: Lucide.folderPlus,
+            label: 'New folder',
+            onPressed: _newFolder,
+          ),
+          Pill(
+            icon: Lucide.upload,
+            label: 'Upload',
+            isMain: true,
+            onPressed: _upload,
+          ),
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Go to',
+              icon: const Icon(Lucide.ellipsis),
+              onPressed: () => showMenuOf(context, entries: _places),
+            ),
+          ),
+        ],
+        top: Padding(
+          padding: EdgeInsets.only(right: context.gutter - 15),
+          child: Row(
+            children: [
+              Expanded(
+                child: _Crumbs(path: _path, onOpen: _go),
+              ),
+              up,
             ],
           ),
         ),
-      ),
-      bar: [
-        up,
-        Expanded(
-          child: _Crumbs(path: _path, onOpen: _go),
-        ),
-        Pill(
-          icon: Lucide.folderPlus,
-          label: 'New folder',
-          onPressed: _newFolder,
-        ),
-        Pill(
-          icon: Lucide.upload,
-          label: 'Upload',
-          isMain: true,
-          onPressed: _upload,
-        ),
-        Builder(
-          builder: (context) => IconButton(
-            tooltip: 'Go to',
-            icon: const Icon(Lucide.ellipsis),
-            onPressed: () => showMenuOf(context, entries: _places),
-          ),
-        ),
-      ],
-      top: Padding(
-        padding: EdgeInsets.only(right: context.gutter - 15),
-        child: Row(
-          children: [
-            Expanded(
-              child: _Crumbs(path: _path, onOpen: _go),
+        child: Builder(
+          builder: (context) => AnimatedSwitcher(
+            duration: context.motion(Motion.medium),
+            switchInCurve: Motion.curve,
+            child: KeyedSubtree(
+              key: ValueKey((_request, _entries == null && _problem == null)),
+              child: _buildList(context),
             ),
-            up,
-          ],
-        ),
-      ),
-      child: Builder(
-        builder: (context) => AnimatedSwitcher(
-          duration: context.motion(Motion.medium),
-          switchInCurve: Motion.curve,
-          child: KeyedSubtree(
-            key: ValueKey((_request, _entries == null && _problem == null)),
-            child: _buildList(context),
           ),
         ),
       ),

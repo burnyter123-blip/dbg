@@ -101,6 +101,8 @@ abstract interface class PageControl {
   void jump(AppPage page);
   void back();
 
+  void setInner(AppPage page, VoidCallback? goBack);
+
   void openAssistant({String text = ''});
   void closeAssistant();
   void setFullScreen(bool on);
@@ -135,6 +137,49 @@ class Pages extends InheritedWidget {
       old.page != page ||
       old.isAssistantOpen != isAssistantOpen ||
       old.isFullScreen != isFullScreen;
+}
+
+class InnerBack extends StatefulWidget {
+  const InnerBack({
+    super.key,
+    required this.page,
+    required this.onBack,
+    required this.child,
+  });
+
+  final AppPage page;
+
+  final VoidCallback? onBack;
+  final Widget child;
+
+  @override
+  State<InnerBack> createState() => _InnerBackState();
+}
+
+class _InnerBackState extends State<InnerBack> {
+  PageControl? _control;
+
+  @override
+  void initState() {
+    super.initState();
+    _control = context.getInheritedWidgetOfExactType<Pages>()?.control;
+    _control?.setInner(widget.page, widget.onBack);
+  }
+
+  @override
+  void didUpdateWidget(InnerBack old) {
+    super.didUpdateWidget(old);
+    _control?.setInner(widget.page, widget.onBack);
+  }
+
+  @override
+  void dispose() {
+    _control?.setInner(widget.page, null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 extension PageLookup on BuildContext {

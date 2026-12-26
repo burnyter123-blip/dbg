@@ -164,7 +164,7 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
     final module = rescue.ofKind(RescueKind.files);
     final job = module == null ? null : rescue.shown(module);
     final chooses = job == null && _step == _Step.folders;
-    return RescueFrame(
+    final frame = RescueFrame(
       page: AppPage.rescueFiles,
       bottom: chooses && _chosen.isNotEmpty
           ? Center(
@@ -203,7 +203,22 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
         );
       },
     );
+    return InnerBack(
+      page: AppPage.rescueFiles,
+      onBack: job == null ? _stepBack : null,
+      child: frame,
+    );
   }
+
+  VoidCallback? get _stepBack => switch (_step) {
+    _Step.volumes => null,
+    _Step.folders => () => setState(_folderUp),
+    _Step.targets => () => setState(() => _showFolder(_folder)),
+  };
+
+  void _folderUp() => _folder == _top
+      ? _showVolumes()
+      : _showFolder(_folder.substring(0, _folder.lastIndexOf('/')));
 
   List<Widget> _volumes(RescueModule module) {
     final volumes = _records?.of('volume').toList();
@@ -248,11 +263,7 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
         icon: Lucide.arrowUp,
         title: isTop ? 'Another volume' : 'Up',
         trailing: null,
-        onTap: () => setState(() {
-          isTop
-              ? _showVolumes()
-              : _showFolder(_folder.substring(0, _folder.lastIndexOf('/')));
-        }),
+        onTap: () => setState(_folderUp),
       ),
       if (_problem case final problem?)
         Inset(top: 12, child: Note(problem))

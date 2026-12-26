@@ -194,7 +194,7 @@ class _ConsolePageState extends State<ConsolePage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final status = state.status;
-    return PageFrame(
+    final frame = PageFrame(
       page: AppPage.console,
       bar: barWithBack(context, AppPage.console),
       child: PageScroll(
@@ -217,7 +217,18 @@ class _ConsolePageState extends State<ConsolePage> {
         ],
       ),
     );
+    return InnerBack(
+      page: AppPage.console,
+      onBack: state.agent != null ? null : _stepBack,
+      child: frame,
+    );
   }
+
+  VoidCallback? get _stepBack => switch (_step) {
+    _Step.look => () => _go(_Step.open),
+    _Step.signIn => () => _go(_Step.look),
+    _Step.open || _Step.wait => null,
+  };
 
   Widget _button(String label, VoidCallback onPressed) => FilledButton(
     onPressed: _isBusy ? null : onPressed,

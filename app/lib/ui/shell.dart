@@ -63,6 +63,8 @@ class _ShellState extends State<Shell>
 
   final _opened = {AppPage.first};
 
+  final _inner = <AppPage, VoidCallback>{};
+
   final _pagesKey = GlobalKey();
   final _chatKey = GlobalKey();
 
@@ -183,6 +185,17 @@ class _ShellState extends State<Shell>
   }
 
   @override
+  void setInner(AppPage page, VoidCallback? goBack) =>
+      goBack == null ? _inner.remove(page) : _inner[page] = goBack;
+
+  void _systemBack() {
+    if (_isFullScreen) return setFullScreen(false);
+    if (_inner[_page] case final goBack?) return goBack();
+    if (_stack.length > 1) return back();
+    if (_asksBeforeLeaving) unawaited(askToDisconnect(context));
+  }
+
+  @override
   void openAssistant({String text = ''}) {
     if (text.isNotEmpty) _message.text = text;
     if (_isWide) {
@@ -219,6 +232,7 @@ class _ShellState extends State<Shell>
         !isOnTop ||
         _isFullScreen ||
         _isWide ||
+        _inner.containsKey(_page) ||
         _stack.length == 1) {
       return false;
     }
@@ -242,7 +256,7 @@ class _ShellState extends State<Shell>
   @override
   void handleCommitBackGesture() {
     _gesture.value = null;
-    back();
+    _systemBack();
   }
 
   Widget _build(AppPage page) => switch (page) {
@@ -320,10 +334,7 @@ class _ShellState extends State<Shell>
   Widget build(BuildContext context) => PopScope(
     canPop: _stack.length == 1 && !_isFullScreen && !_asksBeforeLeaving,
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop) return;
-      _asksBeforeLeaving && _stack.length == 1 && !_isFullScreen
-          ? askToDisconnect(context)
-          : back();
+      if (!didPop) _systemBack();
     },
     child: Pages(
       control: this,
@@ -341,13 +352,8 @@ class _ShellState extends State<Shell>
     ),
   );
 
-  bool get _asksBeforeLeaving {
-    final state = AppScope.of(context);
-    return !_isWide &&
-        state.phase == LinkPhase.connected &&
-        state.agent == null &&
-        !state.agentIsConnecting;
-  }
+  bool get _asksBeforeLeaving =>
+      AppScope.of(context).phase == LinkPhase.connected;
 
   Widget _buildWide(BuildContext context) {
     final showsAssistant = _isAssistantOpen && !_isFullScreen;

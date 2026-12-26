@@ -5,6 +5,7 @@ import '../catalog.dart';
 import '../core/backend.dart';
 import 'console_page.dart';
 import 'frame.dart';
+import 'home_page.dart';
 import 'icons.dart';
 import 'media_page.dart';
 import 'navigation.dart';
@@ -290,34 +291,8 @@ class _StartPageState extends State<StartPage> {
 
   List<Widget> _buildOthers(BuildContext context, AppState state) => [
     if (!context.isWide) ...[
-      const Heading('Without the agent', top: 34),
-      LineButton(
-        icon: AppPage.actions.icon,
-        title: AppPage.actions.title,
-        subtitle: 'Some only need the keyboard of the dongle',
-        onTap: () => context.pages.open(AppPage.actions),
-      ),
-      LineButton(
-        icon: AppPage.input.icon,
-        title: AppPage.input.title,
-        subtitle: 'Type and point through the dongle',
-        onTap: () => context.pages.open(AppPage.input),
-      ),
-      if (state.status?.network case final network?)
-        LineButton(
-          icon: AppPage.network.icon,
-          title: AppPage.network.title,
-          subtitle: network.isEnabled
-              ? network.summary
-              : 'Share a Wi-Fi with the PC through the dongle',
-          onTap: () => context.pages.open(AppPage.network),
-        ),
-      LineButton(
-        icon: AppPage.media.icon,
-        title: AppPage.media.title,
-        subtitle: 'An ISO from the SD card, as a DVD drive or a USB stick',
-        onTap: () => context.pages.open(AppPage.media),
-      ),
+      const Heading('Tools', top: 34),
+      ...toolLines(context, state),
       LineButton(
         icon: AppPage.assistant.icon,
         title: AppPage.assistant.title,
