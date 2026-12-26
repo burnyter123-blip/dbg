@@ -137,7 +137,13 @@ fn open(path: &str) -> Result<SerialStream> {
     #[cfg_attr(unix, expect(unused_mut))]
     let mut port = tokio_serial::new(path, BAUD_RATE)
         .open_native_async()
-        .with_context(|| format!("cannot open {path}"))?;
+        .map_err(|problem| {
+            if problem.description.contains("exclusive lock") {
+                anyhow::anyhow!("another program on this PC has {path} open; close it first")
+            } else {
+                anyhow::Error::new(problem).context(format!("cannot open {path}"))
+            }
+        })?;
     #[cfg(windows)]
     tokio_serial::SerialPort::write_data_terminal_ready(&mut port, true)
         .with_context(|| format!("cannot signal the device on {path}"))?;
