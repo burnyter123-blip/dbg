@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app_state.dart';
 import '../core/backend.dart';
 import '../network.dart';
 import 'frame.dart';
@@ -184,6 +185,9 @@ class _NetworkPageState extends State<NetworkPage> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    if (state.phase != LinkPhase.connected) {
+      return const NoAgent(page: AppPage.network);
+    }
     final network = state.status?.network;
     return PageFrame(
       page: AppPage.network,

@@ -106,6 +106,9 @@ class _MediaPageState extends State<MediaPage> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    if (state.phase != LinkPhase.connected) {
+      return const NoAgent(page: AppPage.media);
+    }
     final status = state.status;
     final inserted = status != null && status.hasImageIn ? status : null;
     final images = _images;
