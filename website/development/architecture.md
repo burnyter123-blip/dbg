@@ -20,12 +20,14 @@ It does two separate things.
 
 **It can be a network card.** The chip has four endpoints towards the PC besides the control endpoint, and serial port, keyboard and drive use all of them. A network card needs two, so it replaces the serial port while it is on. The agent then connects to TCP port 4007 of the dongle over that card instead; the dongle accepts this on the card only, never from the Wi-Fi, and passes the bytes on like those of the serial port. The dongle joins a Wi-Fi as a client and routes between the two with address translation (IPv4). It hands the PC an address by DHCP unless that is turned off. Nothing on the dongle listens on the Wi-Fi side, and the app keeps talking to it over Bluetooth only: the Wi-Fi name and password travel over the paired Bluetooth connection and stay in the flash of the dongle.
 
+**It can be a DVD drive.** With an image in, the drive of the dongle shows a file from `images` on the SD card instead of the agents. As a USB stick it has blocks of 512 bytes, as before. As a DVD drive it reports itself as a CD/DVD device with blocks of 2048 bytes and answers the few extra questions such a drive gets: the table of contents with one data track, the configuration (CD or DVD by size), the media event and the capabilities. Without `as`, an `.iso` whose first sector has a partition table goes in as a stick, any other `.iso` as a DVD. FAT32 holds no file of 4 GB, so an image may continue in `NAME.iso.1`, `NAME.iso.2` and so on; all pieces but the last have the same size, and the dongle reads across them. What is in, and as what, is kept in the flash of the dongle until it is taken out or the PC ejects it.
+
 There is little logic on the dongle on purpose. Many boards have no memory besides the 512 KB in the chip, so it sends data on at once and collects nothing.
 
 | USB identity | When |
 |---|---|
 | `303a:4007` | As usual: serial port, keyboard, mouse, drive |
-| `303a:4008` | Rescue mode: only drive and keyboard, which every BIOS understands |
+| `303a:4008` | An image is in, the rescue system or another one: only drive and keyboard, which every BIOS understands. The drive is a USB stick or a DVD drive |
 | `303a:4009` | Network for the PC: network card (CDC-NCM), keyboard, mouse, drive. No serial port; the agent connects over the card |
 | `303a:1001` | Flashing mode, made by the chip itself |
 

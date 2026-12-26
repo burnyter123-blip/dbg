@@ -64,7 +64,7 @@ On Linux your user needs access to serial ports, usually through the group `dial
 The SD card needs no flashing mode. Plug the dongle in the usual way and open “SD card” on the same page. The app asks you to press the button on the dongle once, and the display of the dongle asks for it too. That allows changes to the card until the dongle is unplugged. The page then shows the size and the free room of the card. While the card is open, the PC does not see the drive of the dongle.
 
 - **Compare and update** compares the files of rdbg on the card with the newest release and writes only those that differ: the agents, the launchers, the keyboard layouts and the rescue system.
-- **Images the PC can start from** lists the images on the card. “Add an image” copies a raw disk image (`.img`) of up to 4 GB from the phone or the computer to the card; the bin removes one. The dongle writes about 1 MB per second, so a large image takes a while. An `.iso` file can be kept on the card, but a PC cannot start from it yet.
+- **Images the PC can start from** lists the images on the card. “Add an image” copies an `.iso` file or a raw disk image (`.img`) from the phone or the computer to the card; the bin removes one. The dongle writes about 1 MB per second, so a large image takes a while. How a PC starts from one is described under [Start the PC from an image](/guide/images).
 - **Format the card** erases everything on it.
 
 When you leave the page, the drive comes back. The dongle does not restart.

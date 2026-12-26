@@ -33,6 +33,11 @@ const RESET_BYTES: usize = 65537;
 const USB_BUFFER: usize = 4096;
 const DATA_BUFFER: u64 = 16384;
 const RESCUE_IMAGE: &str = "rescue";
+const IMAGES: [(&str, u64, bool); 3] = [
+    ("rescue.img", 139_460_608, true),
+    ("ubuntu-24-04.iso", 6_114_656_256, true),
+    ("win11.iso", 5_819_484_160, false),
+];
 const RESCUE_TIME: Duration = Duration::from_secs(5);
 const JOINING_TIME: Duration = Duration::from_millis(900);
 const SCAN_TIME: Duration = Duration::from_millis(700);
@@ -118,6 +123,7 @@ impl Simulator {
                 "layout": "de",
                 "agent_connected": false,
                 "msc_image": "agent",
+                "msc_as": "disk",
                 "firmware": "simulator",
                 "sd_present": options.sd_card,
                 "network": network::Network::default().status(),
@@ -273,10 +279,32 @@ impl Simulator {
             }
             "set_msc_image" => {
                 let image = choice("image", &[])?;
-                if !["agent", "none", RESCUE_IMAGE].contains(&image.as_str()) {
-                    return Err("there is no such image on the SD card".to_string());
+                let wanted = params.get("as").map_or(Some("auto"), Value::as_str);
+                let Some(wanted @ ("auto" | "disk" | "disc")) = wanted else {
+                    return Err("as must be \"auto\", \"disk\" or \"disc\"".to_string());
+                };
+                let found = IMAGES.iter().find(|(name, ..)| *name == image);
+                if found.is_none() && !["agent", "none", RESCUE_IMAGE].contains(&image.as_str()) {
+                    return Err("there is no such image on the SD card, or its pieces do not fit together".to_string());
                 }
-                self.status.lock().unwrap()["msc_image"] = json!(image);
+                if found.is_some() && self.network.lock().unwrap().is_enabled() {
+                    return Err("turn the network for the PC off first".to_string());
+                }
+                let is_iso = image.ends_with(".iso");
+                if wanted == "disc" && !is_iso {
+                    return Err("only an .iso file can be a DVD drive".to_string());
+                }
+                let is_disc = found.is_some_and(|(_, _, is_disk)| {
+                    wanted == "disc" || (wanted == "auto" && is_iso && !is_disk)
+                });
+                {
+                    let mut status = self.status.lock().unwrap();
+                    status["msc_image"] = json!(image);
+                    status["msc_as"] = json!(if is_disc { "disc" } else { "disk" });
+                }
+                if found.is_some() {
+                    self.stop_agent().await;
+                }
                 if image == RESCUE_IMAGE {
                     self.stop_agent().await;
                     tokio::spawn(self.clone().load_rescue_system());
@@ -307,6 +335,18 @@ impl Simulator {
                     self.stop_agent().await;
                 }
                 self.network_changed();
+            }
+            "list_images" => {
+                if !self.options.sd_card {
+                    return Err("there is no SD card".to_string());
+                }
+                let from = params["from"].as_u64().unwrap_or(0) as usize;
+                let images: Vec<Value> = IMAGES
+                    .iter()
+                    .skip(from)
+                    .map(|(name, size, is_disk)| json!({"name": name, "size": size, "disk": is_disk}))
+                    .collect();
+                return Ok(json!({"images": images, "next": null}));
             }
             "scan_wifi" => {
                 let found = self.network.lock().unwrap().scan()?;

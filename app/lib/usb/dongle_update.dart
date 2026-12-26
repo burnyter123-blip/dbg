@@ -55,7 +55,10 @@ class DongleUpdate extends ChangeNotifier {
     this.settle = const Duration(milliseconds: 1500),
     this.comeback = const Duration(seconds: 40),
     this.lockPeriod = const Duration(seconds: 1),
+    this.pieceSize = 1 << 30,
   });
+
+  final int pieceSize;
 
   final MakeCard? makeCard;
 
@@ -117,6 +120,9 @@ class DongleUpdate extends ChangeNotifier {
   bool get hasNetworkOn =>
       _first(UsbMode.running) == null && _first(UsbMode.network) != null;
 
+  bool get hasImageIn =>
+      _first(UsbMode.running) == null && _first(UsbMode.image) != null;
+
   bool get isLoadingRelease => _isLoadingRelease;
 
   void start() => _watching ??= _usb.watch().listen(_onDongles);
@@ -171,7 +177,9 @@ class DongleUpdate extends ChangeNotifier {
       _dongles.where((dongle) => dongle.mode == mode).firstOrNull;
 
   UpdateStage get _idle =>
-      _first(UsbMode.running) != null || _first(UsbMode.network) != null
+      _first(UsbMode.running) != null ||
+          _first(UsbMode.network) != null ||
+          _first(UsbMode.image) != null
       ? UpdateStage.running
       : UpdateStage.looking;
 
@@ -238,6 +246,7 @@ class DongleUpdate extends ChangeNotifier {
       final manager = card = CardManager(
         session,
         _source,
+        pieceSize: pieceSize,
         onOutOfStep: (problem) => unawaited(_reopenCard(problem)),
       );
       _changed();

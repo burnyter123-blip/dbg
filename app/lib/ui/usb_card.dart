@@ -183,11 +183,9 @@ List<Widget> _buildManager(
         Inset(child: Text('None yet.', style: context.text.bodyMedium)),
       for (final image in card.found)
         LineButton(
-          icon: Lucide.hardDrive,
+          icon: image.isDisc ? Lucide.disc : Lucide.hardDrive,
           title: image.name,
-          subtitle: image.canStart
-              ? formatSize(image.size)
-              : '${formatSize(image.size)}, kept but not startable yet',
+          subtitle: formatSize(image.size),
           trailing: Lucide.trash2,
           onTap: card.isBusy ? null : () => _remove(context, card, image),
         ),
@@ -205,8 +203,9 @@ List<Widget> _buildManager(
       Inset(
         top: 10,
         child: Text(
-          'A raw disk image (.img) of up to 4 GB. The dongle writes about '
-          '1 MB per second, so 1 GB takes a quarter of an hour.',
+          'An ISO (.iso) or a raw disk image (.img). The PC starts from it '
+          'under "Start from an image". The dongle writes about 1 MB per '
+          'second, so 1 GB takes a quarter of an hour.',
           style: context.text.bodySmall,
         ),
       ),

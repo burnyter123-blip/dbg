@@ -116,7 +116,15 @@ String describeArguments(Map<String, Object?> arguments) => [
       object: '',
     ),
     'set_layout' => (words: 'Keyboard layout:', object: text('layout')),
-    'set_msc_image' => (words: 'Drive:', object: text('image')),
+    'set_msc_image' => (
+      words: switch (text('as')) {
+        'disc' => 'DVD drive:',
+        'disk' => 'USB stick:',
+        _ => 'Drive:',
+      },
+      object: text('image'),
+    ),
+    'list_images' => (words: 'Asked for the images on the SD card', object: ''),
     'session_open' => (
       words: now('Opening', 'Opened'),
       object: text('shell').isEmpty ? 'a shell' : text('shell'),

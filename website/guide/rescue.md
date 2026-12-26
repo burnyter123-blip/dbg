@@ -156,7 +156,7 @@ If you change something about Secure Boot, Windows can ask for the recovery key 
 
 ## Your own tools
 
-Programs in the directory `tools` of the SD card are available in the rescue system, which finds them in `/media/dongle`. Only files directly in `tools` count, up to 48, with names of letters, digits, `-`, `_` and `.`. Once the PC starts again from its own disk, the dongle shows the agents instead. The dongle can also show other images to the PC: put a raw image that is smaller than 4 GiB into `images` as `NAME.img`. Its name may have up to 32 letters, digits, `-` and `_`. The PC can only read the drive, so systems that write to it, such as Tails, do not run.
+Programs in the directory `tools` of the SD card are available in the rescue system, which finds them in `/media/dongle`. Only files directly in `tools` count, up to 48, with names of letters, digits, `-`, `_` and `.`. Once the PC starts again from its own disk, the dongle shows the agents instead. The dongle can also show other images to the PC, see [Start the PC from an image](/guide/images).
 
 ## End it
 

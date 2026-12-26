@@ -1,7 +1,7 @@
 name: rdbg_app
 description: Controller for the rdbg USB device.
 publish_to: 'none'
-version: 0.3.7+10
+version: 0.3.8+11
 
 environment:
   sdk: ^3.12.2

@@ -6,6 +6,7 @@ import '../core/backend.dart';
 import 'console_page.dart';
 import 'frame.dart';
 import 'icons.dart';
+import 'media_page.dart';
 import 'navigation.dart';
 import 'rescue_view.dart';
 import 'scope.dart';
@@ -59,7 +60,8 @@ class _StartPageState extends State<StartPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final status = state.status;
-    final isBootDrive = status?.isBootDrive ?? false;
+    final isBootDrive = status?.isRescueDrive ?? false;
+    final imageIn = status != null && status.hasImageIn ? status : null;
     return PageFrame(
       page: AppPage.start,
       bar: const [Spacer()],
@@ -95,8 +97,24 @@ class _StartPageState extends State<StartPage> {
           ])
             if (text != null)
               Inset(top: 20, child: Note(text, isProblem: isProblem)),
+          if (imageIn != null)
+            Inset(
+              top: 20,
+              child: Note(
+                '${imageIn.image} is in the dongle as a '
+                '${mediumName(isDisc: imageIn.imageIsDisc)}. No agent can '
+                'start until you take it out.',
+                isProblem: false,
+                action: Pill(
+                  label: 'Open',
+                  onPressed: () => context.pages.open(AppPage.media),
+                ),
+              ),
+            ),
           if (isBootDrive)
             const RescueView()
+          else if (imageIn != null)
+            ...const <Widget>[]
           else if (state.agentIsConnecting)
             const _Waiting(
               'The agent is starting. This can take a few seconds.',
@@ -294,6 +312,12 @@ class _StartPageState extends State<StartPage> {
               : 'Share a Wi-Fi with the PC through the dongle',
           onTap: () => context.pages.open(AppPage.network),
         ),
+      LineButton(
+        icon: AppPage.media.icon,
+        title: AppPage.media.title,
+        subtitle: 'An ISO from the SD card, as a DVD drive or a USB stick',
+        onTap: () => context.pages.open(AppPage.media),
+      ),
       LineButton(
         icon: AppPage.assistant.icon,
         title: AppPage.assistant.title,

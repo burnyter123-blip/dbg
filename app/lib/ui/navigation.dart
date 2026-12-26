@@ -17,6 +17,7 @@ enum AppPage {
   sources('Sources of actions', Lucide.folderSync),
   input('Keyboard and mouse', Lucide.keyboard),
   network('Network', Lucide.wifi),
+  media('Start from an image', Lucide.disc),
   assistant('Assistant', Lucide.messageCircle),
 
   chats('Chats', Lucide.messageCircle),
@@ -44,7 +45,15 @@ enum AppPage {
   final String title;
   final IconData icon;
 
-  static const tools = [actions, screen, terminal, files, input, network];
+  static const tools = [
+    actions,
+    screen,
+    terminal,
+    files,
+    input,
+    network,
+    media,
+  ];
 
   static const inner = {
     action,
@@ -68,7 +77,7 @@ enum AppPage {
   bool isUsefulIn(AppState state) => switch (this) {
     screen => state.agent != null && !state.rescue.isReady,
     terminal || files => state.agent != null,
-    input || actions => state.phase == LinkPhase.connected,
+    input || actions || media => state.phase == LinkPhase.connected,
     network => state.status?.network != null,
     _ => true,
   };

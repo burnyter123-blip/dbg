@@ -83,7 +83,7 @@ void app_main(void)
     start_nvs();
     net_init();
     bridge_init();
-    storage_init(&board.sd);
+    storage_init(&board.sd, !card_requested);
     layout_init(storage_present() ? STORAGE_ROOT : NULL);
     display_start(&board.display, &board.led, display_device_status);
     bridge_start();

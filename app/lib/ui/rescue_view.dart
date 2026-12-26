@@ -63,8 +63,8 @@ class RescueView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _Step(1, 'Restart the PC, or switch it on.'),
-        _Step(
+        const GuideStep(1, 'Restart the PC, or switch it on.'),
+        GuideStep(
           2,
           'Open its boot menu: tap the key again and again as soon as the '
           'screen goes dark.',
@@ -73,12 +73,12 @@ class RescueView extends StatelessWidget {
               'on Asus, F11 on MSI.',
           child: keys(_menuKeys),
         ),
-        _Step(
+        GuideStep(
           3,
           'Choose the dongle. It is called rdbg service drive or USB drive.',
           child: keys(_choiceKeys),
         ),
-        const _Step(
+        const GuideStep(
           4,
           'Wait. Loading takes about 2 minutes, then the agent starts by '
           'itself.',
@@ -98,8 +98,8 @@ class RescueView extends StatelessWidget {
   }
 }
 
-class _Step extends StatelessWidget {
-  const _Step(this.number, this.text, {this.note, this.child});
+class GuideStep extends StatelessWidget {
+  const GuideStep(this.number, this.text, {super.key, this.note, this.child});
 
   final int number;
   final String text;

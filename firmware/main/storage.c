@@ -372,7 +372,7 @@ uint32_t storage_block_size(void)
     return block_size;
 }
 
-void storage_init(const board_sd_t *sd)
+void storage_init(const board_sd_t *sd, bool keeps_image)
 {
     lock = xSemaphoreCreateMutexStatic(&lock_storage);
     static StaticTask_t tcb;
@@ -391,7 +391,9 @@ void storage_init(const board_sd_t *sd)
     show_agents();
     char boot_image[IMAGE_NAME_SIZE];
     image_as_t as;
-    if (recall_boot_image(boot_image, &as)) {
+    if (!keeps_image) {
+        remember_boot_image(NULL);
+    } else if (recall_boot_image(boot_image, &as)) {
         const char *problem = show_boot_image(boot_image, as);
         if (problem != NULL) {
             ESP_LOGW(TAG, "%s: %s", boot_image, problem);

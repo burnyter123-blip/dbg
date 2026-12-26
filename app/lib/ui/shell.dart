@@ -17,6 +17,7 @@ import 'files_page.dart';
 import 'first_page.dart';
 import 'input_page.dart';
 import 'navigation.dart';
+import 'media_page.dart';
 import 'network_page.dart';
 import 'usb_page.dart';
 import 'rescue_check_page.dart';
@@ -52,6 +53,7 @@ class _ShellState extends State<Shell>
     AppPage.console,
     AppPage.device,
     AppPage.network,
+    AppPage.media,
   };
 
   StreamSubscription<void>? _usbRequests;
@@ -260,6 +262,7 @@ class _ShellState extends State<Shell>
     AppPage.usb => UsbPage(isVisible: _page == AppPage.usb),
     AppPage.start => const StartPage(),
     AppPage.network => const NetworkPage(),
+    AppPage.media => const MediaPage(),
     AppPage.systems => const SystemsPage(),
     AppPage.console => ConsolePage(isVisible: _page == AppPage.console),
     AppPage.settings => const SettingsPage(),

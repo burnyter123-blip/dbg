@@ -220,6 +220,19 @@ class _UsbPageState extends State<UsbPage> {
             isProblem: false,
           ),
         ),
+      if (update.hasImageIn)
+        Inset(
+          top: 14,
+          child: Note(
+            'An image is in the dongle. Take it out under "Start from an '
+            'image" first.',
+            isProblem: false,
+            action: Pill(
+              label: 'Open',
+              onPressed: () => context.pages.open(AppPage.media),
+            ),
+          ),
+        ),
       if (isPlugged) const Heading('New firmware'),
       Inset(
         top: 18,

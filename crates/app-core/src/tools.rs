@@ -194,13 +194,31 @@ fn device_definitions() -> Vec<Value> {
         tool(
             "set_msc_image",
             "Choose the USB drive the device presents: `agent` (the drive with rdbg), `none`, or \
-             the name of an image on the SD card that the client can start from, such as \
-             `rescue`. The drive disappears from the client and comes back with the new content. \
-             With an image to start from, the device is only a drive and a keyboard, so a running \
-             agent ends. That lasts until the started system ejects the drive or you set `agent`.",
+             the name of an image on the SD card that the client can start from: `rescue`, or a \
+             name from list_images such as `win11.iso`. The drive disappears from the client and \
+             comes back with the new content. With an image to start from, the device is only a \
+             drive and a keyboard, so a running agent ends. That lasts until the started system \
+             ejects the drive or you set `agent`. The technician restarts the client and picks \
+             the device in its boot menu. Reading is slow, about 1 MB per second.",
             false,
-            json!({"image": {"type": "string"}}),
+            json!({
+                "image": {"type": "string"},
+                "as": {"type": "string", "enum": ["auto", "disc", "disk"], "description":
+                    "How the device shows the image: `disc` is a DVD drive, which every .iso \
+                     starts from, also one of Windows; `disk` is a USB stick, for .img files and \
+                     for an .iso that list_images marks with `disk`. `auto`, the default, takes \
+                     the stick where it fits and the DVD drive otherwise."},
+            }),
             &["image"],
+        ),
+        tool(
+            "list_images",
+            "List the images on the SD card of the device that the client can start from, with \
+             their size in bytes. `disk` says that the image is also laid out like a USB stick. \
+             Works without the agent. Put one in with set_msc_image.",
+            true,
+            json!({}),
+            &[],
         ),
     ]
 }
@@ -247,7 +265,11 @@ impl Core {
             "list_payloads" => Ok(self.list_payloads(arguments)),
             "fire_payload" => self.fire_payload(arguments).await,
             "set_layout" => self.set(name, "layout", arguments).await,
-            "set_msc_image" => self.set(name, "image", arguments).await,
+            "set_msc_image" => self.set_image(arguments).await,
+            "list_images" => {
+                let images = self.list_images().await?;
+                Ok(serde_json::to_string_pretty(&images).expect("JSON value"))
+            }
             "inject_hid" => self.inject_hid(arguments).await,
             _ => agent_tools::call(&self.hub, name, arguments).await,
         }
@@ -258,6 +280,31 @@ impl Core {
         self.device_request(method, json!({key: value})).await?;
         self.refresh_status().await?;
         Ok(format!("Set to {value}."))
+    }
+
+    async fn set_image(&self, arguments: &Value) -> Result<String, String> {
+        let image = text(arguments, "image")?;
+        let mut params = json!({"image": image});
+        if let Some(wanted) = arguments.get("as") {
+            params["as"] = wanted.clone();
+        }
+        self.device_request("set_msc_image", params).await?;
+        self.refresh_status().await?;
+        Ok(format!("Set to {image}."))
+    }
+
+    pub(crate) async fn list_images(&self) -> Result<Value, String> {
+        let mut images = Vec::new();
+        let mut from = json!(0);
+        while !from.is_null() {
+            let mut page = self.device_request("list_images", json!({"from": from})).await?;
+            match page["images"].take() {
+                Value::Array(found) if !found.is_empty() => images.extend(found),
+                _ => break,
+            }
+            from = page["next"].take();
+        }
+        Ok(json!({"images": images}))
     }
 
     pub(crate) async fn inject_hid(&self, arguments: &Value) -> Result<String, String> {

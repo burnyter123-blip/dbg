@@ -30,6 +30,7 @@ class DeviceStatus {
     required this.layout,
     required this.agentConnected,
     required this.image,
+    required this.imageIsDisc,
     required this.firmware,
     required this.cardPresent,
     required this.network,
@@ -40,6 +41,7 @@ class DeviceStatus {
     layout: json['layout'] as String,
     agentConnected: json['agent_connected'] as bool,
     image: json['msc_image'] as String,
+    imageIsDisc: json['msc_as'] == 'disc',
     firmware: json['firmware'] as String,
     cardPresent: json['sd_present'] as bool,
     network: switch (json['network']) {
@@ -52,6 +54,7 @@ class DeviceStatus {
   final String layout;
   final bool agentConnected;
   final String image;
+  final bool imageIsDisc;
   final String firmware;
   final bool cardPresent;
 
@@ -59,6 +62,10 @@ class DeviceStatus {
 
   bool get isBootDrive =>
       image != 'agent' && image != 'tools' && image != 'none';
+
+  bool get isRescueDrive => image == 'rescue';
+
+  bool get hasImageIn => isBootDrive && !isRescueDrive;
 }
 
 class AgentInfo {

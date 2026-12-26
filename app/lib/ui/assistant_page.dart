@@ -596,6 +596,7 @@ class _StepViewState extends State<_StepView> {
     'upload' => Lucide.upload,
     'download' => Lucide.download,
     'fire_payload' || 'get_status' || 'list_payloads' => Lucide.plug,
+    'list_images' => Lucide.disc,
     'set_layout' || 'set_msc_image' => Lucide.plug,
     _ when tool.startsWith('file_') => Lucide.file,
     _ => Lucide.squareTerminal,

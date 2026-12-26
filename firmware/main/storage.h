@@ -10,7 +10,7 @@
 #define STORAGE_VOLUME_LABEL "RDBG"
 #define STORAGE_BLOCK_SIZE 512
 
-void storage_init(const board_sd_t *sd);
+void storage_init(const board_sd_t *sd, bool keeps_image);
 bool storage_present(void);
 bool storage_agents_missing(void);
 const char *storage_image(void);

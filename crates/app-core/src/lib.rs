@@ -232,6 +232,7 @@ impl Core {
             "set_network" | "scan_wifi" | "join_wifi" | "forget_wifi" => {
                 self.device_request(method, params).await
             }
+            "list_images" => self.list_images().await,
             "catalog" => Ok(catalog::all().clone()),
             "choose_system" => self.choose_system(&params).await.map(|()| Value::Null),
             "console_open" | "console_sign_in" | "console_password" => {
