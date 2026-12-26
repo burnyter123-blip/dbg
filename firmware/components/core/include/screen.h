@@ -44,6 +44,7 @@ typedef struct {
     bool agents_missing;
     const char *msc_image;
     bool boot_mode;
+    bool boot_is_disc;
     input_activity_t input;
 } screen_status_t;
 

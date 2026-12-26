@@ -95,6 +95,7 @@ static void get_status(control_status_t *status)
         .agent_connected = bridge_agent_connected(),
         .sd_present = storage_present(),
         .msc_image = storage_image(),
+        .msc_is_disc = storage_is_disc(),
         .firmware = device_firmware_version(),
         .board = board->name,
         .board_problem = board->problem,
@@ -222,12 +223,16 @@ static const char *move_pointer(const pointer_input_t *input)
     return error;
 }
 
-static const char *set_msc_image(const char *name)
+static const char *set_msc_image(const char *name, image_as_t as)
 {
+    bool was_disc = storage_is_disc();
     if (net_enabled() && strcmp(name, "agent") != 0 && strcmp(name, "none") != 0) {
         return "turn the network for the PC off first";
     }
-    const char *error = storage_set_image(name);
+    const char *error = storage_set_image(name, as);
+    if (was_disc != storage_is_disc()) {
+        usb_reconnect();
+    }
     usb_apply_mode();
     return error;
 }
@@ -257,6 +262,7 @@ control_operations_t device_operations(void)
         .move_mouse = move_mouse,
         .move_pointer = move_pointer,
         .set_msc_image = set_msc_image,
+        .list_images = storage_list_images,
         .get_network = net_get,
         .set_network = net_set,
         .scan_wifi = net_scan,

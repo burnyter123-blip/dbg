@@ -1,6 +1,7 @@
 #include "control.h"
 
 #include <assert.h>
+#include <inttypes.h>
 #include <string.h>
 
 typedef const char *(*handler_t)(control_t *control, int params, json_writer_t *result);
@@ -68,7 +69,7 @@ static const char *get_status(control_t *control, int params, json_writer_t *res
     json_write(result, "{\"os\":\"%s\",\"layout\":\"%s\",\"agent_connected\":%s,\"msc_image\":", os_name(status.os),
                layout_name(status.layout), status.agent_connected ? "true" : "false");
     json_write_string(result, status.msc_image);
-    json_write(result, ",\"firmware\":");
+    json_write(result, ",\"msc_as\":\"%s\",\"firmware\":", status.msc_is_disc ? "disc" : "disk");
     json_write_string(result, status.firmware);
     json_write(result, ",\"sd_present\":%s,\"board\":", status.sd_present ? "true" : "false");
     json_write_string(result, status.board);
@@ -209,7 +210,40 @@ static const char *set_msc_image(control_t *control, int params, json_writer_t *
     if (image == NULL) {
         return "image must be a string";
     }
-    return control->operations.set_msc_image(image);
+    image_as_t as = IMAGE_AS_AUTO;
+    const char *wanted = string_param(control, params, "as");
+    if (json_member(&control->json, params, "as") != JSON_NONE && (wanted == NULL || !image_as_parse(wanted, &as))) {
+        return "as must be \"auto\", \"disk\" or \"disc\"";
+    }
+    return control->operations.set_msc_image(image, as);
+}
+
+static const char *list_images(control_t *control, int params, json_writer_t *result)
+{
+    uint32_t from = 0;
+    int given = json_member(&control->json, params, "from");
+    if (given != JSON_NONE && !json_size(&control->json, given, &from)) {
+        return "from must be a whole number";
+    }
+    static control_image_t found[CONTROL_IMAGES];
+    int count = 0;
+    bool more = false;
+    const char *error = control->operations.list_images(from, found, CONTROL_IMAGES, &count, &more);
+    if (error != NULL) {
+        return error;
+    }
+    json_write(result, "{\"images\":[");
+    for (int i = 0; i < count; i++) {
+        json_write(result, "%s{\"name\":", i > 0 ? "," : "");
+        json_write_string(result, found[i].name);
+        json_write(result, ",\"size\":%" PRIu64 ",\"disk\":%s}", found[i].size, found[i].starts_as_disk ? "true" : "false");
+    }
+    if (more) {
+        json_write(result, "],\"next\":%" PRIu32 "}", from + (uint32_t)count);
+    } else {
+        json_write(result, "],\"next\":null}");
+    }
+    return NULL;
 }
 
 static bool boolean_param(const control_t *control, int params, const char *name, bool *present, bool *value)
@@ -318,7 +352,7 @@ static const struct {
     {"get_status", get_status},     {"set_mode", set_mode},     {"set_layout", set_layout},
     {"fire_payload", fire_payload}, {"inject_hid", inject_hid}, {"set_msc_image", set_msc_image},
     {"set_network", set_network},   {"scan_wifi", scan_wifi},   {"join_wifi", join_wifi},
-    {"forget_wifi", forget_wifi},
+    {"forget_wifi", forget_wifi},   {"list_images", list_images},
 };
 
 static handler_t find_handler(const char *method)

@@ -318,6 +318,7 @@ void display_device_status(screen_t *screen, led_color_t *color)
         .agents_missing = storage_agents_missing(),
         .msc_image = storage_image(),
         .boot_mode = storage_boot_mode(),
+        .boot_is_disc = storage_is_disc(),
         .input = device_input_activity(),
     };
     screen_compose(&status, screen);

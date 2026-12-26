@@ -96,7 +96,7 @@ static void compose_detail(const screen_status_t *status, screen_t *screen)
         SET(screen->detail, "No SD card");
     } else if (status->boot_mode) {
         screen->tone = TONE_WARN;
-        SET(screen->detail, "PC can start from %s", status->msc_image);
+        SET(screen->detail, status->boot_is_disc ? "DVD drive: %s" : "PC can start from %s", status->msc_image);
     } else if (status->agents_missing) {
         screen->tone = TONE_WARN;
         SET(screen->detail, "SD card has no agents");

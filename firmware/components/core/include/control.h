@@ -2,6 +2,7 @@
 
 #include "json.h"
 #include "device_types.h"
+#include "image.h"
 #include "keys.h"
 #include "pointing.h"
 
@@ -11,6 +12,7 @@ typedef struct {
     bool agent_connected;
     bool sd_present;
     const char *msc_image;
+    bool msc_is_disc;
     const char *firmware;
     const char *board;
     const char *board_problem;
@@ -55,6 +57,14 @@ typedef struct {
     bool saved;
 } control_wifi_t;
 
+#define CONTROL_IMAGES 8
+
+typedef struct {
+    char name[IMAGE_NAME_SIZE];
+    uint64_t size;
+    bool starts_as_disk;
+} control_image_t;
+
 typedef struct {
     void (*get_status)(control_status_t *status);
     void (*set_mode)(os_mode_t os);
@@ -64,7 +74,8 @@ typedef struct {
     const char *(*press_keys)(const key_chord_t *chord);
     const char *(*move_mouse)(const mouse_input_t *input);
     const char *(*move_pointer)(const pointer_input_t *input);
-    const char *(*set_msc_image)(const char *name);
+    const char *(*set_msc_image)(const char *name, image_as_t as);
+    const char *(*list_images)(uint32_t from, control_image_t *found, int capacity, int *count, bool *more);
     void (*get_network)(control_network_t *network);
     const char *(*set_network)(const control_network_change_t *change);
     const char *(*scan_wifi)(control_wifi_t *found, int capacity, int *count);

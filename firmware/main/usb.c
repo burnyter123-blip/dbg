@@ -149,6 +149,11 @@ void usb_apply_mode(void)
     }
 }
 
+void usb_reconnect(void)
+{
+    mode_changed = true;
+}
+
 void usb_set_net(bool wanted)
 {
     net_wanted = wanted;

@@ -1,3 +1,4 @@
+#include "disc.h"
 #include "storage.h"
 #include "tusb.h"
 #include "usb.h"
@@ -7,12 +8,22 @@
 #define SENSE_MEDIUM_CHANGED 0x28
 #define SENSE_READ_ERROR 0x11
 #define SENSE_INVALID_COMMAND 0x20
+#define SENSE_INVALID_FIELD 0x24
+#define DEVICE_TYPE_DISC 0x05
 
-void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor[8], uint8_t product[16], uint8_t revision[4])
+uint32_t tud_msc_inquiry2_cb(uint8_t lun, scsi_inquiry_resp_t *inquiry, uint32_t capacity)
 {
-    memcpy(vendor, "rdbg    ", 8);
-    memcpy(product, "service drive   ", 16);
-    memcpy(revision, "1   ", 4);
+    bool is_disc = storage_is_disc();
+    memset(inquiry, 0, sizeof(*inquiry));
+    inquiry->peripheral_device_type = is_disc ? DEVICE_TYPE_DISC : 0;
+    inquiry->is_removable = 1;
+    inquiry->version = 2;
+    inquiry->response_data_format = 2;
+    inquiry->additional_length = sizeof(*inquiry) - 5;
+    memcpy(inquiry->vendor_id, "rdbg    ", 8);
+    memcpy(inquiry->product_id, is_disc ? "DVD drive       " : "service drive   ", 16);
+    memcpy(inquiry->product_rev, "1   ", 4);
+    return sizeof(*inquiry);
 }
 
 bool tud_msc_test_unit_ready_cb(uint8_t lun)
@@ -33,7 +44,7 @@ bool tud_msc_test_unit_ready_cb(uint8_t lun)
 void tud_msc_capacity_cb(uint8_t lun, uint32_t *block_count, uint16_t *block_size)
 {
     *block_count = storage_block_count();
-    *block_size = STORAGE_BLOCK_SIZE;
+    *block_size = (uint16_t)storage_block_size();
 }
 
 bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, bool load_eject)
@@ -66,6 +77,10 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t block, uint32_t offset, uint8_t
 
 int32_t tud_msc_scsi_cb(uint8_t lun, const uint8_t command[16], void *buffer, uint16_t length)
 {
-    tud_msc_set_sense(lun, SCSI_SENSE_ILLEGAL_REQUEST, SENSE_INVALID_COMMAND, 0);
+    int given = storage_is_disc() ? disc_command(command, storage_block_count(), buffer, length) : DISC_NOT_SUPPORTED;
+    if (given >= 0) {
+        return given;
+    }
+    tud_msc_set_sense(lun, SCSI_SENSE_ILLEGAL_REQUEST, given == DISC_BAD_FIELD ? SENSE_INVALID_FIELD : SENSE_INVALID_COMMAND, 0);
     return -1;
 }

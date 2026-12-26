@@ -4,9 +4,11 @@
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
+#include "ff.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "image.h"
 #include "nvs.h"
 #include "sdmmc_cmd.h"
 #include "tusb.h"
@@ -20,8 +22,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define IMAGE_NAME_SIZE 33
 #define NO_FILE (-1)
+#define IMAGE_FOLDER "0:/images"
+#define IMAGE_PATH_SIZE (sizeof(IMAGE_FOLDER "/.99") + IMAGE_NAME_SIZE)
+#define CLUSTER_MAP_SIZE 64
 #define NVS_NAMESPACE "storage"
 #define NVS_BOOT_IMAGE "boot_image"
 #define AGENT_FOLDER STORAGE_ROOT "/drive"
@@ -40,7 +44,6 @@ static sdmmc_card_t *card;
 static const board_sd_t *slot;
 static bool held;
 
-#define AHEAD_BLOCKS (CFG_TUD_MSC_EP_BUFSIZE / STORAGE_BLOCK_SIZE)
 static struct {
     uint32_t block, blocks;
     bool ready;
@@ -55,7 +58,18 @@ static SemaphoreHandle_t lock;
 static medium_t medium;
 static shown_t shown = SHOWN_NONE;
 static char image_name[IMAGE_NAME_SIZE] = "none";
-static int image_file = NO_FILE;
+static struct {
+    char file[IMAGE_NAME_SIZE];
+    FIL part;
+    bool is_open;
+    unsigned open_part;
+    unsigned parts;
+    uint32_t part_bytes;
+    DWORD cluster_map[CLUSTER_MAP_SIZE];
+} image;
+static FIL probe;
+static bool is_disc;
+static uint32_t block_size = STORAGE_BLOCK_SIZE;
 static uint32_t block_count;
 static unsigned times_configured;
 static bool agents_missing;
@@ -67,9 +81,13 @@ static int drive_file_index;
 
 static void remember_boot_image(const char *name)
 {
+    char kept[IMAGE_NAME_SIZE + 2];
+    if (name != NULL) {
+        snprintf(kept, sizeof(kept), "%c:%s", is_disc ? 'c' : 'd', name);
+    }
     nvs_handle_t nvs;
     ESP_ERROR_CHECK(nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs));
-    esp_err_t error = name != NULL ? nvs_set_str(nvs, NVS_BOOT_IMAGE, name) : nvs_erase_key(nvs, NVS_BOOT_IMAGE);
+    esp_err_t error = name != NULL ? nvs_set_str(nvs, NVS_BOOT_IMAGE, kept) : nvs_erase_key(nvs, NVS_BOOT_IMAGE);
     if (error == ESP_OK) {
         error = nvs_commit(nvs);
     }
@@ -79,23 +97,30 @@ static void remember_boot_image(const char *name)
     nvs_close(nvs);
 }
 
-static bool recall_boot_image(char name[IMAGE_NAME_SIZE])
+static bool recall_boot_image(char name[IMAGE_NAME_SIZE], image_as_t *as)
 {
     nvs_handle_t nvs;
     if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) {
         return false;
     }
-    size_t size = IMAGE_NAME_SIZE;
-    bool found = nvs_get_str(nvs, NVS_BOOT_IMAGE, name, &size) == ESP_OK;
+    char kept[IMAGE_NAME_SIZE + 2];
+    size_t size = sizeof(kept);
+    bool found = nvs_get_str(nvs, NVS_BOOT_IMAGE, kept, &size) == ESP_OK;
     nvs_close(nvs);
-    return found;
+    if (!found) {
+        return false;
+    }
+    bool has_kind = kept[0] != '\0' && kept[1] == ':';
+    *as = !has_kind ? IMAGE_AS_AUTO : kept[0] == 'c' ? IMAGE_AS_DISC : IMAGE_AS_DISK;
+    strlcpy(name, has_kind ? kept + 2 : kept, IMAGE_NAME_SIZE);
+    return true;
 }
 
 static void close_files(void)
 {
-    if (image_file != NO_FILE) {
-        close(image_file);
-        image_file = NO_FILE;
+    if (image.is_open) {
+        f_close(&image.part);
+        image.is_open = false;
     }
     if (drive_file != NO_FILE) {
         close(drive_file);
@@ -143,10 +168,13 @@ static int list_folder(const char *folder)
     return drive.count;
 }
 
-static void show(shown_t what, const char *name, int file, uint32_t blocks)
+static void show(shown_t what, const char *name, uint32_t blocks)
 {
     shown = what;
-    image_file = file;
+    if (what != SHOWN_BOOT) {
+        is_disc = false;
+        block_size = STORAGE_BLOCK_SIZE;
+    }
     block_count = blocks;
     times_configured = 0;
     ahead.ready = false;
@@ -160,10 +188,10 @@ static bool show_folder(shown_t what, const char *name, const char *folder)
 {
     close_files();
     if (card == NULL || list_folder(folder) == 0) {
-        show(SHOWN_NONE, "none", NO_FILE, 0);
+        show(SHOWN_NONE, "none", 0);
         return false;
     }
-    show(what, name, NO_FILE, drive.sectors);
+    show(what, name, drive.sectors);
     return true;
 }
 
@@ -172,39 +200,166 @@ static void show_agents(void)
     agents_missing = !show_folder(SHOWN_AGENT, "agent", AGENT_FOLDER);
 }
 
-static bool valid_name(const char *name)
+static void part_path(char path[IMAGE_PATH_SIZE], const char *file, unsigned part)
 {
-    size_t length = strlen(name);
-    if (length == 0 || length >= IMAGE_NAME_SIZE || strcmp(name, "tools") == 0) {
-        return false;
+    if (part == 0) {
+        snprintf(path, IMAGE_PATH_SIZE, IMAGE_FOLDER "/%s", file);
+    } else {
+        snprintf(path, IMAGE_PATH_SIZE, IMAGE_FOLDER "/%s.%u", file, part);
     }
-    for (; *name != '\0'; name++) {
-        if (!isalnum((unsigned char)*name) && *name != '-' && *name != '_') {
+}
+
+static bool measure(const char *file, unsigned *parts, uint32_t *part_bytes, uint64_t *bytes)
+{
+    char path[IMAGE_PATH_SIZE];
+    FILINFO found;
+    uint32_t last = 0;
+    *bytes = 0;
+    for (*parts = 0; *parts < IMAGE_PARTS_MAX; (*parts)++) {
+        part_path(path, file, *parts);
+        if (f_stat(path, &found) != FR_OK || (found.fattrib & AM_DIR) != 0) {
+            break;
+        }
+        if (*parts == 0) {
+            *part_bytes = (uint32_t)found.fsize;
+        } else if (last != *part_bytes) {
             return false;
         }
+        last = (uint32_t)found.fsize;
+        *bytes += found.fsize;
+    }
+    return *parts > 0 && *part_bytes > 0 && last <= *part_bytes;
+}
+
+static bool read_first_sector(const char *file, uint8_t sector[IMAGE_SECTOR_SIZE])
+{
+    char path[IMAGE_PATH_SIZE];
+    part_path(path, file, 0);
+    if (f_open(&probe, path, FA_READ) != FR_OK) {
+        return false;
+    }
+    UINT count = 0;
+    FRESULT result = f_read(&probe, sector, IMAGE_SECTOR_SIZE, &count);
+    f_close(&probe);
+    return result == FR_OK && count == IMAGE_SECTOR_SIZE;
+}
+
+static bool open_part(unsigned part)
+{
+    if (image.is_open && image.open_part == part) {
+        return true;
+    }
+    if (image.is_open) {
+        f_close(&image.part);
+        image.is_open = false;
+    }
+    char path[IMAGE_PATH_SIZE];
+    part_path(path, image.file, part);
+    if (f_open(&image.part, path, FA_READ) != FR_OK) {
+        return false;
+    }
+    image.cluster_map[0] = CLUSTER_MAP_SIZE;
+    image.part.cltbl = image.cluster_map;
+    if (f_lseek(&image.part, CREATE_LINKMAP) != FR_OK) {
+        image.part.cltbl = NULL;
+    }
+    image.is_open = true;
+    image.open_part = part;
+    return true;
+}
+
+static bool read_image(uint64_t offset, uint8_t *buffer, size_t length)
+{
+    while (length > 0) {
+        unsigned part = (unsigned)(offset / image.part_bytes);
+        uint32_t within = (uint32_t)(offset % image.part_bytes);
+        size_t chunk = MIN(length, image.part_bytes - within);
+        UINT count = 0;
+        if (part >= image.parts || !open_part(part) || f_lseek(&image.part, within) != FR_OK ||
+            f_read(&image.part, buffer, chunk, &count) != FR_OK || count != chunk) {
+            return false;
+        }
+        offset += chunk;
+        buffer += chunk;
+        length -= chunk;
     }
     return true;
 }
 
-static const char *show_boot_image(const char *name)
+static const char *show_boot_image(const char *name, image_as_t as)
 {
-    if (!valid_name(name)) {
-        return "image names have up to 32 letters, digits, - and _";
+    char file[IMAGE_NAME_SIZE];
+    if (strlen(name) >= IMAGE_NAME_SIZE || !image_file_name(name, file)) {
+        return "image names have up to 32 letters, digits, - and _, and may end in .img or .iso";
     }
-    char path[sizeof(STORAGE_ROOT "/images/.img") + IMAGE_NAME_SIZE];
-    snprintf(path, sizeof(path), STORAGE_ROOT "/images/%s.img", name);
-    int file = open(path, O_RDONLY);
-    if (file < 0) {
-        return "there is no such image on the SD card";
+    unsigned parts;
+    uint32_t part_bytes;
+    uint64_t bytes;
+    static uint8_t sector[IMAGE_SECTOR_SIZE];
+    if (!measure(file, &parts, &part_bytes, &bytes) || !read_first_sector(file, sector)) {
+        return "there is no such image on the SD card, or its pieces do not fit together";
     }
-    struct stat status;
-    if (fstat(file, &status) != 0 || status.st_size < STORAGE_BLOCK_SIZE || status.st_size % STORAGE_BLOCK_SIZE != 0) {
-        close(file);
-        return "the image is empty or not a multiple of 512 bytes";
+    bool as_disc;
+    const char *problem = image_choose(file, image_starts_as_disk(sector), bytes, as, &as_disc);
+    if (problem != NULL) {
+        return problem;
     }
     close_files();
-    show(SHOWN_BOOT, name, file, (uint32_t)status.st_size / STORAGE_BLOCK_SIZE);
+    strcpy(image.file, file);
+    image.parts = parts;
+    image.part_bytes = part_bytes;
+    is_disc = as_disc;
+    block_size = as_disc ? IMAGE_DISC_BLOCK_SIZE : STORAGE_BLOCK_SIZE;
+    show(SHOWN_BOOT, name, (uint32_t)(bytes / block_size));
     return NULL;
+}
+
+const char *storage_list_images(uint32_t from, control_image_t *found, int capacity, int *count, bool *more)
+{
+    *count = 0;
+    *more = false;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    FF_DIR folder;
+    if (card == NULL || held || f_opendir(&folder, IMAGE_FOLDER) != FR_OK) {
+        xSemaphoreGive(lock);
+        return card == NULL ? "there is no SD card" : held ? "the SD card is open over USB" : NULL;
+    }
+    static FILINFO entry;
+    static uint8_t sector[IMAGE_SECTOR_SIZE];
+    uint32_t index = 0;
+    while (f_readdir(&folder, &entry) == FR_OK && entry.fname[0] != '\0') {
+        char file[IMAGE_NAME_SIZE];
+        if ((entry.fattrib & AM_DIR) != 0 || strlen(entry.fname) >= IMAGE_NAME_SIZE ||
+            !image_file_name(entry.fname, file) || strcmp(file, entry.fname) != 0 || index++ < from) {
+            continue;
+        }
+        if (*count == capacity) {
+            *more = true;
+            break;
+        }
+        unsigned parts;
+        uint32_t part_bytes;
+        control_image_t *listed = &found[*count];
+        strcpy(listed->name, file);
+        if (!measure(file, &parts, &part_bytes, &listed->size)) {
+            listed->size = 0;
+        }
+        listed->starts_as_disk = read_first_sector(file, sector) && image_starts_as_disk(sector);
+        (*count)++;
+    }
+    f_closedir(&folder);
+    xSemaphoreGive(lock);
+    return NULL;
+}
+
+bool storage_is_disc(void)
+{
+    return is_disc;
+}
+
+uint32_t storage_block_size(void)
+{
+    return block_size;
 }
 
 void storage_init(const board_sd_t *sd)
@@ -225,8 +380,9 @@ void storage_init(const board_sd_t *sd)
     }
     show_agents();
     char boot_image[IMAGE_NAME_SIZE];
-    if (recall_boot_image(boot_image)) {
-        const char *problem = show_boot_image(boot_image);
+    image_as_t as;
+    if (recall_boot_image(boot_image, &as)) {
+        const char *problem = show_boot_image(boot_image, as);
         if (problem != NULL) {
             ESP_LOGW(TAG, "%s: %s", boot_image, problem);
         }
@@ -240,7 +396,7 @@ bool storage_hold(void)
     bool free_to_hold = shown != SHOWN_BOOT;
     if (free_to_hold) {
         close_files();
-        show(SHOWN_NONE, "none", NO_FILE, 0);
+        show(SHOWN_NONE, "none", 0);
         held = true;
     }
     xSemaphoreGive(lock);
@@ -305,14 +461,16 @@ bool storage_boot_mode(void)
     return shown == SHOWN_BOOT;
 }
 
-const char *storage_set_image(const char *name)
+const char *storage_set_image(const char *name, image_as_t as)
 {
     const char *problem = NULL;
     xSemaphoreTake(lock, portMAX_DELAY);
-    if (strcmp(name, image_name) == 0) {
+    if (strcmp(name, image_name) == 0 && (shown != SHOWN_BOOT || as == IMAGE_AS_AUTO)) {
+    } else if (held) {
+        problem = "the SD card is open over USB";
     } else if (strcmp(name, "none") == 0) {
         close_files();
-        show(SHOWN_NONE, "none", NO_FILE, 0);
+        show(SHOWN_NONE, "none", 0);
         remember_boot_image(NULL);
     } else if (card == NULL) {
         problem = "there is no SD card";
@@ -321,7 +479,7 @@ const char *storage_set_image(const char *name)
         remember_boot_image(NULL);
         problem = agents_missing ? "the SD card has no agents; fill it on the website" : NULL;
     } else {
-        problem = show_boot_image(name);
+        problem = show_boot_image(name, as);
         if (problem == NULL) {
             remember_boot_image(name);
         }
@@ -344,7 +502,7 @@ static void show_next(void)
     case SHOWN_AGENT:
     case SHOWN_NONE:
         close_files();
-        show(SHOWN_NONE, "none", NO_FILE, 0);
+        show(SHOWN_NONE, "none", 0);
         break;
     }
     remember_boot_image(NULL);
@@ -402,9 +560,7 @@ static bool read_blocks(uint32_t block, void *buffer, uint32_t blocks)
     if (shown != SHOWN_BOOT) {
         return vdrive_read(&drive, block, buffer, blocks);
     }
-    size_t length = blocks * STORAGE_BLOCK_SIZE;
-    return lseek(image_file, (off_t)block * STORAGE_BLOCK_SIZE, SEEK_SET) >= 0 &&
-           read(image_file, buffer, length) == (ssize_t)length;
+    return read_image((uint64_t)block * block_size, buffer, blocks * block_size);
 }
 
 static void read_ahead(void *argument)
@@ -419,12 +575,13 @@ static void read_ahead(void *argument)
 
 bool storage_read(uint32_t block, uint32_t offset, void *buffer, uint32_t length)
 {
-    if (offset % STORAGE_BLOCK_SIZE != 0 || length % STORAGE_BLOCK_SIZE != 0) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    if (offset % block_size != 0 || length % block_size != 0) {
+        xSemaphoreGive(lock);
         return false;
     }
-    block += offset / STORAGE_BLOCK_SIZE;
-    uint32_t blocks = length / STORAGE_BLOCK_SIZE;
-    xSemaphoreTake(lock, portMAX_DELAY);
+    block += offset / block_size;
+    uint32_t blocks = length / block_size;
     bool success = true;
     if (ahead.ready && ahead.block == block && ahead.blocks >= blocks && medium_readable(&medium)) {
         memcpy(buffer, ahead.data, length);
@@ -435,7 +592,7 @@ bool storage_read(uint32_t block, uint32_t offset, void *buffer, uint32_t length
     next_block = block + blocks;
     ahead.ready = false;
     ahead.block = next_block;
-    ahead.blocks = success && in_order && next_block < block_count ? MIN(AHEAD_BLOCKS, block_count - next_block) : 0;
+    ahead.blocks = success && in_order && next_block < block_count ? MIN(CFG_TUD_MSC_EP_BUFSIZE / block_size, block_count - next_block) : 0;
     bool more = ahead.blocks > 0;
     xSemaphoreGive(lock);
     if (more) {
