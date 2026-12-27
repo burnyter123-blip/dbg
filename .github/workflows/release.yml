@@ -76,7 +76,7 @@ jobs:
       - name: Build the rescue system
         run: |
           chmod +x dist/agents/*
-          rescue/build.sh --no-cache
+          rescue/build.sh --no-cache || { sleep 30; rescue/build.sh; }
       - name: Collect the files of the SD card
         run: docker build -f release/Dockerfile --target card --output dist/sdcard .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
