@@ -1,4 +1,4 @@
-use crate::{Core, agent_tools, screen};
+use crate::{Core, agent_tools, catalog, screen};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -202,10 +202,14 @@ fn device_definitions() -> Vec<Value> {
         ),
         tool(
             "set_layout",
-            "Set the keyboard layout the device types in. It must match the layout that is active \
-             on the client, or text comes out wrong.",
+            &format!(
+                "Set the keyboard layout the device types in. It must match the layout that is \
+                 active on the client, or text comes out wrong. The layouts: {}. get_status lists \
+                 those that are on the SD card of the device.",
+                catalog::keyboard_names()
+            ),
             false,
-            json!({"layout": {"type": "string", "enum": ["de", "us"]}}),
+            json!({"layout": {"type": "string", "enum": catalog::keyboards()}}),
             &["layout"],
         ),
         tool(

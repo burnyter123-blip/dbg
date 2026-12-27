@@ -58,7 +58,7 @@ The first phone or computer can pair at any time. For each further one, press th
 Somebody must be signed in at the PC, with the desktop unlocked and in front. That person should stay there.
 
 1. In the app, tap “Choose the system” and pick what the PC runs. You can search for it. If you do not know, “Not sure?” helps by what the PC shows. For some Linux systems the app also asks for the desktop.
-2. Choose the **keyboard layout of the PC**, German or US. With the wrong one the dongle types wrong characters and still presses Enter.
+2. Choose the **keyboard layout of the PC**. There are 20, and the search finds them by language or country. The dongle remembers the last one. With the wrong one the dongle types wrong characters and still presses Enter.
 3. Choose “Start as administrator” or “Start”. The dongle opens the Run window or a terminal on the PC and types a command. You can watch it do so.
 4. If the PC asks for administrator rights or a password, the person at the PC answers.
 5. The agent opens in a window on the PC, and the app shows the name of the PC.

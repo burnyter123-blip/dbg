@@ -26,6 +26,17 @@ fn texts(value: &'static Value) -> impl Iterator<Item = &'static str> {
     value.as_array().into_iter().flatten().filter_map(Value::as_str)
 }
 
+pub fn keyboards() -> Vec<&'static str> {
+    entries("keyboards").iter().filter_map(|keyboard| keyboard["id"].as_str()).collect()
+}
+
+pub fn keyboard_names() -> String {
+    let name = |keyboard: &Value| {
+        Some(format!("`{}` {}", keyboard["id"].as_str()?, keyboard["name"].as_str()?))
+    };
+    entries("keyboards").iter().filter_map(name).collect::<Vec<_>>().join(", ")
+}
+
 pub struct Start {
     pub os: &'static str,
     pub steps: Value,

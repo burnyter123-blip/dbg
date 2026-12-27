@@ -7,6 +7,7 @@ import 'console_page.dart';
 import 'frame.dart';
 import 'home_page.dart';
 import 'icons.dart';
+import 'keyboard_picker.dart';
 import 'media_page.dart';
 import 'navigation.dart';
 import 'rescue_view.dart';
@@ -241,22 +242,12 @@ class _StartPageState extends State<StartPage> {
     }
     return [
       const Heading('Keyboard layout'),
+      const KeyboardLine(),
       Inset(
-        child: Segments(
-          options: keyboardLayouts,
-          selected: status.layout,
-          onSelected: (layout) => guarded(
-            context,
-            state.backend.operate('set_layout', {'layout': layout}),
-          ),
-        ),
-      ),
-      Inset(
-        top: 8,
+        top: 4,
         bottom: 26,
         child: Text(
-          'Must be the layout of the PC. With the wrong one the dongle types '
-          'garbage and still presses Enter.',
+          'With the wrong one the dongle types garbage.',
           style: small,
         ),
       ),

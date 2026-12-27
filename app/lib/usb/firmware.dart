@@ -6,8 +6,7 @@ import 'package:http/http.dart' as http;
 
 const flashPage = 'https://burnyter123-blip.github.io/dbg/flash';
 
-const firmwareFiles =
-    'https://github.com/burnyter123-blip/dbg/releases';
+const firmwareFiles = 'https://github.com/burnyter123-blip/dbg/releases';
 
 class FirmwareProblem implements Exception {
   const FirmwareProblem(this.message);

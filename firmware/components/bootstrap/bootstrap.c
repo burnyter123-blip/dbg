@@ -20,7 +20,7 @@ typedef struct {
     };
 } action_t;
 
-static const char *check_text(const char *text, keyboard_layout_t layout)
+static const char *check_text(const char *text, const pc_keyboard_t *pc)
 {
     while (*text != '\0') {
         uint32_t character;
@@ -32,7 +32,7 @@ static const char *check_text(const char *text, keyboard_layout_t layout)
         if (character < ' ') {
             return "text must not contain control characters";
         }
-        const char *error = layout_character(character, layout, strokes, &count);
+        const char *error = layout_character(character, pc, strokes, &count);
         if (error != NULL) {
             return error;
         }
@@ -40,7 +40,7 @@ static const char *check_text(const char *text, keyboard_layout_t layout)
     return NULL;
 }
 
-static const char *prepare_chord(json_t *json, int keys, keyboard_layout_t layout, keystroke_t *stroke)
+static const char *prepare_chord(json_t *json, int keys, letter_usage_t letter_usage, keystroke_t *stroke)
 {
     if (json->tokens[keys].type != JSMN_ARRAY || json->tokens[keys].size == 0) {
         return "keys must be a list of key names";
@@ -51,7 +51,7 @@ static const char *prepare_chord(json_t *json, int keys, keyboard_layout_t layou
         if (name == NULL) {
             return "keys must be a list of key names";
         }
-        const char *error = keys_add(&chord, name, layout);
+        const char *error = keys_add(&chord, name, letter_usage);
         if (error != NULL) {
             return error;
         }
@@ -78,7 +78,7 @@ static bool find_kind(const json_t *json, int step, step_kind_t *kind, int *valu
     return false;
 }
 
-static const char *prepare(json_t *json, int step, keyboard_layout_t layout, action_t *action)
+static const char *prepare(json_t *json, int step, const pc_keyboard_t *pc, letter_usage_t letter_usage, action_t *action)
 {
     int value;
     if (!find_kind(json, step, &action->kind, &value)) {
@@ -86,10 +86,10 @@ static const char *prepare(json_t *json, int step, keyboard_layout_t layout, act
     }
     switch (action->kind) {
     case STEP_KEYS:
-        return prepare_chord(json, value, layout, &action->chord);
+        return prepare_chord(json, value, letter_usage, &action->chord);
     case STEP_TEXT:
         action->text = json_string(json, value);
-        return action->text == NULL ? "text must be a string" : check_text(action->text, layout);
+        return action->text == NULL ? "text must be a string" : check_text(action->text, pc);
     case STEP_DELAY:
         break;
     }
@@ -107,12 +107,12 @@ static bool opens_prompt(const action_t *action)
            (action->chord.modifiers & ADMINISTRATOR) == ADMINISTRATOR;
 }
 
-static const char *prepare_all(json_t *json, int steps, keyboard_layout_t layout,
+static const char *prepare_all(json_t *json, int steps, const pc_keyboard_t *pc, letter_usage_t letter_usage,
                                action_t actions[BOOTSTRAP_MAX_STEPS])
 {
     int count = json->tokens[steps].size;
     for (int i = 0; i < count; i++) {
-        const char *error = prepare(json, json_element(json, steps, i), layout, &actions[i]);
+        const char *error = prepare(json, json_element(json, steps, i), pc, letter_usage, &actions[i]);
         if (error != NULL) {
             return error;
         }
@@ -123,14 +123,14 @@ static const char *prepare_all(json_t *json, int steps, keyboard_layout_t layout
     return NULL;
 }
 
-static const char *type_text(const char *text, keyboard_layout_t layout, const bootstrap_keyboard_t *keyboard)
+static const char *type_text(const char *text, const pc_keyboard_t *pc, const bootstrap_keyboard_t *keyboard)
 {
     while (*text != '\0') {
         uint32_t character;
         keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
         utf8_next(&text, &character);
-        layout_character(character, layout, strokes, &count);
+        layout_character(character, pc, strokes, &count);
         for (size_t i = 0; i < count; i++) {
             const char *error = keyboard->press(strokes[i]);
             if (error != NULL) {
@@ -141,20 +141,20 @@ static const char *type_text(const char *text, keyboard_layout_t layout, const b
     return NULL;
 }
 
-static const char *perform(const action_t *action, keyboard_layout_t layout, const bootstrap_keyboard_t *keyboard)
+static const char *perform(const action_t *action, const pc_keyboard_t *pc, const bootstrap_keyboard_t *keyboard)
 {
     switch (action->kind) {
     case STEP_KEYS:
         return keyboard->press(action->chord);
     case STEP_TEXT:
-        return type_text(action->text, layout, keyboard);
+        return type_text(action->text, pc, keyboard);
     case STEP_DELAY:
         break;
     }
     return keyboard->wait(action->delay_ms);
 }
 
-const char *bootstrap_fire(json_t *json, int steps, keyboard_layout_t layout, const bootstrap_keyboard_t *keyboard)
+const char *bootstrap_fire(json_t *json, int steps, const pc_keyboard_t *pc, const bootstrap_keyboard_t *keyboard)
 {
     if (steps == JSON_NONE || json->tokens[steps].type != JSMN_ARRAY || json->tokens[steps].size < 1 ||
         json->tokens[steps].size > BOOTSTRAP_MAX_STEPS) {
@@ -162,9 +162,9 @@ const char *bootstrap_fire(json_t *json, int steps, keyboard_layout_t layout, co
     }
     int count = json->tokens[steps].size;
     action_t actions[BOOTSTRAP_MAX_STEPS];
-    const char *error = prepare_all(json, steps, layout, actions);
+    const char *error = prepare_all(json, steps, pc, keyboard->letter_usage, actions);
     for (int i = 0; error == NULL && i < count; i++) {
-        error = perform(&actions[i], layout, keyboard);
+        error = perform(&actions[i], pc, keyboard);
     }
     return error;
 }

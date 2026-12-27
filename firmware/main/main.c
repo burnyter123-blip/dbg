@@ -85,6 +85,7 @@ void app_main(void)
     bridge_init();
     storage_init(&board.sd, !card_requested);
     layout_init(storage_present() ? STORAGE_ROOT : NULL);
+    device_recall_layout();
     display_start(&board.display, &board.led, display_device_status);
     bridge_start();
     card_setup_start(&board);

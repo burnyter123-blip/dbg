@@ -4,9 +4,11 @@
 #include "bridge.h"
 #include "clock.h"
 #include "esp_app_desc.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "net.h"
+#include "nvs.h"
 #include "storage.h"
 #include "usb.h"
 #include "utf8.h"
@@ -18,12 +20,16 @@
 #define ACTIVITY_VISIBLE_MS 1000
 #define WAIT_STEP_MS 20
 #define LED_CAPS_LOCK 0x02
+#define NVS_NAMESPACE "device"
+#define NVS_LAYOUT "layout"
+#define USUAL_LAYOUT "de"
 
+static const char *const TAG = "device";
 static const char *const APP_GONE = "the app disconnected";
 
 static const board_t *board;
 static _Atomic os_mode_t current_os = OS_WINDOWS;
-static _Atomic keyboard_layout_t current_layout = LAYOUT_DE;
+static _Atomic(const char *) current_layout = USUAL_LAYOUT;
 static _Atomic input_activity_t activity;
 static _Atomic bool activity_running;
 static _Atomic uint32_t activity_ended_at;
@@ -52,7 +58,7 @@ os_mode_t device_os(void)
     return current_os;
 }
 
-keyboard_layout_t device_layout(void)
+const char *device_layout(void)
 {
     return current_layout;
 }
@@ -67,7 +73,7 @@ static void queue_mode_changed(void)
     char json[96];
     json_writer_t writer = {.data = json, .capacity = sizeof(json)};
     json_write(&writer, "{\"event\":\"mode_changed\",\"os\":\"%s\",\"layout\":\"%s\"}", os_name(current_os),
-               layout_name(current_layout));
+               current_layout);
     bridge_queue_event(json);
 }
 
@@ -79,12 +85,62 @@ static void set_mode(os_mode_t os)
     }
 }
 
-static void set_layout(keyboard_layout_t layout)
+static void remember_layout(const char *name)
 {
-    if (layout != current_layout) {
+    nvs_handle_t nvs;
+    ESP_ERROR_CHECK(nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs));
+    esp_err_t error = nvs_set_str(nvs, NVS_LAYOUT, name);
+    if (error == ESP_OK) {
+        error = nvs_commit(nvs);
+    }
+    if (error != ESP_OK) {
+        ESP_LOGE(TAG, "the keyboard layout was not saved: %s", esp_err_to_name(error));
+    }
+    nvs_close(nvs);
+}
+
+void device_recall_layout(void)
+{
+    char name[LAYOUT_NAME_SIZE] = USUAL_LAYOUT;
+    size_t size = sizeof(name);
+    nvs_handle_t nvs;
+    const char *error;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) == ESP_OK) {
+        if (nvs_get_str(nvs, NVS_LAYOUT, name, &size) != ESP_OK) {
+            strlcpy(name, USUAL_LAYOUT, sizeof(name));
+        }
+        nvs_close(nvs);
+    }
+    const char *layout = layout_find(name, &error);
+    if (layout != NULL) {
         current_layout = layout;
+    }
+}
+
+static const char *set_layout(const char *name)
+{
+    const char *error;
+    const char *layout = layout_find(name, &error);
+    if (layout == NULL) {
+        return error;
+    }
+    if (strcmp(layout, current_layout) != 0) {
+        current_layout = layout;
+        remember_layout(layout);
         queue_mode_changed();
     }
+    return NULL;
+}
+
+static pc_keyboard_t pc_keyboard(void)
+{
+    return (pc_keyboard_t){.layout = current_layout, .os = current_os};
+}
+
+static uint8_t letter_usage(char letter)
+{
+    pc_keyboard_t pc = pc_keyboard();
+    return layout_letter_usage(letter, &pc);
 }
 
 static void get_status(control_status_t *status)
@@ -100,6 +156,7 @@ static void get_status(control_status_t *status)
         .board = board->name,
         .board_problem = board->problem,
     };
+    status->layouts = layout_names(&status->layout_count);
 }
 
 static const char *release_keys(void)
@@ -143,19 +200,21 @@ static const char *check_caps_lock(void)
 
 static const char *fire_payload(json_t *json, int steps)
 {
-    static const bootstrap_keyboard_t keyboard = {.press = press_stroke, .wait = wait_while_alive};
+    static const bootstrap_keyboard_t keyboard = {.press = press_stroke, .wait = wait_while_alive, .letter_usage = letter_usage};
     const char *error = check_caps_lock();
     if (error != NULL) {
         return error;
     }
     begin_activity(INPUT_TYPING);
-    error = bootstrap_fire(json, steps, current_layout, &keyboard);
+    pc_keyboard_t pc = pc_keyboard();
+    error = bootstrap_fire(json, steps, &pc, &keyboard);
     end_activity();
     return error;
 }
 
 static const char *each_character(const char *text, bool type)
 {
+    pc_keyboard_t pc = pc_keyboard();
     while (*text != '\0') {
         uint32_t character;
         if (!utf8_next(&text, &character)) {
@@ -163,7 +222,7 @@ static const char *each_character(const char *text, bool type)
         }
         keystroke_t strokes[LAYOUT_MAX_STROKES];
         size_t count;
-        const char *error = layout_character(character, current_layout, strokes, &count);
+        const char *error = layout_character(character, &pc, strokes, &count);
         for (size_t i = 0; type && error == NULL && i < count; i++) {
             error = press_stroke(strokes[i]);
         }
@@ -256,6 +315,7 @@ control_operations_t device_operations(void)
         .get_status = get_status,
         .set_mode = set_mode,
         .set_layout = set_layout,
+        .letter_usage = letter_usage,
         .fire_payload = fire_payload,
         .type_text = type_text,
         .press_keys = press_keys,

@@ -28,6 +28,7 @@ class DeviceStatus {
   const DeviceStatus({
     required this.os,
     required this.layout,
+    required this.layouts,
     required this.agentConnected,
     required this.image,
     required this.imageIsDisc,
@@ -39,6 +40,7 @@ class DeviceStatus {
   factory DeviceStatus.fromJson(Map<String, Object?> json) => DeviceStatus(
     os: json['os'] as String,
     layout: json['layout'] as String,
+    layouts: (json['layouts'] as List?)?.cast<String>() ?? const ['de', 'us'],
     agentConnected: json['agent_connected'] as bool,
     image: json['msc_image'] as String,
     imageIsDisc: json['msc_as'] == 'disc',
@@ -52,6 +54,7 @@ class DeviceStatus {
 
   final String os;
   final String layout;
+  final List<String> layouts;
   final bool agentConnected;
   final String image;
   final bool imageIsDisc;
@@ -433,6 +436,29 @@ class AppState extends ChangeNotifier {
   ];
 
   PcChoice? get choice => choices.firstOrNull;
+
+  KeyboardLayout? get keyboard => _keyboard(status?.layout);
+
+  String get keyboardName =>
+      keyboard?.name ?? status?.layout.toUpperCase() ?? 'unknown';
+
+  List<KeyboardLayout> get keyboards => [
+    for (final keyboard in catalog?.keyboards ?? const <KeyboardLayout>[])
+      if (status?.layouts.contains(keyboard.id) ?? false) keyboard,
+  ];
+
+  List<KeyboardLayout> get recentKeyboards => [
+    for (final id in settings.keyboards)
+      if (status?.layouts.contains(id) ?? false) ?_keyboard(id),
+  ];
+
+  KeyboardLayout? _keyboard(String? id) =>
+      catalog?.keyboards.where((keyboard) => keyboard.id == id).firstOrNull;
+
+  Future<void> setKeyboard(KeyboardLayout keyboard) async {
+    await backend.operate('set_layout', {'layout': keyboard.id});
+    settings.rememberKeyboard(keyboard.id);
+  }
 
   Future<void> choose(PcChoice choice) {
     settings.rememberSystem(choice.system.id, choice.desktop?.id);

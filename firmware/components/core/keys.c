@@ -33,16 +33,6 @@ static uint8_t find(const named_key_t *keys, size_t count, const char *name)
     return 0;
 }
 
-static uint8_t letter_usage(char letter, keyboard_layout_t layout)
-{
-    if (layout == LAYOUT_DE && letter == 'y') {
-        letter = 'z';
-    } else if (layout == LAYOUT_DE && letter == 'z') {
-        letter = 'y';
-    }
-    return (uint8_t)(0x04 + letter - 'a');
-}
-
 static uint8_t function_key_usage(const char *name)
 {
     char expected[4];
@@ -55,12 +45,12 @@ static uint8_t function_key_usage(const char *name)
     return 0;
 }
 
-static uint8_t key_usage(const char *name, keyboard_layout_t layout)
+static uint8_t key_usage(const char *name, letter_usage_t letter_usage)
 {
     if (strlen(name) == 1) {
         char c = name[0];
         if (c >= 'a' && c <= 'z') {
-            return letter_usage(c, layout);
+            return letter_usage(c);
         }
         if (c >= '1' && c <= '9') {
             return (uint8_t)(0x1e + c - '1');
@@ -71,14 +61,14 @@ static uint8_t key_usage(const char *name, keyboard_layout_t layout)
     return usage != 0 ? usage : find(KEYS, sizeof(KEYS) / sizeof(KEYS[0]), name);
 }
 
-const char *keys_add(key_chord_t *chord, const char *name, keyboard_layout_t layout)
+const char *keys_add(key_chord_t *chord, const char *name, letter_usage_t letter_usage)
 {
     uint8_t modifier = find(MODIFIERS, sizeof(MODIFIERS) / sizeof(MODIFIERS[0]), name);
     if (modifier != 0) {
         chord->modifiers |= modifier;
         return NULL;
     }
-    uint8_t usage = key_usage(name, layout);
+    uint8_t usage = key_usage(name, letter_usage);
     if (usage == 0) {
         return "unknown key name";
     }

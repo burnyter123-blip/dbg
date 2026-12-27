@@ -7,6 +7,7 @@ import '../app_state.dart';
 import 'frame.dart';
 import 'hid_input.dart';
 import 'icons.dart';
+import 'keyboard_picker.dart';
 import 'keyboard_input.dart';
 import 'navigation.dart';
 import 'scope.dart';
@@ -135,7 +136,7 @@ class _InputPageState extends State<InputPage> {
         children: [
           TypeLine(model: _keyboard),
           const SizedBox(height: 10),
-          Text(_layoutNote(state), style: context.text.bodySmall),
+          const Align(alignment: Alignment.centerLeft, child: KeyboardButton()),
           const SizedBox(height: 22),
           AllKeys(model: _keyboard),
           const SizedBox(height: 28),
@@ -188,15 +189,6 @@ class _InputPageState extends State<InputPage> {
       'Drag to move the pointer, tap to click. Two fingers scroll, a tap with '
       'two fingers is a right click.';
 
-  static String _layoutNote(AppState state) {
-    final layout = switch (state.status?.layout) {
-      'de' => 'German',
-      'us' => 'US',
-      _ => 'unknown',
-    };
-    return 'Typed for a $layout keyboard layout on the PC.';
-  }
-
   Future<void> _openMore(AppState state) async {
     final captures = await showSheet<bool>(
       context,
@@ -205,10 +197,8 @@ class _InputPageState extends State<InputPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Inset(top: 8, child: AllKeys(model: _keyboard)),
-          Inset(
-            top: 18,
-            child: Text(_layoutNote(state), style: context.text.bodySmall),
-          ),
+          const Heading('Keyboard layout of the PC'),
+          const KeyboardLine(),
           const Heading('Touchpad'),
           Inset(child: Text(_padHelp, style: context.text.bodyMedium)),
           Heading(context.isPhone ? 'Attached keyboard' : 'This keyboard'),

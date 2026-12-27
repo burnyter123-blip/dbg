@@ -1,4 +1,4 @@
-use crate::Channel;
+use crate::{Channel, catalog};
 use crate::control::{decode, encode};
 use rdbg_agent::conn::{Pretend, serve_as};
 use serde_json::{Value, json};
@@ -126,6 +126,7 @@ impl Simulator {
                 "msc_as": "disk",
                 "firmware": "simulator",
                 "sd_present": options.sd_card,
+                "layouts": if options.sd_card { catalog::keyboards() } else { Vec::new() },
                 "network": network::Network::default().status(),
             })),
             subscribed: AtomicBool::new(false),
@@ -273,7 +274,13 @@ impl Simulator {
                 mode_changed();
             }
             "set_layout" => {
-                let layout = choice("layout", &["de", "us"])?;
+                let layout = choice("layout", &[])?;
+                if !self.options.sd_card {
+                    return Err("there is no SD card with keyboard layouts".to_string());
+                }
+                if !catalog::keyboards().contains(&layout.as_str()) {
+                    return Err("the SD card has no such keyboard layout".to_string());
+                }
                 self.status.lock().unwrap()["layout"] = json!(layout);
                 mode_changed();
             }

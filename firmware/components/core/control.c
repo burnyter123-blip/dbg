@@ -11,11 +11,6 @@ const char *os_name(os_mode_t os)
     return os == OS_WINDOWS ? "windows" : "linux";
 }
 
-const char *layout_name(keyboard_layout_t layout)
-{
-    return layout == LAYOUT_DE ? "de" : "us";
-}
-
 static char *string_param(control_t *control, int params, const char *name)
 {
     return json_string(&control->json, json_member(&control->json, params, name));
@@ -67,11 +62,15 @@ static const char *get_status(control_t *control, int params, json_writer_t *res
     control_status_t status;
     control->operations.get_status(&status);
     json_write(result, "{\"os\":\"%s\",\"layout\":\"%s\",\"agent_connected\":%s,\"msc_image\":", os_name(status.os),
-               layout_name(status.layout), status.agent_connected ? "true" : "false");
+               status.layout, status.agent_connected ? "true" : "false");
     json_write_string(result, status.msc_image);
     json_write(result, ",\"msc_as\":\"%s\",\"firmware\":", status.msc_is_disc ? "disc" : "disk");
     json_write_string(result, status.firmware);
-    json_write(result, ",\"sd_present\":%s,\"board\":", status.sd_present ? "true" : "false");
+    json_write(result, ",\"sd_present\":%s,\"layouts\":[", status.sd_present ? "true" : "false");
+    for (int i = 0; i < status.layout_count; i++) {
+        json_write(result, "%s\"%s\"", i > 0 ? "," : "", status.layouts[i]);
+    }
+    json_write(result, "],\"board\":");
     json_write_string(result, status.board);
     if (status.board_problem[0] != '\0') {
         json_write(result, ",\"board_problem\":");
@@ -102,13 +101,7 @@ static const char *set_layout(control_t *control, int params, json_writer_t *res
 {
     (void)result;
     const char *name = string_param(control, params, "layout");
-    for (keyboard_layout_t layout = LAYOUT_DE; name != NULL && layout <= LAYOUT_US; layout++) {
-        if (strcmp(name, layout_name(layout)) == 0) {
-            control->operations.set_layout(layout);
-            return NULL;
-        }
-    }
-    return "layout must be \"de\" or \"us\"";
+    return name == NULL ? "layout must be a string" : control->operations.set_layout(name);
 }
 
 static const char *fire_payload(control_t *control, int params, json_writer_t *result)
@@ -131,15 +124,13 @@ static const char *inject_keys(control_t *control, int token)
     if (control->json.tokens[token].type != JSMN_ARRAY || control->json.tokens[token].size == 0) {
         return "keys must be a list of key names";
     }
-    control_status_t status;
-    control->operations.get_status(&status);
     key_chord_t chord = {0};
     for (int i = 0; i < control->json.tokens[token].size; i++) {
         const char *name = json_string(&control->json, json_element(&control->json, token, i));
         if (name == NULL) {
             return "keys must be a list of key names";
         }
-        const char *error = keys_add(&chord, name, status.layout);
+        const char *error = keys_add(&chord, name, control->operations.letter_usage);
         if (error != NULL) {
             return error;
         }

@@ -2,7 +2,7 @@ use crate::{Core, catalog};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-const PROBE: &str = "yz/";
+const PROBE: &str = "\"y+|";
 const CONSOLE_OPENS: Duration = Duration::from_millis(2000);
 const PASSWORD_PROMPT: Duration = Duration::from_millis(3000);
 const SIGNING_IN: Duration = Duration::from_millis(5000);

@@ -8,7 +8,9 @@
 
 typedef struct {
     os_mode_t os;
-    keyboard_layout_t layout;
+    const char *layout;
+    const char *const *layouts;
+    int layout_count;
     bool agent_connected;
     bool sd_present;
     const char *msc_image;
@@ -68,7 +70,8 @@ typedef struct {
 typedef struct {
     void (*get_status)(control_status_t *status);
     void (*set_mode)(os_mode_t os);
-    void (*set_layout)(keyboard_layout_t layout);
+    const char *(*set_layout)(const char *name);
+    letter_usage_t letter_usage;
     const char *(*fire_payload)(json_t *json, int steps);
     const char *(*type_text)(const char *text);
     const char *(*press_keys)(const key_chord_t *chord);

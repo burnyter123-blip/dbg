@@ -28,7 +28,7 @@ typedef enum {
 
 typedef struct {
     os_mode_t os;
-    keyboard_layout_t layout;
+    const char *layout;
     const char *firmware;
     const char *device_name;
     ble_state_t ble;

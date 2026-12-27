@@ -254,6 +254,19 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const _maxKeyboards = 3;
+
+  List<String> get keyboards =>
+      _preferences.getStringList('keyboards') ?? const [];
+
+  void rememberKeyboard(String id) {
+    _preferences.setStringList(
+      'keyboards',
+      {id, ...keyboards}.take(_maxKeyboards).toList(),
+    );
+    notifyListeners();
+  }
+
   ScreenQuality get screenQuality => ScreenQuality.values.firstWhere(
     (quality) => quality.name == _preferences.getString('screen_quality'),
     orElse: () => ScreenQuality.smooth,

@@ -12,5 +12,6 @@ void device_release_inputs(void);
 
 const char *device_firmware_version(void);
 os_mode_t device_os(void);
-keyboard_layout_t device_layout(void);
+void device_recall_layout(void);
+const char *device_layout(void);
 input_activity_t device_input_activity(void);

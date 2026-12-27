@@ -1,6 +1,7 @@
 #include "screen.h"
 
 #include "screen_assets.h"
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -146,7 +147,10 @@ void screen_compose(const screen_status_t *status, screen_t *screen)
     screen->view = VIEW_STATUS;
     SET(screen->name, "%s", status->device_name);
     screen->shows_windows = status->os == OS_WINDOWS;
-    SET(screen->corner, "%s%s", status->os == OS_WINDOWS ? "" : "Linux ", status->layout == LAYOUT_DE ? "DE" : "US");
+    SET(screen->corner, "%s%s", status->os == OS_WINDOWS ? "" : "Linux ", status->layout);
+    for (char *letter = screen->corner + strlen(screen->corner) - strlen(status->layout); *letter != '\0'; letter++) {
+        *letter = (char)toupper((unsigned char)*letter);
+    }
     if (status->ble == BLE_CONNECTED) {
         say(screen, TONE_PLAIN, status->app_attached ? "In session" : "Connected");
     } else if (status->ble == BLE_SECURING) {

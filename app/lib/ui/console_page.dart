@@ -6,13 +6,12 @@ import '../app_state.dart';
 import '../core/backend.dart';
 import 'frame.dart';
 import 'icons.dart';
+import 'keyboard_picker.dart';
 import 'navigation.dart';
 import 'scope.dart';
 import 'systems_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
-
-const keyboardLayouts = {'de': 'German', 'us': 'US'};
 
 class DesktopKeys extends StatelessWidget {
   const DesktopKeys({super.key});
@@ -182,12 +181,8 @@ class _ConsolePageState extends State<ConsolePage> {
     }, _Step.wait);
   }
 
-  Future<void> _useOtherLayout(String layout) async {
-    final result = await guarded(
-      context,
-      _state.backend.operate('set_layout', {'layout': layout}),
-    );
-    if (result != null && mounted) await _open(_console);
+  Future<void> _useOtherLayout() async {
+    if (await chooseKeyboard(context) && mounted) await _open(_console);
   }
 
   @override
@@ -207,9 +202,9 @@ class _ConsolePageState extends State<ConsolePage> {
             const Inset(child: Note('The dongle does not answer.'))
           else
             ...switch (_step) {
-              _Step.open => _buildOpen(context, state, status),
-              _Step.look => _buildLook(context, status),
-              _Step.signIn => _buildSignIn(context, status),
+              _Step.open => _buildOpen(context),
+              _Step.look => _buildLook(context),
+              _Step.signIn => _buildSignIn(context),
               _Step.wait => _buildWait(context, state),
             },
           if (_problem case final problem? when state.agent == null)
@@ -244,11 +239,7 @@ class _ConsolePageState extends State<ConsolePage> {
         : FitText(label),
   );
 
-  List<Widget> _buildOpen(
-    BuildContext context,
-    AppState state,
-    DeviceStatus status,
-  ) => [
+  List<Widget> _buildOpen(BuildContext context) => [
     const PageIntro(
       title: 'Open a console',
       text:
@@ -257,16 +248,7 @@ class _ConsolePageState extends State<ConsolePage> {
           'desktop keeps running behind it.',
     ),
     const Heading('Keyboard layout', top: 30),
-    Inset(
-      child: Segments(
-        options: keyboardLayouts,
-        selected: status.layout,
-        onSelected: (layout) => guarded(
-          context,
-          state.backend.operate('set_layout', {'layout': layout}),
-        ),
-      ),
-    ),
+    const KeyboardLine(),
     const Heading('Console'),
     Inset(
       bottom: 26,
@@ -286,10 +268,7 @@ class _ConsolePageState extends State<ConsolePage> {
     Inset(child: _button('Open console $_console', () => _open(_console))),
   ];
 
-  List<Widget> _buildLook(BuildContext context, DeviceStatus status) {
-    final (other, wrong) = status.layout == 'de'
-        ? ('us', 'zy&')
-        : ('de', 'zy-');
+  List<Widget> _buildLook(BuildContext context) {
     final next = _console > 1 ? _console - 1 : _usualConsole;
     Widget line(
       String shown,
@@ -308,22 +287,22 @@ class _ConsolePageState extends State<ConsolePage> {
         title: 'Look at the PC',
         text:
             'It should show a login prompt on a new console, and the dongle '
-            'has typed three characters there. What does the last line end '
+            'has typed four characters there. What does the last line end '
             'with?',
       ),
       const SizedBox(height: 18),
       line(
-        'login: yz/',
-        'Right. Go on with the user name.',
+        'login: "y+|',
+        'Exactly these. Go on with the user name.',
         Lucide.circleCheck,
         () => _go(_Step.signIn),
       ),
       line(
-        'login: $wrong',
-        'The PC has the layout ${keyboardLayouts[other]}. Switch to it and '
-            'look again.',
+        '“login:” and anything else',
+        'The layout of the PC is not ${_state.keyboardName}. Choose another '
+            'one and look again.',
         Lucide.keyboard,
-        () => _useOtherLayout(other),
+        _useOtherLayout,
       ),
       line(
         'Something else, without “login:”',
@@ -346,7 +325,7 @@ class _ConsolePageState extends State<ConsolePage> {
     ];
   }
 
-  List<Widget> _buildSignIn(BuildContext context, DeviceStatus status) => [
+  List<Widget> _buildSignIn(BuildContext context) => [
     PageIntro(
       title: 'Sign in',
       text:
@@ -387,7 +366,7 @@ class _ConsolePageState extends State<ConsolePage> {
       top: 10,
       bottom: 22,
       child: Text(
-        'Keyboard layout: ${keyboardLayouts[status.layout]}. The app forgets '
+        'Keyboard layout: ${_state.keyboardName}. The app forgets '
         'the password when this is over. It is not stored, and the assistant does '
         'not see it.',
         style: context.text.bodySmall,

@@ -1,5 +1,5 @@
 class Catalog {
-  const Catalog(this.families, this.systems);
+  const Catalog(this.keyboards, this.families, this.systems);
 
   factory Catalog.fromJson(Map<String, Object?> json) {
     List<Map<String, Object?>> entries(String key) =>
@@ -9,6 +9,8 @@ class Catalog {
         entry['id'] as String: Desktop.fromJson(entry),
     };
     return Catalog(
+      [for (final entry in entries('keyboards')) KeyboardLayout.fromJson(entry)]
+        ..sort((a, b) => a.name.compareTo(b.name)),
       {
         for (final entry in entries('families'))
           entry['id'] as String: entry['name'] as String,
@@ -20,6 +22,7 @@ class Catalog {
     );
   }
 
+  final List<KeyboardLayout> keyboards;
   final Map<String, String> families;
   final List<PcSystem> systems;
 
@@ -45,6 +48,26 @@ class Catalog {
       ...found.where((system) => !isDirect(system)),
     ];
   }
+}
+
+class KeyboardLayout {
+  KeyboardLayout(this.id, this.name, this.about, List<String> search)
+    : _words = [id, name, about, ...search].join(' ').toLowerCase();
+
+  factory KeyboardLayout.fromJson(Map<String, Object?> json) => KeyboardLayout(
+    json['id'] as String,
+    json['name'] as String,
+    json['about'] as String,
+    (json['search'] as List).cast<String>(),
+  );
+
+  final String id;
+  final String name;
+  final String about;
+  final String _words;
+
+  bool matches(String text) =>
+      text.toLowerCase().split(RegExp(r'\s+')).every(_words.contains);
 }
 
 class Desktop {

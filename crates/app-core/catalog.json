@@ -5,6 +5,28 @@
     "terminal": "sh -c 'D=$(readlink -f /dev/disk/by-label/RDBG);udisksctl mount -b ${D};sh $(grep \"^${D} \" /proc/mounts|cut -d\" \" -f2|head -n1)/rdbg.sh --here{admin}'",
     "console": "exec sh -c 'D=/run/rdbg;C=\"trap : 1 2;mkdir -p $D;mount -t vfat -o ro LABEL=RDBG $D&&sh $D/rdbg.sh --here --admin||sleep 20;umount $D;rmdir $D\";trap : 1 2;[ $(id -u) = 0 ]&&exec sh -c \"$C\";for s in sudo doas run0;do command -v $s>/dev/null&&{ $s sh -c \"$C\"||sleep 20;exit;};done;su -c \"$C\"||sleep 20'"
   },
+  "keyboards": [
+    {"id": "us", "name": "US", "about": "English, QWERTY", "search": ["united", "states", "american", "usa", "ansi"]},
+    {"id": "us-intl", "name": "US International", "about": "English with dead keys, QWERTY", "search": ["united", "states", "american", "netherlands", "dutch", "nederlands"]},
+    {"id": "uk", "name": "UK", "about": "English, QWERTY", "search": ["united", "kingdom", "great", "britain", "british", "gb", "ireland"]},
+    {"id": "de", "name": "German", "about": "Deutsch, QWERTZ", "search": ["germany", "austria", "deutschland", "österreich", "at"]},
+    {"id": "ch", "name": "Swiss German", "about": "Deutsch (Schweiz), QWERTZ", "search": ["switzerland", "liechtenstein"]},
+    {"id": "ch-fr", "name": "Swiss French", "about": "Français (Suisse), QWERTZ", "search": ["switzerland", "luxembourg", "francais"]},
+    {"id": "fr", "name": "French", "about": "Français, AZERTY", "search": ["france", "francais"]},
+    {"id": "be", "name": "Belgian", "about": "Belgisch, belge, AZERTY", "search": ["belgium", "belgië", "belgique", "flemish", "dutch", "french"]},
+    {"id": "es", "name": "Spanish", "about": "Español, QWERTY", "search": ["spain", "españa", "espanol"]},
+    {"id": "latam", "name": "Latin American", "about": "Español latinoamericano, QWERTY", "search": ["spanish", "mexico", "argentina", "chile", "colombia", "peru", "espanol"]},
+    {"id": "it", "name": "Italian", "about": "Italiano, QWERTY", "search": ["italy", "italia"]},
+    {"id": "pt", "name": "Portuguese", "about": "Português, QWERTY", "search": ["portugal", "portugues"]},
+    {"id": "br", "name": "Brazilian", "about": "Português (ABNT2), QWERTY", "search": ["portuguese", "brazil", "brasil", "portugues"]},
+    {"id": "se", "name": "Swedish and Finnish", "about": "Svenska, suomi, QWERTY", "search": ["sweden", "finland", "sverige", "fi", "sv"]},
+    {"id": "no", "name": "Norwegian", "about": "Norsk, QWERTY", "search": ["norway", "norge", "nb"]},
+    {"id": "dk", "name": "Danish", "about": "Dansk, QWERTY", "search": ["denmark", "danmark", "da"]},
+    {"id": "pl", "name": "Polish", "about": "Polski (programisty), QWERTY", "search": ["poland", "polska", "programmers"]},
+    {"id": "cz", "name": "Czech", "about": "Čeština, QWERTZ", "search": ["czechia", "republic", "cesky", "cestina", "cs"]},
+    {"id": "hu", "name": "Hungarian", "about": "Magyar, QWERTZ", "search": ["hungary", "magyarország"]},
+    {"id": "tr", "name": "Turkish", "about": "Türkçe, QWERTY", "search": ["turkey", "türkiye", "turkce", "q"]}
+  ],
   "families": [
     {"id": "windows", "name": "Windows"},
     {"id": "console", "name": "Without a desktop"},

@@ -9,7 +9,7 @@ You must see the screen of the PC, because the app asks you what it shows.
 ## Start
 
 1. Choose “Bare Linux” as the system, then “Sign in on a console”.
-2. Choose the keyboard layout and open **console 6**. Linux usually keeps this one free for a login. The dongle presses Ctrl+Alt+F6 and types the three characters `yz/`.
+2. Choose the keyboard layout and open **console 6**. Linux usually keeps this one free for a login. The dongle presses Ctrl+Alt+F6 and types the four characters `"y+|`. They come out differently when the PC has another layout.
 3. Look at the last line on the PC and tap the same answer in the app.
 4. Enter the user name and the password. The dongle types both, and then the command that starts the agent.
 5. Most PCs now ask for the password a second time, because `sudo` wants it. Only if the PC shows this question, tap “The PC asks for the password again”.
@@ -20,8 +20,8 @@ You must see the screen of the PC, because the app asks you what it shows.
 
 | The PC shows | It means |
 |---|---|
-| `login: yz/` | Everything is right. Go on. |
-| `login: zy&` or `login: zy-` | The PC has the other keyboard layout. The app switches to it and looks again. |
+| `login: "y+\|` | Everything is right. Go on. |
+| `login:` and anything else, a space in between counts too | The PC has another keyboard layout. Choose it, and the app looks again. |
 | No `login:` | Somebody may be signed in there, and a password would be readable. The app opens the next console. |
 | The same picture as before | This console does not exist. The app tries the next one. |
 

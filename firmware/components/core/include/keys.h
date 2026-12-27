@@ -18,4 +18,6 @@ typedef struct {
     uint8_t usages[KEYS_PER_REPORT];
 } key_chord_t;
 
-const char *keys_add(key_chord_t *chord, const char *name, keyboard_layout_t layout);
+typedef uint8_t (*letter_usage_t)(char letter);
+
+const char *keys_add(key_chord_t *chord, const char *name, letter_usage_t letter_usage);

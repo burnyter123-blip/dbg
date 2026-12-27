@@ -302,9 +302,8 @@ class _PreparationState extends State<_Preparation> {
             Inset(
               top: 18,
               child: Note(
-                'The dongle types this on the PC with the '
-                '${state.status?.layout == 'us' ? 'US' : 'German'} keyboard '
-                'layout. Unlock the PC, and do not touch its keyboard '
+                'The dongle types this on the PC with the keyboard layout '
+                '${state.keyboardName}. Unlock the PC, and do not touch its keyboard '
                 'meanwhile.',
                 isProblem: false,
               ),
