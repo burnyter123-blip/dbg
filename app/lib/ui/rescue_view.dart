@@ -14,8 +14,7 @@ Future<bool> startRescueMode(BuildContext context) async {
     title: 'Rescue mode?',
     text:
         '${state.agent == null ? '' : 'The agent on the PC ends now. '}'
-        'The dongle becomes a DVD drive that the PC can start from. You restart '
-        'the PC yourself.',
+        'The dongle becomes a DVD drive. Then restart the PC.',
     action: 'Turn on',
   );
   if (!sure || !context.mounted) return false;

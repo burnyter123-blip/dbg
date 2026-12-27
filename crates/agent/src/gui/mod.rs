@@ -198,9 +198,9 @@ impl App {
 
     fn detail_text(&self) -> String {
         match &*self.status.borrow() {
-            Status::Searching => "Plug it in, and keep it plugged in while you work.".into(),
-            Status::Connecting => "The dongle is ready. Connect to it in the app.".into(),
-            Status::Connected { .. } => "This PC can now be controlled from there.".into(),
+            Status::Searching => "Plug it in and keep it plugged in.".into(),
+            Status::Connecting => "Connect to the dongle in the app.".into(),
+            Status::Connected { .. } => "The app can now control this PC.".into(),
             Status::Disconnected(why) => why.clone(),
         }
     }
@@ -261,7 +261,7 @@ impl App {
         canvas.fill(layout.log, 8.0, self.log_color());
         canvas.stroke(layout.log, 8.0, theme.card_stroke, 1.0);
         if self.entries.borrow().is_empty() {
-            let text = "Everything that is done on this PC appears here.";
+            let text = "What is done on this PC appears here.";
             canvas.text(text, &fonts.body, layout.log.inset(16.0), theme.text_secondary, Align::Center);
         }
         canvas.text("Closing this window ends the connection.", &fonts.caption, layout.hint, theme.text_secondary, Align::Left);

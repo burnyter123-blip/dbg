@@ -18,7 +18,7 @@ const isShown = (family) => family.systems.some((system) => found.value.has(syst
     <input id="system-search" v-model="search" type="search" autocomplete="off" spellcheck="false" />
     <p role="status">{{ search.trim() ? `${found.size} of ${all.length} systems` : `${all.length} systems` }}</p>
   </div>
-  <p v-if="!found.size">Nothing found. In the app, choose “Other Linux” and the desktop of the PC. If it has none, choose “Bare Linux”.</p>
+  <p v-if="!found.size">Nothing found. In the app, choose “Other Linux” and the desktop, or “Bare Linux” if it has none.</p>
   <section v-for="family in data.families" v-show="isShown(family)" :key="family.id">
     <h3 :id="family.id" tabindex="-1">
       {{ family.name }}

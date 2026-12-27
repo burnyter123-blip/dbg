@@ -70,8 +70,7 @@ class _MediaPageState extends State<MediaPage> {
       }
     } on BackendException catch (found) {
       problem = found.message.contains('unknown method')
-          ? 'The firmware of this dongle cannot do this yet. Write the '
-                'current firmware to it.'
+          ? 'The firmware of this dongle is too old for this.'
           : switch (found.message) {
               'there is no SD card' => 'There is no SD card in the dongle.',
               'the SD card is open over USB' =>
@@ -128,12 +127,7 @@ class _MediaPageState extends State<MediaPage> {
               onTakeOut: _isChanging ? null : () => _change({'image': 'agent'}),
             )
           else
-            const PageIntro(
-              title: 'Start the PC from an image',
-              text:
-                  'The dongle acts as a DVD drive or a USB stick with the '
-                  'image in it. The PC starts from it as from the real thing.',
-            ),
+            const PageIntro(title: 'Start the PC from an image'),
           if (_problem case final problem?)
             Inset(top: 20, child: Note(problem))
           else ...[
@@ -173,13 +167,12 @@ class _MediaPageState extends State<MediaPage> {
             top: 22,
             child: state.dongleUpdate == null
                 ? Text(
-                    'Images are put on the card with the app on Linux or '
-                    'Android, under "Firmware over USB".',
+                    'Add images with the app on Linux or Android, under "Firmware '
+                    'over USB".',
                     style: context.text.bodySmall,
                   )
                 : Note(
-                    'Add or remove images under "Firmware over USB", with '
-                    'the dongle plugged into this device.',
+                    'Plug the dongle into this device to add or remove images.',
                     isProblem: false,
                     action: Pill(
                       label: 'Open',
@@ -207,9 +200,7 @@ class _Inserted extends StatelessWidget {
       children: [
         PageIntro(
           title: '${status.image} is in',
-          text:
-              'The dongle is a $medium with this image. It stays that way '
-              'until you take it out, also when the PC restarts.',
+          text: 'The PC sees a $medium until you take it out.',
         ),
         const GuideStep(1, 'Restart the PC, or switch it on.'),
         const GuideStep(
@@ -236,8 +227,7 @@ class _Inserted extends StatelessWidget {
         Inset(
           top: 14,
           child: Text(
-            'It is slow: about 1 MB per second. A Windows setup copies for '
-            'over an hour.',
+            'About 1 MB per second: a Windows setup takes over an hour.',
             style: context.text.bodySmall,
           ),
         ),
@@ -257,12 +247,12 @@ Future<bool?> _askHow(BuildContext context, StartImage image) {
         Widget way({
           required bool asDisc,
           required IconData icon,
-          required String text,
+
           String? obstacle,
         }) => LineButton(
           icon: icon,
           title: mediumName(isDisc: asDisc),
-          subtitle: obstacle ?? text,
+          subtitle: obstacle,
           note: obstacle == null && asDisc == image.isDiscByItself
               ? 'Fits this image'
               : null,
@@ -283,20 +273,14 @@ Future<bool?> _askHow(BuildContext context, StartImage image) {
             way(
               asDisc: true,
               icon: Lucide.disc,
-              text: 'Every ISO starts like this, Windows too.',
-              obstacle: image.isIso
-                  ? null
-                  : 'Only an ISO can be in a DVD drive.',
+
+              obstacle: image.isIso ? null : 'Only for an ISO',
             ),
             way(
               asDisc: false,
               icon: Lucide.usb,
-              text:
-                  'For images that are laid out for a stick. Most PCs find '
-                  'it more easily.',
-              obstacle: image.fitsDisk
-                  ? null
-                  : 'This ISO is not laid out for a stick.',
+
+              obstacle: image.fitsDisk ? null : 'Not possible with this ISO',
             ),
             Inset(
               top: 14,

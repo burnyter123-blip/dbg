@@ -118,8 +118,7 @@ class _ShareDialogState extends State<_ShareDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Write it as //server/share. Many shares need no name and no '
-          'password.',
+          'Write it as //server/share. Name and password can stay empty.',
           style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
         ),
         const SizedBox(height: 6),
@@ -136,9 +135,8 @@ class _ShareDialogState extends State<_ShareDialog> {
           )
         else
           Text(
-            'The password is not stored, and the assistant does not see it. The '
-            'share stays open for all tools, also for the assistant, until the PC '
-            'restarts.',
+            'The password is not stored. The assistant does not see it, '
+            'but can use the share until the PC restarts.',
             style: context.text.bodySmall,
           ),
       ],

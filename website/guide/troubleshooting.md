@@ -21,25 +21,23 @@ Sign out and in again afterwards.
 
 ### The connection was lost while writing
 
-Bring the board into flashing mode again and repeat. The flashing mode is in the chip and cannot be overwritten.
+Bring the board into flashing mode again and repeat. The flashing mode cannot be overwritten.
 
 ### “rdbg service dongle” is not in the list
 
-Unplug the board and plug it in again without holding the button, then click “Continue” once more. The port is there while the display shows the name of the dongle. It is missing while the dongle shares the [network of the phone](/guide/network) with the PC: end that in the app first.
+Unplug the board and plug it in again without holding the button, then click “Continue” once more. The port is missing while the dongle gives the PC a [network](/guide/network): turn that off in the app first.
 
 ### The page asks for the button of the dongle
 
-The dongle only lets a page or the app change its SD card after somebody has pressed its button once. The display says “SD card” and asks for it. One short press is enough, and it holds until the dongle is unplugged. Right after the firmware was written together with the card, the dongle does not ask.
-
-While the card is open like this, the PC does not see the drive of the dongle. It comes back when the page is done.
+Press it once, briefly. The dongle only lets a page or the app change its SD card after that, until it is unplugged. While the card is open, the PC does not see the drive of the dongle.
 
 ### “The PC uses an image from the SD card”
 
-The PC was started from the rescue system or another image on the card, so the card cannot be changed now. End that in the app first.
+The dongle is in rescue mode or has another image in it. End that in the app first.
 
 ### The page finds no card
 
-Many boards have a slot that you can reach while they are plugged in. Put the card in and click “Look again”. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it, put the card in, plug it in again and click “Start again after unplugging”. The page then asks for the button of the dongle.
+Put the card in and click “Look again”. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it, put the card in, plug it in again and click “Start again after unplugging”. The page then asks for the button of the dongle.
 
 ### Filling the card stops
 
@@ -62,7 +60,7 @@ If the settings cannot be used at all, the dongle starts without display, LED an
 
 Press the button on the dongle briefly and try again within 60 seconds. The display must show “Pairing”.
 
-If the dongle has forgotten its devices, every phone and computer that was paired before must forget it too. This is so after you have held its button for 10 seconds, and after “Erase the board first” in the flasher. In the list of the app, open the menu of the dongle, choose “Unpair” and pair again.
+After you have held the button for 10 seconds, or used “Erase the board first” in the flasher, the dongle has forgotten its devices. Every phone and computer that was paired before must then forget it too: in the list of the app, open the menu of the dongle, choose “Unpair” and pair again.
 
 ## The display of the dongle
 
@@ -73,7 +71,7 @@ If the dongle has forgotten its devices, every phone and computer that was paire
 | “PC can start from rescue” | The rescue mode is on. End it in the app. |
 | “No agent on the PC” | The agent is not running on the PC. |
 
-The four signs at the bottom stand for the app (Bluetooth), the agent on the PC, the SD card and the Wi-Fi for the PC. A white sign is in use, a grey one is not, and a yellow one needs attention.
+The signs at the bottom stand for the app (Bluetooth), the agent on the PC, the SD card and the Wi-Fi for the PC. White is in use, grey is not, and yellow needs attention.
 
 | LED | Meaning |
 |---|---|
@@ -88,7 +86,7 @@ The four signs at the bottom stand for the app (Bluetooth), the agent on the PC,
 
 ### Wrong characters are typed
 
-The keyboard layout in the app differs from the one on the PC. Choose the layout that the PC uses. If only German and US are offered, update the firmware and the SD card files of the dongle.
+Choose the keyboard layout that the PC uses in the app. If only German and US are offered, update the firmware and the SD card files of the dongle.
 
 These layouts are available: Belgian, Brazilian (ABNT2), Czech, Danish, French, German, Hungarian, Italian, Latin American, Norwegian, Polish (Programmers), Portuguese, Spanish, Swedish and Finnish, Swiss French, Swiss German, Turkish (Q), UK, US and US International. For any other, add one of them on the PC and switch to it while you work.
 
@@ -98,9 +96,9 @@ Caps Lock is on at the PC, or the SD card is missing. The keyboard layouts are o
 
 ### Windows says it cannot find the drive
 
-Wait until the drive `RDBG` appears in the Explorer and start again. Some companies block USB drives. Ask the administrator there and do not work around it.
+Wait until the drive `RDBG` appears in the Explorer and start again. If a company blocks USB drives, ask its administrator and do not work around it.
 
-You can also start the agent by hand: open the drive `RDBG` in the Explorer and open `rdbg.cmd`. It starts the agent for the processor of the PC.
+You can also start the agent by hand: open the drive `RDBG` in the Explorer and open `rdbg.cmd`.
 
 ### Nothing happens on Linux
 
@@ -121,21 +119,21 @@ Add `--admin` to start it with administrator rights.
 
 ### The PC does not allow programs to run from the drive
 
-The agent then does not start, and nothing is copied to the PC. Some companies set this up on purpose. Ask the administrator there.
+Some companies set this up on purpose. Ask the administrator there.
 
 ### There is no agent for this kind of PC
 
-The dongle has no agent for the processor of the PC. [Supported systems](/guide/systems) lists the ones it has. Keyboard and mouse still work.
+[Supported systems](/guide/systems) lists the processors that have one. Keyboard and mouse still work.
 
 ### Another program has the port of the dongle open
 
-The agent needs the serial port of the dongle for itself. On Linux, a program that opens every serial port it finds can take it first. The agent names that program and waits a few seconds. If the program keeps the port, the agent asks it to end and says so. Start that program again when you are done; if it comes back by itself and takes the port again, stop it by hand.
+On Linux, a program that opens every serial port it finds can take the port first. The agent names that program, waits a few seconds and then asks it to end. Start it again when you are done. If it comes back by itself and takes the port again, stop it by hand.
 
 ## In a session
 
 ### The screen is hidden
 
-Windows shows the question for administrator rights or the lock screen. Programs cannot see either. The person at the PC has to answer.
+Windows shows the question for administrator rights or the lock screen, which programs cannot see. The person at the PC has to answer.
 
 ### Files are slow
 

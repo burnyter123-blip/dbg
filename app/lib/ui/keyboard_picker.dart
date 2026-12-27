@@ -117,8 +117,7 @@ class _KeyboardPickerState extends State<_KeyboardPicker> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  'Nothing found. Set the PC to one of the other layouts '
-                  'while you work on it, for example US.',
+                  'Nothing found. Set the PC to another layout, for example US.',
                   style: context.text.bodyLarge!.copyWith(
                     color: context.palette.mute,
                   ),
@@ -139,11 +138,10 @@ class _KeyboardPickerState extends State<_KeyboardPicker> {
               top: 12,
               child: Text(switch (state.status) {
                 final status? when !status.cardPresent =>
-                  'The dongle has no SD card. The keyboard layouts are on '
-                      'it.',
+                  'More layouts are on the SD card, which is missing.',
                 _ =>
-                  'More layouts come with the current firmware and SD card '
-                      'files. “Firmware over USB” updates both.',
+                  'For more layouts, update the dongle under “Firmware over '
+                      'USB”.',
               }, style: context.text.bodySmall),
             ),
         ],

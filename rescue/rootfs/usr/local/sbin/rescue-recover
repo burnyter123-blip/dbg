@@ -62,7 +62,7 @@ show_disks() {
 show_ssds() {
     local names=''
     for disk in $(disks); do is_ssd "$disk" && names+="${names:+; }$(disk_name "$disk")"; done
-    [ -z "$names" ] || tell note "SSDs usually erase deleted files for good within minutes, so there may be little left on them: $names."
+    [ -z "$names" ] || tell note "SSDs usually erase deleted files within minutes: $names."
 }
 show_sources() {
     case $1 in
@@ -211,7 +211,7 @@ search_content() {
                 ;;
         esac
     fi
-    [ $where = freespace ] || tell note "All of $(name_of "$device") is searched, so files that were never deleted are found too."
+    [ $where = freespace ] || tell note "Files that were never deleted are found too."
     open_target "$device" "$to"
     from=$(losetup --find --show --read-only "$device" 2>/dev/null) || fail "It cannot be read. Is its disk still connected?"
     prepare_screen
@@ -244,7 +244,7 @@ search_content() {
     if [ -n "$full" ]; then
         tell warning "The target is full, so the search ended early. Choose a larger disk to find the rest."
     elif [ -z "$stopping" ] && { [ $status != 0 ] || ! grep -q '^Pass ' photorec.log; }; then
-        tell error "The search ended early. The disk may have been unplugged or failed. What was found until then is on the target."
+        tell error "The search ended early. The disk may have been unplugged or failed. Found files are on the target."
         exit 1
     fi
     if [ -n "$stopping" ]; then tell stopped "$count"; else tell finished "$count"; fi
@@ -396,7 +396,7 @@ plan() {
     tell name "$(name_of "$mapper")"
     [ -n "$table" ] || tell step "Make a new partition table on $(disk_name "$disk"), because it has none"
     tell step "Add “$(name_of "$mapper")” to the partition table, exactly where it was found"
-    tell note "The files themselves are not touched. Until the rescue system is restarted, this can be undone."
+    tell note "This can be undone until the rescue system restarts."
     tell warning "If the files matter, copy them to another disk first."
     tell agree "$agreed"
 }

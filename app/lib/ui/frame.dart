@@ -425,9 +425,8 @@ class NoAgent extends StatelessWidget {
                   ? 'The agent is not running'
                   : 'No device is connected',
               text: isConnected
-                  ? '${page.title} needs the rdbg agent on the PC. Keyboard '
-                        'and mouse work without it.'
-                  : 'Plug the dongle into the PC and connect to it first.',
+                  ? '${page.title} needs the agent on the PC.'
+                  : 'Plug the dongle into the PC and connect to it.',
               actions: [
                 FilledButton(
                   onPressed: () => context.pages.jump(AppPage.first),

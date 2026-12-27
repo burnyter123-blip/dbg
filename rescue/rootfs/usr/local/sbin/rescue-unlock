@@ -49,7 +49,7 @@ list_locked() {
 unlock_error() {
     case $(cat /run/rescue/unlock-error 2>/dev/null) in
         *"No key available"* | *"not permitted"* | *"keyslot"* | *"Keyslot"* | *"wrong"* | *"passphrase"* | *"password"* | *"recovery"*)
-            echo "The key did not fit this volume. Check it and try again. A BitLocker recovery key is the 48 numbers from the Microsoft account or the printout." ;;
+            echo "The key does not fit. A BitLocker recovery key has 48 numbers and is in the Microsoft account or on the printout." ;;
         *"Device"*"busy"* | *"in use"*) echo "The volume is in use. Close it everywhere first." ;;
         *) echo "The volume could not be opened. It may be damaged, or its kind is not supported." ;;
     esac

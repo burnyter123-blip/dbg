@@ -105,7 +105,7 @@ hidden_part() {
 tell_ways() {
     case $way in
         sanitize-* | format | ata)
-            tell do "Tells the SSD to erase itself. This also reaches the spare parts that no PC can see."
+            tell do "Tells the SSD to erase itself, spare parts included."
             tell do "Looks whether anything is left."
             [ "$way" != ata ] || tell warning "Do not switch off the PC meanwhile. An SSD that is interrupted can stay locked; its password is then “$key”."
             tell note "$([ "$way" = ata ] && echo "The SSD says that it takes about $(ata_minutes || echo 5) minutes." || echo "This usually takes a few minutes at most.") It cannot be stopped."
@@ -114,10 +114,10 @@ tell_ways() {
             tell do "Writes zeros over all of the disk, $(bytes_words "$size")."
             if is_ssd; then
                 tell do "Tells the SSD that all of it is unused."
-                tell warning "${why:-This SSD offers no erase command here.} Overwriting does not reach its spare parts, where a laboratory could still find remains. For secrets, destroy it."
+                tell warning "${why:-This SSD offers no erase command here.} Overwriting does not reach its spare parts, where remains could still be found. For secrets, destroy it."
             fi
             tell do "Looks whether anything is left."
-            if ! is_ssd; then tell note "Expect $(expected_time). Once overwritten, nothing can be read from it any more."; fi
+            if ! is_ssd; then tell note "Expect $(expected_time)."; fi
             ;;
     esac
 }
@@ -262,7 +262,7 @@ run() {
     look_for_rest
     blockdev --rereadpt "$disk" 2>/dev/null
     udevadm settle -t 5
-    tell ready "$(clear_name "$disk") is empty" "$([ "$checked" = 0 ] || echo "$checked places that had content were looked at again, and nothing was left. ")Installing a system makes new partitions on it."
+    tell ready "$(clear_name "$disk") is empty" "$([ "$checked" = 0 ] || echo "$checked places that had content were checked, and nothing was left.")"
 }
 
 mkdir -p /run/rescue

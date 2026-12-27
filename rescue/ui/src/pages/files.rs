@@ -100,13 +100,13 @@ fn progress_of(run: &Run) -> Progress {
     if run.output.find("writing").is_some() {
         Progress {
             title: "Saving",
-            below: "The last files go to the target. Keep it plugged in.".to_string(),
+            below: "Keep the target plugged in.".to_string(),
             part: 1.0,
         }
     } else if all.is_none() {
         Progress {
             title: "Counting the files",
-            below: "Large folders take a while.".to_string(),
+            below: "".to_string(),
             part,
         }
     } else {
@@ -126,11 +126,11 @@ fn result_of(output: &Output) -> (String, String) {
         (Some(error), _) => ("The copy did not finish".to_string(), error.field(1).to_string()),
         (None, None) => (
             "The copy did not finish".to_string(),
-            "It ended in the middle. Copy the files again.".to_string(),
+            "It ended early. Copy the files again.".to_string(),
         ),
         (None, Some(end)) if end.field(1) == "0" => {
             let why = if stopped.is_some() {
-                "The copy was stopped before the first file was finished."
+                "The copy was stopped."
             } else {
                 "None of the files could be read."
             };
@@ -205,7 +205,7 @@ impl Files {
 
     fn ask_to_copy(&mut self, shared: &mut Shared, target: &str, name: &str) {
         self.target = target.to_string();
-        let details = "Everything goes into a new folder there, \u{201c}Rescued files\u{201d}. What is already on it stays as it is.";
+        let details = "The files go into a new folder, \u{201c}Rescued files\u{201d}.";
         let copy = AnyAction::Files(Action::Copy);
         shared.ask(&format!("Copy to {name}?"), details, Some(("Copy", copy)));
     }
@@ -224,7 +224,7 @@ impl Files {
         let stop = AnyAction::Files(Action::Stop);
         shared.ask(
             "Stop copying?",
-            "What has been copied stays on the target.",
+            "Copied files stay on the target.",
             Some(("Stop", stop)),
         );
     }

@@ -121,9 +121,8 @@ class _ScreenPageState extends State<ScreenPage> {
       title: 'See the screen',
       text: [
         ?_screen.problem,
-        'Watch ${agent.name} and use its mouse from here. The picture comes '
-            'over Bluetooth: it can be coarse while things move and gets sharp '
-            'when they stand still. It stops when you leave this page.',
+        'The picture comes over Bluetooth and can be coarse while '
+            'things move.',
       ].join('\n\n'),
       actions: [
         FilledButton(
@@ -445,17 +444,15 @@ class _ScreenPageState extends State<ScreenPage> {
           ),
         if (_screen.isHidden)
           const _Overlay(
-            'The PC shows a confirmation prompt or the lock screen. The person '
-            'at the PC has to answer it.',
+            'Someone at the PC has to answer a prompt or unlock the '
+            'screen.',
             isBlocking: true,
           )
         else if (_screen.phase == ScreenPhase.starting)
           _Overlay(
             agent.isWindows
                 ? 'Starting the view.'
-                : 'Starting the view. If ${agent.name} asks whether its screen '
-                      'may be shared, someone at the PC has to choose a screen '
-                      'and allow it.',
+                : 'Starting the view. Someone at the PC may have to allow it.',
           )
         else if (_screen.picture == null)
           const _Overlay('Waiting for the first picture.'),
@@ -519,15 +516,7 @@ class _ScreenPageState extends State<ScreenPage> {
                 },
               ),
             ),
-            Inset(
-              top: 8,
-              child: Text(
-                _holdsWhileDragging
-                    ? 'Moving a finger drags with the left button held.'
-                    : 'Moving a finger moves the pointer without a button.',
-                style: context.text.bodySmall,
-              ),
-            ),
+
             const Heading('How to use the picture'),
             for (final MapEntry(key: gesture, value: effect)
                 in _gestures.entries)

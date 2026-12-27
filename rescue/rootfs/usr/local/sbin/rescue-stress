@@ -61,10 +61,10 @@ judge_test() {
         cores=$(cut -f1 "$work/wrong" | sort -nu | paste -sd, | sed 's/,/, /g')
         finding fail "The processor calculates wrong" "Core $cores gave other results than the rest. Turn off overclocking in the BIOS and test again. If it stays, the processor, the mainboard or the power supply is faulty."
     fi
-    [ "$broken" = 0 ] || finding fail "The memory is faulty" "It did not keep what was written. Take out all modules but one, and test them one at a time."
+    [ "$broken" = 0 ] || finding fail "The memory is faulty" "Take out all modules but one, and test them one at a time."
     [ "$(hardware_faults)" -le "$faults_before" ] || finding fail "The hardware reported faults" "Look at Messages for what the PC said about them."
     if [ "$hottest" -gt 0 ] && [ "$hottest" -ge "$limit" ]; then
-        finding care "The processor got too hot, $hottest °C" "Its limit is $limit °C. It slows itself down there, and the PC may switch off. Clean the fan and the vents. If that does not help, renew the thermal paste."
+        finding care "The processor got too hot, $hottest °C" "Its limit is $limit °C. Clean the fan and the vents. If that does not help, renew the thermal paste."
     fi
     if [ $worst = good ]; then
         title="No faults in $(duration "$tested")"

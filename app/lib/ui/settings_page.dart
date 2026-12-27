@@ -166,13 +166,7 @@ class _AssistantSettings extends StatelessWidget {
           onTap: () => addProvider(context),
         ),
         _Explanation(
-          'Chats, and what the assistant reads on the PC, go to the provider '
-          'of the chosen model. Keys and sign-ins are '
-          '${settings.secretProblem != null
-              ? 'kept until the app closes.'
-              : context.isPhone
-              ? 'encrypted by the Android Keystore.'
-              : 'stored in the system keyring.'}',
+          'Chats, and what the assistant reads on the PC, go to the provider.',
         ),
       ],
     );
@@ -218,9 +212,8 @@ class _ChatSettings extends StatelessWidget {
                 onTap: () => _deleteAll(context),
               ),
             const _Explanation(
-              'A chat holds what the assistant read on the PC, pictures of '
-              'its screen included. The files are only for your user, but they '
-              'are not encrypted.',
+              'Chats can hold output and pictures of the PC. They are not '
+              'encrypted.',
             ),
           ],
         );
@@ -246,12 +239,9 @@ class _ScreenAccess extends StatelessWidget {
           onChanged: (on) => guarded(context, state.setScreenAccess(on)),
         ),
         _Explanation(
-          [
-            "What is visible on the PC's screen is then sent to the provider",
-            if (state.platform.offersMcpServer)
-              ', also when Claude Code uses the MCP server',
-            '. Pictures that are already in a chat stay in it.',
-          ].join(),
+          state.platform.offersMcpServer
+              ? 'The screen is sent to the provider, also through the MCP server.'
+              : 'The screen is sent to the provider.',
         ),
         if (allowed &&
             state.conversation.items.isNotEmpty &&
@@ -259,7 +249,7 @@ class _ScreenAccess extends StatelessWidget {
           const Inset(
             top: 12,
             child: Note(
-              'The assistant can use it from the next new chat on.',
+              'This applies from the next new chat on.',
               isProblem: false,
             ),
           ),
@@ -326,8 +316,7 @@ class _McpSettingsState extends State<_McpSettings> {
           },
         ),
         const _Explanation(
-          'Lets Claude Code on this computer use the same tools. Whoever has '
-          'the token can run commands on the connected PC.',
+          'Whoever has the token can run commands on the connected PC.',
         ),
         if (state.mcpProblem case final problem?)
           Inset(top: 12, child: Note(problem)),

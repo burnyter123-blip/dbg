@@ -145,11 +145,11 @@ impl Password {
         let question = confirm.map_or("Reset the password?", |confirm| confirm.field(1));
         let (details, yes) = if self.is_linux {
             (
-                "Claude does not see the new password. It writes to the disk of the PC.",
+                "This writes to the disk of the PC. Claude does not see the password.",
                 "Reset",
             )
         } else {
-            ("Claude does not do this. It writes to the disk of the PC.", "Clear")
+            ("This writes to the disk of the PC.", "Clear")
         };
         shared.ask(question, details, Some((yes, AnyAction::Password(Action::Run))));
     }
@@ -194,7 +194,7 @@ impl Password {
         update(&self.found, found);
         let note = match (self.finding.running, accounts) {
             (true, _) => "Looking for accounts",
-            (false, 0) => "No Windows or Linux was found on a readable disk.",
+            (false, 0) => "No Windows or Linux was found.",
             (false, _) => "",
         };
         layout.set_note(note.into());
@@ -238,14 +238,14 @@ impl Password {
             return;
         }
         if refused.is_some() || output.is_empty() {
-            let reason = "It could not be looked at. Nothing was changed.";
+            let reason = "It could not be read.";
             layout.set_heading("This account cannot be reset here".into());
             layout.set_below(refused.map_or(reason, |refused| refused.field(1)).into());
             return;
         }
         layout.set_planned(true);
         layout.set_heading(self.account.as_str().into());
-        layout.set_below("This is what will be done:".into());
+        layout.set_below("".into());
         update(&self.steps, steps(output, "step", true));
         update(&self.notes, texts_of("note"));
         update(&self.warnings, texts_of("warning"));

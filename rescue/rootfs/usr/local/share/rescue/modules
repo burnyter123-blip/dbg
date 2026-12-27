@@ -4,21 +4,21 @@
 #
 # ID, KIND (score, check, page, files, clone, repair, password, stress, erase), NAME, TITLE, ICON (a
 # name of Lucide), START (auto, open, ask), BUTTON, BUSY, IDLE and ABOUT, with one tab between.
-score	score	Health	Health of this PC	heart-pulse	ask		Counting		One number from 0 to 100 from all checks, and what lowers it.
+score	score	Health	Health of this PC	heart-pulse	ask		Counting		One number from all checks.
 pc	check	This PC	This PC	monitor	auto	Check again	Checking		The model of this PC, its heat and its battery.
 hardware	check	Hardware	Hardware	cpu	auto	Check again	Looking		The parts of this PC: processor, memory, mainboard, battery, cards and devices.
 health	check	Disk health	Disk health	heart-pulse	auto	Check again	Checking		How the disks are: wear, heat, age and faults.
 disks	check	Disks	Disks	hard-drive	auto	Check again	Checking		What is on the disks: partitions, how full they are, and which are encrypted.
 network	check	Network	Network	network	auto	Check again	Checking		The cable, the address, the router and the internet.
-speed	check	Disk speed	Disk speed	gauge	ask	Measure	Measuring	Not measured	Reads from each disk for a few seconds. Nothing is written.
-memory	check	Memory	Memory	memory-stick	ask	Test	Testing a part of the memory	Not tested	Tests up to 1 GB of the memory, which takes some minutes. The full test is in the start menu of the dongle.
-starts	check	Start entries	What this PC starts	list-ordered	auto	Check again	Checking		The systems in the start list of the PC, in their order.
-messages	check	Messages	Messages of the hardware	message-square-warning	auto	Check again	Checking		The errors that the hardware reported since the start.
-crashes	page	Windows crashes	Why did Windows crash	grid2x2	open	Look again	Reading the log of Windows		Reads the log of Windows and explains its stop codes.
-stress	stress	Stress test	Stress test	flame	ask	Start	Testing		Loads the processor and the memory for some time, and watches the heat. For a PC that crashes at random. Nothing is written to its disks.
-files	files	Rescue files	Rescue files	folder	ask	Copy	Copying		Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read.
-recover	recover	Recover files	Recover lost files	file-search	ask	Save	Recovering		Finds deleted files and lost volumes, and saves them to a USB disk or a network share. The searched disk is only read.
-clone	clone	Clone disk	Clone a disk	copy	ask	Clone	Cloning		Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read.
-repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again. It writes to the disk of this PC, and it asks first.
-password	password	Reset password	Reset a Windows or Linux password	lock	ask	Reset	Resetting		Sets a new password for an account on this PC. The system must be readable; open an encrypted disk with its key first. It writes to the disk, and it asks first.
-erase	erase	Erase disk	Erase a disk for good	eraser	ask	Erase	Erasing		Erases all of a disk, so that nobody can bring its files back. For a PC that is sold or thrown away.
+speed	check	Disk speed	Disk speed	gauge	ask	Measure	Measuring	Not measured	Reads from each disk for a few seconds.
+memory	check	Memory	Memory	memory-stick	ask	Test	Testing a part of the memory	Not tested	Tests up to 1 GB in some minutes. The full test is in the start menu of the dongle.
+starts	check	Start entries	What this PC starts	list-ordered	auto	Check again	Checking		The systems this PC can start, in order.
+messages	check	Messages	Messages of the hardware	message-square-warning	auto	Check again	Checking		Errors since the start.
+crashes	page	Windows crashes	Why did Windows crash	grid2x2	open	Look again	Reading the log of Windows		Explains the stop codes of Windows.
+stress	stress	Stress test	Stress test	flame	ask	Start	Testing		For a PC that crashes at random.
+files	files	Rescue files	Rescue files	folder	ask	Copy	Copying		Copies folders to a USB disk or a network share.
+recover	recover	Recover files	Recover lost files	file-search	ask	Save	Recovering		Finds deleted files and lost volumes.
+clone	clone	Clone disk	Clone a disk	copy	ask	Clone	Cloning		Copies a whole disk to another one or to an image file, and back.
+repair	repair	Repair Linux	Repair a Linux that does not start	life-buoy	ask	Repair	Repairing		Installs its boot loader again.
+password	password	Reset password	Reset a Windows or Linux password	lock	ask	Reset	Resetting		Open an encrypted disk with its key first.
+erase	erase	Erase disk	Erase a disk for good	eraser	ask	Erase	Erasing		Nobody can bring its files back.

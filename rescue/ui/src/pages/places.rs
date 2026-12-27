@@ -218,7 +218,7 @@ impl Folder {
         let instead = if self.listing.running {
             "Reading the folder"
         } else if failed {
-            "This folder cannot be read. Go back and try another one."
+            "This folder cannot be read."
         } else if self.entries.is_empty() && self.deleted.is_some() {
             "There are no files of this kind."
         } else if self.entries.is_empty() {
@@ -306,7 +306,7 @@ impl Shares {
         lines.push(line(
             choices,
             "Network share",
-            "open a folder of another PC or a NAS",
+            "on another PC or a NAS",
             Tone::Mute,
             open_new,
         ));

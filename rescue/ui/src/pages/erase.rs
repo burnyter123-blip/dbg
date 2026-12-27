@@ -125,7 +125,7 @@ impl Erase {
             return;
         }
         let (Some(asked), None) = (output.find("type"), output.find("error")) else {
-            let reason = "The disk could not be looked at. Nothing was changed.";
+            let reason = "The disk could not be read.";
             layout.set_heading("This disk cannot be erased".into());
             layout.set_below(output.find("error").map_or(reason, |error| error.field(1)).into());
             return;
@@ -173,7 +173,7 @@ impl Erase {
             layout.set_below(ready.field(2).into());
         } else {
             let is_partial = output.find("incomplete").is_some();
-            let reason = output.find("error").map_or("It ended in the middle. Start it again.", |error| error.field(1));
+            let reason = output.find("error").map_or("It ended early. Start it again.", |error| error.field(1));
             let heading = if is_partial { "The disk is not empty" } else { "Nothing was erased" };
             layout.set_heading(heading.into());
             layout.set_below(reason.into());
@@ -283,7 +283,7 @@ impl ModulePage for Erase {
             Action::Run => self.run(shared),
             Action::AskToStop => {
                 self.asks_to_stop = true;
-                let details = "The disk then is only partly erased. Its files can still be read in part.";
+                let details = "Some files on the disk can still be read then.";
                 shared.ask("Stop erasing?", details, Some(("Stop", act(Action::Stop))));
             }
             Action::Stop => {

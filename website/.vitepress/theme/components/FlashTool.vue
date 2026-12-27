@@ -209,11 +209,11 @@ const canWrite = computed(
   <div class="tool">
     <div v-if="!isSupported" class="notice" role="note">
       <strong>This browser cannot write to the board</strong>
-      <p>Writing needs Web Serial. Open this page over HTTPS in Chrome, Edge or another browser based on Chromium, on a computer and not on a phone. You can still look at the boards and prepare your own settings here.</p>
+      <p>Open this page in Chrome, Edge or another Chromium browser on a computer.</p>
     </div>
     <div v-if="releaseState === 'none'" class="notice" role="note">
       <strong>There is no firmware release yet</strong>
-      <p>Changing only the board settings of a dongle works.</p>
+      <p>You can only change the board settings of a dongle.</p>
     </div>
 
     <ol class="steps" aria-label="Steps">
@@ -243,7 +243,7 @@ const canWrite = computed(
             <input v-model="chosen" type="radio" name="board" :value="CUSTOM" />
             <span class="text">
               <strong>Another board with an ESP32-S3</strong>
-              <span>You enter the pins of the display, LED and SD card.</span>
+              <span>You enter the pins.</span>
             </span>
           </label>
         </fieldset>
@@ -253,7 +253,7 @@ const canWrite = computed(
         </div>
       </form>
       <p v-if="allCardFiles.length" class="aside">
-        A dongle that already runs needs no flashing mode to get new files on its SD card.
+        The dongle already runs?
         <button type="button" class="link" :disabled="!isSupported" @click="fillOnlyCard">Fill only the SD card</button>
       </p>
     </section>
@@ -261,12 +261,11 @@ const canWrite = computed(
     <section v-else-if="step === 1">
       <h2 ref="heading" tabindex="-1">{{ isEditing ? 'Set up your board' : 'Check the pins' }}</h2>
       <template v-if="isEditing">
-        <p>Look up the pins in the documentation or the schematic of your board. <a :href="withBase('/hardware/custom')">What the settings mean</a></p>
+        <p><a :href="withBase('/hardware/custom')">What the settings mean</a></p>
         <BoardForm v-model="board" @submit="go(2)" @back="go(0)" />
       </template>
       <template v-else>
-        <p v-if="entry.tested">These are the settings for the {{ entry.board.name }}. Boards that you have not rewired need no change.</p>
-        <p v-else>These settings come from the documents of {{ entry.vendor }}. We have not tried them on this board. If the display stays dark or looks wrong, come back and change them.</p>
+        <p v-if="!entry.tested">We have not tried these settings on this board. If the display stays dark or looks wrong, come back and change them.</p>
         <table class="pins">
           <thead><tr><th scope="col">Part</th><th scope="col">Signal</th><th scope="col">GPIO</th></tr></thead>
           <tbody>
@@ -288,11 +287,10 @@ const canWrite = computed(
     <section v-else-if="step === 2">
       <h2 ref="heading" tabindex="-1">Connect the board</h2>
       <ol class="guide">
-        <li v-if="canFillCard">Put a microSD card into the board while it is unplugged. The last step fills it. Files that are already on it stay.</li>
+        <li v-if="canFillCard">Put a microSD card into the unplugged board. Files on it stay.</li>
         <li>Bring it into flashing mode. {{ flashingHelp }}</li>
         <li>Click “Connect” and choose the port. It is usually called “USB JTAG/serial debug unit”.</li>
       </ol>
-      <p>Connecting only reads from the board. You confirm before anything is written.</p>
       <div class="end">
         <button type="button" class="plain" :disabled="isBusy" @click="go(1)">Back</button>
         <button type="button" class="main" :disabled="!isSupported || isBusy || releaseState === 'loading'" @click="openPort(false)">{{ isBusy ? 'Connecting…' : 'Connect' }}</button>
@@ -320,7 +318,7 @@ const canWrite = computed(
           <label class="check">
             <input v-model="target" type="radio" name="target" value="firmware" :disabled="!release" />
             <span><strong>Firmware and board settings</strong><br />
-              <template v-if="release">Version {{ release.version }}<template v-if="date">, {{ date }}</template>. Replaces what is on the board. </template>
+              <template v-if="release">Version {{ release.version }}<template v-if="date">, {{ date }}</template>. </template>
               <template v-else>There is no release that could be written. </template>
               <a v-if="release?.url" :href="release.url" target="_blank" rel="noreferrer">Release notes</a>
             </span>
@@ -334,22 +332,22 @@ const canWrite = computed(
           <legend class="hidden">SD card</legend>
           <label class="check">
             <input v-model="wantsCard" type="checkbox" :disabled="!canFillCard" />
-            <span><strong>Fill the SD card</strong><br />{{ canFillCard ? `The card must be in the board now. It gets the agent and the keyboard layouts. Files that are already the same are skipped.` : 'This release has no files for the card.' }}</span>
+            <span><strong>Fill the SD card</strong><br />{{ canFillCard ? 'The card must be in the board now.' : 'This release has no files for the card.' }}</span>
           </label>
           <template v-if="fillsCard">
             <label class="check">
               <input v-model="wantsRescue" type="checkbox" />
-              <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
+              <span><strong>With the rescue system</strong><br />{{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
             </label>
             <label class="check">
               <input v-model="eraseCard" type="checkbox" />
-              <span><strong>Erase the card first</strong><br />Deletes everything on it. Otherwise your own files stay.</span>
+              <span><strong>Erase the card first</strong><br />Deletes everything on it.</span>
             </label>
           </template>
         </fieldset>
         <label v-if="target === 'firmware'" class="check erase">
           <input v-model="eraseAll" type="checkbox" />
-          <span><strong>Erase the board first</strong><br />Also forgets the paired phones and computers. Otherwise they stay.</span>
+          <span><strong>Erase the board first</strong><br />Also forgets the paired phones and computers.</span>
         </label>
         <div class="end">
           <button type="button" class="plain" @click="disconnect().then(() => go(2))">Back</button>
@@ -368,11 +366,11 @@ const canWrite = computed(
           <legend class="hidden">SD card</legend>
           <label class="check">
             <input v-model="wantsRescue" type="checkbox" />
-            <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
+            <span><strong>With the rescue system</strong><br />{{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
           </label>
           <label class="check">
             <input v-model="eraseCard" type="checkbox" />
-            <span><strong>Erase the card first</strong><br />Deletes everything on it. Otherwise your own files stay.</span>
+            <span><strong>Erase the card first</strong><br />Deletes everything on it.</span>
           </label>
         </fieldset>
       </CardSetup>
@@ -381,19 +379,19 @@ const canWrite = computed(
     <section v-else>
       <h2 ref="heading" tabindex="-1">{{ doneTitle }}</h2>
       <p v-if="cardResult">
-        {{ cardResult.written ? `${cardResult.written} ${cardResult.written === 1 ? 'file was' : 'files were'} written to the card` : 'All files on the card were already up to date' }}{{ cardResult.written && cardResult.unchanged ? `, ${cardResult.unchanged} did not need to change` : '' }}. The PC sees the drive of the dongle again.
+        {{ cardResult.written ? `${cardResult.written} ${cardResult.written === 1 ? 'file was' : 'files were'} written to the card` : 'All files on the card were already up to date' }}{{ cardResult.written && cardResult.unchanged ? `, ${cardResult.unchanged} did not need to change` : '' }}.
       </p>
-      <p v-else>The board has confirmed the checksum of everything that was written. If its display stays dark, unplug it and plug it in again, this time without holding the button.</p>
+      <p v-else>If the display stays dark, unplug the board and plug it in again without holding the button.</p>
       <div v-if="hasForgottenDevices" class="notice">
         <strong>Pair your phones and computers again</strong>
-        <p>The dongle has forgotten them, but they still remember the dongle. In the app of each one, open the menu of the dongle in the list, choose “Unpair” and pair again.</p>
+        <p>In the app on each one, open the menu of the dongle in the list, choose “Unpair” and pair again.</p>
       </div>
       <ol class="guide">
-        <li v-if="!cardResult && board.sd && written === 'firmware'">The SD card is not filled yet. Do that with “Fill only the SD card” on the first step of this page, whenever you like. It needs no flashing mode.</li>
-        <li><a :href="withBase('/guide/getting-started#get-the-app')">Get the app</a> for your phone or Linux computer.</li>
-        <li>Plug the dongle into the PC and <a :href="withBase('/guide/getting-started#pair')">pair</a>. The display shows “Ready” and the name of the dongle.</li>
+        <li v-if="!cardResult && board.sd && written === 'firmware'">Fill the SD card with “Fill only the SD card” on the first step of this page.</li>
+        <li><a :href="withBase('/guide/getting-started#get-the-app')">Get the app</a> for your phone or computer.</li>
+        <li>Plug the dongle into the PC and <a :href="withBase('/guide/getting-started#pair')">pair</a>.</li>
       </ol>
-      <p>If the display stays dark or its colours are wrong, <a :href="withBase('/hardware/custom#when-the-display-is-wrong')">correct the settings</a> and write only those.</p>
+      <p>Is the display still dark, or are its colours wrong? <a :href="withBase('/hardware/custom#when-the-display-is-wrong')">Correct the settings</a> and write only those.</p>
       <div class="end">
         <button type="button" class="plain" @click="startAgain">Flash another board</button>
       </div>

@@ -63,8 +63,8 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
       context,
       title: 'Repair ${system[1]}?',
       text:
-          'This writes to the disk of the PC. If the disk is failing, copy its '
-          'files first.',
+          'This writes to the disk of the PC. If the disk is failing, '
+          'copy its files first.',
       action: module.button,
     );
     if (!sure || !mounted) return;

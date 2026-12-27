@@ -41,7 +41,7 @@ const used = new Set(wires.map((wire) => wire.to))
 <template>
   <figure>
     <svg viewBox="0 0 640 500" role="img" aria-labelledby="wiring-title">
-      <title id="wiring-title">Wires from the microSD module and the display to the left pin row of the ESP32-S3-DevKitC-1. The table above lists the same connections.</title>
+      <title id="wiring-title">Wires from the microSD module and the display to the left pin row of the ESP32-S3-DevKitC-1.</title>
       <g v-for="module in modules" :key="module.title">
         <rect class="part" x="20" :y="module.top" width="190" :height="module.signals.length * STEP + 24" rx="4" />
         <text class="name" x="34" :y="module.top + 20">{{ module.title }}</text>
@@ -56,7 +56,7 @@ const used = new Set(wires.map((wire) => wire.to))
         <circle cx="500" :cy="wire.to" r="3.5" />
       </g>
     </svg>
-    <figcaption>The board seen from above, with its USB sockets pointing down. Red is 3.3 V, black is ground.</figcaption>
+    <figcaption>Seen from above, USB sockets down. Red is 3.3 V, black is ground.</figcaption>
   </figure>
 </template>
 

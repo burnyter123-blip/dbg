@@ -71,9 +71,8 @@ Future<void> showProvider(BuildContext context, Provider provider) async {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Connected: ${describeConnection(state.settings, provider)}. If '
-            'you disconnect it, this ${context.host} forgets the sign-in. '
-            'Your chats stay.',
+            'Connected: ${describeConnection(state.settings, provider)}. '
+            'Your chats stay if you disconnect it.',
             style: context.text.bodyLarge!.copyWith(
               color: context.palette.mute,
             ),
@@ -207,8 +206,8 @@ class _SetupDialogState extends State<_SetupDialog> {
       if (!mounted) return;
       setState(
         () => _problem =
-            'The browser could not be opened. The address of the sign-in is '
-            'copied: open it yourself.',
+            'The browser did not open. The address is copied: open it '
+            'yourself.',
       );
     }
   }
@@ -245,14 +244,12 @@ class _SetupDialogState extends State<_SetupDialog> {
   List<Widget> _planFields() => [
     Text(
       _signIn == null
-          ? 'The ${_provider.plan} you already pay for is used, within its '
-                'limits. You sign in on the page of ${_provider.about}.'
+          ? 'Uses your ${_provider.plan}, within its limits.'
           : _provider == Provider.claude
-          ? 'Sign in in the browser and allow the access. Then copy the code '
-                'that it shows, and paste it here.'
-          : 'Sign in in the browser and allow the access. It continues here by '
-                'itself. If it does not, paste the address that the browser '
-                'ends on.',
+          ? 'Allow the access in the browser, then paste the code it '
+                'shows.'
+          : 'Allow the access in the browser. If this page does not go on '
+                'by itself, paste the address that the browser ends on.',
       style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
     ),
     if (_signIn != null)
@@ -274,11 +271,10 @@ class _SetupDialogState extends State<_SetupDialog> {
     return [
       Text(
         _provider == Provider.ollama && context.isPhone
-            ? 'Enter the address of the computer that runs Ollama. It has to '
-                  'listen on the network, not only on itself.'
+            ? 'The address of the computer that runs Ollama. It has to '
+                  'listen on the network.'
             : _provider.hasOwnAddress
-            ? 'Enter the address of the server. A key is only needed if it '
-                  'asks for one.'
+            ? 'The address of the server, and a key if it asks for one.'
             : 'Paste a key from the website of ${_provider.about}. You pay '
                   'there for what you use.',
         style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
@@ -295,8 +291,8 @@ class _SetupDialogState extends State<_SetupDialog> {
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Text(
-            'Without https, others in the network can read the key and your '
-            'chats.',
+            'Without https, others in the network can read the key and '
+            'your chats.',
             style: context.text.bodySmall,
           ),
         ),

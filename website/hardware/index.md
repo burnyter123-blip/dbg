@@ -1,15 +1,15 @@
 # Boards
 
-The firmware is the same for all boards. You choose the board when you [flash it](/flash), and the flasher writes its pins next to the firmware.
+The firmware is the same for all boards. You choose the board when you [flash it](/flash).
 
 ## Ready to use
 
-These three can be bought as they are. They are USB sticks with a display and a microSD slot. We have only tested the first one.
+These are USB sticks with a display and a microSD slot. We have only tested the first one.
 
 <BoardList />
 
 ::: info Links to shops
-We earn nothing from these links. Shops change what they sell under an address, so compare the name and the picture before you buy.
+We earn nothing from these links. Shops can change what they sell under an address, so compare the name and the picture before you buy.
 :::
 
 ## What another board needs
@@ -24,7 +24,7 @@ We earn nothing from these links. Shops change what they sell under an address, 
 | Display | ST7735 or ST7789 with SPI, 160 x 80 to 320 x 320 pixels. Optional. |
 | LED | APA102 or WS2812. Optional. |
 
-If your board has all this, enter its pins in the [flasher](/flash). [Board settings](/hardware/custom) explains each value. You can also [build one yourself](/hardware/build-your-own) from a development board and modules.
+If your board has all this, [enter its pins](/hardware/custom) in the flasher. You can also [build one yourself](/hardware/build-your-own) from a development board and modules.
 
 The M5Stack Cardputer fits this list according to [its documentation](https://docs.m5stack.com/en/core/Cardputer). We have not tried it. It has a battery, so it does not switch off when you unplug it.
 

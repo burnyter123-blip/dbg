@@ -189,13 +189,7 @@ class _InputPageState extends State<InputPage> {
           const Heading('Layout of the PC'),
           const KeyboardLine(),
           Heading(context.isPhone ? 'Attached keyboard' : 'This keyboard'),
-          Inset(
-            child: Text(
-              'Send the keys of ${_keyboardOf(context)} to the PC as you '
-              'press them.',
-              style: context.text.bodyMedium,
-            ),
-          ),
+
           Inset(
             top: 14,
             child: OutlinedButton(
@@ -215,11 +209,8 @@ String _keyboardOf(BuildContext context) => context.isPhone
     ? 'a keyboard attached to this phone'
     : 'the keyboard on this computer';
 
-String _activeCapture(BuildContext context) => context.isPhone
-    ? 'Every key of the keyboard attached to this phone goes to the PC. Press '
-          'the right Ctrl key or the button to stop.'
-    : 'Every key goes to the PC. Press the right Ctrl key to stop. Shortcuts '
-          'of this desktop still work here and not there.';
+const _activeCapture =
+    'Your keys go to the PC. Press the right Ctrl key to stop.';
 
 class _Capture extends StatelessWidget {
   const _Capture({required this.focusNode});
@@ -236,9 +227,8 @@ class _Capture extends StatelessWidget {
         children: [
           Text(
             isActive
-                ? _activeCapture(context)
-                : 'Send the keys of ${_keyboardOf(context)} to the PC as you '
-                      'press them.',
+                ? _activeCapture
+                : 'Send the keys of ${_keyboardOf(context)} to the PC.',
             style: context.text.bodyMedium,
           ),
           const SizedBox(height: 12),
@@ -267,7 +257,7 @@ class _CaptureNotice extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            _activeCapture(context),
+            _activeCapture,
             textAlign: TextAlign.center,
             style: context.text.bodyMedium,
           ),

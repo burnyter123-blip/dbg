@@ -486,7 +486,7 @@ chosen=0
 trap : INT
 [ "$TERM" = linux ] && printf '\e]P0111111\e]P88e8e8e\e]P7dcdcdc'
 while true; do
-    printf '\e[H\e[2J\e[?25l\n   %srdbg%s  Rescue system\n   %sNothing here writes to a disk of this PC.%s\n\n' "$bold" "$plain" "$dim" "$plain"
+    printf '\e[H\e[2J\e[?25l\n   %srdbg%s  Rescue system\n\n' "$bold" "$plain"
     for i in "${!names[@]}"; do
         [ "$i" = "$last" ] && echo
         if [ "$i" = "$chosen" ]; then

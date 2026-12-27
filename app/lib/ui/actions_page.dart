@@ -101,8 +101,8 @@ class _ActionsPageState extends State<ActionsPage> {
       context,
       title: 'Add from a link',
       note:
-          'A file, or a repository or folder on GitHub, GitLab or Forgejo. '
-          'Actions and DuckyScript for Flipper Zero or Rubber Ducky work.',
+          'A file, repository or folder on GitHub, GitLab or Forgejo. '
+          'DuckyScript works too.',
       action: 'Look',
       keyboard: TextInputType.url,
     );
@@ -155,8 +155,7 @@ class _ActionsPageState extends State<ActionsPage> {
               icon: AppPage.sources.icon,
               title: 'Add as a source',
               subtitle:
-                  '${countOfActions(actions)}. They stay as they are there, '
-                  'and you can check for changes later.',
+                  '${countOfActions(actions)}. You can check for changes later.',
               wraps: true,
               onTap: () => Navigator.pop(context, true),
             ),
@@ -164,8 +163,7 @@ class _ActionsPageState extends State<ActionsPage> {
             LineButton(
               icon: Lucide.copy,
               title: 'Copy single files',
-              subtitle:
-                  'Actions and DuckyScript that you choose become your own.',
+              subtitle: 'They become your own actions',
               wraps: true,
               onTap: () => Navigator.pop(context, false),
             ),

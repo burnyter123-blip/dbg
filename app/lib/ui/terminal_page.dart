@@ -210,12 +210,10 @@ class _TerminalPageState extends State<TerminalPage> {
     ),
   );
 
-  static const _shellNote =
-      'The shell stays open, keeps its folder and variables, and can run '
-      'programs that ask questions.';
+  static const _shellNote = 'The shell keeps its folder and variables.';
   static const _runNote =
-      'Each command runs in a process of its own. Folders and variables do not '
-      'carry over to the next one.';
+      'Each command starts fresh, without the folder or variables '
+      'of the last one.';
 
   Widget _buildShell(
     BuildContext context,

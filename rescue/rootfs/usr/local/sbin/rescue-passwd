@@ -67,7 +67,7 @@ find_systems() {
             ntfs | ext[234] | btrfs | xfs | f2fs) look_at "$device" "$number" "$size" ;;
         esac
     done
-    volumes | awk -F'\t' '$6 == "locked" {print "note\t" $1 "\tAn encrypted disk is here. Open it with its key first, then its accounts appear."}'
+    volumes | awk -F'\t' '$6 == "locked" {print "note\t" $1 "\tOpen it with its key to see its accounts."}'
 }
 
 inspect() {
@@ -93,15 +93,15 @@ plan() {
     if [ "$kind" = windows ]; then
         tell kind windows
         step "Clear the password of \"$account\", so you can sign in with no password"
-        tell note "Windows does not let a password be set from outside in a way that holds. After this, sign in with an empty password and set a new one in Windows."
-        tell warning "Files encrypted by Windows (EFS) and saved secrets become unreadable: Credential Manager, saved Wi-Fi and browser passwords, and anything kept with DPAPI."
-        tell note "If \"$account\" signs in with a Microsoft account, clearing the local password may not let it in. Reset that online at account.microsoft.com; a local account is reset here."
+        tell note "Sign in with an empty password afterwards, then set a new one in Windows."
+        tell warning "Files encrypted by Windows (EFS), saved Wi-Fi and browser passwords, and other saved secrets (Credential Manager, DPAPI) become unreadable."
+        tell note "If \"$account\" signs in with a Microsoft account, this may not help. Reset it at account.microsoft.com."
         tell confirm "Clear the password of \"$account\" on this Windows?"
     else
         tell kind linux
         tell needs-password 1
         step "Set a new password for \"$account\" on ${name:-this Linux}"
-        tell note "The account is unlocked if it was locked, and it will be asked for the new password at the next sign-in."
+        tell note "A locked account is unlocked too."
         tell warning "If the home folder of \"$account\" is encrypted with the login password (ecryptfs), it can no longer be opened after this."
         tell confirm "Set a new password for \"$account\"?"
     fi
@@ -121,7 +121,7 @@ mount_rw() {
 mount_ntfs_failed() {
     case $(cat "$work/mount-error") in
         *hiberfil* | *hibernat* | *"is in use"* | *dirty* | *unsafe*)
-            refuse "Windows is asleep or was not shut down properly, so its disk must not be changed. Start Windows and shut it down with Restart, or let it finish checking, then try again." ;;
+            refuse "Windows is asleep or was not shut down properly. Start Windows, choose Restart, then try again." ;;
         *) refuse "The Windows volume could not be opened for writing. Its file system may be damaged." ;;
     esac
 }
@@ -151,7 +151,7 @@ clear_windows() {
     log=$work/chntpw.log
     printf '1\nq\ny\n' | chntpw -u "$account" "$sam" "$cfg/SYSTEM" "$cfg/SECURITY" >"$log" 2>&1
     grep -qi "username not found\|no such user" "$log" && refuse "There is no account \"$account\" on this Windows any more."
-    grep -qi -- "- OK" "$log" || refuse "The password could not be written to the disk. The volume may be read-only or its file system damaged; nothing was changed."
+    grep -qi -- "- OK" "$log" || refuse "The password could not be written. The volume may be read-only or damaged."
     sync
 }
 

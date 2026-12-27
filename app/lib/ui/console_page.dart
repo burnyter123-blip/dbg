@@ -42,8 +42,7 @@ class DesktopKeys extends StatelessWidget {
       Inset(
         top: 8,
         child: Text(
-          'It is behind one of these. Without a desktop, all of them only '
-          'show text.',
+          'It is behind one of these.',
           style: context.text.bodySmall,
         ),
       ),
@@ -243,9 +242,8 @@ class _ConsolePageState extends State<ConsolePage> {
     const PageIntro(
       title: 'Open a console',
       text:
-          'The dongle switches the PC to a text console that is most likely '
-          'free. You then sign in there with a user name and a password. A '
-          'desktop keeps running behind it.',
+          'You sign in on a text console of the PC. A desktop keeps '
+          'running behind it.',
     ),
     const Heading('Keyboard layout', top: 30),
     const KeyboardLine(),
@@ -286,28 +284,27 @@ class _ConsolePageState extends State<ConsolePage> {
       const PageIntro(
         title: 'Look at the PC',
         text:
-            'It should show a login prompt on a new console, and the dongle '
-            'has typed four characters there. What does the last line end '
-            'with?',
+            'It should show a login prompt, with four characters typed by '
+            'the dongle. What does the last line end with?',
       ),
       const SizedBox(height: 18),
       line(
         'login: "y+|',
-        'Exactly these. Go on with the user name.',
+        'Go on with the user name.',
         Lucide.circleCheck,
         () => _go(_Step.signIn),
       ),
       line(
         '“login:” and anything else',
-        'The layout of the PC is not ${_state.keyboardName}. Choose another '
-            'one and look again.',
+        'The layout of the PC is not ${_state.keyboardName}. Choose '
+            'another one.',
         Lucide.keyboard,
         _useOtherLayout,
       ),
       line(
         'Something else, without “login:”',
-        'Somebody may be signed in there, and a password would be readable. '
-            'Open console $next instead.',
+        'Someone may be signed in there, and your password would be '
+            'readable. Open console $next instead.',
         Lucide.circleX,
         () => _open(next),
       ),
@@ -328,9 +325,7 @@ class _ConsolePageState extends State<ConsolePage> {
   List<Widget> _buildSignIn(BuildContext context) => [
     PageIntro(
       title: 'Sign in',
-      text:
-          'For a user of the PC who may use sudo or doas, or for root. The '
-          'dongle types it on console $_console.',
+      text: 'Use root, or a user who may use sudo or doas.',
     ),
     const SizedBox(height: 26),
     Inset(
@@ -366,9 +361,8 @@ class _ConsolePageState extends State<ConsolePage> {
       top: 10,
       bottom: 22,
       child: Text(
-        'Keyboard layout: ${_state.keyboardName}. The app forgets '
-        'the password when this is over. It is not stored, and the assistant does '
-        'not see it.',
+        'Keyboard layout: ${_state.keyboardName}. The password is not '
+        'stored, and the assistant does not see it.',
         style: context.text.bodySmall,
       ),
     ),
@@ -378,16 +372,14 @@ class _ConsolePageState extends State<ConsolePage> {
   List<Widget> _buildWait(BuildContext context, AppState state) => [
     const PageIntro(
       title: 'Look at the PC again',
-      text:
-          'The command is typed. Most PCs now ask for the password once more, '
-          'to allow administrator rights.',
+      text: 'Most PCs now ask for the password once more.',
     ),
     const SizedBox(height: 26),
     Inset(
       child: _password == null
           ? const Note(
-              'The app has forgotten the password by now. Sign in again if '
-              'the PC still asks for it.',
+              'The app has forgotten the password. Sign in again if the PC '
+              'still asks for it.',
               isProblem: false,
             )
           : _button(
@@ -406,7 +398,7 @@ class _ConsolePageState extends State<ConsolePage> {
           Expanded(
             child: Text(
               state.agentIsConnecting
-                  ? 'The agent is starting. This can take a few seconds.'
+                  ? 'The agent is starting.'
                   : 'Waiting for the agent.',
               style: context.text.bodyLarge,
             ),
@@ -422,16 +414,13 @@ class _ConsolePageState extends State<ConsolePage> {
       ),
       (
         '“not in the sudoers file” or “not permitted”',
-        'This user may not do it. Sign in as another one, or as root.',
+        'Sign in as another user, or as root.',
       ),
-      (
-        'It asks for the password of root',
-        'There is no sudo. Sign in as root instead.',
-      ),
+      ('It asks for the password of root', 'Sign in as root instead.'),
       (
         '“Can’t find LABEL=RDBG” or “No such file”',
-        'The PC does not see the drive of the dongle. Check that it is the '
-            'drive “agent”, and plug the dongle in again.',
+        'The PC does not see the dongle. Set its drive to “agent” and '
+            'plug it in again.',
       ),
     ])
       LineButton(
@@ -446,10 +435,7 @@ class _ConsolePageState extends State<ConsolePage> {
   List<Widget> _buildDone(BuildContext context) => [
     const PageIntro(
       title: 'The agent runs',
-      text:
-          'It is visible on the console and ends with Ctrl+C there, or when '
-          'the dongle is unplugged. The PC then closes the drive and signs '
-          'out by itself.',
+      text: 'To end it, press Ctrl+C on the console or unplug the dongle.',
     ),
     const SizedBox(height: 26),
     Inset(

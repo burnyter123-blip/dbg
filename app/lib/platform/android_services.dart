@@ -52,11 +52,11 @@ class AndroidServices implements PlatformServices {
   Future<String?> connectionStarted(String device) async =>
       switch (await _call<String>('connectionStarted', device)) {
         'hidden' =>
-          'Notifications are turned off for rdbg, so Android does not show '
-              'that it is connected while you use another app.',
+          'Notifications are off, so Android does not show that rdbg is '
+              'connected.',
         'unprotected' =>
-          'Without the permission "Nearby devices", Android can end this '
-              'connection while you use another app.',
+          'Without the permission "Nearby devices", Android can end '
+              'this connection in the background.',
         _ => null,
       };
 

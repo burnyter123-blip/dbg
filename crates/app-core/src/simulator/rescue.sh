@@ -13,26 +13,26 @@ modules() {
     say module disks check "Disks" "Disks" hard-drive auto "Check again" "Checking" "" ""
     say module network check "Network" "Network" network auto "Check again" "Checking" "" ""
     say module speed check "Disk speed" "Disk speed" gauge ask "Measure" "Measuring" "Not measured" \
-        "Reads from each disk for a few seconds. Nothing is written."
+        "Reads from each disk for a few seconds."
     say module memory check "Memory" "Memory" memory-stick ask "Test" "Testing a part of the memory" "Not tested" \
-        "Tests up to 1 GB of the memory, which takes some minutes. The full test is in the start menu of the dongle."
+        "Tests up to 1 GB in some minutes. The full test is in the start menu of the dongle."
     say module starts check "Start entries" "What this PC starts" list-ordered auto "Check again" "Checking" "" ""
     say module messages check "Messages" "Messages of the hardware" message-square-warning auto "Check again" "Checking" "" ""
     say module files files "Rescue files" "Rescue files" folder ask "Copy" "Copying" "" \
-        "Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read."
+        "Copies folders to a USB disk or a network share."
     say module recover recover "Recover files" "Recover lost files" file-search ask "Save" "Recovering" "" \
-        "Finds deleted files and lost volumes, and saves them to a USB disk or a network share. The searched disk is only read."
+        "Finds deleted files and lost volumes."
     say module clone clone "Clone disk" "Clone a disk" copy ask "Clone" "Cloning" "" \
-        "Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read."
+        "Copies a whole disk to another one or to an image file, and back."
     say module crashes page "Windows crashes" "Why did Windows crash" grid2x2 open "Look again" "Reading the log of Windows" "" ""
     say module repair repair "Repair Linux" "Repair a Linux that does not start" life-buoy ask "Repair" "Repairing" "" \
-        "Installs its boot loader again. It writes to the disk of this PC, and it asks first."
+        "Installs its boot loader again."
     say module password password "Reset password" "Reset a Windows or Linux password" lock ask "Reset" "Resetting" "" \
         "Sets a new password for an account on this PC. Open an encrypted disk with its key first. It writes to the disk, and it asks first."
     say module stress stress "Stress test" "Stress test" flame ask "Start" "Testing" "" \
-        "Loads the processor and the memory for some time, and watches the heat. For a PC that crashes at random. Nothing is written to its disks."
+        "For a PC that crashes at random."
     say module erase erase "Erase disk" "Erase a disk for good" eraser ask "Erase" "Erasing" "" \
-        "Erases all of a disk, so that nobody can bring its files back. For a PC that is sold or thrown away."
+        "Nobody can bring its files back."
 }
 
 check() {
@@ -91,7 +91,7 @@ check() {
             say meter Wear "12% used" 12 good "Counts what was written, against what the maker promised."
             say meter Reserve "100% left" 100 good "Spare cells that take over when others wear out. Below 10% the disk gives a warning."
             say meter Written "42 TB" "" "" "As much as the whole disk, 82 times."
-            say meter "Running for" "1.1 years" "" "" "9,214 hours switched on. For an SSD the written data says more than the age."
+            say meter "Running for" "1.1 years" "" "" "9,214 hours switched on."
             say more "All values of the disk"
             say raw "Percentage used" 12
             say raw "Power on hours" 9214
@@ -191,7 +191,7 @@ END
     say score $((number < 0 ? 0 : number)) fail "Disk 2 is failing" "Copy its data before anything else." \
         "$known of $all areas checked${missing:+. Unknown: ${missing#, }}"
     printf %s "$areas"
-    say hint "100 less the points of each area. An area costs as much as its worst finding. What is unknown is not counted, neither as good nor as bad."
+    say hint "100 less the points of each area. Unknown areas are not counted."
 }
 
 copy() {
@@ -365,7 +365,7 @@ plan_erase() {
     say map "${internal[0]}, 512 GB" 512000000000
     pieces 180000000000 "168 GB" 22
     say piece "" 31895142400 free "Free, 30 GB" "" ""
-    say do "Tells the SSD to erase itself. This also reaches the spare parts that no PC can see."
+    say do "Tells the SSD to erase itself, spare parts included."
     say do "Looks whether anything is left."
     say note "This usually takes a few minutes at most. It cannot be stopped."
     say type VNX0 "Type the last 4 characters of its serial number" "They are above, and on the label of the disk. Compare both."
@@ -382,7 +382,7 @@ erase() {
     for percent in 0 20 40 60 80 100; do say progress $percent; sleep .6; done
     say step "Looking whether anything is left"
     sleep .8
-    say ready "${internal[0]} (disk 1) is empty" "712 places that had content were looked at again, and nothing was left. Installing a system makes new partitions on it."
+    say ready "${internal[0]} (disk 1) is empty" "712 places that had content were checked, and nothing was left."
 }
 
 open_share() {
@@ -416,7 +416,7 @@ make_key() {
 sim_unlock() {
     local device=$1 key=
     [ -z "$2" ] || { IFS= read -r -t 20 key <>"$2"; rm -f "$2"; }
-    [ "$key" = wrong ] && { say error "The key did not fit this volume. Check it and try again. A BitLocker recovery key is the 48 numbers from the Microsoft account or the printout."; exit 1; }
+    [ "$key" = wrong ] && { say error "The key does not fit. A BitLocker recovery key has 48 numbers and is in the Microsoft account or on the printout."; exit 1; }
     touch "$here/unlocked"
     say open "$device" /dev/mapper/rescue-sda1 Data "NTFS, disk 2, 1 TB"
 }
@@ -440,7 +440,7 @@ passwd_find() {
         say system /dev/mapper/rescue-sda1 Windows windows "disk 2, rescue-sda1, 1 TB"
         say account /dev/mapper/rescue-sda1 Felix "Windows account" windows no
     else
-        say note /dev/sda1 "An encrypted disk is here. Open it with its key first, then its accounts appear."
+        say note /dev/sda1 "Open it with its key to see its accounts."
     fi
 }
 
@@ -450,15 +450,15 @@ passwd_plan() {
         *nvme0n1p2 | *mapper*)
             say kind windows
             say step "Clear the password of \"$2\", so you can sign in with no password"
-            say note "Windows does not let a password be set from outside in a way that holds. After this, sign in with an empty password and set a new one in Windows."
-            say warning "Files encrypted by Windows (EFS) and saved secrets become unreadable: Credential Manager, saved Wi-Fi and browser passwords, and anything kept with DPAPI."
-            say note "If \"$2\" signs in with a Microsoft account, clearing the local password may not let it in. Reset that online at account.microsoft.com; a local account is reset here."
+            say note "Sign in with an empty password afterwards, then set a new one in Windows."
+            say warning "Files encrypted by Windows (EFS), saved Wi-Fi and browser passwords, and other saved secrets (Credential Manager, DPAPI) become unreadable."
+            say note "If \"$2\" signs in with a Microsoft account, this may not help. Reset it at account.microsoft.com."
             say confirm "Clear the password of \"$2\" on this Windows?" ;;
         *)
             say kind linux
             say needs-password 1
             say step "Set a new password for \"$2\" on this Linux"
-            say note "The account is unlocked if it was locked, and it will be asked for the new password at the next sign-in."
+            say note "A locked account is unlocked too."
             say warning "If the home folder of \"$2\" is encrypted with the login password (ecryptfs), it can no longer be opened after this."
             say confirm "Set a new password for \"$2\"?" ;;
     esac
@@ -626,12 +626,12 @@ case ${0##*/}.$1 in
             say disk "${internal[2]}" "${internal[0]}" "512 GB, disk 1"
             say disk /dev/sda "Example HDD" "1 TB, disk 2"
         fi
-        [ "$2" = lost ] || say note "SSDs usually erase deleted files for good within minutes, so there may be little left on them: ${internal[0]}, 512 GB." ;;
+        [ "$2" = lost ] || say note "SSDs usually erase deleted files within minutes: ${internal[0]}, 512 GB." ;;
     rescue-recover.list) list_deleted "$3" "$4" ;;
     rescue-recover.plan)
         say name Photos
         say step "Add “Photos” to the partition table, exactly where it was found"
-        say note "The files themselves are not touched. Until the rescue system is restarted, this can be undone."
+        say note "This can be undone until the rescue system restarts."
         say warning "If the files matter, copy them to another disk first."
         say agree 123456-78 ;;
     rescue-repair.find)

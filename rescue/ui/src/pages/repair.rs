@@ -72,7 +72,7 @@ fn run_sheet(module: &Module) -> Sheet {
     let mut sheet = if run.running {
         Sheet::headed("Repairing", "Do not switch off the PC now.")
     } else if run.output.find("ready").is_some() {
-        Sheet::headed("Repaired", "Restart the PC and see whether it starts.")
+        Sheet::headed("Repaired", "Restart the PC to check.")
     } else {
         let reason = reason.map_or("It ended without a reason.", |reason| reason.field(1));
         Sheet::headed("The repair did not work", reason)
@@ -151,7 +151,7 @@ impl Repair {
             return Sheet::headed(&self.name, "Looking at how it starts");
         }
         if refused.is_some() || plan.is_empty() {
-            let reason = refused.map_or("It could not be looked at. Nothing was changed.", |refused| {
+            let reason = refused.map_or("It could not be read.", |refused| {
                 refused.field(1)
             });
             return Sheet::headed("This Linux cannot be repaired here", reason);

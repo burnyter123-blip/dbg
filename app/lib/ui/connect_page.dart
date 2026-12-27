@@ -145,8 +145,8 @@ class _ConnectPageState extends State<ConnectPage> {
     PageIntro(
       title: 'Connecting to ${state.device!.name}',
       text: context.isPhone && !state.device!.paired
-          ? 'If Android asks whether to pair, confirm it. If no window opens, '
-                'look in the notifications.'
+          ? 'Confirm the pairing if Android asks. The question can be in '
+                'the notifications.'
           : null,
     ),
     const _Progress('This can take a few seconds'),
@@ -207,10 +207,7 @@ class _ConnectPageState extends State<ConnectPage> {
         LineButton(
           icon: Lucide.plug,
           title: 'Use the simulated device',
-          subtitle:
-              'Needs no dongle. Its agent is real: commands run on this '
-              '${context.host}'
-              '${context.isPhone ? ', with the rights of this app' : ''}.',
+          subtitle: 'Commands are real and run on this ${context.host}.',
           wraps: true,
           onTap: () async =>
               _connect(simulator, (await simulator.scan().first).single),

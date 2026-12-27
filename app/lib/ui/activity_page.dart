@@ -23,9 +23,8 @@ class ActivityPage extends StatelessWidget {
           ? Missing(
               title: 'Nothing done yet',
               text:
-                  'Everything done on the PC appears here: by you'
-                  '${state.platform.offersMcpServer ? ', by the assistant and by Claude Code over MCP' : ' and by the assistant'}'
-                  '. Live keyboard and mouse input is not listed.',
+                  'Everything done on the PC is listed here, except live keyboard and '
+                  'mouse input.',
             )
           : Builder(
               builder: (context) => ListView.builder(

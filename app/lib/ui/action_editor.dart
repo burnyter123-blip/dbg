@@ -215,8 +215,7 @@ class _ActionEditorState extends State<ActionEditor> {
           Inset(
             top: 10,
             child: Text(
-              'DuckyScript can be pasted too. It becomes an action when you '
-              'save it or open the form.',
+              'DuckyScript can be pasted too.',
               style: context.text.bodySmall,
             ),
           ),

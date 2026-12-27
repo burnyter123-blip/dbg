@@ -120,8 +120,8 @@ class _FilesPageState extends State<FilesPage> {
       context,
       title: 'Copy ${formatSize(size)}?',
       text:
-          'Over Bluetooth this takes about $minutes minutes. A USB stick or a '
-          'download on the PC is faster.',
+          'This takes about $minutes minutes over Bluetooth. A USB '
+          'stick is faster.',
       action: 'Copy anyway',
     );
   }

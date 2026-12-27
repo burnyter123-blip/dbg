@@ -376,11 +376,10 @@ class _Setup extends StatelessWidget {
     return Missing(
       title: needsModel ? 'Choose a model' : 'Set up the assistant',
       text: needsModel
-          ? '${settings.provider.title} is connected. Choose which of its '
-                'models should answer.'
-          : 'Connect Claude, ChatGPT or another provider, or your own server. '
-                'What the assistant does on the PC, and the output it reads '
-                'there, is sent to that provider.',
+          ? 'Choose which model of ${settings.provider.title} should '
+                'answer.'
+          : 'Connect Claude, ChatGPT, another provider or your own '
+                'server. What the assistant reads on the PC is sent there.',
       actions: [
         FilledButton(
           onPressed: () =>
@@ -411,10 +410,8 @@ class _Welcome extends StatelessWidget {
           title: 'What should the assistant do?',
           text: [
             state.agent == null
-                ? 'No agent is connected yet. The assistant can still start '
-                      'it and use the keyboard and mouse.'
-                : 'Describe the problem on ${state.agent!.name}. You see '
-                      'every command as it runs and can stop at any time.',
+                ? 'No agent is connected yet. The assistant can start it.'
+                : 'Describe the problem on ${state.agent!.name}.',
             provider.hasOwnAddress
                 ? 'What it does and reads there is sent to your server.'
                 : 'What it does and reads there is sent to ${provider.title}.',

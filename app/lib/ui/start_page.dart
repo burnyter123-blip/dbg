@@ -8,7 +8,6 @@ import 'frame.dart';
 import 'home_page.dart';
 import 'icons.dart';
 import 'keyboard_picker.dart';
-import 'media_page.dart';
 import 'navigation.dart';
 import 'rescue_view.dart';
 import 'scope.dart';
@@ -76,22 +75,15 @@ class _StartPageState extends State<StartPage> {
               ? const PageIntro(
                   title: 'Rescue mode',
                   text:
-                      'The PC starts a small Linux from the dongle. Its own '
-                      'disks stay untouched until you work on them.',
+                      'The PC starts from the dongle. Its disks stay untouched '
+                      'until you work on them.',
                 )
               : state.choice?.system.needsSignIn ?? false
-              ? const PageIntro(
-                  title: 'Start the agent',
-                  text:
-                      'The dongle signs in on a text console of the PC and '
-                      'types a command there.',
-                )
+              ? const PageIntro(title: 'Start the agent')
               : const PageIntro(
                   title: 'Start the agent',
                   text:
-                      'The dongle types a command on the PC. Someone has to be '
-                      'signed in there, with the desktop unlocked and in '
-                      'front.',
+                      'The desktop of the PC has to be unlocked and in front.',
                 ),
           for (final (text, isProblem) in [
             (state.problem, true),
@@ -103,9 +95,7 @@ class _StartPageState extends State<StartPage> {
             Inset(
               top: 20,
               child: Note(
-                '${imageIn.image} is in the dongle as a '
-                '${mediumName(isDisc: imageIn.imageIsDisc)}. No agent can '
-                'start until you take it out.',
+                '${imageIn.image} is in the dongle. Take it out to start the agent.',
                 isProblem: false,
                 action: Pill(
                   label: 'Open',
@@ -118,9 +108,7 @@ class _StartPageState extends State<StartPage> {
           else if (imageIn != null)
             ...const <Widget>[]
           else if (state.agentIsConnecting)
-            const _Waiting(
-              'The agent is starting. This can take a few seconds.',
-            )
+            const _Waiting('The agent is starting.')
           else if (status == null)
             const _Waiting('Waiting for the dongle to answer.')
           else
@@ -221,10 +209,7 @@ class _StartPageState extends State<StartPage> {
     final small = context.text.bodySmall!;
     const noCard = Inset(
       bottom: 14,
-      child: Note(
-        'The dongle has no SD card. The agent and the keyboard layouts are '
-        'on it.',
-      ),
+      child: Note('The dongle has no SD card, so there is no agent to start.'),
     );
     if (choice.system.needsSignIn) {
       return [
@@ -247,7 +232,7 @@ class _StartPageState extends State<StartPage> {
         top: 4,
         bottom: 26,
         child: Text(
-          'With the wrong one the dongle types garbage.',
+          'Must match the layout that is set on the PC.',
           style: small,
         ),
       ),
@@ -267,12 +252,8 @@ class _StartPageState extends State<StartPage> {
       Inset(
         top: 18,
         child: Text(
-          choice.system.isWindows
-              ? 'If Windows asks for administrator rights, the person at the '
-                    'PC confirms the prompt.'
-              : 'If the PC asks for administrator rights, the person there '
-                    'confirms the prompt. On a Wayland desktop, the screen '
-                    'can then be seen without asking there again.',
+          'If the PC asks for administrator rights, someone there has to '
+          'confirm.',
           textAlign: TextAlign.center,
           style: small,
         ),

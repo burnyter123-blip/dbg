@@ -55,8 +55,7 @@ class _UsbPageState extends State<UsbPage> {
                 PageIntro(
                   title: 'Not on this system yet',
                   text:
-                      'The firmware can be written from the app on Linux and '
-                      'Android, and from the website in Chrome.',
+                      'Use the app on Linux or Android, or the website in Chrome.',
                 ),
               ],
             )
@@ -89,20 +88,12 @@ class _UsbPageState extends State<UsbPage> {
     UpdateStage.done => [
       PageIntro(
         title: 'Firmware ${update.written} is on the dongle',
-        text: update.cardWasChecked
-            ? 'The files on its SD card are those of this release too. '
-                  'The pairing and the settings are as before. Unplug it '
-                  'and use it.'
-            : 'It has restarted. The pairing and the settings are as '
-                  'before.',
+        text: update.cardWasChecked ? 'You can unplug it now.' : null,
       ),
       if (update.cardNote case final note?)
         Inset(
           top: 18,
-          child: Note(
-            'The firmware is written, but the files on the SD card were '
-            'not updated. $note',
-          ),
+          child: Note('The files on the SD card were not updated. $note'),
         ),
       if (update.cardNote != null && update.canOpenCard)
         Inset(
@@ -145,9 +136,7 @@ class _UsbPageState extends State<UsbPage> {
     return [
       const PageIntro(
         title: 'Updating the SD card',
-        text:
-            'The firmware is written and the dongle restarts. Leave it '
-            'plugged in until this is done.',
+        text: 'Leave the dongle plugged in until this is done.',
       ),
       if (card == null) ...[
         const Inset(top: 18, child: LinearProgressIndicator()),
@@ -198,25 +187,21 @@ class _UsbPageState extends State<UsbPage> {
         title: isPlugged
             ? 'The dongle is plugged in the usual way'
             : 'Plug the dongle in with its button held',
-        text: isPlugged
-            ? 'Its SD card can be changed like this. For new firmware it '
-                  'has to start in flashing mode.'
-            : 'That starts it in flashing mode. The firmware and the files '
-                  'on its SD card are then written in one go.',
+        text: isPlugged ? 'New firmware needs flashing mode.' : null,
       ),
       if (update.canOpenCard)
         LineButton(
           icon: Lucide.hardDrive,
           title: 'SD card',
-          subtitle: 'Update the files of rdbg, add or remove images',
+          subtitle: 'Update its files, add or remove images',
           onTap: update.openCard,
         ),
       if (update.hasNetworkOn)
         const Inset(
           top: 14,
           child: Note(
-            'The dongle shares a network with the PC. To change its SD '
-            'card, turn the network for the PC off under "Network" first.',
+            'To change the SD card, turn off the network for the PC under '
+            '"Network".',
             isProblem: false,
           ),
         ),
@@ -224,8 +209,7 @@ class _UsbPageState extends State<UsbPage> {
         Inset(
           top: 14,
           child: Note(
-            'An image is in the dongle. Take it out under "Start from an '
-            'image" first.',
+            'To change the SD card, take the image out of the dongle.',
             isProblem: false,
             action: Pill(
               label: 'Open',
@@ -277,9 +261,8 @@ class _UsbPageState extends State<UsbPage> {
       context,
       title: 'Write the firmware for the ${board.name}?',
       text:
-          'Firmware ${update.release!.version} is written with the pins of '
-          'this board. With the wrong board the display stays dark; then '
-          'bring it into flashing mode again and choose another one.',
+          'With the wrong board the display stays dark. You can then '
+          'repeat this with another one.',
       action: 'Write',
     );
     if (isSure) await update.write(board: board);
@@ -294,10 +277,6 @@ class _UsbPageState extends State<UsbPage> {
         title: facts.hasSettings
             ? 'The dongle is in flashing mode'
             : 'This board is not set up yet',
-        text: facts.hasSettings
-            ? null
-            : 'Choose your board, and the firmware is written with its '
-                  'settings.',
       ),
       const SizedBox(height: 10),
       if (facts.board case final board?) Fact('Board', board),
@@ -327,18 +306,12 @@ class _UsbPageState extends State<UsbPage> {
               onTap: () => _writeNew(context, update, board),
             )
         else
-          const Inset(
-            child: Text(
-              'The list of the boards is not in this release. Use the '
-              'website for the first time.',
-            ),
-          ),
+          const Inset(child: Text('This release has no list of boards.')),
         Inset(
           top: 14,
           child: Text(
-            'The firmware is written with the pins of this board. A board '
-            'that is not listed, or one you wired yourself, is set up on the '
-            'website.',
+            'A board that is not listed, or one you wired yourself, is '
+            'set up on the website.',
             style: context.text.bodySmall,
           ),
         ),
@@ -370,11 +343,7 @@ class _UsbPageState extends State<UsbPage> {
         Inset(
           top: 18,
           child: Text(
-            isSame
-                ? 'This firmware is already on the dongle.'
-                : 'The pairing, the saved Wi-Fi networks and the settings of '
-                      'the board stay. Afterwards the files on the SD card '
-                      'are compared and updated too.',
+            'The pairing, saved Wi-Fi networks and settings stay.',
             style: context.text.bodySmall,
           ),
         ),

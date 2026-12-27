@@ -11,7 +11,7 @@ function bytes(number,   unit) {
     for (unit = 0; number >= 1000 && unit < 5; unit++) number /= 1000
     return sprintf(number < 10 && unit > 2 ? "%.1f %s" : "%.0f %s", number, substr("B KBMBGBTBPB", unit * 2 + 1, 2))
 }
-function switched_on(hours) {return hours < 48 ? "" : digits(hours) " hours switched on. "}
+function switched_on(hours) {return hours < 48 ? "" : digits(hours) " hours switched on."}
 function years(hours) {return hours < 48 ? digits(hours) (hours == 1 ? " hour" : " hours") : hours < 8760 ? digits(hours / 24) " days" : sprintf("%.1f years", hours / 8766)}
 function places(count) {return count == 1 ? "1 place" : digits(count) " places"}
 
@@ -71,7 +71,7 @@ END {
         state = heat >= limit ? "fail" : heat >= limit - 5 ? "care" : "good"
         show("meter", "Heat", heat " °C", int(heat * 100 / limit), state, state == "good" ? "Fine. It should stay below " limit " °C." : "Too hot: it should stay below " limit " °C. Check the fan and the air around it.")
     }
-    if (worn != "") show("meter", "Wear", worn "% used", worn, worn >= 90 ? "care" : "good", worn >= 100 ? "The writes the maker promised are over. It can go on, but nobody can say how long." : worn >= 90 ? "The writes the maker promised are nearly over." : "Counts what was written, against what the maker promised.")
+    if (worn != "") show("meter", "Wear", worn "% used", worn, worn >= 90 ? "care" : "good", worn >= 100 ? "The writes the maker promised are over." : worn >= 90 ? "The writes the maker promised are nearly over." : "Counts what was written, against what the maker promised.")
     if (keys) {
         threshold = nvme["available_spare_threshold"] + 0; spare = nvme["available_spare"] + 0
         if (spare || threshold) show("meter", "Reserve", spare "% left", spare, spare < threshold ? "fail" : spare < threshold + 10 ? "care" : "good", "Spare cells that take over when others wear out. Below " threshold "% the disk gives a warning.")
@@ -83,13 +83,13 @@ END {
         show("meter", "Written", bytes(written), "", "", times >= 1.5 ? "As much as the whole disk, " digits(times) " times." : "Less than two times the whole disk.")
     }
     if (hours != "") {
-        if (flash) show("meter", "Running for", years(hours), "", "", switched_on(hours) "For an SSD the written data says more than the age.")
-        else show("meter", "Running for", years(hours), int(hours / 8766 / 6.75 * 100), hours / 8766 > 6.75 ? "care" : "good", switched_on(hours) "About half of all hard disks run longer than 6 to 7 years.")
+        if (flash) show("meter", "Running for", years(hours), "", "", switched_on(hours))
+        else show("meter", "Running for", years(hours), int(hours / 8766 / 6.75 * 100), hours / 8766 > 6.75 ? "care" : "good", (hours < 48 ? "" : switched_on(hours) " ") "About half of all hard disks run longer than 6 to 7 years.")
     }
     if (has[5]) show("meter", "Bad places", raw[5] + 0 ? places(raw[5]) : "none", "", raw[5] + 0 ? "care" : "good", raw[5] + 0 ? "The disk replaced them with spare ones. More of them often follow." : "")
     if (lost > 0) show("meter", keys ? "Data errors" : "Unreadable", keys ? digits(lost) : places(lost), "", "fail", keys ? "The disk could not give back what was written." : "What was stored there cannot be read any more.")
     if (raw[187] + 0 > 0) show("meter", "Read errors", digits(raw[187]), "", "care", "So often the disk could not correct what it read.")
-    if (raw[199] + 0 > 0) show("meter", "Cable errors", digits(raw[199]), "", "care", "Sent wrongly between disk and PC. The number never goes back, so what counts is if it grows.")
+    if (raw[199] + 0 > 0) show("meter", "Cable errors", digits(raw[199]), "", "care", "Sent wrongly between disk and PC. It matters only if the number grows.")
 
     show("more", "All values of the disk")
     for (i = 1; i <= keys; i++) {name = order[i]; gsub(/_/, " ", name); show("raw", toupper(substr(name, 1, 1)) substr(name, 2), nvme[order[i]])}

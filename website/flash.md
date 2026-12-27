@@ -9,7 +9,7 @@ sidebar: false
 
 # Flash your device
 
-<p>This writes the firmware onto an ESP32-S3 board, straight from the browser. You need no other program. Then it fills the microSD card in the board. When you update a dongle, it keeps its paired devices.</p>
+<p>Write the firmware onto an ESP32-S3 board from the browser and fill its microSD card. An update keeps the paired devices.</p>
 
 <ClientOnly>
   <FlashTool />

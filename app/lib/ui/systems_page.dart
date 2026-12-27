@@ -128,8 +128,8 @@ class _SystemsPageState extends State<SystemsPage> {
             ),
             (
               'Something else',
-              'The settings name the system below “About” or “Info”. If it '
-                  'is not in the list, choose Other Linux and the desktop.',
+              'Look in its settings under “About” or “Info”. If it is not '
+                  'in the list, choose Other Linux and the desktop.',
               'other-linux',
             ),
           ])
@@ -215,12 +215,7 @@ class _SystemsPageState extends State<SystemsPage> {
             const Heading('Common', top: 14),
             for (final system in catalog.systems)
               if (system.isCommon) _buildLine(system),
-            LineButton(
-              icon: Lucide.info,
-              title: 'Not sure?',
-              subtitle: 'What the PC shows tells which one it is',
-              onTap: _help,
-            ),
+            LineButton(icon: Lucide.info, title: 'Not sure?', onTap: _help),
             for (final MapEntry(key: id, value: name)
                 in catalog.families.entries)
               if (_familyOf(catalog, id) case final systems

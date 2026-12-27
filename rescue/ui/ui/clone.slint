@@ -95,7 +95,7 @@ component Browse inherits VerticalLayout {
     VerticalLayout {
         padding-bottom: 10px;
         Paragraph {
-            text: Clone.for-target ? "Open the folder for the image, then go to the button at the top with Tab." : "Choose the image.";
+            text: Clone.for-target ? "Open the folder, then press Tab for the button." : "Choose the image.";
             face: Faces.small;
             color: Theme.faint;
         }
@@ -107,7 +107,6 @@ component Browse inherits VerticalLayout {
 component Naming inherits VerticalLayout {
     Heading {
         text: "Name of the image";
-        below: "Nothing that is already there is overwritten.";
     }
 
     Field {
@@ -234,15 +233,14 @@ export component ClonePage inherits VerticalLayout {
     if Clone.shows-run: Running { }
     if !Clone.shows-run && Clone.step == CloneStep.source: Choosing {
         text: Clone.title;
-        below: "Copies all of a disk: its systems, programs and files. The source is only read. What is it?";
+        below: "What should be copied?";
     }
     if !Clone.shows-run && Clone.step == CloneStep.target: Choosing {
         text: "Where to?";
-        below: "All that is on the target is overwritten. Plug in a disk, and it appears here by itself.";
+        below: "Plug in the target disk. Everything on it is overwritten.";
     }
     if !Clone.shows-run && Clone.step == CloneStep.places: Choosing {
         text: Clone.for-target ? "Where to put the image?" : "Where is the image?";
-        below: Clone.for-target ? "On a USB disk or a network share." : "On a disk of this PC, a USB disk or a network share.";
         with-notes: Clone.for-target;
     }
     if !Clone.shows-run && Clone.step == CloneStep.share: ShareFormView { }

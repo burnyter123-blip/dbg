@@ -455,7 +455,7 @@ impl Pages {
         } else {
             "Switch off this PC?"
         };
-        let details = "The rescue system ends. The PC then starts from its own disk again.";
+        let details = "This ends the rescue system.";
         let yes = if restart { "Restart" } else { "Switch off" };
         self.shared
             .ask(question, details, Some((yes, Action::Leave { restart })));

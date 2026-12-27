@@ -1,12 +1,12 @@
 # Board settings
 
-The settings tell the firmware what is connected to which pin. The [flasher](/flash) writes them into a small part of the flash memory of their own. You can change them later without writing the firmware again.
+The settings tell the firmware what is connected to which pin. You can change them later without writing the firmware again.
 
 ## Fill in the form
 
 1. Open the [flasher](/flash) and choose “Another board with an ESP32-S3”.
 2. Start from the board that is most like yours.
-3. Look up the pins in the schematic of your board. The form tells you when a pin cannot be used or is used twice.
+3. Look up the pins in the schematic of your board. The form tells you when one cannot be used or is used twice.
 4. Use “Save as a file” to keep your settings or to give them to others.
 
 ## General
@@ -63,7 +63,7 @@ Then bring the board into flashing mode and write “Only the board settings”.
 
 ## As JSON
 
-This is the T-Dongle-S3. The firmware uses these settings if a board has none.
+These are the settings of the T-Dongle-S3. The firmware uses them if a board has none.
 
 <BoardJson id="lilygo-t-dongle-s3" />
 

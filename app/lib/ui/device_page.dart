@@ -18,9 +18,7 @@ class DevicePage extends StatelessWidget {
     final image = await askText(
       context,
       title: 'Drive of the dongle',
-      note:
-          'agent, none, or the name of an image on the SD card that the PC '
-          'can start from. The drive disappears from the PC and comes back.',
+      note: 'agent, none, or the name of an image on the SD card.',
       action: 'Change',
       initial: current,
     );
@@ -115,8 +113,8 @@ class DevicePage extends StatelessWidget {
           Inset(
             top: 18,
             child: Text(
-              'If a paired phone gets lost, hold the button on the dongle for '
-              '10 seconds. It then forgets all paired devices.',
+              'To forget all paired devices, for example after losing a '
+              'phone, hold the button on the dongle for 10 seconds.',
               textAlign: TextAlign.center,
               style: context.text.bodySmall,
             ),

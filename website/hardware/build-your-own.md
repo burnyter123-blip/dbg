@@ -12,7 +12,7 @@ const rows = [
 
 # Build your own
 
-You can put the dongle together from an ESP32-S3 board and a few modules. This page lists what you need besides the board and shows one example.
+You can put the dongle together from an ESP32-S3 board and a few modules.
 
 ## What you need
 
@@ -20,11 +20,11 @@ You can put the dongle together from an ESP32-S3 board and a few modules. This p
 
 - An ESP32-S3 with at least 4 MB of flash. PSRAM is not needed.
 - The port must be the one of the chip itself, on GPIO 19 and 20. Many boards have two sockets. The right one is usually labelled “USB”, the other one “UART” or “COM”.
-- The PC powers the board over this port. No other supply is needed.
+- The PC powers the board over this port.
 
 ### A microSD slot
 
-The card carries the agent, the keyboard layouts and the rescue system, so you will want one. Without a card, only the mouse and single keys or key combinations work. The dongle cannot type text.
+The card carries the agent, the keyboard layouts and the rescue system. Without it, only the mouse and single keys or key combinations work.
 
 | Connection | Signals | Wires with 3.3 V and ground |
 |---|---|---|
@@ -42,13 +42,11 @@ The pins of the ESP32-S3 do not tolerate 5 V. Use a module that works with 3.3 V
 
 The BOOT button of the board, on GPIO 0, is enough. It starts the flashing mode, allows pairing and forgets paired devices.
 
-### A display, if possible
+### A display (recommended)
 
-The dongle works without one, but we recommend it. It shows openly what the dongle does, and which name it has when you pair.
+The display shows what the dongle does, and which name it has when you pair. It needs an ST7735 or ST7789 controller, SPI and at least 160 x 80 pixels. MOSI, CLK and DC must be connected. CS, RST and the backlight can be left out if the module does not need them, so there are 3 to 6 signals.
 
-It needs an ST7735 or ST7789 controller, SPI and at least 160 x 80 pixels. MOSI, CLK and DC must be connected. CS, RST and the backlight can be left out if the module does not need them, so there are 3 to 6 signals.
-
-### An LED, if you like
+### An LED (optional)
 
 A WS2812 needs one signal, an APA102 two. Many boards have a WS2812 already.
 
@@ -66,7 +64,7 @@ A WS2812 needs one signal, an APA102 two. Many boards have a WS2812 already.
 ## Example: ESP32-S3-DevKitC-1
 
 ::: warning Not tested by us
-We have not built this. The pins come from the [documentation of the board](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html), and the display values assume a common 2 inch module with 240 x 320 pixels and an ST7789. Yours may need other values.
+The pins come from the [documentation of the board](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html), and the display values assume a common 2 inch module with 240 x 320 pixels and an ST7789. Yours may need other values.
 :::
 
 All wires go to the row of pins on the left side, where these pins are free:

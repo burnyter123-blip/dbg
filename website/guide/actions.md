@@ -4,21 +4,17 @@ An action is a list of steps that you start with one tap. It can ask questions, 
 
 <Screenshot name="desktop-actions" alt="The list of actions in the app on Linux" />
 
-## The list
+While a PC is connected whose system is known, actions for another system are hidden. “Show all systems” below the list brings them back. Files that cannot be read are under “Cannot be read”, with the reason.
 
-The page “Actions” shows all actions, grouped by category.
+Open an action to see every step before you run it. A step that fails waits for you: “Try again” or “Skip”.
 
-- The buttons above the list show one category. “Other” holds the actions without one.
-- The search looks in the name, the description, the category, the author and the name of the source.
-- While a PC is connected whose system is known, actions for another system are hidden. “Show all systems” below the list brings them back.
-- An action that is running is at the top under “Running”.
-- Files that cannot be read are under “Cannot be read”, with the reason.
+## Safety
 
-Open an action to see every step before you run it. “Run” starts it. A step that fails waits for you: “Try again” or “Skip”.
+Adding an action or a source does not run anything. The app warns about steps that are often used for harm, such as a script that turns off protection, runs downloaded code, reads passwords or sends data away. The warnings do not find everything. Look at the steps, and only run actions that you understand, also after a source has changed.
 
 ## The actions of rdbg
 
-The app comes without actions. rdbg offers these as a [source](#sources):
+The app comes without actions. rdbg offers these as a [source](#sources). To get them, choose “Add the actions of rdbg” in the empty list or on the page “Sources”.
 
 | Action | Category | System |
 |---|---|---|
@@ -35,44 +31,37 @@ The app comes without actions. rdbg offers these as a [source](#sources):
 
 Their files are in <Source path="actions" />. They are good examples to start from.
 
-To get them, choose “Add the actions of rdbg”. The app offers this while the list of actions is empty, and on the page “Sources” until you have added them. It looks at the source and tells you how many actions it found. Nothing is added before you choose “Add”.
-
-After that they are a source like any other. They change only when you choose “Check for changes”, and “Copy to change” in the menu “More” makes a copy of your own.
-
 ## Add your own
 
 Choose “Add” on the page “Actions”:
 
-- **From a link**: the address of a file, or of a repository or a folder on GitHub, GitLab or Forgejo. Only `https` works. For a folder, you choose between “Add as a source” and “Copy single files”.
-- **From a file**: a file on your device.
-- **From a source**: opens the page “Sources”. See [Sources](#sources).
-- **Write or paste one**: opens the editor with a small example.
+- “From a link” takes the address of a file, or of a repository or a folder on GitHub, GitLab or Forgejo. Only `https` works. For a folder, you choose between “Add as a source” and “Copy single files”.
+- “From a file” takes a file on your device.
+- “From a source” opens the page “Sources”.
+- “Write or paste one” opens the editor with a small example.
 
-The editor has two views of the same action:
+The editor shows the action as a form or as text. The text is the YAML file described under [Format](#format). You can also paste [DuckyScript](#duckyscript) there. A change in the form writes the text anew, without its comments. The author can only be changed in the text.
 
-- **Form**: name, icon, description, category, systems and administrator rights. Below are the questions “Asked before the start” and the steps. “Add a question” and “Add a step” add a card. The menu of a card moves it up or down, duplicates it or removes it. “Insert a value” puts the answer to a question or a saved result into a text.
-- **Text**: the YAML file. You can also paste DuckyScript here.
-
-The form shows what is wrong at the card that it belongs to. Comments in the text stay until you change something in the form. Then the text is written anew, without them. The author has no field in the form. Change it in the text.
-
-To change one of your own actions later, choose “Edit” in its menu “More”. “Delete” removes it.
+To change one of your own actions later, choose “Edit” in its menu “More”.
 
 ## Sources
 
-A source is a place on the internet with actions, for example a repository that your team shares. Its actions appear in the list with the name of the source.
+A source is a place on the internet with actions, for example a repository that your team shares.
 
 ### Add a source
 
 Choose “Sources” on the page “Actions”, then “Add”. Enter the address of one of these:
 
-- a repository or a folder of it on GitHub
-- a repository or a folder of it on GitLab, also on your own server
-- a repository or a folder of it on Forgejo or Gitea
+- a repository or a folder of it on GitHub, GitLab, Forgejo or Gitea, also on your own server for the last three
 - a web folder with an `index.yaml`
 
 The address must begin with `https://`, and the place must be readable without signing in. The address of a branch or a folder works as the website shows it, such as `https://github.com/example/actions/tree/main/windows`.
 
-The app downloads the actions once. After that they change only when you ask for it.
+### Use a source
+
+- Actions from a source cannot be changed. “Copy to change” in the menu “More” makes a copy of your own, which does not follow the source any more.
+- The actions change only when you ask for it. “Check for changes” shows what is new, changed and removed. Nothing is replaced before you choose “Replace”.
+- “Remove” removes the source and its actions from this device. Copies that you made stay.
 
 ### Make a source
 
@@ -87,9 +76,9 @@ actions/
   README.md
 ```
 
-The app takes every file that ends in `.yaml`. It leaves out all other files, and everything in a folder whose name begins with a dot.
+The app takes every file that ends in `.yaml`, except in folders whose name begins with a dot.
 
-A web folder cannot be listed. So it needs a file `index.yaml` that names the actions:
+A web folder needs a file `index.yaml` that names the actions:
 
 ```yaml
 actions:
@@ -100,17 +89,7 @@ name: Our actions
 
 `name` is optional. The paths are relative to the folder of the `index.yaml`. A path with `..` is refused.
 
-A source can have up to 200 actions. One file can have 512 KB, all together 16 MB. A file that cannot be read does not stop the others. It is shown under “Cannot be read”.
-
-### Use a source
-
-- Actions from a source cannot be changed. “Copy to change” makes a copy of your own. The copy does not follow the source any more.
-- “Check for changes” downloads the source again. If something differs, the app shows what is new, changed and removed, with the same warnings as for a new action. Nothing is replaced before you choose “Replace”. “Leave as it is” keeps what you have.
-- “Remove” removes the source and its actions from this device. Copies that you made stay.
-
-## Safety
-
-Adding an action or a source does not run anything. An action runs only when you start it. The app opens it with all its steps, and warns about those that are often used for harm. Examples are a script that turns off protection, runs downloaded code, reads passwords, sends data away, hides its window or starts again by itself. The warnings are hints and do not find everything. Look at the steps, and only run actions that you understand. This also holds after a source has changed.
+A source can have up to 200 actions. One file can have 512 KB, all together 16 MB.
 
 ## Format
 
@@ -144,7 +123,7 @@ steps:
 |---|---|
 | `name` | Name in the list. It is required. |
 | `description` | Text below the name |
-| `icon` | Name of an icon. See below. |
+| `icon` | Name of an icon |
 | `category` | Any text. Actions with the same category form a group in the list. |
 | `author` | Who wrote it |
 | `systems` | A list of `windows` and `linux`. Without it, the action works on both. |
@@ -152,9 +131,9 @@ steps:
 | `inputs` | Questions before the first step |
 | `steps` | What is done, in this order. It is required. |
 
-An unknown key is an error. So you notice when you have mistyped one. A file with the earlier key `system` is refused: write `systems: [windows]`.
+An unknown key is an error. The earlier key `system` is refused: write `systems: [windows]`.
 
-The app has 196 icons from [Lucide](https://lucide.dev/icons/), with the names used there, such as `printer` or `refresh-cw`. Look there for how one looks. Only the names that the icon chooser of the form lists exist in the app. Without an icon, or with a name that the app does not have, the category decides: `accounts`, `cleanup`, `information`, `install`, `keystrokes`, `network`, `printing`, `repair`, `security`, `software`, `system` and `updates` have an icon of their own.
+The icons are those that the icon chooser of the form lists, with their names from [Lucide](https://lucide.dev/icons/), such as `printer` or `refresh-cw`. Without a known icon, the category decides: `accounts`, `cleanup`, `information`, `install`, `keystrokes`, `network`, `printing`, `repair`, `security`, `software`, `system` and `updates` have one.
 
 ### Questions
 
@@ -199,7 +178,7 @@ A `table` needs records and `value`. It shows the `columns` and takes no `label`
 
 ### Steps
 
-Each step does exactly one of these things. All can have a `name` and a `when`.
+Each step does exactly one of the following. All can have a `name` and a `when`.
 
 **`run`** runs a script with the agent. The shell is PowerShell on Windows and `bash` on Linux.
 
@@ -255,7 +234,7 @@ With `each`, the step is skipped if the list is empty. `save` then keeps a list 
 - show: {table: installed, columns: [App, Version]}
 ```
 
-**`ai`** asks the assistant. The text is the question. The assistant only answers with text and cannot run anything. The step needs a provider and a model for the assistant, see [Assistant](/guide/assistant). What you put into the question is sent to that provider.
+**`ai`** asks the [assistant](/guide/assistant) a question. It only answers with text and cannot run anything. The question is sent to the provider that is set for the assistant.
 
 | Key | Meaning |
 |---|---|
@@ -306,8 +285,6 @@ The name must come from a question or a `save` before it.
 
 ### Example
 
-This action builds a tick list from what a command finds.
-
 ```yaml
 name: Start failed services again
 description: Lists the services that have failed and starts those that you tick.
@@ -343,7 +320,7 @@ steps:
 
 ## DuckyScript
 
-You can add scripts for the USB Rubber Ducky and the Flipper Zero. The app converts them into an action:
+The app converts scripts for the USB Rubber Ducky and the Flipper Zero into an action:
 
 - `STRING`, `STRINGLN`, `DELAY`, `DEFAULT_DELAY`, `REPEAT` and keys become `type` steps.
 - `DEFINE` becomes a question, with its value as the answer to begin with.
@@ -351,4 +328,4 @@ You can add scripts for the USB Rubber Ducky and the Flipper Zero. The app conve
 - A line that cannot be converted becomes a pause that shows it. So do the `WAIT_FOR_…` commands.
 - `ATTACKMODE`, `LED` and similar lines are left out.
 
-The action gets the category “Keystrokes”. Scripts with `IF`, `WHILE`, `FUNCTION`, extensions or variables that change are refused. Where Windows or `sudo` asks for administrator rights, the action waits for the person at the PC, even if the script would have answered.
+Scripts with `IF`, `WHILE`, `FUNCTION`, extensions or variables that change are refused. Where Windows or `sudo` asks for administrator rights, the action waits for the person at the PC, even if the script would have answered.

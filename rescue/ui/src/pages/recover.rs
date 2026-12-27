@@ -193,7 +193,7 @@ fn error_of(output: &Output) -> Option<&str> {
     output.find("error").map(|error| error.field(1))
 }
 
-const ENDED_IN_THE_MIDDLE: &str = "It ended in the middle. Try it again.";
+const ENDED_IN_THE_MIDDLE: &str = "It ended early. Try it again.";
 
 fn deleted_sheet(run: &Run) -> Sheet {
     let output = &run.output;
@@ -212,9 +212,9 @@ fn deleted_sheet(run: &Run) -> Sheet {
     }
     if let Some(found) = output.find("found") {
         let below = match found.field(2) {
-            "0" => "This volume knows of none. A search by content may still find some.".to_string(),
+            "0" => "A search by content may still find some.".to_string(),
             gone => format!(
-                "It remembers {}, but the content is overwritten or erased. A search by content may still find others.",
+                "The content of {} is overwritten or erased. A search by content may still find others.",
                 files_in_words(gone)
             ),
         };
@@ -237,7 +237,7 @@ fn save_sheet(run: &Run) -> Sheet {
         let part = if all > 0.0 { now / all } else { 0.0 };
         let is_ending = output.find("writing").is_some();
         let below = if is_ending {
-            "The last files go to the target. Keep it plugged in.".to_string()
+            "Keep the target plugged in.".to_string()
         } else {
             let (now, end) = (size_words(now, 1000.0), size_words(all, 1000.0));
             format!("{now} of {end}{}", time_left(run, part))
@@ -328,7 +328,7 @@ impl Recover {
                     found => format!("{} found so far", files_in_words(found)),
                 },
                 below: if is_ending {
-                    "Sorting them into folders. Keep the target plugged in.".to_string()
+                    "Sorting them. Keep the target plugged in.".to_string()
                 } else {
                     percent.map_or("Preparing the search".to_string(), |percent| {
                         format!("{percent:.0}% searched{}", time_left(run, part))
@@ -352,7 +352,7 @@ impl Recover {
                 if stopped.is_some() {
                     "The search was stopped early."
                 } else {
-                    "There is no file of these kinds left."
+                    ""
                 }
                 .to_string(),
             ),
@@ -382,7 +382,6 @@ impl Recover {
             let part = percent_of(output).unwrap_or(0.0) / 100.0;
             return Sheet {
                 part: Some(part),
-                notes: vec!["The disk is only read.".into()],
                 ..Sheet::headed("Looking for lost volumes", format!("On {disk}{}", time_left(run, part)))
             }
             .with_buttons(&[("Stop", Action::AskToStop)]);
@@ -410,9 +409,9 @@ impl Recover {
             None if output.find("stopped").is_some() => "The search was stopped early.".to_string(),
             None if !lines.is_empty() => format!("{disk} does not list them any more."),
             None if is_deep => "Search the disk by content to find single files.".to_string(),
-            None => "A thorough search looks at every place of the disk. It can take hours.".to_string(),
+            None => "A thorough search can take hours.".to_string(),
         };
-        let note = output.find("unlisted").map(|_| "This disk has no partition table at all.".into());
+        let note = output.find("unlisted").map(|_| "This disk has no partition table.".into());
         Sheet {
             lines,
             notes: note.into_iter().collect(),
@@ -428,11 +427,11 @@ impl Recover {
         let sheet = match (run.running, ready, undoes) {
             (true, _, false) => Sheet::headed("Putting it back", "Do not switch off the PC now."),
             (true, _, true) => Sheet::headed("Undoing it", "Do not switch off the PC now."),
-            (false, Some(_), true) => Sheet::headed("Undone", "The partition table is as it was.")
+            (false, Some(_), true) => Sheet::headed("Undone", "")
                 .with_buttons(&[("Done", Action::StartAgain)]),
             (false, Some(ready), false) => Sheet::headed(
                 format!("\u{201c}{}\u{201d} is back", ready.field(1)),
-                "The PC lists it again. If something is wrong with it, undo it before you restart.",
+                "If something is wrong with it, undo it before you restart.",
             )
             .with_buttons(&[("Done", Action::StartAgain), ("Undo", Action::Undo)]),
             (false, None, _) => {
@@ -481,7 +480,7 @@ impl Recover {
             .collect();
         Sheet {
             lines,
-            notes: vec!["Do not use the disk until its files are saved. What is written to it now can overwrite them.".into()],
+            notes: vec!["Do not use the disk until its files are saved, or they can be overwritten.".into()],
             ..Sheet::headed(heading, format!("{below} What happened?"))
         }
     }
@@ -507,16 +506,16 @@ impl Recover {
             }
         }
         let (heading, below) = match self.way {
-            Way::Deleted => ("Where were they?", "The volume is only read."),
-            Way::Lost => ("Which disk?", "The disk is only read. A search takes minutes to an hour."),
+            Way::Deleted => ("Where were they?", ""),
+            Way::Lost => ("Which disk?", "A search takes minutes to an hour."),
             Way::Content => (
                 "Where to search?",
-                "On a volume, only its free space is searched where possible. A whole disk can take many hours.",
+                "A whole disk can take many hours.",
             ),
         };
         let note = match (self.sources.running, lines.is_empty()) {
             (true, true) => "Looking for disks",
-            (false, true) => "There is nothing that can be searched.",
+            (false, true) => "There is nothing to search.",
             _ => "",
         };
         Sheet {
@@ -541,7 +540,7 @@ impl Recover {
             words: words.into(),
             more: more.into(),
         });
-        let below = "They are found by their content, so their old names are not known. Fewer kinds are faster to look through later.";
+        let below = "The files come back without their names.";
         let sheet = Sheet {
             options: options.collect(),
             ..Sheet::headed("What are you looking for?", below)
@@ -566,7 +565,7 @@ impl Recover {
             lines,
             ..Sheet::headed(
                 "Where to save them?",
-                "Plug in a USB disk. It appears here by itself. Disks of this PC, the searched disk and the dongle are never offered.",
+                "Plug in a USB disk or open a network share.",
             )
         }
     }
@@ -587,7 +586,7 @@ impl Recover {
         if lost.cannot_return.is_empty() {
             add("Put it back", "so that the PC lists it again", Action::ShowPlan);
         }
-        let locked = (lost.state == "locked").then(|| "It is encrypted. Put it back, then open it with its key.".into());
+        let locked = (lost.state == "locked").then(|| "Encrypted. Put it back, then open it with its key.".into());
         let reason = Some(lost.cannot_return.as_str()).filter(|reason| !reason.is_empty());
         Sheet {
             lines,
@@ -603,14 +602,14 @@ impl Recover {
             return Sheet::headed(format!("Put \u{201c}{name}\u{201d} back"), "Looking at the disk");
         }
         if plan.find("agree").is_none() {
-            let reason = error_of(plan).unwrap_or("It could not be looked at. Nothing was changed.");
+            let reason = error_of(plan).unwrap_or("It could not be read.");
             return Sheet::headed("It cannot be put back", reason);
         }
         Sheet {
             problem: plan.find("warning").map_or(String::new(), |warning| warning.field(1).to_string()),
             steps: steps(plan, "step", true),
             notes: texts(plan, "note"),
-            ..Sheet::headed(format!("Put \u{201c}{name}\u{201d} back"), "This writes to the disk:")
+            ..Sheet::headed(format!("Put \u{201c}{name}\u{201d} back"), "This writes to the disk.")
         }
         .with_buttons(&[("Put it back", Action::PutBack)])
     }
@@ -661,7 +660,7 @@ impl Recover {
             on: number == self.filter,
         });
         update(&self.filters, kinds.collect());
-        layout.set_note("Enter opens a folder, Space ticks it, Tab goes to the button at the top.".into());
+        layout.set_note("Enter opens, Space ticks, Tab goes to the button.".into());
     }
 
     fn filters(&self) -> Vec<(String, String)> {
@@ -784,8 +783,8 @@ impl Recover {
     fn ask_to_save(&mut self, shared: &mut Shared, target: String, name: &str) {
         self.target = target;
         let details = match self.way {
-            Way::Content => "What is found goes into a new folder there, \u{201c}Recovered files\u{201d}. The search can take hours. It can be stopped, and what was found by then stays.",
-            _ => "The files go into a new folder there, \u{201c}Recovered files\u{201d}. What is already on it stays as it is.",
+            Way::Content => "The files go into a new folder, \u{201c}Recovered files\u{201d}. The search can take hours.",
+            _ => "The files go into a new folder, \u{201c}Recovered files\u{201d}.",
         };
         let yes = if self.way == Way::Content { "Search" } else { "Save" };
         let save = AnyAction::Recover(Action::Save);
@@ -812,9 +811,9 @@ impl Recover {
         self.asks_to_stop = true;
         let mode = module(shared).map_or("", |module| mode_of(&module.now.output));
         let (question, details) = match mode {
-            "save" => ("Stop saving?", "What has been saved stays on the target."),
-            "content" => ("Stop searching?", "What was found until now stays on the target, sorted into folders."),
-            _ => ("Stop searching?", "The search starts from the beginning next time."),
+            "save" => ("Stop saving?", "Saved files stay on the target."),
+            "content" => ("Stop searching?", "Found files stay on the target."),
+            _ => ("Stop searching?", "A new search starts from the beginning."),
         };
         shared.ask(question, details, Some(("Stop", AnyAction::Recover(Action::Stop))));
     }

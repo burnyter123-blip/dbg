@@ -33,11 +33,7 @@ class RescueIntro extends StatelessWidget {
           : rescue.isLooking
           ? 'Checking this PC'
           : 'No problems found',
-      text: worst != null
-          ? (worst.advice.isEmpty ? null : worst.advice)
-          : rescue.isLooking
-          ? 'The results appear here by themselves.'
-          : 'The quick checks of this PC found nothing wrong.',
+      text: worst == null || worst.advice.isEmpty ? null : worst.advice,
     );
   }
 }
@@ -108,8 +104,7 @@ class RescueEnd extends StatelessWidget {
     final sure = await confirm(
       context,
       title: restart ? 'Restart the PC?' : 'Switch off the PC?',
-      text:
-          'The rescue system ends. The PC then starts from its own disk again.',
+      text: 'The PC then starts from its own disk again.',
       action: restart ? 'Restart' : 'Switch off',
     );
     if (!sure || !context.mounted || _busyWith(state) != null) return;

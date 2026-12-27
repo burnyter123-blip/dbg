@@ -154,9 +154,7 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
     final sure = await confirm(
       context,
       title: 'Copy to $name?',
-      text:
-          'Everything goes into a new folder there, “Rescued files”. What is '
-          'already on it stays as it is.',
+      text: 'Everything goes into a new folder, “Rescued files”.',
       action: 'Copy',
     );
     if (!sure || !mounted) return;
@@ -315,12 +313,7 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   List<Widget> _targets() {
     final targets = _records?.of('volume');
     return [
-      const PageIntro(
-        title: 'Where to?',
-        text:
-            'Plug a USB disk into the PC. The disks of the PC and the dongle '
-            'are not offered.',
-      ),
+      const PageIntro(title: 'Where to?', text: 'Plug a USB disk into the PC.'),
       if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 12),
       if (_records == null && _problem == null)
@@ -449,7 +442,7 @@ class _Copy extends StatelessWidget {
           Inset(
             top: 20,
             child: Text(
-              'It goes on without this app, and the PC shows it too.',
+              'It goes on without this app.',
               style: context.text.bodySmall,
             ),
           ),

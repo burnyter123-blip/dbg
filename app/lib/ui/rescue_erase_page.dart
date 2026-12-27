@@ -114,9 +114,8 @@ class _RescueErasePageState extends State<RescueErasePage> {
           if (module == null) {
             return const Missing(
               text:
-                  'The rescue system on the SD card does not erase disks. '
-                  'Update the card with the web flasher: choose “Only the SD '
-                  'card”.',
+                  'The rescue system is too old for this. Update it with the '
+                  'web flasher: choose “Fill only the SD card”.',
             );
           }
           if (job != null) {
@@ -234,8 +233,8 @@ class _Erase extends StatelessWidget {
       context,
       title: 'Stop erasing?',
       text:
-          'The disk then is only partly erased. Its files can still be read '
-          'in part.',
+          'The disk is then only partly erased, and some files can '
+          'still be read.',
       action: 'Stop',
       isDestructive: true,
     );
@@ -322,7 +321,7 @@ class _Erase extends StatelessWidget {
             top: 20,
             child: Text(
               _mayStop
-                  ? 'It goes on without this app, and the PC shows it too.'
+                  ? 'It goes on without this app.'
                   : 'This part cannot be stopped. It goes on without this app.',
               style: context.text.bodySmall,
             ),

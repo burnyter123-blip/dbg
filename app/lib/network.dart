@@ -105,8 +105,7 @@ String? checkPrefix(String text) {
   final prefix = int.tryParse(text);
   return prefix != null && prefix >= smallestPrefix && prefix <= largestPrefix
       ? null
-      : 'A number from $smallestPrefix to $largestPrefix. 24 means that the '
-            'first three numbers of the address name the network.';
+      : 'A number from $smallestPrefix to $largestPrefix.';
 }
 
 String? checkAddress(String text, int prefix) {
@@ -115,8 +114,8 @@ String? checkAddress(String text, int prefix) {
   final hosts = (1 << (32 - prefix)) - 1;
   final host = number & hosts;
   return host == 0 || host == hosts
-      ? 'This address stands for the whole network. Choose another, such as '
-            'one that ends in 1.'
+      ? 'This address names the whole network. Try one that ends in '
+            '1.'
       : null;
 }
 

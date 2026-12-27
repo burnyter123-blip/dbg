@@ -84,21 +84,11 @@ List<Widget> _buildManager(
     return [
       const PageIntro(
         title: 'Press the button on the dongle',
-        text:
-            'Its display shows "SD card" and asks for the button. One short '
-            'press lets the app change the card until the dongle is '
-            'unplugged. This page goes on by itself.',
+        text: 'One short press. This page goes on by itself.',
       ),
       const Inset(top: 18, child: LinearProgressIndicator()),
       ...activity,
-      Inset(
-        top: 14,
-        child: Text(
-          'While the card is open here, the PC does not see the drive of '
-          'the dongle.',
-          style: context.text.bodySmall,
-        ),
-      ),
+
       Inset(
         top: 18,
         child: Align(
@@ -116,9 +106,9 @@ List<Widget> _buildManager(
             ? 'There is no SD card in the dongle'
             : 'The SD card cannot be read',
         text: isMissing
-            ? 'Put a card in. The dongle notices it by itself.'
-            : 'It has no FAT32 file system. Formatting gives it one and '
-                  'erases what is on it.',
+            ? 'Put a card in.'
+            : 'It has no FAT32 file system. Formatting erases what is on '
+                  'it.',
       ),
       ...activity,
       Inset(
@@ -151,10 +141,8 @@ List<Widget> _buildManager(
     const Heading('Files of rdbg'),
     Inset(
       child: Text(switch (card.differing) {
-        null =>
-          'The agents, launchers, keyboard layouts and the rescue system '
-              'of the newest release. Only files that differ are written.',
-        0 => 'All ${card.releaseFiles} files are those of the newest release.',
+        null => 'Agents, keyboard layouts and the rescue system.',
+        0 => 'All ${card.releaseFiles} files are up to date.',
         final count => '$count files still differ from the newest release.',
       }, style: context.text.bodyMedium),
     ),
@@ -172,12 +160,7 @@ List<Widget> _buildManager(
     ),
     const Heading('Images the PC can start from'),
     if (!info.canList)
-      const Inset(
-        child: Text(
-          'The firmware on this dongle is too old to show them. Write the '
-          'newest firmware first.',
-        ),
-      )
+      const Inset(child: Text('Update the firmware to see them.'))
     else ...[
       if (card.found.isEmpty)
         Inset(child: Text('None yet.', style: context.text.bodyMedium)),
@@ -203,9 +186,8 @@ List<Widget> _buildManager(
       Inset(
         top: 10,
         child: Text(
-          'An ISO (.iso) or a raw disk image (.img). The PC starts from it '
-          'under "Start from an image". The dongle writes about 1 MB per '
-          'second, so 1 GB takes a quarter of an hour.',
+          'ISO (.iso) or raw disk image (.img). 1 GB takes about 15 '
+          'minutes.',
           style: context.text.bodySmall,
         ),
       ),
@@ -226,8 +208,8 @@ Future<void> _format(BuildContext context, CardManager card) async {
     context,
     title: 'Format the SD card?',
     text:
-        'Everything on the card is erased, also files that are not from '
-        'rdbg. Afterwards, choose "Compare and update" to fill it again.',
+        'This erases everything on the card. Choose "Compare and '
+        'update" afterwards to fill it again.',
     action: 'Format',
     isDestructive: true,
   );

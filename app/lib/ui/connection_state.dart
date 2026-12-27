@@ -171,8 +171,8 @@ class SimulatedBar extends StatelessWidget {
       color: context.palette.warnFill,
       padding: EdgeInsets.symmetric(horizontal: context.gutter, vertical: 5),
       child: Text(
-        'Simulated device. Commands and file changes are real and happen on '
-        'this ${context.host}.',
+        'Simulated device. Commands and file changes are real on this '
+        '${context.host}.',
         textAlign: TextAlign.center,
         style: context.text.labelSmall!.copyWith(
           fontWeight: FontWeight.w500,

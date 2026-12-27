@@ -13,11 +13,10 @@ const RETURN_TIME = 10_000
 const PHASES = { compare: 'Comparing', write: 'Writing', check: 'Checking' }
 const OLD_FIRMWARE = {
   title: 'The dongle does not answer this page',
-  message: 'Its firmware may be too old to fill the card this way. Write the firmware first: go back, bring the board into flashing mode and write the firmware together with the card.',
+  message: 'Its firmware may be too old. Write the firmware first: go back, bring the board into flashing mode and write it together with the card.',
 }
 
 const state = ref('port')
-const isWaiting = ref(true)
 const wasAsked = ref(false)
 const status = ref(null)
 const info = shallowRef(null)
@@ -43,7 +42,7 @@ async function show(next) {
 const warnBeforeLeaving = (event) => event.preventDefault()
 
 onMounted(async () => {
-  if (props.only) return (isWaiting.value = false)
+  if (props.only) return
   const end = Date.now() + RETURN_TIME
   while (!isGone && state.value === 'port' && Date.now() < end) {
     const known = await knownCardPort()
@@ -53,7 +52,6 @@ onMounted(async () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  isWaiting.value = false
 })
 onBeforeUnmount(() => {
   isGone = true
@@ -123,7 +121,6 @@ function again() {
 <template>
   <div v-if="state === 'port'" ref="box" tabindex="-1" class="box">
     <template v-if="only">
-      <p>The dongle fills its card while it runs as usual. The firmware and the settings on it stay as they are.</p>
       <slot />
       <ol class="guide">
         <li>Plug the dongle in as usual, without holding its button, with the card in it.</li>
@@ -132,17 +129,16 @@ function again() {
       </ol>
     </template>
     <template v-else>
-      <p>The board has restarted as the dongle, and the browser sees it as another device now. It only lets this page use a port that you have chosen, so it asks once more.</p>
+      <p>The board has restarted. The browser asks for its port once more.</p>
       <ol class="guide">
         <li>Click “Continue” and choose “rdbg service dongle”.</li>
         <li>If it is not in the list, unplug the board and plug it in again without holding the button. Then click “Continue” again.</li>
       </ol>
     </template>
-    <p v-if="wasAsked">No port was chosen. The dongle is in the list while it is plugged in and its display shows its name. While it shares the internet of the phone with the PC it has no port: end that in the app first.</p>
+    <p v-if="wasAsked">No port was chosen. If the dongle is a network card for the PC it has no port: end that in the app first.</p>
     <div class="end">
       <button type="button" class="main" @click="choose">Continue</button>
       <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
-      <p v-if="isWaiting" class="hint">If you have allowed this before, it goes on by itself.</p>
     </div>
   </div>
 
@@ -157,7 +153,7 @@ function again() {
     <template v-if="state === 'locked'">
       <div class="notice" role="status">
         <strong>Press the button on the dongle</strong>
-        <p>Its display says “SD card” and asks for the button. One short press lets this page change the card until the dongle is unplugged. After that it goes on by itself.</p>
+        <p>One short press lets this page change the card until the dongle is unplugged.</p>
       </div>
       <div class="end">
         <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
@@ -167,7 +163,7 @@ function again() {
     <template v-else-if="state === 'missing'">
       <div class="notice" role="alert">
         <strong>There is no card in the board</strong>
-        <p>If you can reach the slot while the board is plugged in, put a card in and look again. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it, put the card in and start again.</p>
+        <p>Put a card in and look again. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it first, then start again.</p>
         <p v-if="info.board_problem">The board also refuses its settings, so it does not know the pins of the slot: {{ info.board_problem }}</p>
       </div>
       <div class="end">
@@ -180,7 +176,7 @@ function again() {
     <template v-else-if="state === 'unreadable'">
       <div class="notice" role="alert">
         <strong>The card has to be erased</strong>
-        <p>The board cannot read this card{{ size && ` (${size})` }}. New cards with more than 32 GB often come with another file system. Erasing deletes everything on it and formats it with FAT32.</p>
+        <p>The board cannot read this card{{ size && ` (${size})` }}. Erasing deletes everything on it and formats it with FAT32.</p>
       </div>
       <div class="end">
         <button type="button" class="main" @click="run({ format: true })">Erase the card and fill it</button>

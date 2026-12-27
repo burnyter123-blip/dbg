@@ -5,13 +5,13 @@ import DeviceScreen from './DeviceScreen.vue'
 import Screenshot from './Screenshot.vue'
 
 const FEATURES = [
-  ['Screen', 'Watch the screen of the PC and click on it.'],
-  ['Terminal', 'Keep a shell open, or run single commands and see how they ended.'],
+  ['Screen', 'Watch the PC and click on it.'],
+  ['Terminal', 'Open a shell or run single commands.'],
   ['Files', 'View, edit, upload and download files.'],
-  ['Keyboard and mouse', 'The dongle is a USB keyboard and mouse, so this also works in the BIOS and at the login screen.'],
-  ['Actions', 'Run common repairs with a few questions, or write your own in YAML.'],
-  ['Assistant', 'Describe the problem and let Claude, ChatGPT or your own model look for the cause. You see every command it runs.'],
-  ['Rescue system', 'Start a PC whose system is broken from the dongle, and check its disks, memory and network.'],
+  ['Keyboard and mouse', 'Also in the BIOS and at the login screen.'],
+  ['Actions', 'Run common repairs, or write your own in YAML.'],
+  ['Assistant', 'Claude, ChatGPT or your own model looks for the cause. You see every command it runs.'],
+  ['Rescue system', 'Start a broken PC from the dongle and check its disks, memory and network.'],
 ]
 </script>
 
@@ -37,9 +37,9 @@ const FEATURES = [
     <section class="inner way" aria-labelledby="way">
       <h2 id="way">No network needed on the PC</h2>
       <ol>
-        <li><strong>The PC</strong><span>runs a small program from the drive of the dongle. Nothing is installed.</span></li>
-        <li><strong>The dongle</strong><span>sits in a USB port. It is a keyboard, a mouse, a drive and a serial port.</span></li>
-        <li><strong>Your phone</strong><span>or Linux computer connects to the dongle over Bluetooth.</span></li>
+        <li><strong>The PC</strong><span>runs a small program from the dongle. Nothing is installed.</span></li>
+        <li><strong>The dongle</strong><span>plugs into USB as a keyboard, mouse and drive.</span></li>
+        <li><strong>Your phone</strong><span>or computer connects to the dongle over Bluetooth.</span></li>
       </ol>
     </section>
 
@@ -60,10 +60,10 @@ const FEATURES = [
         <div>
           <h2 id="open">The person at the PC sees it</h2>
           <p>
-            The dongle shows when keys are pressed and when the mouse moves. On the PC, a window lists what is being done,
-            and closing it ends the session. Windows still asks the person at the PC before a program gets administrator rights.
+            The dongle shows when keys are pressed and when the mouse moves. A window on the PC lists what is being done,
+            and closing it ends the session.
           </p>
-          <p>It is made for support on computers that you own or are allowed to maintain.</p>
+          <p>Use it only on computers that you own or are allowed to maintain.</p>
           <a :href="withBase('/guide/security')">How the connection is protected</a>
         </div>
       </div>
@@ -71,7 +71,7 @@ const FEATURES = [
 
     <section class="inner hardware" aria-labelledby="hardware">
       <h2 id="hardware">Choose a board</h2>
-      <p>The firmware runs on boards with an ESP32-S3. You write it from this website, and choose your board while doing so.</p>
+      <p>The firmware runs on boards with an ESP32-S3. You write it from this website.</p>
       <ul>
         <li v-for="entry in boards" :key="entry.id">
           <a :href="withBase(`/hardware/#${entry.id}`)">

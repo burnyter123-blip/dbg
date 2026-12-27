@@ -34,7 +34,7 @@ Future<bool> _mayLeaveChat(BuildContext context) async =>
     await confirm(
       context,
       title: 'Stop the assistant?',
-      text: 'It is still working in the current chat, and stops if you leave.',
+      text: 'It is still working in the current chat.',
       action: 'Stop and leave',
     );
 
@@ -101,8 +101,7 @@ class _ChatListState extends State<ChatList> {
       return Missing(
         title: 'No chats yet',
         text: state.settings.keepsChats
-            ? 'Your chats with the assistant are kept here, so that you can go '
-                  'on with them later.'
+            ? 'Your chats are kept here.'
             : 'Chats are not kept. You can change that in the settings.',
       );
     }

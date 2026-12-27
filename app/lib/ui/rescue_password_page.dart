@@ -110,9 +110,7 @@ class _RescuePasswordPageState extends State<RescuePasswordPage> {
     final sure = await confirm(
       context,
       title: confirmText,
-      text: isLinux
-          ? 'The assistant does not see the new password. It writes to the disk of the PC.'
-          : 'The assistant does not do this. It writes to the disk of the PC.',
+      text: 'This writes to the disk of the PC.',
       action: isLinux ? 'Reset' : 'Clear',
     );
     if (!sure || !mounted) return;
@@ -388,8 +386,8 @@ class _UnlockDialogState extends State<_UnlockDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Type the key of the disk: a BitLocker recovery key or password, a '
-          'LUKS passphrase, or a FileVault password. Nothing is cracked.',
+          'A BitLocker recovery key or password, a LUKS passphrase or a '
+          'FileVault password.',
           style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
         ),
         Padding(
@@ -418,9 +416,8 @@ class _UnlockDialogState extends State<_UnlockDialog> {
           )
         else
           Text(
-            'The key is not stored, and the assistant does not see it. The '
-            'disk stays '
-            'open for all tools until the PC restarts.',
+            'The key is not stored. The assistant does not see it, but '
+            'can read the disk until the PC restarts.',
             style: context.text.bodySmall,
           ),
       ],

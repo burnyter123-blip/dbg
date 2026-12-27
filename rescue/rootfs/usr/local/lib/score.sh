@@ -37,7 +37,7 @@ show_score() {
     while IFS=$'\x1f' read -r name size found words module cost; do
         [ -z "$name" ] || emit segment "$name" "$size" "$found" "$words" "$module" "$cost"
     done <<<"$segments"
-    emit hint "100 less the points of each area. An area costs as much as its worst finding. What is unknown is not counted, neither as good nor as bad."
+    emit hint "100 less the points of each area. Unknown areas are not counted."
 }
 
 update_score() {

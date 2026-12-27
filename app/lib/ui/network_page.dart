@@ -63,12 +63,8 @@ class _NetworkPageState extends State<NetworkPage> {
         context,
         title: 'Give the PC a network?',
         text:
-            'The dongle becomes a network card for the PC and passes on the '
-            'Wi-Fi that you choose.\n\n'
-            'The agent goes on over this network, after a short break. '
-            'Keyboard, mouse and the drive stay.\n\n'
-            'Windows 11 and Linux know this card. Windows 10 has no driver '
-            'for it.',
+            'The agent reconnects after a short break. Windows 10 has no '
+            'driver for this network card.',
         action: 'Turn on',
       );
       if (!isSure || !mounted) return;
@@ -127,8 +123,8 @@ class _NetworkPageState extends State<NetworkPage> {
         context,
         title: wifi.ssid,
         subtitle: isCurrent && network.state == NetworkState.online
-            ? 'The dongle is in this Wi-Fi.'
-            : 'The dongle knows the password of this Wi-Fi.',
+            ? 'Connected'
+            : 'Saved on the dongle',
         builder: (sheet) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -197,8 +193,7 @@ class _NetworkPageState extends State<NetworkPage> {
             ? const [
                 Inset(
                   child: Note(
-                    'The firmware of this dongle cannot do this yet. Write '
-                    'the current firmware to it.',
+                    'The firmware of this dongle is too old for this.',
                     isProblem: false,
                   ),
                 ),
@@ -249,9 +244,8 @@ class _NetworkPageState extends State<NetworkPage> {
                 Inset(
                   top: 18,
                   child: Text(
-                    'The dongle keeps the passwords of up to four Wi-Fi '
-                    'networks, and gets them only over Bluetooth. After it '
-                    'was unplugged, the network is off again.',
+                    'The dongle stores the passwords of up to four networks. '
+                    'Unplugging it turns this off.',
                     textAlign: TextAlign.center,
                     style: context.text.bodySmall,
                   ),
@@ -273,7 +267,7 @@ class _Switch extends StatelessWidget {
     child: LineButton(
       icon: isOn ? Lucide.wifi : Lucide.wifiOff,
       title: 'Give the PC a network',
-      subtitle: 'The dongle joins a Wi-Fi and is a network card for the PC.',
+      subtitle: 'Through a Wi-Fi that the dongle joins',
       wraps: true,
       onTap: onChanged == null ? null : () => onChanged!(!isOn),
       end: Switch(value: isOn, onChanged: onChanged),
@@ -330,11 +324,7 @@ class _Connection extends StatelessWidget {
       NetworkState.off => const SizedBox.shrink(),
       NetworkState.idle => const Inset(
         top: 8,
-        child: Note(
-          'The PC has its network card, but no internet yet. Choose a Wi-Fi '
-          'for the dongle.',
-          isProblem: false,
-        ),
+        child: Note('Choose a Wi-Fi for the dongle.', isProblem: false),
       ),
       NetworkState.joining => Inset(
         top: 8,
@@ -577,16 +567,14 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _isOther
-              ? 'The name must match exactly, with capital letters. Leave '
-                    'the password empty if the Wi-Fi has none.'
-              : 'The password goes to the dongle over Bluetooth, and the '
-                    'dongle keeps it.',
-          style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
-        ),
-        const SizedBox(height: 16),
         if (_isOther) ...[
+          Text(
+            'Leave the password empty if the Wi-Fi has none.',
+            style: context.text.bodyLarge!.copyWith(
+              color: context.palette.mute,
+            ),
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: _name,
             autofocus: true,
@@ -737,14 +725,13 @@ class _AddressDialogState extends State<_AddressDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'The dongle and the PC form a small network of their own. Change '
-          'it when the PC expects certain addresses, or when the Wi-Fi uses '
-          'the same ones.',
+          'Change these if the PC expects certain addresses or the '
+          'Wi-Fi uses the same ones.',
           style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
         ),
         const SizedBox(height: 18),
         _field(
-          'Address of the dongle, which is the gateway of the PC',
+          'Address of the dongle (gateway)',
           _address,
           hint: '10.87.162.1',
           problem: _addressProblem,
@@ -775,8 +762,7 @@ class _AddressDialogState extends State<_AddressDialog> {
                         Text(
                           _handsOut
                               ? 'The dongle hands one out (DHCP).'
-                              : 'Off: set address, gateway and name server '
-                                    'at the PC by hand.',
+                              : 'Off: enter the addresses at the PC by hand.',
                           style: context.text.bodySmall,
                         ),
                       ],
@@ -793,11 +779,10 @@ class _AddressDialogState extends State<_AddressDialog> {
           ),
         ),
         _field(
-          'Name server (DNS) that the PC is told',
+          'Name server (DNS)',
           _dns,
           hint: 'The one of the Wi-Fi',
           problem: _dnsProblem,
-          help: 'Leave it empty to pass on the one of the Wi-Fi.',
         ),
       ],
     ),

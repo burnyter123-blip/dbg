@@ -38,9 +38,7 @@ Future<bool> confirmOfficialActions(
       await confirm(
         context,
         title: 'Add the actions of rdbg?',
-        text:
-            '${countOfActions(count)} from ${folder.url} become a source. '
-            'They change only when you check for changes.',
+        text: '${countOfActions(count)} from ${folder.url}',
         action: 'Add',
       );
 }
@@ -57,8 +55,7 @@ class OfficialActions extends StatelessWidget {
       icon: Lucide.packagePlus,
       title: 'Add the actions of rdbg',
       subtitle:
-          'From ${address.host}/${address.pathSegments.take(2).join('/')}, '
-          'where rdbg is made. Nothing is downloaded before you choose this.',
+          'From ${address.host}/${address.pathSegments.take(2).join('/')}',
       wraps: true,
       onTap: onAdd,
     );
@@ -94,9 +91,8 @@ class _SourcesPageState extends State<SourcesPage> {
       context,
       title: 'Add a source',
       note:
-          'The address of a repository or a folder on GitHub, GitLab or '
-          'Forgejo, or of a web folder with an index.yaml. Its actions are '
-          'downloaded now and change only when you check for changes.',
+          'A repository or folder on GitHub, GitLab or Forgejo, or a '
+          'web folder with an index.yaml.',
       action: 'Add',
       keyboard: TextInputType.url,
     );
@@ -141,8 +137,9 @@ class _SourcesPageState extends State<SourcesPage> {
       context,
       title: 'Remove the source?',
       text:
-          '"${source.name}" and its ${countOfActions(source.actions.length)} '
-          'are removed from this device. Copies that you made stay.',
+          '"${source.name}" and its '
+          '${countOfActions(source.actions.length)} are removed. Your '
+          'own copies stay.',
       action: 'Remove',
       isDestructive: true,
     );
@@ -195,9 +192,8 @@ class _SourcesPageState extends State<SourcesPage> {
           ? Missing(
               title: 'No sources yet',
               text:
-                  'A source is a repository or a web folder with actions, for '
-                  'example one that your team shares. Its actions appear in '
-                  'the list, and they change only when you check for changes.',
+                  'Add a repository or web folder with actions, such as one '
+                  'that your team shares.',
               actions: [?official],
             )
           : PageScroll(

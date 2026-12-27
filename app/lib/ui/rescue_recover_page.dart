@@ -62,7 +62,6 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
   final _wantedKinds = {'pictures', 'documents', 'videos'};
 
   String _device = '';
-  String _name = '';
   String _folder = '';
   final _ticked = <String>{};
 
@@ -101,7 +100,6 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
     final mode = job.records.newest('mode');
     if (mode == null) return;
     _device = mode[1];
-    _name = mode[2];
   }
 
   void _showList(RescueJob job) {
@@ -178,7 +176,6 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
   Future<void> _chooseSource(RescueRecord source) async {
     setState(() {
       _device = source[0];
-      _name = source[1];
       if (_way == _Way.content) _goTo(_Step.kinds);
     });
     if (_way != _Way.content) await _start([_way.name, _device]);
@@ -189,7 +186,6 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
       if (after != null) _takeSource(after);
       if (volume != null) {
         _device = volume[0];
-        _name = volume[1];
       }
       _volume = null;
       _way = _Way.content;
@@ -204,11 +200,9 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
       context,
       title: 'Save to $name?',
       text: searches
-          ? 'What is found goes into a new folder there, “Recovered files”. '
-                'The search can take hours. It can be stopped, and what was '
-                'found by then stays.'
-          : 'The files go into a new folder there, “Recovered files”. What is '
-                'already on it stays as it is.',
+          ? 'The files go into a new folder, “Recovered files”. The '
+                'search can take hours.'
+          : 'The files go into a new folder, “Recovered files”.',
       action: searches ? 'Search' : 'Save',
     );
     if (!sure || !mounted) return;
@@ -357,8 +351,8 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
         onTap: () => setState(() => _showSources(way)),
       ),
     const _Hint(
-      'Do not use the disk until its files are saved. What is written to it '
-      'now can overwrite them.',
+      'Do not use the disk until its files are saved, or they can '
+      'be overwritten.',
     ),
   ];
 
@@ -375,11 +369,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
         'Which disk?',
         'The disk is only read. A search takes minutes to an hour.',
       ),
-      _Way.content => (
-        'Where to search?',
-        'On a volume, only its free space is searched where possible. A whole '
-            'disk can take many hours.',
-      ),
+      _Way.content => ('Where to search?', 'A whole disk can take many hours.'),
     };
     return [
       PageIntro(title: title, text: text),
@@ -420,10 +410,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
     return [
       PageIntro(
         title: isTop ? 'Deleted files' : _folder.split('/').last,
-        text: isTop
-            ? 'From $_name, in the folders they were in. Tick what should be '
-                  'saved, or save all.'
-            : null,
+        text: isTop ? 'Tick what should be saved, or save all.' : null,
       ),
       Padding(
         padding: const EdgeInsets.only(top: 16),
@@ -520,9 +507,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
   List<Widget> _kindsToFind() => [
     const PageIntro(
       title: 'What are you looking for?',
-      text:
-          'Files are found by their content, so their old names are not known. '
-          'Fewer kinds are faster to look through later.',
+      text: 'The files are found without their old names.',
     ),
     const SizedBox(height: 12),
     for (final (kind, name, hint) in [
@@ -550,9 +535,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
     return [
       const PageIntro(
         title: 'Where to save them?',
-        text:
-            'Plug a USB disk into the PC. The disks of the PC, the searched '
-            'disk and the dongle are not offered.',
+        text: 'Plug a USB disk into the PC.',
       ),
       if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 12),
@@ -671,7 +654,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
   }
 
   List<Widget> _whileRunning(String title, String text) => [
-    const _Hint('It goes on without this app, and the PC shows it too.'),
+    const _Hint('It goes on without this app.'),
     _Quiet('Stop', () => _stop(title, text)),
   ];
 
@@ -737,11 +720,9 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
         PageIntro(
           title: 'Nothing to recover here',
           text: gone == 0
-              ? 'This volume knows of none. A search by content may still '
-                    'find some.'
-              : 'It remembers ${_filesInWords(gone)}, but the content is '
-                    'overwritten or erased. A search by content may still '
-                    'find others.',
+              ? 'A search by content may still find some.'
+              : '${_filesInWords(gone)} were found, but overwritten or '
+                    'erased. A search by content may still find others.',
         ),
         byContent,
         _Quiet('Done', _finish),
@@ -959,8 +940,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
             ? '$disk does not list them any more.'
             : isDeep
             ? 'Search the disk by content to find single files.'
-            : 'A thorough search looks at every place of the disk. It can '
-                  'take hours.',
+            : 'A thorough search can take hours.',
       ),
       const SizedBox(height: 12),
       for (final volume in volumes)
@@ -1004,8 +984,7 @@ class _RescueRecoverPageState extends State<RescueRecoverPage> {
         ? ('Undone', 'The partition table is as it was.')
         : (
             '“${ready[0]}” is back',
-            'The PC lists it again. If something is wrong with it, undo it '
-                'before you restart.',
+            'If something is wrong with it, undo it before you restart.',
           );
     return [
       PageIntro(title: title, text: text),

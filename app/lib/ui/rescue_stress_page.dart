@@ -87,8 +87,8 @@ class _RescueStressPageState extends State<RescueStressPage> {
       context,
       title: 'Test for $length?',
       text:
-          'The PC gets hot and loud. If it switches off or restarts during '
-          'the test, that is the fault: heat or a weak power supply.',
+          'The PC gets hot and loud. If it switches off, the fault is '
+          'heat or a weak power supply.',
       action: 'Start',
     );
     if (!sure || !mounted) return;
@@ -114,8 +114,8 @@ class _RescueStressPageState extends State<RescueStressPage> {
         if (module == null) {
           return const Missing(
             text:
-                'The rescue system on the SD card has no stress test. Update '
-                'the card with the web flasher: choose “Only the SD card”.',
+                'The rescue system is too old for this. Update it with the '
+                'web flasher: choose “Fill only the SD card”.',
           );
         }
         if (job != null) {
@@ -193,11 +193,9 @@ class _Cut extends StatelessWidget {
               ? 'The PC restarted during the test'
               : 'The PC does not answer any more',
           text: isBack
-              ? 'It went off after $time${heat == null ? '' : ', at $heat °C'}. '
-                    'That is the fault you were looking for.'
+              ? 'It went off after $time${heat == null ? '' : ', at $heat °C'}.'
               : 'The last sign was after $time'
-                    '${heat == null ? '' : ', at $heat °C'}. If the PC went '
-                    'off or restarted, that is the fault you were looking for.',
+                    '${heat == null ? '' : ', at $heat °C'}. It may have switched off.',
         ),
         if (last != null && last.highest > 0) _Heat(records, isRunning: false),
         Inset(
@@ -205,11 +203,10 @@ class _Cut extends StatelessWidget {
           child: Text(
             last != null && last.limit > 0 && last.highest >= last.limit - 5
                 ? 'It was close to its limit of ${last.limit} °C, so heat is '
-                      'the likely cause. Clean the fan and the vents, and '
-                      'renew the thermal paste.'
-                : 'Heat was not the cause as far as the sensor tells. Try '
-                      'another power supply first, then test the memory '
-                      'modules one at a time.',
+                      'the likely cause. Clean the fan and vents, and renew the '
+                      'thermal paste.'
+                : 'Heat was probably not the cause. Try another power supply '
+                      'first, then test the memory modules one at a time.',
             style: context.text.bodyLarge,
           ),
         ),
@@ -339,14 +336,6 @@ class _Test extends StatelessWidget {
         for (final note in records.of('note'))
           Inset(top: 14, child: Text(note[0], style: context.text.bodySmall)),
         if (job.isRunning) ...[
-          Inset(
-            top: 20,
-            child: Text(
-              'If the PC switches off or restarts now, that is the fault: heat '
-              'or a weak power supply. This page remembers the last values.',
-              style: context.text.bodySmall,
-            ),
-          ),
           Inset(
             top: 20,
             child: OutlinedButton(

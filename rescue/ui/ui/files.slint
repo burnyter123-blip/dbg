@@ -53,7 +53,7 @@ component Volumes inherits VerticalLayout {
         padding-top: 8px;
         Fact {
             name: name;
-            value: "locked, so its files cannot be read here";
+            value: "locked";
             value-color: Theme.faint;
         }
     }
@@ -63,7 +63,7 @@ component Browse inherits VerticalLayout {
     VerticalLayout {
         padding-bottom: 10px;
         Paragraph {
-            text: "Enter opens a folder, Space ticks it, Tab goes to the button at the top.";
+            text: "Enter opens, Space ticks, Tab goes to the button.";
             face: Faces.small;
             color: Theme.faint;
         }
@@ -75,7 +75,7 @@ component Browse inherits VerticalLayout {
 component Targets inherits VerticalLayout {
     Heading {
         text: "Where to?";
-        below: "Plug in a USB disk. It appears here by itself. Disks of this PC and the dongle are never offered.";
+        below: "Plug in a USB disk or open a network share.";
     }
 
     Lines {

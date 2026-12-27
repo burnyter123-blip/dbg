@@ -270,7 +270,7 @@ impl Clone {
 
     fn ask_to_stop(&mut self, shared: &mut Shared) {
         self.asks_to_stop = true;
-        let details = "What is on the target then is not complete and cannot be used.";
+        let details = "The target cannot be used then.";
         shared.ask("Stop cloning?", details, Some(("Stop", act(Action::Stop))));
     }
 
@@ -293,7 +293,7 @@ impl Clone {
         lines.push(line(
             choices,
             "Image file",
-            "a raw image on a disk or a network share",
+            "on a disk or a network share",
             Tone::Mute,
             act(Action::ShowPlaces { for_target: false }),
         ));
@@ -309,7 +309,7 @@ impl Clone {
             lines.push(line(
                 choices,
                 "Image file",
-                "a new file on a USB disk or a network share",
+                "on a USB disk or a network share",
                 Tone::Mute,
                 act(Action::ShowPlaces { for_target: true }),
             ));
@@ -376,7 +376,7 @@ impl Clone {
             return;
         }
         if !can_start {
-            let reason = "The disks could not be looked at. Nothing was changed.";
+            let reason = "The disks could not be read.";
             layout.set_heading("This does not work".into());
             layout.set_below(error.map_or(reason, |error| error.field(1)).into());
             return;
@@ -392,8 +392,8 @@ impl Clone {
             options.push(self.option(choices, KEEP_SIZE, whole_target, grow.field(1), grow.field(2)));
         }
         let (check, everything) = (self.options[CHECK], self.options[EVERYTHING]);
-        options.push(self.option(choices, CHECK, check, "Compare afterwards", "reads both once more"));
-        let longer = "also the unused ones; takes longer";
+        options.push(self.option(choices, CHECK, check, "Compare afterwards", "reads both disks again"));
+        let longer = "takes longer";
         options.push(self.option(choices, EVERYTHING, everything, "Copy every sector", longer));
         update(&self.lists.options, options);
         let mut told = notes(output, "warning", Tone::Warn);
@@ -417,7 +417,7 @@ impl Clone {
                 let below = if is_final {
                     "This part cannot be stopped."
                 } else {
-                    "The source is only read."
+                    ""
                 };
                 layout.set_below(below.into());
             }
@@ -436,7 +436,7 @@ impl Clone {
         };
         let reason = output
             .find("error")
-            .map_or("It ended in the middle. Start it again.", |error| error.field(1));
+            .map_or("It ended early. Start it again.", |error| error.field(1));
         layout.set_heading(heading.into());
         layout.set_below(reason.into());
     }

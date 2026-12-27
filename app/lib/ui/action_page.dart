@@ -292,9 +292,8 @@ class _PreparationState extends State<_Preparation> {
             Inset(
               top: 18,
               child: Note(
-                'A step sends its question, with what the action has read on '
-                'the PC, to ${state.settings.provider.title}. The assistant '
-                'only answers with text and cannot run anything.',
+                'A step sends its question and what was read on the PC to '
+                '${state.settings.provider.title}.',
                 isProblem: false,
               ),
             ),
@@ -302,9 +301,8 @@ class _PreparationState extends State<_Preparation> {
             Inset(
               top: 18,
               child: Note(
-                'The dongle types this on the PC with the keyboard layout '
-                '${state.keyboardName}. Unlock the PC, and do not touch its keyboard '
-                'meanwhile.',
+                'Unlock the PC and do not touch its keyboard meanwhile. Typed '
+                'with the layout ${state.keyboardName}.',
                 isProblem: false,
               ),
             ),

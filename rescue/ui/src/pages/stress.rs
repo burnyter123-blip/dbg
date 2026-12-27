@@ -151,7 +151,7 @@ impl Stress {
     }
 
     fn ask_to_run(&mut self, shared: &mut Shared, length: usize) {
-        let details = "The PC gets hot and loud. If it switches off or restarts during the test, that is the fault: heat or a weak power supply.";
+        let details = "The PC gets hot and loud.";
         let question = format!("Test for {}?", LENGTHS[length].1);
         shared.ask(&question, details, Some(("Start", act(Action::Run(length)))));
     }
@@ -205,7 +205,7 @@ impl Stress {
             layout.set_heading(heading);
             layout.set_below(if is_good { result.field(3) } else { "" }.into());
         } else {
-            let reason = output.find("error").map_or("It ended in the middle. Start it again.", |error| error.field(1));
+            let reason = output.find("error").map_or("It ended early. Start it again.", |error| error.field(1));
             layout.set_heading("The test did not work".into());
             layout.set_below(reason.into());
         }
@@ -253,7 +253,7 @@ impl Stress {
         let mut told = notes(output, "note", Tone::Faint);
         if run.running {
             told.push(CloneNote {
-                text: "If the PC switches off or restarts now, that is the fault: heat or a weak power supply.".into(),
+                text: "If the PC switches off or restarts now, the cause is heat or a weak power supply.".into(),
                 tone: Tone::Faint,
             });
         }
@@ -327,7 +327,7 @@ impl ModulePage for Stress {
             }
             (Action::AskToStop, _) => {
                 self.asks_to_stop = true;
-                let details = "It tells what it found until now.";
+                let details = "You see what it found so far.";
                 shared.ask("Stop the test?", details, Some(("Stop", act(Action::Stop))));
             }
             (Action::Stop, Some(module)) => {

@@ -222,8 +222,8 @@ class _RescueClonePageState extends State<RescueClonePage> {
         if (module == null) {
           return const Missing(
             text:
-                'The rescue system on the SD card does not clone disks. Update '
-                'the card with the web flasher: choose “Only the SD card”.',
+                'The rescue system is too old for this. Update it with the '
+                'web flasher: choose “Fill only the SD card”.',
           );
         }
         if (job != null) {
@@ -309,9 +309,7 @@ class _RescueClonePageState extends State<RescueClonePage> {
     return [
       const PageIntro(
         title: 'Where to?',
-        text:
-            'All that is on the target is overwritten. The dongle and disks in '
-            'use are not offered.',
+        text: 'Everything on the target is overwritten.',
       ),
       if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 12),
@@ -587,7 +585,7 @@ class _Clone extends StatelessWidget {
           Inset(
             top: 20,
             child: Text(
-              'It goes on without this app, and the PC shows it too.',
+              'It goes on without this app.',
               style: context.text.bodySmall,
             ),
           ),
