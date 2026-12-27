@@ -1,0 +1,157 @@
+#!/bin/bash
+. "${RESCUE_LIB:-/usr/local/lib}/rescue.sh"
+. "${RESCUE_LIB:-/usr/local/lib}/score.sh"
+
+RESCUE_FIELDS=1
+
+points=150
+too_hot=5
+longest_too_hot=5
+lowest_charge=10
+
+usage() {
+    cat <<'END'
+rescue-stress about         what would be tested
+rescue-stress run MINUTES   loads all cores and the memory, and watches the heat
+END
+}
+
+processor_heat() { heats | awk -F'\t' '$1 == "Processor" && $2 > most {most = $2; limit = $3} END {if (most) print most "\t" limit}'; }
+
+processor_name() { awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); gsub(/ +/, " ", $2); print $2; exit}' /proc/cpuinfo; }
+
+megabytes_to_test() { awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo; }
+
+charge_left() {
+    local battery
+    for battery in "$sys"/class/power_supply/BAT*; do
+        [ "$(cat "$battery/status" 2>/dev/null)" = Discharging ] && cat "$battery/capacity" 2>/dev/null && return
+    done
+}
+
+clock() { cat "$sys"/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null | awk '{sum += $1} END {if (NR) printf "%.0f", sum / NR / 1000}'; }
+
+fan() { cat "$sys"/class/hwmon/hwmon*/fan*_input 2>/dev/null | sort -n | tail -1; }
+
+hardware_faults() { dmesg 2>/dev/null | grep -cE 'Machine [Cc]heck|mce: .*[Ee]rror|EDAC .*(CE|UE)'; }
+
+about() {
+    local heat limit megabytes charge
+    megabytes=$(megabytes_to_test)
+    tell processor "$(processor_name)" "$(nproc)"
+    tell memory "$(awk -v megabytes="$megabytes" 'BEGIN {printf "%.1f GB", megabytes / 1024}')"
+    IFS=$'\t' read -r heat limit < <(processor_heat)
+    if [ -n "$heat" ]; then
+        tell heat "$heat" "$limit"
+    else
+        tell note "This PC has no heat sensor that can be read here. The test can still find faults."
+    fi
+    charge=$(charge_left)
+    [ -z "$charge" ] || tell warning "The PC runs on its battery, $charge% left. Plug in the charger first."
+}
+
+finding() {
+    tell finding "$@"
+    case $1:$worst in fail:good | fail:care | care:good) worst=$1 title=$2 advice=$3 ;; esac
+}
+
+judge_test() {
+    local worst=good title advice cores
+    if [ -s "$work/wrong" ]; then
+        cores=$(cut -f1 "$work/wrong" | sort -nu | paste -sd, | sed 's/,/, /g')
+        finding fail "The processor calculates wrong" "Core $cores gave other results than the rest. Turn off overclocking in the BIOS and test again. If it stays, the processor, the mainboard or the power supply is faulty."
+    fi
+    [ "$broken" = 0 ] || finding fail "The memory is faulty" "It did not keep what was written. Take out all modules but one, and test them one at a time."
+    [ "$(hardware_faults)" -le "$faults_before" ] || finding fail "The hardware reported faults" "Look at Messages for what the PC said about them."
+    if [ "$hottest" -gt 0 ] && [ "$hottest" -ge "$limit" ]; then
+        finding care "The processor got too hot, $hottest °C" "Its limit is $limit °C. It slows itself down there, and the PC may switch off. Clean the fan and the vents. If that does not help, renew the thermal paste."
+    fi
+    if [ $worst = good ]; then
+        title="No faults in $(duration "$tested")"
+        advice="All cores calculated right and the memory kept its content."
+        [ "$tested" -ge 3300 ] || advice+=" A fault that comes rarely can need an hour to show."
+    fi
+    tell result "$worst" "$title" "$advice"
+    [ $worst != good ] || [ "$tested" -ge 60 ] || return
+    case $worst in
+        good) judge stress 0 good "$title" ;;
+        care) judge stress 15 care "$title" "Clean the fan and the vents." ;;
+        fail) judge stress 60 fail "$title" "$advice" ;;
+    esac
+    summary "$worst" "$title"
+}
+
+duration() {
+    local minutes=$((($1 + 30) / 60))
+    if [ "$minutes" -lt 1 ]; then echo "$1 seconds"; elif [ "$minutes" = 1 ]; then echo "1 minute"; else echo "$minutes minutes"; fi
+}
+
+take_tick() {
+    local heat now_limit speed charge
+    tested=$1
+    [ "$2" -gt "$fastest" ] && fastest=$2
+    speed=$((fastest > 0 ? $2 * 100 / fastest : 100))
+    IFS=$'\t' read -r heat now_limit < <(processor_heat)
+    if [ -n "$heat" ]; then
+        limit=$now_limit
+        [ "$heat" -gt "$hottest" ] && hottest=$heat
+        if [ "$heat" -ge $((limit + too_hot)) ]; then above=$((above + 1)); else above=0; fi
+    fi
+    tell now "$tested" "$heat" "$limit" "$speed" "$(clock)" "$(fan)" "$hottest"
+    if [ "$tested" -ge "$next_point" ]; then
+        tell point "$tested" "$heat" "$speed"
+        next_point=$((next_point + every))
+    fi
+    charge=$(charge_left)
+    if [ "$above" -ge $longest_too_hot ]; then
+        ended="It ended early, because the processor got hotter than its limit."
+    elif [ -n "$charge" ] && [ "$charge" -le $lowest_charge ]; then
+        ended="It ended early, because the battery is nearly empty."
+    fi
+}
+
+run() {
+    local length=$(($1 * 60)) megabytes loader word first second
+    work=$run/stress stopping='' ended='' tested=0 broken=0 fastest=0 hottest=0 limit=0 above=0 next_point=0
+    every=$((length / points > 2 ? length / points : 2))
+    rm -rf "$work"
+    mkdir -p "$work"
+    : >"$work/wrong"
+    trap 'stopping=1' TERM INT
+    trap '' PIPE
+    faults_before=$(hardware_faults)
+    megabytes=$(megabytes_to_test)
+    tell mode "$length" "$(processor_name)" "$(nproc)" "$(awk -v megabytes="$megabytes" 'BEGIN {printf "%.1f GB", megabytes / 1024}')"
+    exec 7< <(exec rescue-load "$length" "$megabytes" 2>/dev/null)
+    loader=$!
+    while [ -z "$stopping$ended" ]; do
+        IFS=$'\t' read -r -t 10 -u 7 word first second || break
+        case $word in
+            wrong)
+                grep -v "^$first	" "$work/wrong" >"$work/others"
+                printf '%s\t%s\n' "$first" "$second" >>"$work/others"
+                mv "$work/others" "$work/wrong"
+                tell faults "$(awk -F'\t' '{sum += $2} END {print sum}' "$work/wrong")" "$broken"
+                ;;
+            broken)
+                broken=$first
+                tell faults "$(awk -F'\t' '{sum += $2} END {print sum + 0}' "$work/wrong")" "$broken"
+                ;;
+            tick) take_tick "$first" "$second" ;;
+        esac
+    done
+    kill "$loader" 2>/dev/null
+    [ "$tested" -gt 0 ] || refuse "The test could not run. The memory of the rescue system may be full; restart it."
+    [ -z "$ended" ] || tell note "$ended"
+    [ -z "$stopping" ] || tell stopped
+    judge_test
+    rm -rf "$work"
+    update_score
+}
+
+mkdir -p "$run/score"
+case ${1-} in
+    about) about ;;
+    run) if [[ ${2-} =~ ^[1-9][0-9]{0,3}$ ]]; then run "$2"; else usage; exit 1; fi ;;
+    *) usage ;;
+esac

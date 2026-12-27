@@ -70,6 +70,23 @@ judge() {
     printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "${5-}" >"$run/score/$1.new" && mv "$run/score/$1.new" "$run/score/$1"
 }
 
+heats() {
+    local sensor name heat limit usual
+    for sensor in "$sys"/class/hwmon/hwmon*; do
+        heat=$(cat "$sensor/temp1_input" 2>/dev/null) || continue
+        case $(cat "$sensor/name") in
+            coretemp | k10temp | zenpower) name=Processor file=temp1_crit usual=95 ;;
+            nvme) name=$(cat "$sensor/device/model" 2>/dev/null) file=temp1_max usual=70 ;;
+            drivetemp) name=$(cat "$sensor/device/model" 2>/dev/null) file=temp1_max usual=60 ;;
+            *) continue ;;
+        esac
+        limit=$(($(cat "$sensor/$file" 2>/dev/null || echo 0) / 1000))
+        [ $limit -ge 45 ] && [ $limit -le 110 ] || limit=$usual
+        name=$(sed 's/ *$//' <<<"${name:-Disk}")
+        printf '%s\t%s\t%s\n' "$name" $((heat / 1000)) "$limit"
+    done
+}
+
 is_dongle() {
     udevadm info --query=property "$1" | grep -qx ID_VENDOR_ID=303a || lsblk -nro LABEL "$1" | grep -qx RDBG-RESCUE
 }

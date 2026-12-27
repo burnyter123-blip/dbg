@@ -13,8 +13,10 @@ import { Clone, ClonePage } from "clone.slint";
 import { Recover, RecoverPage } from "recover.slint";
 import { Repair, RepairPage } from "repair.slint";
 import { Password, PasswordPage } from "password.slint";
+import { Stress, StressPage } from "stress.slint";
+import { Erase, ErasePage } from "erase.slint";
 
-export { Theme, Choices, Loading, Shell, Arcs, Score, Start, Displays, Check, Activity, Listing, ShareForm, Files, Clone, Recover, Repair, Password, Line, Step, Tick, FilesStep }
+export { Theme, Choices, Loading, Shell, Arcs, Score, Start, Displays, Check, Activity, Listing, ShareForm, Files, Clone, Recover, Repair, Password, Stress, Erase, Line, Step, Tick, FilesStep }
 
 export component SplashWindow inherits Window {
     in property <bool> with-bar <=> view.with-bar;
@@ -23,7 +25,7 @@ export component SplashWindow inherits Window {
     view := LoadingView { }
 }
 
-export enum PageKind { start, check, activity, files, clone, recover, repair, password, not-now }
+export enum PageKind { start, check, activity, files, clone, recover, repair, password, stress, erase, not-now }
 
 export component InterfaceWindow inherits Window {
     in property <PageKind> page;
@@ -60,6 +62,8 @@ export component InterfaceWindow inherits Window {
             if page == PageKind.recover: RecoverPage { }
             if page == PageKind.repair: RepairPage { }
             if page == PageKind.password: PasswordPage { }
+            if page == PageKind.stress: StressPage { }
+            if page == PageKind.erase: ErasePage { }
             if page == PageKind.not-now: VerticalLayout {
                 padding-top: 28px;
                 Heading {

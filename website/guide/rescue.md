@@ -63,6 +63,10 @@ From 90 the number is green, up to 50 it is red. What was not checked is grey an
 
 **Clone disk** copies a whole disk: to another disk, to an image on a USB disk or a network share, or from an image back to a disk. See [Clone a disk](#clone-a-disk).
 
+**Stress test** loads the processor and the memory and watches the heat, for a PC that crashes at random. See [Stress test](#stress-test).
+
+**Erase disk** erases all of a disk before a PC is sold or thrown away. See [Erase a disk](#erase-a-disk).
+
 **Windows crashes** shows the last crashes, sudden shutdowns and hardware errors of Windows, and what they usually mean.
 
 **Repair Linux** installs the boot loader of a Linux again if the PC does not start it any more. It works with Debian, Ubuntu, Fedora, Arch, openSUSE and systems made from them, if they use GRUB. It first shows what it will do and asks you. If the disk is failing, copy the files first. With UEFI, Fedora may need a network cable.
@@ -90,6 +94,47 @@ What to expect:
 - **If a disk is failing**, clone it first and search the clone. Long searches can finish off a failing disk.
 - **Encrypted volumes** must be opened with their key first, see [Unlock an encrypted disk](#unlock-an-encrypted-disk).
 
+## Stress test
+
+Use this for a PC that crashes, freezes or switches off at random. All cores calculate at full load, and about 60% of the free memory is written and read back the whole time. The processor and the memory get as hot as they can. Nothing is written to the disks of the PC.
+
+Choose how long: 5 minutes for a quick look, 15 minutes to find most faults, or 1 hour for a PC that crashes rarely. Plug in the charger of a laptop first.
+
+While it runs, you see the heat of the processor with its limit, its speed, and the faults found until then. At the end it tells what it found:
+
+- **The processor calculates wrong:** one core gave another result than the rest. Overclocking, the processor, the mainboard or the power supply can be the cause.
+- **The memory is faulty:** it did not keep what was written. Test the modules one at a time.
+- **The processor got too hot:** clean the fan and the vents, and renew the thermal paste.
+- **The PC switches off or restarts:** this is a result, too. The cause is heat or a weak power supply. The app remembers the last values and tells you how long the test ran and how hot the PC was.
+
+A processor protects itself: at its limit it becomes slower. The test ends early if it gets clearly hotter than that, or if the battery is nearly empty. The graphics card is not tested. A test without a fault makes a hardware problem less likely, but does not rule it out.
+
+## Erase a disk
+
+Use this before a PC is sold, given away or thrown away. **It cannot be undone.** Copy what you still need first.
+
+1. Choose “Erase disk”, then the disk. The dongle and disks in use are not offered.
+2. Read the plan. It shows what is on the disk now, and how it will be erased.
+3. Type the last 4 characters of the serial number of the disk. They are on its label, too. The button stays off until they are right.
+4. Confirm once more.
+
+The way depends on the disk:
+
+- **SSDs in the PC** get the command to erase themselves, if they have one. This is usually done in minutes, and also reaches the spare parts of the SSD that no PC can see. It cannot be stopped.
+- **Hard disks, USB disks and all others** are overwritten with zeros once. This takes hours for a large disk. You can stop it, but then the disk is only partly erased.
+
+Afterwards, places that had content before are read again, to see that it is gone.
+
+What you should know:
+
+- Overwriting an SSD or a USB stick does not reach its spare parts. A laboratory could still find remains there. The plan tells you if this is the case.
+- Places that a failing disk cannot write any more keep their content. They are counted. Destroy the disk if it matters.
+- The BIOS of some PCs blocks the erase command of SATA SSDs. The SSD is then overwritten.
+- Erase each disk of the PC on its own.
+- This is no certified erasure, and there is no certificate.
+
+We have tested this in virtual machines. The erase commands of real SSDs have not been tested yet.
+
 ## Clone a disk
 
 Use this to move a PC to another disk, or to keep a copy of it before a repair. The source is only read.
@@ -113,7 +158,7 @@ What you should know:
 - If you stop the clone or a disk is unplugged, the target is not complete. It then has no partition table, and an image has a name that ends in `.incomplete`.
 - The clone has the same ids as the original. Do not start a PC with both connected.
 - Locked volumes are copied as they are and stay locked. In another PC, BitLocker can ask for its recovery key.
-- The clone goes on without the app. Copies, clones and repairs run one at a time, and the PC cannot be restarted from the menu meanwhile.
+- The clone goes on without the app. The tools that write, and the stress test, run one at a time, and the PC cannot be restarted from the menu meanwhile.
 
 We have tested this in virtual machines, with a disk laid out like that of Windows and with Debian and Fedora, which start from the clone with UEFI and with BIOS. We have not tested the start of a cloned Windows.
 
@@ -146,7 +191,7 @@ The share stays open until the PC restarts. You can open it on the PC or in the 
 
 ## In the app
 
-The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Rescue files, Recover files, Clone disk, Repair Linux and Reset password are under “Rescue”: on Linux in the list on the left, on Android on the first page.
+The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Stress test, Rescue files, Recover files, Clone disk, Repair Linux, Reset password and Erase disk are under “Rescue”: on Linux in the list on the left, on Android on the first page.
 
 You can start something in the app and watch it on the PC, or the other way round. A copy or a clone goes on when the app loses the connection, and the app shows it again when it is back.
 

@@ -1,0 +1,275 @@
+#!/bin/bash
+. /usr/local/lib/rescue.sh
+. /usr/local/lib/rescue-targets.sh
+. /usr/local/lib/disks.sh
+. /usr/local/lib/whole-disks.sh
+
+RESCUE_FIELDS=1
+
+work=/run/rescue-erase
+key=rescue
+
+usage() {
+    cat <<'END'
+rescue-erase disks                     the disks that can be erased
+rescue-erase plan DISK                 what would be done; changes nothing
+rescue-erase run DISK AGREED TYPED     erases it for good, if AGREED is the word of the
+                                       plan and TYPED is what the plan asks to type
+END
+}
+
+show_disks() {
+    local why
+    for disk in $(disks); do
+        why=$(not_a_target "$disk")
+        if [ -n "$why" ]; then tell note "$why"; else tell_disk "$disk"; fi
+    done
+}
+
+is_ssd() { [ "$(value_of "$disk" ROTA)" = 0 ]; }
+
+controller() { echo "${disk%n[0-9]*}"; }
+nvme_number() { grep -oP "\"$1\"\\s*:\\s*\\K[0-9]+" "$work/controller" | head -1; }
+nvme_way() {
+    local other
+    for other in /sys/class/nvme/"$(basename "$(controller)")"/nvme*n*; do
+        [ "$(basename "$other")" = "${disk##*/}" ] || [ ! -e "$other" ] || return
+    done
+    nvme id-ctrl "$(controller)" -o json >"$work/controller" 2>/dev/null || return
+    if (($(nvme_number sanicap || echo 0) & 2)); then
+        echo sanitize-block
+    elif (($(nvme_number sanicap || echo 0) & 1)); then
+        echo sanitize-crypto
+    elif (($(nvme_number oacs || echo 0) & 2)); then
+        echo format
+    fi
+}
+
+ata_way() {
+    hdparm -I "$disk" >"$work/identity" 2>/dev/null
+    sed -n '/^Security:/,/^[^\t ]/p' "$work/identity" >"$work/security"
+    grep -qP '^\s*supported$' "$work/security" && grep -qP '^\s*not\s+enabled' "$work/security" &&
+        grep -qP '^\s*not\s+locked' "$work/security" || return
+    if grep -qP '^\s*not\s+frozen' "$work/security"; then echo ata; else echo frozen; fi
+}
+ata_minutes() { grep -oP '[0-9]+(?=min for SECURITY ERASE)' "$work/security" | head -1; }
+
+choose_way() {
+    way=overwrite why=''
+    is_ssd || return
+    case $(value_of "$disk" TRAN) in
+        nvme) way=$(nvme_way) ;;
+        sata | ata) way=$(ata_way) ;;
+        *) way='' ;;
+    esac
+    [ "$way" = frozen ] && why="The BIOS of this PC blocks the erase command of the SSD."
+    case $way in '' | frozen) way=overwrite ;; esac
+}
+
+typed_word() {
+    word=$(value_of "$disk" SERIAL | tr -cd 'A-Za-z0-9' | tail -c 4 | tr '[:lower:]' '[:upper:]')
+    [ ${#word} = 4 ] && [ "$word" != 0000 ] || word=''
+}
+
+agreed_word() { { lsblk -bdnPo MODEL,SERIAL,WWN,SIZE,PTUUID "$disk"; lsblk -nro UUID "$disk"; } | sha256sum | cut -c1-16; }
+
+inspect() {
+    disk=$1
+    disks | grep -qxF "$disk" || refuse "This disk cannot be erased. It is gone, or it is the dongle."
+    local reason
+    reason=$(not_a_target "$disk")
+    [ -z "$reason" ] || refuse "$reason"
+    size=$(blockdev --getsize64 "$disk")
+    [ "${size:-0}" -gt 0 ] || refuse "This disk does not answer."
+    mkdir -p "$work"
+    choose_way
+    typed_word
+}
+
+names_on_it() {
+    awk -F'\t' '$1 == "piece" && $7 != "" {print $7}' "$work/pieces" | head -4 | paste -sd, | sed 's/,/, /g'
+}
+
+expected_time() {
+    local hours=$((size / 120000000 / 3600 + 1))
+    if [ $hours = 1 ]; then echo "less than an hour"; else echo "up to $hours hours"; fi
+}
+
+hidden_part() {
+    local shown all
+    case $(value_of "$disk" TRAN) in sata | ata) ;; *) return ;; esac
+    IFS=/ read -r shown all < <(hdparm -N "$disk" 2>/dev/null | grep -oP '= \K[0-9]+/[0-9]+')
+    [ -z "$all" ] || [ "$shown" -ge "$all" ] || echo $(((all - shown) * 512))
+}
+
+tell_ways() {
+    case $way in
+        sanitize-* | format | ata)
+            tell do "Tells the SSD to erase itself. This also reaches the spare parts that no PC can see."
+            tell do "Looks whether anything is left."
+            [ "$way" != ata ] || tell warning "Do not switch off the PC meanwhile. An SSD that is interrupted can stay locked; its password is then “$key”."
+            tell note "$([ "$way" = ata ] && echo "The SSD says that it takes about $(ata_minutes || echo 5) minutes." || echo "This usually takes a few minutes at most.") It cannot be stopped."
+            ;;
+        overwrite)
+            tell do "Writes zeros over all of the disk, $(bytes_words "$size")."
+            if is_ssd; then
+                tell do "Tells the SSD that all of it is unused."
+                tell warning "${why:-This SSD offers no erase command here.} Overwriting does not reach its spare parts, where a laboratory could still find remains. For secrets, destroy it."
+            fi
+            tell do "Looks whether anything is left."
+            if ! is_ssd; then tell note "Expect $(expected_time). Once overwritten, nothing can be read from it any more."; fi
+            ;;
+    esac
+}
+
+tell_plan() {
+    local names fault hidden
+    tell part "$(short_name "$disk")" "$(disk_detail "$disk")" hard-drive
+    show_map "$disk" | tee "$work/pieces"
+    tell_ways
+    fault=$(fault_of "$disk")
+    [ -z "$fault" ] || tell warning "This disk $fault. Places that it cannot write any more keep their content. Destroy it if they matter."
+    hidden=$(hidden_part)
+    [ -z "$hidden" ] || [ "$way" != overwrite ] || tell warning "$(bytes_words "$hidden") of this disk are hidden from the PC and are not erased."
+    names=$(names_on_it)
+    if [ -n "$word" ]; then
+        tell type "$word" "Type the last 4 characters of its serial number" "They are above, and on the label of the disk. Compare both."
+    else
+        tell type ERASE "Type ERASE" "This disk tells no usable serial number. Look twice that it is the right one."
+    fi
+    tell lost "Everything on $(clear_name "$disk") will be gone for good${names:+: $names}." "Erase $(clear_name "$disk") for good?"
+    tell agree "$(agreed_word)"
+}
+
+plan() {
+    work=$(mktemp -d /run/rescue-erase-plan.XXXXXX)
+    trap 'rm -rf "$work"' EXIT
+    inspect "$1"
+    tell_plan
+}
+
+failed() {
+    tell error "$1"
+    tell incomplete "${2:-The disk is only partly erased. Its files can still be read in part. Start again to finish it.}"
+    exit 1
+}
+is_there() { [ "$(blockdev --getsize64 "$disk" 2>/dev/null)" = "$size" ]; }
+
+overwrite() {
+    local status word done speed left
+    tell step "Overwriting"
+    tell total "$size"
+    rescue-wipe overwrite "$disk" >"$work/progress" &
+    writer=$!
+    while IFS=$'\t' read -r word done speed left bad; do
+        tell "$word" "$done" "$speed" "$left" "$bad"
+    done < <(tail -n +1 -f --pid=$writer "$work/progress")
+    wait $writer
+    status=$?
+    [ -z "$stopping" ] || failed "The erasing was stopped."
+    is_there || failed "The disk was unplugged."
+    [ $status = 0 ] || failed "The disk cannot be written. It may be damaged or write-protected."
+    bad=$(tail -1 "$work/progress" | cut -f5)
+    is_ssd || return
+    tell step "Telling the SSD that all of it is unused"
+    blkdiscard -f "$disk" 2>/dev/null
+}
+
+sanitize() {
+    local state
+    nvme sanitize "$(controller)" --sanact="$1" --ause >"$work/log" 2>&1 || return 1
+    tell progress 0
+    while sleep 2; do
+        nvme sanitize-log "$(controller)" >"$work/state" 2>/dev/null || { is_there || failed "The disk does not answer any more."; continue; }
+        state=$(($(grep -oP '\(SSTAT\)\s*:\s*\K(0x)?[0-9a-fA-F]+' "$work/state" || echo 0) & 7))
+        case $state in
+            1 | 4) return 0 ;;
+            2) tell progress $(($(grep -oP '\(SPROG\)\s*:\s*\K[0-9]+' "$work/state") * 100 / 65536)) ;;
+            *) return 1 ;;
+        esac
+    done
+}
+
+erase_ata() {
+    local minutes began=$SECONDS eraser
+    minutes=$(ata_minutes)
+    hdparm --user-master u --security-set-pass $key "$disk" >"$work/log" 2>&1 || return 1
+    hdparm --user-master u --security-erase $key "$disk" >"$work/log" 2>&1 &
+    eraser=$!
+    while kill -0 $eraser 2>/dev/null; do
+        tell progress $((minutes ? (SECONDS - began) * 100 / (minutes * 60) : 0)) | sed -E 's/\t(9[6-9]|[0-9]{3,})$/\t95/'
+        sleep 2
+    done
+    wait $eraser && return 0
+    hdparm --user-master u --security-disable $key "$disk" >"$work/log" 2>&1
+    hdparm -I "$disk" 2>/dev/null | grep -qP '^\s*enabled' && failed "The SSD broke off, and is locked now with the password “$key”. Switch the PC off and on, and start again."
+    return 1
+}
+
+erase_itself() {
+    tell final
+    tell step "The SSD erases itself"
+    case $way in
+        sanitize-block) sanitize 2 ;;
+        sanitize-crypto) sanitize 4 ;;
+        format) nvme format "$disk" --ses=1 --force --timeout=3600000 >"$work/log" 2>&1 ;;
+        ata) erase_ata ;;
+    esac
+}
+
+look_for_rest() {
+    local looked same unreadable
+    tell step "Looking whether anything is left"
+    blockdev --flushbufs "$disk" 2>/dev/null
+    IFS=$'\t' read -r _ looked same unreadable < <(rescue-wipe compare "$disk" "$work/before")
+    [ -n "$looked" ] || failed "The disk cannot be read after erasing, so it is not known whether it is empty."
+    [ "${bad:-0}" = 0 ] || failed "$(bytes_words "$bad") could not be written, because the disk is damaged there. All the rest is erased." "The damaged places may still have their old content. Destroy the disk if it matters."
+    [ "$same" = 0 ] || failed "The disk still has old content in $same of $looked places."
+    checked=$looked
+}
+
+clear_table() {
+    put_away "$disk"
+    [ -z "$(not_a_target "$disk")" ] && ! lsblk -nro TYPE "$disk" | grep -qvE '^(disk|part)$' || refuse "The disk is in use now. Nothing was changed."
+    wipefs -qaf "$disk" >/dev/null 2>&1
+    dd if=/dev/zero of="$disk" bs=1M count=1 conv=fsync status=none 2>/dev/null || refuse "The disk cannot be written. Is it write-protected?"
+    blockdev --rereadpt "$disk" 2>/dev/null
+}
+
+run() {
+    local agreed=$2 typed=$3
+    stopping='' writer='' checked=0 bad=0
+    rm -rf "$work"
+    trap 'stopping=1; [ -z "$writer" ] || kill $writer 2>/dev/null' TERM INT
+    trap '' PIPE
+    tell step "Looking at the disk"
+    inspect "$1"
+    tell mode "$disk" "$(clear_name "$disk")" "$way"
+    [ "$(agreed_word)" = "$agreed" ] || refuse "The disk is not the one of the plan any more. Nothing was changed. Make a new plan."
+    [ "${typed^^}" = "${word:-ERASE}" ] || refuse "What was typed does not fit this disk. Nothing was changed."
+    rescue-wipe remember "$disk" "$work/before" || refuse "The disk cannot be read. Nothing was changed."
+    [ -z "$stopping" ] || refuse "The erasing was stopped. Nothing was changed."
+    clear_table
+    if [ "$way" != overwrite ] && ! erase_itself; then
+        is_there || failed "The disk does not answer any more. Switch the PC off and on, and start again."
+        tell warning "The SSD did not take the erase command, so it is overwritten. That does not reach its spare parts. For secrets, destroy it."
+        way=overwrite
+        tell unfinal
+    fi
+    [ "$way" != overwrite ] || overwrite
+    trap '' TERM INT
+    tell final
+    look_for_rest
+    blockdev --rereadpt "$disk" 2>/dev/null
+    udevadm settle -t 5
+    tell ready "$(clear_name "$disk") is empty" "$([ "$checked" = 0 ] || echo "$checked places that had content were looked at again, and nothing was left. ")Installing a system makes new partitions on it."
+}
+
+mkdir -p /run/rescue
+rescue-pack want disks
+case ${1-} in
+    disks) show_disks ;;
+    plan) [ $# = 2 ] || { usage; exit 1; }; plan "$2" ;;
+    run) [ $# = 4 ] || { usage; exit 1; }; run "$2" "$3" "$4" ;;
+    *) usage ;;
+esac

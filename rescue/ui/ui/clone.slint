@@ -43,7 +43,7 @@ export global Clone {
     in property <[CloneFact]> bad;
 }
 
-component Notes inherits VerticalLayout {
+export component Notes inherits VerticalLayout {
     in property <[CloneNote]> notes;
     for note in notes: VerticalLayout {
         padding-bottom: 6px;

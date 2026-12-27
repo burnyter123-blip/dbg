@@ -39,6 +39,8 @@ enum AppPage {
   rescueClone('Clone disk', Lucide.copy),
   rescueRepair('Repair Linux', Lucide.lifeBuoy),
   rescuePassword('Reset password', Lucide.lock),
+  rescueStress('Stress test', Lucide.flame),
+  rescueErase('Erase disk', Lucide.eraser),
   settings('Settings', Lucide.settings);
 
   const AppPage(this.title, this.icon);
@@ -74,6 +76,8 @@ enum AppPage {
     rescueClone,
     rescueRepair,
     rescuePassword,
+    rescueStress,
+    rescueErase,
   };
 
   bool isUsefulIn(AppState state) => switch (this) {

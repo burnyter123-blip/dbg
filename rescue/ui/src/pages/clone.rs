@@ -75,11 +75,11 @@ fn module_of(shared: &Shared) -> Option<&Module> {
     shared.module_of(Clone::KIND).map(|number| &shared.modules.list[number])
 }
 
-fn number(record: &Record, field: usize) -> f64 {
+pub fn number(record: &Record, field: usize) -> f64 {
     record.field(field).parse().unwrap_or(0.0)
 }
 
-fn notes(output: &Output, kind: &str, tone: Tone) -> Vec<CloneNote> {
+pub fn notes(output: &Output, kind: &str, tone: Tone) -> Vec<CloneNote> {
     let told = |record: &&Record| record.is(kind) && !record.field(1).is_empty();
     let note = |record: &Record| CloneNote {
         text: record.field(1).into(),
@@ -88,7 +88,7 @@ fn notes(output: &Output, kind: &str, tone: Tone) -> Vec<CloneNote> {
     output.records.iter().filter(told).map(note).collect()
 }
 
-fn disks(job: &Job, choices: &mut Choices, choose: impl Fn(usize) -> Action) -> Vec<Line> {
+pub fn disks(job: &Job, choices: &mut Choices, choose: impl Fn(usize) -> AnyAction) -> Vec<Line> {
     let mut lines = Vec::new();
     for (number, disk) in job.output.records.iter().enumerate() {
         if disk.is("disk") {
@@ -97,7 +97,7 @@ fn disks(job: &Job, choices: &mut Choices, choose: impl Fn(usize) -> Action) -> 
                 disk.field(2),
                 disk.field(3),
                 Tone::Mute,
-                act(choose(number)),
+                choose(number),
             ));
         }
     }
@@ -117,7 +117,7 @@ fn time_left(seconds_left: &str) -> String {
     }
 }
 
-fn amounts(all: &Record, done: &Record) -> String {
+pub fn amounts(all: &Record, done: &Record) -> String {
     let copied = size_words(number(done, 1), BINARY);
     let total = size_words(number(all, 1), BINARY);
     if number(done, 2) > 0.0 {
@@ -289,7 +289,7 @@ impl Clone {
     }
 
     fn describe_sources(&self, choices: &mut Choices, layout: &crate::Clone) {
-        let mut lines = disks(&self.sources, choices, Action::ChooseSource);
+        let mut lines = disks(&self.sources, choices, |disk| act(Action::ChooseSource(disk)));
         lines.push(line(
             choices,
             "Image file",
@@ -304,7 +304,7 @@ impl Clone {
     }
 
     fn describe_targets(&self, choices: &mut Choices, layout: &crate::Clone) {
-        let mut lines = disks(&self.targets, choices, Action::ChooseTarget);
+        let mut lines = disks(&self.targets, choices, |disk| act(Action::ChooseTarget(disk)));
         if self.source.starts_with("/dev/") {
             lines.push(line(
                 choices,

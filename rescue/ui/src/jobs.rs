@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
 const FIELDS: usize = 16;
-const ONLY_THE_NEWEST_COUNTS: [&str; 3] = ["done", "progress", "counts"];
+const ONLY_THE_NEWEST_COUNTS: [&str; 5] = ["done", "progress", "counts", "now", "faults"];
 
 pub struct Record {
     fields: Vec<String>,

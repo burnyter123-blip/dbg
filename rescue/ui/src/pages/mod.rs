@@ -4,6 +4,8 @@ mod clone;
 mod displays;
 mod files;
 mod password;
+mod stress;
+mod erase;
 pub mod places;
 mod recover;
 mod repair;
@@ -35,6 +37,8 @@ pub enum Page {
     Recover,
     Repair,
     Password,
+    Stress,
+    Erase,
 }
 
 #[derive(Clone, Copy)]
@@ -54,6 +58,8 @@ pub enum Action {
     Recover(recover::Action),
     Repair(repair::Action),
     Password(password::Action),
+    Stress(stress::Action),
+    Erase(erase::Action),
 }
 
 struct Lists {
@@ -79,6 +85,8 @@ pub struct Pages {
     recover: recover::Recover,
     repair: repair::Repair,
     password: password::Password,
+    stress: stress::Stress,
+    erase: erase::Erase,
 }
 
 fn page_of(module: &Module) -> Option<Page> {
@@ -88,6 +96,8 @@ fn page_of(module: &Module) -> Option<Page> {
         "recover" => Some(Page::Recover),
         "repair" => Some(Page::Repair),
         "password" => Some(Page::Password),
+        "stress" => Some(Page::Stress),
+        "erase" => Some(Page::Erase),
         _ => None,
     }
 }
@@ -127,6 +137,8 @@ impl Pages {
             recover: ModulePage::new(window),
             repair: ModulePage::new(window),
             password: ModulePage::new(window),
+            stress: ModulePage::new(window),
+            erase: ModulePage::new(window),
         }
     }
 
@@ -177,6 +189,14 @@ impl Pages {
             (Page::Password, None) => {
                 self.password.describe(&mut self.shared, window);
                 window.set_page(PageKind::Password);
+            }
+            (Page::Stress, None) => {
+                self.stress.describe(&mut self.shared, window);
+                window.set_page(PageKind::Stress);
+            }
+            (Page::Erase, None) => {
+                self.erase.describe(&mut self.shared, window);
+                window.set_page(PageKind::Erase);
             }
         }
         shell.set_action(self.log.last_action().unwrap_or("").into());
@@ -259,6 +279,8 @@ impl Pages {
             }
             Action::Repair(action) => self.repair.act(shared, action),
             Action::Password(action) => self.password.act(shared, action),
+            Action::Stress(action) => self.stress.act(shared, action),
+            Action::Erase(action) => self.erase.act(shared, action),
         }
     }
 
@@ -289,6 +311,8 @@ impl Pages {
             Page::Recover => self.recover.open(shared),
             Page::Repair => self.repair.open(shared),
             Page::Password => self.password.open(shared),
+            Page::Stress => self.stress.open(shared),
+            Page::Erase => self.erase.open(shared),
             Page::Start | Page::Check(_) | Page::Activity => {}
         }
     }
@@ -317,6 +341,8 @@ impl Pages {
             Page::Recover => self.recover.go_back(shared),
             Page::Repair => self.repair.go_back(shared),
             Page::Password => self.password.go_back(shared),
+            Page::Stress => self.stress.go_back(shared),
+            Page::Erase => self.erase.go_back(shared),
             Page::Start | Page::Check(_) | Page::Activity => false,
         };
         if !went_back_on_the_page && self.shared.now != Page::Start {
@@ -335,6 +361,8 @@ impl Pages {
             Page::Recover => self.recover.take_key(shared, key),
             Page::Repair => self.repair.take_key(shared, key),
             Page::Password => self.password.take_key(shared, key),
+            Page::Stress => self.stress.take_key(shared, key),
+            Page::Erase => self.erase.take_key(shared, key),
             Page::Start | Page::Check(_) | Page::Activity => false,
         }
     }
@@ -346,6 +374,8 @@ impl Pages {
         jobs.extend(self.recover.jobs());
         jobs.extend(self.repair.jobs());
         jobs.extend(self.password.jobs());
+        jobs.extend(self.stress.jobs());
+        jobs.extend(self.erase.jobs());
         jobs
     }
 
@@ -367,6 +397,8 @@ impl Pages {
             self.recover.jobs_ended(&mut self.shared);
             self.repair.jobs_ended(&mut self.shared);
             self.password.jobs_ended(&mut self.shared);
+            self.stress.jobs_ended(&mut self.shared);
+            self.erase.jobs_ended(&mut self.shared);
         }
         changed
     }
@@ -397,6 +429,10 @@ impl Pages {
             Some(("A disk is being cloned", stoppable))
         } else if runs("recover") {
             Some(("Lost files are being recovered", stoppable))
+        } else if runs("erase") {
+            Some(("A disk is being erased", "Wait for its end."))
+        } else if runs("stress") {
+            Some(("The stress test is running", stoppable))
         } else {
             None
         }
@@ -441,6 +477,7 @@ impl Pages {
         self.files.disks_changed(&mut self.shared);
         self.clone.disks_changed(&mut self.shared);
         self.recover.disks_changed(&mut self.shared);
+        self.erase.disks_changed(&mut self.shared);
     }
 
     pub fn network_changed(&mut self) {
@@ -471,9 +508,17 @@ fn progress_of(module: &Module) -> String {
     if !module.now.running {
         return String::new();
     }
-    if let Some(progress) = module.now.output.find("progress").filter(|_| module.kind == "recover") {
+    if let Some(progress) = module.now.output.find("progress").filter(|_| match module.kind.as_str() {
+        "recover" => true,
+        "erase" => module.now.output.find("total").is_none(),
+        _ => false,
+    }) {
         let percent = progress.field(1).parse::<f64>();
         return percent.map_or("Runs".to_string(), |percent| format!("{percent:.0}%"));
+    }
+    if let Some((now, mode)) = module.now.output.find("now").zip(module.now.output.find("mode")) {
+        let seconds = |record: &crate::jobs::Record| record.field(1).parse::<f64>().unwrap_or(0.0);
+        return format!("{:.0}%", (100.0 * seconds(now) / seconds(mode).max(1.0)).min(100.0));
     }
     if module.kind != "files" && module.kind != "clone" && module.now.output.find("total").is_none() {
         return "Runs".to_string();

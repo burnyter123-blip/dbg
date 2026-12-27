@@ -58,6 +58,10 @@ class RescueTools extends StatelessWidget {
             title: module.name,
             subtitle: switch (rescueProgress(rescue, module)) {
               final progress? => '${module.busy}, ${progress.toLowerCase()}',
+              null
+                  when module.kind == RescueKind.stress &&
+                      rescue.cutTest != null =>
+                'The PC restarted during the test',
               null => rescue.summary(module)?.text ?? module.hint,
             },
             onTap: () => openRescue(context, module),
@@ -118,6 +122,8 @@ class RescueEnd extends StatelessWidget {
       RescueKind.clone => 'Not while a disk is cloned',
       RescueKind.recover => 'Not during a recovery',
       RescueKind.repair => 'Not during a repair',
+      RescueKind.stress => 'Not during the stress test',
+      RescueKind.erase => 'Not while a disk is erased',
       _ => null,
     };
   }

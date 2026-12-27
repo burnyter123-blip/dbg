@@ -29,6 +29,10 @@ modules() {
         "Installs its boot loader again. It writes to the disk of this PC, and it asks first."
     say module password password "Reset password" "Reset a Windows or Linux password" lock ask "Reset" "Resetting" "" \
         "Sets a new password for an account on this PC. Open an encrypted disk with its key first. It writes to the disk, and it asks first."
+    say module stress stress "Stress test" "Stress test" flame ask "Start" "Testing" "" \
+        "Loads the processor and the memory for some time, and watches the heat. For a PC that crashes at random. Nothing is written to its disks."
+    say module erase erase "Erase disk" "Erase a disk for good" eraser ask "Erase" "Erasing" "" \
+        "Erases all of a disk, so that nobody can bring its files back. For a PC that is sold or thrown away."
 }
 
 check() {
@@ -341,6 +345,46 @@ plan_clone() {
     say agree S4EVNX0-0123AB
 }
 
+stress() {
+    local length=$(($1 * 60)) second heat highest=0
+    say mode "$length" "Example CPU" 8 "9.3 GB"
+    for ((second = 0; second <= length; second += length / 25)); do
+        heat=$((96 - 4400 / (100 + second * 1000 / length)))
+        [ "$heat" -gt "$highest" ] && highest=$heat
+        say now "$second" "$heat" 100 $((heat > 90 ? 94 : 100)) $((heat > 90 ? 3700 : 3900)) 4200 "$highest"
+        say point "$second" "$heat" $((heat > 90 ? 94 : 100))
+        sleep .4
+    done
+    say result good "No faults in $1 minutes" "All cores calculated right and the memory kept its content."
+    say summary-good "No faults in $1 minutes" ""
+}
+
+plan_erase() {
+    [ "$1" = "${internal[2]}" ] || { say error "This disk cannot be erased. It is gone, or it is the dongle."; exit 1; }
+    say part "${internal[0]}" "${internal[1]}" hard-drive
+    say map "${internal[0]}, 512 GB" 512000000000
+    pieces 180000000000 "168 GB" 22
+    say piece "" 31895142400 free "Free, 30 GB" "" ""
+    say do "Tells the SSD to erase itself. This also reaches the spare parts that no PC can see."
+    say do "Looks whether anything is left."
+    say note "This usually takes a few minutes at most. It cannot be stopped."
+    say type VNX0 "Type the last 4 characters of its serial number" "They are above, and on the label of the disk. Compare both."
+    say lost "Everything on ${internal[0]} (disk 1) will be gone for good: SYSTEM, Windows, linux." "Erase ${internal[0]} (disk 1) for good?"
+    say agree S4EVNX0
+}
+
+erase() {
+    say step "Looking at the disk"
+    sleep .8
+    [ "$2 ${3^^}" = "S4EVNX0 VNX0" ] || { say error "What was typed does not fit this disk. Nothing was changed."; return; }
+    say final
+    say step "The SSD erases itself"
+    for percent in 0 20 40 60 80 100; do say progress $percent; sleep .6; done
+    say step "Looking whether anything is left"
+    sleep .8
+    say ready "${internal[0]} (disk 1) is empty" "712 places that had content were looked at again, and nothing was left. Installing a system makes new partitions on it."
+}
+
 open_share() {
     address=$1 user=$2 password=
     if [ -n "$3" ]; then
@@ -448,10 +492,10 @@ reset_pw() {
 
 work() {
     name=$1
-    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; recover) recover ;; password) reset_pw ;; *) check "$name" ;; esac >"$jobs/$name/output"
+    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; recover) recover ;; password) reset_pw ;; stress | erase) "$name" $(cat "$jobs/$name/args") ;; *) check "$name" ;; esac >"$jobs/$name/output"
     echo ended >"$jobs/$name/state"
     case $name in
-        score | files | clone | recover | repair | password | crashes) ;;
+        score | files | clone | recover | repair | password | stress | erase | crashes) ;;
         *) while [[ $(start score) == running* ]]; do sleep .1; done ;;
     esac
 }
@@ -484,8 +528,8 @@ start() {
     shift
     [ "$(cat "$jobs/$name/state" 2>/dev/null)" = running ] && { say running "$name"; return; }
     case $name in
-        files | clone | recover | repair | password)
-            grep -qx running "$jobs"/{files,clone,recover,repair,password}/state 2>/dev/null &&
+        files | clone | recover | repair | password | stress | erase)
+            grep -qx running "$jobs"/{files,clone,recover,repair,password,stress,erase}/state 2>/dev/null &&
                 { say error "Another tool is writing now. Wait for its end, or stop it."; exit 1; } ;;
     esac
     mkdir -p "$jobs/$name"
@@ -501,6 +545,7 @@ start() {
 
 stop() {
     [ "$1" = repair ] && { say error "A repair cannot be stopped."; exit 1; }
+    [ "$1" = erase ] && grep -q ^final "$jobs/erase/output" && return
     kill -- "-$(cat "$jobs/$1/process")"
     if [ "$1" = recover ]; then
         case $(cat "$jobs/recover/args") in
@@ -508,6 +553,11 @@ stop() {
             content*) say writing; say stopped 429; say ready ;;
             *) say stopped ;;
         esac
+    elif [ "$1" = stress ]; then
+        say stopped
+        say result good "No faults until it was stopped" "All cores calculated right and the memory kept its content."
+    elif [ "$1" = erase ]; then
+        say error "The erasing was stopped. Nothing was changed."
     elif [ "$1" = clone ]; then
         say error "The clone was stopped."
         say incomplete "${outer[0]} (disk 3) is not a complete clone. It has no partition table, so no PC can start from it."
@@ -553,6 +603,12 @@ case ${0##*/}.$1 in
         say disk "${outer[2]}" "${outer[0]}" "${outer[1]}"
         [[ $2 = /dev/* ]] && say volume /dev/sdc1 BACKUP "exFAT, 2 TB, disk 3" readable
         say suggest "Example SSD 2026-12-24.img" ;;
+    rescue-stress.about)
+        say processor "Example CPU" 8
+        say memory "9.3 GB"
+        say heat 52 100 ;;
+    rescue-erase.disks) say disk "${internal[2]}" "${internal[0]}" "${internal[1]}" ;;
+    rescue-erase.plan) plan_erase "$2" ;;
     rescue-clone.plan) shift; plan_clone "$@" ;;
     rescue-recover.kinds)
         say kind pictures Pictures "photos, also raw ones"

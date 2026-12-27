@@ -16,6 +16,8 @@ IconData rescueIcon(RescueModule module) => switch (module.icon) {
   'grid2x2' => logos['windows']!,
   'life-buoy' => Lucide.lifeBuoy,
   'lock' => Lucide.lock,
+  'flame' => Lucide.flame,
+  'eraser' => Lucide.eraser,
   _ => Lucide.listChecks,
 };
 
@@ -44,6 +46,8 @@ extension RescuePages on RescueModule {
     RescueKind.recover => AppPage.rescueRecover,
     RescueKind.repair => AppPage.rescueRepair,
     RescueKind.password => AppPage.rescuePassword,
+    RescueKind.stress => AppPage.rescueStress,
+    RescueKind.erase => AppPage.rescueErase,
   };
 
   bool isOpen(AppPage shown, Rescue rescue) =>
@@ -54,8 +58,19 @@ String? rescueProgress(Rescue rescue, RescueModule module) {
   final job = rescue.job(module);
   if (job == null || !job.isRunning) return null;
   if (module.kind == RescueKind.repair) return 'Runs';
-  final part = searchedPart(job) ?? copiedPart(job);
+  final part = switch (module.kind) {
+    RescueKind.stress => testedPart(job),
+    RescueKind.erase => copiedPart(job) ?? searchedPart(job),
+    _ => searchedPart(job) ?? copiedPart(job),
+  };
   return part == null ? 'Runs' : '${(part * 100).floor()}%';
+}
+
+double? testedPart(RescueJob job) {
+  final length = job.records.newest('mode')?.number(0) ?? 0;
+  if (length == 0) return null;
+  final tested = job.records.newest('now')?.number(0) ?? 0;
+  return (tested / length).clamp(0, 1).toDouble();
 }
 
 double? searchedPart(RescueJob job) {
@@ -74,9 +89,10 @@ double? copiedPart(RescueJob job) {
 }
 
 class CopyBar extends StatelessWidget {
-  const CopyBar(this.part, {super.key});
+  const CopyBar(this.part, {super.key, this.label = 'Copied'});
 
   final double part;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Inset(
@@ -88,7 +104,7 @@ class CopyBar extends StatelessWidget {
         minHeight: 6,
         color: context.palette.main,
         backgroundColor: context.palette.fill,
-        semanticsLabel: 'Copied',
+        semanticsLabel: label,
       ),
     ),
   );
@@ -235,6 +251,8 @@ class RescueFrame extends StatelessWidget {
     AppPage.rescueRecover,
     AppPage.rescueClone,
     AppPage.rescueRepair,
+    AppPage.rescueStress,
+    AppPage.rescueErase,
   };
 
   @override

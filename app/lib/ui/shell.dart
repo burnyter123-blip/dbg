@@ -22,10 +22,12 @@ import 'network_page.dart';
 import 'usb_page.dart';
 import 'rescue_check_page.dart';
 import 'rescue_clone_page.dart';
+import 'rescue_erase_page.dart';
 import 'rescue_files_page.dart';
 import 'rescue_password_page.dart';
 import 'rescue_recover_page.dart';
 import 'rescue_repair_page.dart';
+import 'rescue_stress_page.dart';
 import 'scope.dart';
 import 'screen_page.dart';
 import 'settings_page.dart';
@@ -125,12 +127,15 @@ class _ShellState extends State<Shell>
     final session = state.agent?.session;
     final hasNewAgent = session != null && session != _session;
     _session = session;
+    final showsCutTest =
+        _page == AppPage.rescueStress && state.rescue.cutTest != null;
     final isObsolete =
-        hasNewAgent && (_page == AppPage.start || _page == AppPage.systems) ||
-        state.agent != null &&
-            state.rescue.phase == RescuePhase.none &&
-            AppPage.rescue.contains(_page) ||
-        state.phase != LinkPhase.connected && _needsDongle.contains(_page);
+        !showsCutTest &&
+        (hasNewAgent && (_page == AppPage.start || _page == AppPage.systems) ||
+            state.agent != null &&
+                state.rescue.phase == RescuePhase.none &&
+                AppPage.rescue.contains(_page) ||
+            state.phase != LinkPhase.connected && _needsDongle.contains(_page));
     if (isObsolete) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _show(const [AppPage.first], isLeaving: true);
@@ -287,6 +292,8 @@ class _ShellState extends State<Shell>
     AppPage.rescueClone => const RescueClonePage(),
     AppPage.rescueRepair => const RescueRepairPage(),
     AppPage.rescuePassword => const RescuePasswordPage(),
+    AppPage.rescueStress => const RescueStressPage(),
+    AppPage.rescueErase => const RescueErasePage(),
   };
 
   Widget _assistant() => AssistantPage(key: _chatKey, message: _message);

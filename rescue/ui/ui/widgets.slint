@@ -61,7 +61,7 @@ export component Highlight inherits Choice {
 
 export global Icons {
     pure public function named(name: string) -> Icon {
-        return name == "folder" ? IconSet.Folder : name == "grid2x2" ? IconSet.Grid2x2 : name == "life-buoy" ? IconSet.LifeBuoy : name == "hard-drive" ? IconSet.HardDrive : name == "cpu" ? IconSet.Cpu : name == "memory-stick" ? IconSet.MemoryStick : name == "circuit-board" ? IconSet.CircuitBoard : name == "battery-medium" ? IconSet.BatteryMedium : name == "monitor" ? IconSet.Monitor : name == "network" ? IconSet.Network : name == "usb" ? IconSet.Usb : name == "gauge" ? IconSet.Gauge : name == "thermometer" ? IconSet.Thermometer : name == "heart-pulse" ? IconSet.HeartPulse : name == "file-search" ? IconSet.FileSearch : name == "copy" ? IconSet.Copy : name == "lock" ? IconSet.Lock : name == "house" ? IconSet.House : name == "history" ? IconSet.History : name == "square-terminal" ? IconSet.SquareTerminal : name == "refresh-cw" ? IconSet.RefreshCw : name == "power" ? IconSet.Power : IconSet.File;
+        return name == "folder" ? IconSet.Folder : name == "grid2x2" ? IconSet.Grid2x2 : name == "life-buoy" ? IconSet.LifeBuoy : name == "hard-drive" ? IconSet.HardDrive : name == "cpu" ? IconSet.Cpu : name == "memory-stick" ? IconSet.MemoryStick : name == "circuit-board" ? IconSet.CircuitBoard : name == "battery-medium" ? IconSet.BatteryMedium : name == "monitor" ? IconSet.Monitor : name == "network" ? IconSet.Network : name == "usb" ? IconSet.Usb : name == "gauge" ? IconSet.Gauge : name == "thermometer" ? IconSet.Thermometer : name == "heart-pulse" ? IconSet.HeartPulse : name == "file-search" ? IconSet.FileSearch : name == "copy" ? IconSet.Copy : name == "lock" ? IconSet.Lock : name == "flame" ? IconSet.Flame : name == "eraser" ? IconSet.Eraser : name == "house" ? IconSet.House : name == "history" ? IconSet.History : name == "square-terminal" ? IconSet.SquareTerminal : name == "refresh-cw" ? IconSet.RefreshCw : name == "power" ? IconSet.Power : IconSet.File;
     }
     pure public function sign(state: State) -> Icon {
         return Tones.is-bad(state) ? IconSet.CircleAlert : state == State.good ? IconSet.CircleCheck : IconSet.CircleDashed;
@@ -156,10 +156,11 @@ export component Fact {
 export component Button inherits Choice {
     in property <string> text;
     in property <bool> main;
+    in property <bool> off;
     width: Theme.rounded(words.text-width) + 32px;
     height: 34px;
     Rectangle {
-        background: main ? Theme.ink : Theme.chosen;
+        background: main && !off ? Theme.ink : Theme.chosen;
         border-radius: 17px;
     }
 
@@ -176,7 +177,7 @@ export component Button inherits Choice {
         x: 16px;
         y: Theme.centered(parent.height, self.height);
         text: root.text;
-        color: main ? Theme.page : Theme.ink;
+        color: off ? Theme.faint : main ? Theme.page : Theme.ink;
     }
 }
 

@@ -5,12 +5,14 @@ battery	Battery	11	pc
 speed	Disk speed	10	speed
 network	Network	10	network
 start	Start	8	starts
-messages	Messages	8	messages'
+messages	Messages	8	messages
+stress	Stress test	12	stress'
 
 show_score() {
     title "Health of this PC"
     local segments='' number=100 worst=-1 known=0 all=0 text='' advice='' missing='' disks=unknown overall
     while IFS=$'\t' read -r area name size module; do
+        [ "$area" = stress ] && [ ! -e "$run/score/stress" ] && continue
         IFS=$'\t' read -r cost found words todo 2>/dev/null <"$run/score/$area" || cost=0 found=unknown words= todo=
         [ "$found" = none ] && continue
         all=$((all + 1))

@@ -69,14 +69,18 @@ enum RescueKind {
   clone,
   recover,
   repair,
-  password;
+  password,
+  stress,
+  erase;
 
   bool get writes =>
       this == files ||
       this == clone ||
       this == recover ||
       this == repair ||
-      this == password;
+      this == password ||
+      this == stress ||
+      this == erase;
 }
 
 @immutable
@@ -125,7 +129,13 @@ class RescueJob {
   final records = <RescueRecord>[];
   final DateTime _started;
 
-  static const _onlyTheNewestCounts = {'done', 'progress', 'counts'};
+  static const _onlyTheNewestCounts = {
+    'done',
+    'progress',
+    'counts',
+    'now',
+    'faults',
+  };
 
   bool get isRunning => state == 'running';
   Duration get elapsed => DateTime.now().difference(_started);
@@ -241,6 +251,8 @@ class Rescue extends ChangeNotifier {
 
   RescueRecord? wantedVolume;
 
+  RescueJob? _cutTest;
+
   final _jobs = <String, RescueJob>{};
 
   final _results = <String, RescueJob>{};
@@ -275,6 +287,18 @@ class Rescue extends ChangeNotifier {
       .firstOrNull;
 
   bool isRunning(RescueModule module) => job(module)?.isRunning ?? false;
+
+  RescueJob? get cutTest => isReady ? _cutTest : _runningTest ?? _cutTest;
+
+  RescueJob? get _runningTest => switch (ofKind(RescueKind.stress)) {
+    final module? when isRunning(module) => job(module),
+    _ => null,
+  };
+
+  void forgetCutTest() {
+    _cutTest = null;
+    notifyListeners();
+  }
 
   RescueJob? result(RescueModule module) => _results[module.id];
 
@@ -367,12 +391,14 @@ class Rescue extends ChangeNotifier {
           'The rescue system on the SD card is newer than this app. Update '
           'the app.';
     } else {
+      final cutTest = _runningTest;
       modules = [
         for (final record in records)
           if (RescueModule.isKnown(record)) RescueModule(record),
       ];
       final boot = records.newest('boot')?[0] ?? '';
       if (boot != this.boot) {
+        _cutTest = cutTest ?? _cutTest;
         for (final known in [_jobs, _results, _seen]) {
           known.clear();
         }

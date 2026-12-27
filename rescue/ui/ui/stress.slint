@@ -1,0 +1,238 @@
+import { Theme, Faces, Words, Paragraph, State, Tones } from "theme.slint";
+import { Heading, Line, Lines, Fact, Button, Progress, Picture, Icons } from "widgets.slint";
+import { CloneNote, Notes } from "clone.slint";
+
+export struct StressFact {
+    name: string,
+    value: string,
+    state: State,
+}
+
+export struct StressFinding {
+    state: State,
+    text: string,
+    advice: string,
+}
+
+export global Stress {
+    in property <bool> shows-run;
+    in property <bool> runs;
+    in property <string> heading;
+    in property <string> below;
+    in property <[StressFact]> facts;
+    in property <[Line]> lengths;
+    in property <[CloneNote]> notes;
+    in property <[StressFinding]> findings;
+    in property <float> part;
+    in property <bool> has-heat;
+    in property <string> heat;
+    in property <State> heat-state;
+    in property <string> highest;
+    in property <string> curve;
+    in property <length> curve-height;
+    in property <length> limit-at;
+    in property <string> limit;
+    in property <length> end-x;
+    in property <length> end-y;
+    in property <string> length;
+    in property <int> button-index;
+    in property <string> button;
+}
+
+component Heat {
+    height: 84px + Stress.curve-height + 40px;
+    number := Words {
+        x: 0;
+        y: 0;
+        text: Stress.heat;
+        face: Faces.number;
+        color: Tones.is-bad(Stress.heat-state) ? Tones.of-state(Stress.heat-state) : Theme.ink;
+    }
+
+    unit := Words {
+        x: number.width + 8px;
+        y: 24px;
+        text: "°C";
+        face: Faces.large;
+        color: Theme.mute;
+    }
+
+    Words {
+        x: parent.width - self.width;
+        y: 27px;
+        text: Stress.highest;
+        color: Theme.mute;
+    }
+
+    chart := Rectangle {
+        x: 0;
+        y: 76px;
+        width: parent.width;
+        height: Stress.curve-height;
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.track;
+        }
+
+        Rectangle {
+            x: 0;
+            y: Stress.limit-at;
+            height: 1px;
+            background: Theme.bad;
+            opacity: 0.6;
+        }
+
+        Words {
+            x: 0;
+            y: Stress.limit-at - self.height - 1px;
+            text: Stress.limit;
+            face: Faces.small;
+            color: Theme.bad;
+        }
+
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            commands: Stress.curve;
+            stroke: Theme.ink;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+
+        if Stress.runs: Rectangle {
+            x: Stress.end-x - 4px;
+            y: Stress.end-y - 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.ink;
+        }
+    }
+
+    Words {
+        x: 0;
+        y: chart.y + chart.height + 6px;
+        text: "Start";
+        face: Faces.small;
+        color: Theme.faint;
+    }
+
+    Words {
+        x: parent.width - self.width;
+        y: chart.y + chart.height + 6px;
+        text: Stress.length;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}
+
+component Finding {
+    in property <StressFinding> finding;
+    height: words.height + advice.height + 16px;
+    Picture {
+        x: 0;
+        y: 1px;
+        icon: Icons.sign(finding.state);
+        stroke: Tones.of-state(finding.state);
+    }
+
+    words := Paragraph {
+        x: 30px;
+        y: 0;
+        width: parent.width - 30px;
+        text: finding.text;
+    }
+
+    advice := Paragraph {
+        x: 30px;
+        y: words.height + 2px;
+        width: parent.width - 30px;
+        text: finding.advice;
+        color: Theme.mute;
+    }
+}
+
+component Facts inherits VerticalLayout {
+    for fact in Stress.facts: Fact {
+        name: fact.name;
+        value: fact.value;
+        value-color: Tones.is-bad(fact.state) ? Tones.of-state(fact.state) : Theme.ink;
+    }
+}
+
+component Begin inherits VerticalLayout {
+    Facts { }
+
+    VerticalLayout {
+        padding-top: 14px;
+        Notes {
+            notes: Stress.notes;
+        }
+
+        if Stress.notes.length > 0: Rectangle {
+            height: 8px;
+        }
+        Lines {
+            lines: Stress.lengths;
+        }
+    }
+}
+
+component Running inherits VerticalLayout {
+    for finding in Stress.findings: Finding {
+        finding: finding;
+    }
+    if Stress.has-heat: VerticalLayout {
+        padding-top: 4px;
+        Heat { }
+    }
+    if !Stress.has-heat && Stress.runs: Rectangle {
+        height: 24px;
+        Progress {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            part: Stress.part;
+        }
+    }
+    Facts { }
+
+    VerticalLayout {
+        padding-top: 14px;
+        Notes {
+            notes: Stress.notes;
+        }
+    }
+
+    Rectangle {
+        height: 54px;
+        Button {
+            x: 0;
+            y: 8px;
+            index: Stress.button-index;
+            text: Stress.button;
+            main: !Stress.runs;
+        }
+    }
+}
+
+export component StressPage inherits VerticalLayout {
+    padding-top: 28px;
+    padding-bottom: 20px;
+    Heading {
+        text: Stress.heading;
+        below: Stress.below;
+    }
+
+    if Stress.shows-run: Running { }
+    if !Stress.shows-run: Begin { }
+}

@@ -149,7 +149,7 @@ static char **command_of(const struct module *module, char **arguments, int coun
     const struct {
         const char *kind, *program, *word;
     } tools[] = {{"files", "rescue-files", "copy"}, {"repair", "rescue-repair", "run"}, {"clone", "rescue-clone", "run"},
-                 {"password", "rescue-passwd", "run"}};
+                 {"password", "rescue-passwd", "run"}, {"stress", "rescue-stress", "run"}, {"erase", "rescue-erase", "run"}};
     bool recover = !strcmp(module->kind, "recover");
     char **command = calloc(count + 4, sizeof(*command));
     bool check = is_check(module);
@@ -197,6 +197,12 @@ static const char *wrong_arguments(const struct module *module, char **arguments
     }
     if (!strcmp(module->kind, "recover")) {
         return is_recovery(arguments, count) ? NULL : "Say what to recover: deleted|save|content|lost|back|undo DEVICE [...]. rescue-recover alone tells more.";
+    }
+    if (!strcmp(module->kind, "stress")) {
+        return count != 1 || atoi(arguments[0]) < 1 ? "Say how long to test: MINUTES." : NULL;
+    }
+    if (!strcmp(module->kind, "erase")) {
+        return count != 3 || strncmp(arguments[0], "/dev/", 5) ? "Say what to erase: DISK AGREED TYPED. rescue-erase plan tells what they are." : NULL;
     }
     bool files = !strcmp(module->kind, "files");
     if ((files ? count < 3 : count != 1) || strncmp(arguments[0], "/dev/", 5)) {
@@ -275,7 +281,7 @@ static int run(const struct module *module, char **arguments, int count)
     bool may_stop = strcmp(module->kind, "repair") && strcmp(module->kind, "password") && !writes_table(module, arguments);
     int status = wait_for(process, may_stop, &stopped);
     bool good = status == 0 && fstat(output, &written) == 0 && written.st_size > 0;
-    bool complete = good && !strcmp(module->kind, "clone");
+    bool complete = good && (!strcmp(module->kind, "clone") || !strcmp(module->kind, "erase"));
     strcpy(state.word, stopped && !complete ? "stopped" : good ? "ended" : "failed");
     state.ended = seconds();
     write_state(module->name, &state);
@@ -408,12 +414,12 @@ static void send_state(const struct followed *job)
 
 static void take_line(struct followed *job, const char *line)
 {
-    if (!strncmp(line, "done\t", 5)) {
+    if (!strncmp(line, "done\t", 5) || !strncmp(line, "now\t", 4)) {
         free(job->done);
         job->done = strdup(line);
         return;
     }
-    if (strncmp(line, "skipped\t", 8)) {
+    if (strncmp(line, "skipped\t", 8) && strncmp(line, "point\t", 6)) {
         send_done(job);
     }
     send_line(job, line);

@@ -34,7 +34,9 @@ RUN build="gcc -static -O2 -Wall -Werror -s" \
     && $build /tools/copy/copy.c -o /usr/local/bin/rescue-copy \
     && $build /tools/job/job.c -o /usr/local/bin/rescue-job \
     && $build /tools/blocks/blocks.c -o /usr/local/bin/rescue-blocks \
-    && $build /tools/pack/pack.c -o /usr/local/bin/rescue-pack
+    && $build /tools/pack/pack.c -o /usr/local/bin/rescue-pack \
+    && $build /tools/wipe/wipe.c -o /usr/local/bin/rescue-wipe \
+    && $build -pthread /tools/load/load.c -o /usr/local/bin/rescue-load
 
 FROM debian:trixie-slim AS system
 ENV DEBIAN_FRONTEND=noninteractive
@@ -55,7 +57,7 @@ RUN apt-get install -y --no-install-recommends \
 COPY rootfs/ /
 COPY --from=agent rdbg-linux-x86_64.com /usr/local/bin/rdbg
 COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks \
-    /usr/local/bin/rescue-pack /usr/local/bin/
+    /usr/local/bin/rescue-pack /usr/local/bin/rescue-wipe /usr/local/bin/rescue-load /usr/local/bin/
 COPY --from=sleuthkit /usr/local/bin/rescue-deleted /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
