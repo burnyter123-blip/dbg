@@ -56,6 +56,7 @@ class DongleUpdate extends ChangeNotifier {
     this.comeback = const Duration(seconds: 40),
     this.lockPeriod = const Duration(seconds: 1),
     this.pieceSize = 1 << 30,
+    this.fresh = const Duration(minutes: 1),
   });
 
   final int pieceSize;
@@ -67,6 +68,8 @@ class DongleUpdate extends ChangeNotifier {
   final Duration comeback;
 
   final Duration lockPeriod;
+
+  final Duration fresh;
 
   static const flashMinimum = 4 * 1024 * 1024;
   static const _table = (offset: 0x8000, size: 0xc00);
@@ -107,6 +110,7 @@ class DongleUpdate extends ChangeNotifier {
   Timer? _comebackTimer;
   bool _isOpeningCard = false;
   bool _isLoadingRelease = false;
+  final _sinceRelease = Stopwatch();
   bool _isAttentive = false;
   bool _isDisposed = false;
 
@@ -133,7 +137,7 @@ class DongleUpdate extends ChangeNotifier {
     if (_isAttentive == isAttentive) return;
     _isAttentive = isAttentive;
     if (isAttentive) {
-      if (release == null) unawaited(loadRelease());
+      _refreshRelease();
       _onDongles(_dongles);
     } else if (!isBusy &&
         stage != UpdateStage.opening &&
@@ -149,15 +153,24 @@ class DongleUpdate extends ChangeNotifier {
     }
   }
 
+  void _refreshRelease() {
+    if (release == null || _sinceRelease.elapsed >= fresh) {
+      unawaited(loadRelease());
+    }
+  }
+
   Future<void> loadRelease() async {
     if (_isLoadingRelease) return;
     _isLoadingRelease = true;
     releaseProblem = null;
     _changed();
     try {
-      release = await _source.latest();
+      final newest = release = await _source.latest();
+      _sinceRelease
+        ..reset()
+        ..start();
       try {
-        boards = await _source.boards();
+        boards = await _source.boards(newest.version);
       } on FirmwareProblem {
         boards = null;
       }
@@ -400,6 +413,7 @@ class DongleUpdate extends ChangeNotifier {
         board: settings == null ? null : _boardName(settings),
       );
       stage = UpdateStage.ready;
+      _refreshRelease();
       _changed();
     } on UsbProblem catch (found) {
       await _refuse(dongle, UpdateProblem(found.title, found.message));
@@ -505,7 +519,7 @@ class DongleUpdate extends ChangeNotifier {
       final parts = <FlashPart>[];
       var loaded = 0;
       for (final file in release.files) {
-        var data = await _source.load(file);
+        var data = await _source.load(release.version, file);
         if (file.offset == 0) {
           final fitted = flasher.fitBootloader(data);
           if (fitted == null) {

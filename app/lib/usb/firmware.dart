@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 const flashPage = 'https://burnyter123-blip.github.io/dbg/flash';
 
 const firmwareFiles =
-    'https://github.com/burnyter123-blip/dbg/releases/latest/download';
+    'https://github.com/burnyter123-blip/dbg/releases';
 
 class FirmwareProblem implements Exception {
   const FirmwareProblem(this.message);
@@ -101,7 +101,7 @@ class FirmwareRelease {
       'version': final String version,
       'chip': _chip,
       'parts': final List<Object?> parts,
-    } when parts.isNotEmpty) {
+    } when parts.isNotEmpty && _name.hasMatch(version)) {
       final files = <FirmwareFile>[];
       for (final part in parts) {
         if (part
@@ -197,11 +197,15 @@ class FirmwareSource {
   final http.Client _client;
   final String base;
 
-  Future<Uint8List> _get(String name, int limit) async {
+  static const _newest = 'latest/download';
+
+  static String _of(String version) => 'download/v$version';
+
+  Future<Uint8List> _get(String release, String name, int limit) async {
     final http.StreamedResponse response;
     try {
       response = await _client
-          .send(http.Request('GET', Uri.parse('$base/$name')))
+          .send(http.Request('GET', Uri.parse('$base/$release/$name')))
           .timeout(_time);
     } on Exception {
       throw const FirmwareProblem(
@@ -234,19 +238,27 @@ class FirmwareSource {
     return bytes.takeBytes();
   }
 
-  Future<List<BoardPreset>> boards() async => BoardPreset.parse(
-    utf8.decode(await _get('boards.json', _listLimit), allowMalformed: true),
+  Future<List<BoardPreset>> boards(String version) async => BoardPreset.parse(
+    utf8.decode(
+      await _get(_of(version), 'boards.json', _listLimit),
+      allowMalformed: true,
+    ),
   );
 
-  Future<List<ReleaseCardFile>> cardFiles() async => ReleaseCardFile.parse(
-    utf8.decode(await _get('card.json', _listLimit), allowMalformed: true),
-  );
+  Future<List<ReleaseCardFile>> cardFiles(String version) async =>
+      ReleaseCardFile.parse(
+        utf8.decode(
+          await _get(_of(version), 'card.json', _listLimit),
+          allowMalformed: true,
+        ),
+      );
 
-  Future<Stream<List<int>>> open(String name) async {
+  Future<Stream<List<int>>> open(String version, String name) async {
+    final release = _of(version);
     final http.StreamedResponse response;
     try {
       response = await _client
-          .send(http.Request('GET', Uri.parse('$base/$name')))
+          .send(http.Request('GET', Uri.parse('$base/$release/$name')))
           .timeout(_time);
     } on Exception {
       throw const FirmwareProblem(
@@ -263,11 +275,14 @@ class FirmwareSource {
   }
 
   Future<FirmwareRelease> latest() async => FirmwareRelease.parse(
-    utf8.decode(await _get('firmware.json', _listLimit), allowMalformed: true),
+    utf8.decode(
+      await _get(_newest, 'firmware.json', _listLimit),
+      allowMalformed: true,
+    ),
   );
 
-  Future<Uint8List> load(FirmwareFile file) async {
-    final data = await _get(file.name, file.size);
+  Future<Uint8List> load(String version, FirmwareFile file) async {
+    final data = await _get(_of(version), file.name, file.size);
     if (data.length != file.size ||
         sha256.convert(data).toString() != file.sha256) {
       throw FirmwareProblem(

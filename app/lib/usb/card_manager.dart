@@ -173,7 +173,8 @@ class CardManager extends ChangeNotifier {
   Future<void> updateFiles() => _do(
     'Loading the list of the release',
     () async {
-      final files = await _source.cardFiles();
+      final version = (await _source.latest()).version;
+      final files = await _source.cardFiles(version);
       final total = files.fold(0, (sum, file) => sum + file.size);
       final different = <ReleaseCardFile>[];
       var compared = 0;
@@ -202,7 +203,7 @@ class CardManager extends ChangeNotifier {
           file.path,
           file.size,
           file.sha256,
-          await _source.open(file.file),
+          await _source.open(version, file.file),
           onProgress: (bytes) => _show(
             bytes < file.size
                 ? 'Writing ${file.file}'
