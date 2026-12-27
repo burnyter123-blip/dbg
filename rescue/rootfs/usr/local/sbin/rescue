@@ -341,6 +341,48 @@ check_starts() {
     fi
 }
 
+problems_of_the_pc() {
+    dmesg --decode --color=never | awk '
+        {
+            text = $0
+            sub(/^[a-z0-9]+ *:[a-z]+ *: /, "", text)
+            said = text
+            sub(/^\[ *[0-9.]+\] /, "", said)
+            split(said, word, " ")
+            of_dongle = 0
+        }
+        word[1] == "usb" {
+            port = word[2]
+            sub(/:$/, "", port)
+            if (said ~ /idVendor=/) is_dongle[port] = said ~ /idVendor=303a/
+            of_dongle = is_dongle[port]
+        }
+        word[1] == "usb-storage" {
+            port = word[2]
+            sub(/:.*/, "", port)
+            of_dongle = is_dongle[port]
+        }
+        said ~ /^scsi host[0-9]+: / {
+            host = word[2]
+            gsub(/[^0-9]/, "", host)
+            port = word[4]
+            sub(/:.*/, "", port)
+            on_dongle[host] = word[3] == "usb-storage" && is_dongle[port]
+        }
+        (word[1] == "sd" || word[1] == "scsi") && word[2] ~ /^[0-9]+:/ {
+            host = word[2]
+            sub(/:.*/, "", host)
+            of_dongle = on_dongle[host]
+            if (match(said, /\[sd[a-z]+\]/)) from_dongle[substr(said, RSTART + 1, RLENGTH - 2)] = on_dongle[host]
+        }
+        !of_dongle && match(said, /(dev |\()sd[a-z]+/) {
+            disk = substr(said, RSTART, RLENGTH)
+            sub(/^(dev |\()/, "", disk)
+            of_dongle = from_dongle[disk]
+        }
+        !of_dongle && /^[a-z0-9]+ *:(emerg|alert|crit|err) *: / {print text}'
+}
+
 message_groups() {
     awk -v known="$shared/kernel-messages" '
         BEGIN {
@@ -365,7 +407,7 @@ message_groups() {
 
 check_messages() {
     title "Problems the hardware reported"
-    lines=$(dmesg --level=emerg,alert,crit,err --color=never | tail -"${1:-200}")
+    lines=$(problems_of_the_pc | tail -"${1:-200}")
     if [ -z "$lines" ]; then
         emit good Result "Nothing since the start of this system"
         judge messages 0 good "None"
