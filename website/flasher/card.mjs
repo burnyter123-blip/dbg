@@ -4,7 +4,7 @@ const ESPRESSIF = 0x303a
 const DONGLE = [0x4007, 0x4008]
 const CARD_PORTS = DONGLE.map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
 
-export const isRescue = ({ path }) => path === 'images/rescue.img' || /^tools\/rescue-[a-z]+\.pack$/.test(path)
+export const isRescue = ({ path }) => path === 'images/rescue.iso' || /^tools\/rescue(32)?-[a-z]+\.pack$/.test(path)
 
 const BUFFER = 64 * 1024
 const SILENCE = 30_000

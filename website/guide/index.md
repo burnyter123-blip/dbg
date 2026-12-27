@@ -37,5 +37,5 @@ It does not hide, does not stay on the PC, does not work around antivirus progra
 - **Bluetooth is slow.** We measured 60 KB/s from the PC and 25 KB/s to it with one Bluetooth adapter on Linux. For files of more than one or two megabytes, a USB stick is faster.
 - **The agent needs Windows 10 or newer or Linux.** It runs on processors from Intel and AMD and on ARM. See [Supported systems](/guide/systems).
 - **The apps for Windows, the Mac and the iPhone are new** and have not been tried with a dongle yet. They are not signed; the one for the iPhone has to be signed by you.
-- **The rescue system needs a 64-bit processor from Intel or AMD.**
+- **The rescue system needs a processor from Intel or AMD.**
 - **While the dongle is a [network card for the PC](/guide/network), the agent only connects if the address of the dongle is the usual one.**

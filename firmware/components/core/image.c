@@ -27,7 +27,7 @@ bool image_file_name(const char *name, char file[IMAGE_NAME_SIZE])
     while (isalnum((unsigned char)name[stem]) || name[stem] == '-' || name[stem] == '_') {
         stem++;
     }
-    const char *ending = name[stem] == '\0' ? ".img" : name + stem;
+    const char *ending = name[stem] == '\0' ? ".iso" : name + stem;
     if (stem == 0 || stem > IMAGE_STEM_MAX || !is_ending(ending) || (stem == 5 && strncmp(name, "tools", 5) == 0)) {
         return false;
     }

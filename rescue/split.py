@@ -101,7 +101,7 @@ def check_libraries():
     homes, wrong = {}, []
     for path, name in moved.items():
         homes[os.path.basename(path)] = name
-    for folder in ("/usr/lib/x86_64-linux-gnu", "/usr/lib"):
+    for folder in [path[len(root):] for path in glob.glob(root + "/usr/lib/*-linux-gnu")] + ["/usr/lib"]:
         for entry in os.listdir(root + folder):
             target = target_of(f"{folder}/{entry}")
             if ".so" in entry and target in moved:

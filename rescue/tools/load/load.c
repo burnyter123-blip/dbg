@@ -185,7 +185,8 @@ int main(int count, char **arguments)
     }
     fill_numbers();
     calculate = __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma") ? calculate_wide : calculate_plain;
-    int cores = prepare(workers, (size_t)atol(arguments[2]) << 20);
+    uint64_t bytes = (uint64_t)atol(arguments[2]) << 20;
+    int cores = prepare(workers, bytes < PTRDIFF_MAX ? bytes : PTRDIFF_MAX);
     pthread_barrier_init(&ready, NULL, cores + 1);
     pthread_barrier_init(&agreed, NULL, cores + 1);
     for (int i = 0; i < cores; i++) {

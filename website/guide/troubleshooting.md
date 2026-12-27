@@ -145,4 +145,4 @@ Bluetooth carries some tens of kilobytes a second. For larger files, use a USB s
 
 ### The PC starts its own system
 
-Press the key for the boot menu earlier, or choose the USB drive in the BIOS. Some PCs only start from USB after this has been allowed in the BIOS.
+Press the key for the boot menu earlier, or choose the DVD drive on USB in the BIOS. Some PCs only start from USB after this has been allowed in the BIOS.

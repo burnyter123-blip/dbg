@@ -17,7 +17,11 @@
 #define PACKS "/usr/local/share/rescue/packs"
 #define COMMANDS "/usr/local/share/rescue/pack-commands"
 #define DRIVE "/dev/disk/by-label/RDBG"
+#ifdef __i386__
+#define SOURCE "/media/dongle/rescue32-%s.pack"
+#else
 #define SOURCE "/media/dongle/rescue-%s.pack"
+#endif
 #define COPY "/var/lib/rescue-packs/%s"
 #define PLACE "/run/packs/%s"
 #define STATE "/run/rescue/packs"

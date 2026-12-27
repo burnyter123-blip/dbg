@@ -66,7 +66,7 @@ class _MediaPageState extends State<MediaPage> {
         images = [
           for (final image in found)
             StartImage.fromJson(image! as Map<String, Object?>),
-        ].where((image) => image.name != 'rescue.img').toList();
+        ].where((image) => image.name != 'rescue.iso').toList();
       }
     } on BackendException catch (found) {
       problem = found.message.contains('unknown method')

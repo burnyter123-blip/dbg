@@ -1,12 +1,15 @@
-FROM rust:1.99.0-slim-trixie AS ui
-RUN rustup target add x86_64-unknown-linux-musl \
-    && apt-get update && apt-get install -y --no-install-recommends libjpeg-turbo-progs
+FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-trixie AS ui
+ARG TARGETARCH
+ENV CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=i686-linux-gnu-gcc
+RUN rustup target add x86_64-unknown-linux-musl i686-unknown-linux-musl \
+    && apt-get update && apt-get install -y --no-install-recommends libjpeg-turbo-progs gcc-i686-linux-gnu libc6-dev-i386-cross
 COPY ui/ /source/rescue/ui/
 COPY boot/theme.txt /boot-files/
 COPY --from=brand logo/logo-paper.png /source/brand/logo/
 COPY --from=fonts Geist.ttf GeistMono.ttf /source/app/assets/fonts/
-RUN cd /source/rescue/ui && cargo build --release --locked \
-    && cp /source/target/rescue-ui/x86_64-unknown-linux-musl/release/rescue-ui /usr/local/bin/rescue-ui \
+RUN case "$TARGETARCH" in 386) target=i686-unknown-linux-musl ;; *) target=x86_64-unknown-linux-musl ;; esac \
+    && cd /source/rescue/ui && cargo build --release --locked --target "$target" \
+    && cp "/source/target/rescue-ui/$target/release/rescue-ui" /usr/local/bin/rescue-ui \
     && mkdir /stills /pictures && rescue-ui stills /stills \
     && for still in /stills/*.ppm; do \
         cjpeg -quality 92 -sample 1x1 "$still" > "/pictures/$(basename "$still" .ppm).jpg"; \
@@ -21,16 +24,16 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     && apt-get update && apt-get install -y --no-install-recommends g++ make dpkg-dev autoconf automake libtool pkg-config \
     && cd /tmp && apt-get source sleuthkit && mv sleuthkit-*/ /sleuthkit && cd /sleuthkit && ./bootstrap \
     && ./configure --disable-java --disable-shared --disable-multithreading --without-afflib --without-libewf \
-        --without-libvhdi --without-libvmdk --without-libbfio CFLAGS=-O2 CXXFLAGS=-O2 \
+        --without-libvhdi --without-libvmdk --without-libbfio CFLAGS="-O2 -D_FILE_OFFSET_BITS=64" CXXFLAGS="-O2 -D_FILE_OFFSET_BITS=64" \
     && make -j"$(nproc)" -C tsk
 COPY tools/deleted/ /tools/deleted/
-RUN gcc -O2 -Wall -Werror -I/sleuthkit -c /tools/deleted/deleted.c -o /tmp/deleted.o \
+RUN gcc -O2 -Wall -Werror -D_FILE_OFFSET_BITS=64 -I/sleuthkit -c /tools/deleted/deleted.c -o /tmp/deleted.o \
     && g++ -static -s /tmp/deleted.o /sleuthkit/tsk/.libs/libtsk.a -o /usr/local/bin/rescue-deleted
 
 FROM debian:trixie-slim AS programs
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY tools/ /tools/
-RUN build="gcc -static -O2 -Wall -Werror -s" \
+RUN build="gcc -static -O2 -Wall -Werror -s -D_FILE_OFFSET_BITS=64" \
     && $build /tools/copy/copy.c -o /usr/local/bin/rescue-copy \
     && $build /tools/job/job.c -o /usr/local/bin/rescue-job \
     && $build /tools/blocks/blocks.c -o /usr/local/bin/rescue-blocks \
@@ -39,13 +42,16 @@ RUN build="gcc -static -O2 -Wall -Werror -s" \
     && $build -pthread /tools/load/load.c -o /usr/local/bin/rescue-load
 
 FROM debian:trixie-slim AS system
+ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
+COPY debian12.sources /etc/apt/sources.list.d/
 RUN apt-get update && apt-get install -y --no-install-recommends \
         initramfs-tools zstd
 COPY rootfs/etc/initramfs-tools/ /etc/initramfs-tools/
 COPY --from=ui /usr/local/bin/rescue-ui /usr/local/bin/rescue-ui
-RUN apt-get install -y --no-install-recommends \
-        linux-image-amd64 live-boot live-boot-initramfs-tools rsync \
+RUN case "$TARGETARCH" in 386) kernel=686 ;; *) kernel=amd64 ;; esac \
+    && apt-get install -y --no-install-recommends \
+        "linux-image-$kernel" live-boot live-boot-initramfs-tools rsync \
         systemd-sysv dbus udev kmod kbd login \
         dhcpcd iproute2 iputils-ping curl ca-certificates openssh-client cifs-utils nfs-common firmware-linux-free \
         fdisk gdisk parted dosfstools exfatprogs e2fsprogs btrfs-progs xfsprogs ntfs-3g f2fs-tools \
@@ -55,11 +61,13 @@ RUN apt-get install -y --no-install-recommends \
         nano less file tree htop pv xz-utils bzip2 unzip 7zip tmux procps psmisc \
     && apt-get clean
 COPY rootfs/ /
-COPY --from=agent rdbg-linux-x86_64.com /usr/local/bin/rdbg
+COPY --from=agent rdbg-linux-x86.com rdbg-linux-x86_64.com /agents/
 COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks \
     /usr/local/bin/rescue-pack /usr/local/bin/rescue-wipe /usr/local/bin/rescue-load /usr/local/bin/
 COPY --from=sleuthkit /usr/local/bin/rescue-deleted /usr/local/bin/
-RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
+RUN case "$TARGETARCH" in 386) agent=x86 ;; *) agent=x86_64 ;; esac \
+    && mv "/agents/rdbg-linux-$agent.com" /usr/local/bin/rdbg && rm -r /agents \
+    && chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
     && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service rescue-packs.service getty@tty2.service \
     && systemctl mask getty@tty1.service systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer \
@@ -91,20 +99,34 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && rm /usr/local/bin/rescue-ui \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale \
         /usr/lib/udev/rules.d/69-lvm.rules /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
-        /usr/bin/ruby* /usr/bin/*3.3 /usr/lib/ruby /usr/lib/x86_64-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
-        /usr/sbin/xfs_scrub* /usr/lib/x86_64-linux-gnu/libicu* \
+        /usr/bin/ruby* /usr/bin/*3.3 /usr/lib/ruby /usr/lib/*-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
+        /usr/sbin/xfs_scrub* /usr/lib/*-linux-gnu/libicu* \
     && : > /etc/machine-id
+
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS pack
+ENV DEBIAN_FRONTEND=noninteractive
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        squashfs-tools console-setup xkb-data python3-minimal binutils
+COPY make_parts.sh split.py packs /
+COPY --from=system / /system
+RUN sh /make_parts.sh "$TARGETARCH"
+COPY --from=ui /pictures/ /out/pictures/
+
+FROM scratch AS parts
+COPY --from=pack /out/ /
 
 FROM debian:trixie-slim AS image
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        squashfs-tools dosfstools mtools fdisk shim-signed grub-efi-amd64-signed grub-pc-bin grub-common \
-        memtest86+ console-setup xkb-data python3-minimal binutils
+COPY debian12.sources /etc/apt/sources.list.d/
+RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends \
+        xorriso dosfstools mtools shim-signed grub-efi-amd64-signed grub-pc-bin grub-common memtest86+ \
+    && cd /tmp && apt-get download shim-signed:i386 grub-efi-ia32-signed:i386 \
+    && for package in *.deb; do dpkg -x "$package" /i386; done
 COPY boot/ /boot-files/
-COPY --from=ui /pictures/ /pictures/
-COPY make_image.sh split.py packs /
-COPY --from=system / /system
-RUN sh /make_image.sh
+COPY make_disc.sh /
+COPY --from=systems / /parts
+RUN sh /make_disc.sh
 
 FROM scratch
 COPY --from=image /out/ /

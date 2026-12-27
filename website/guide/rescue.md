@@ -8,9 +8,9 @@ It is on the SD card if “With the rescue system” was ticked when the card wa
 
 ## Start it
 
-1. Choose “Rescue mode” in the app and turn it on. The dongle is now a USB drive and a keyboard. A running agent ends.
+1. Choose “Rescue mode” in the app and turn it on. The dongle is now a DVD drive and a keyboard. A running agent ends.
 2. Restart the PC and press the key for its boot menu. The app has buttons for these keys.
-3. Choose the USB drive. It is called “rdbg service drive”.
+3. Choose the DVD drive on USB. It is called “rdbg DVD drive”, or “USB CD/DVD” on older PCs.
 4. Wait. Loading takes a bit more than a minute. A USB hub can make it slower.
 5. The agent connects by itself.
 
@@ -205,16 +205,18 @@ We have tested the start in virtual machines:
 
 - with UEFI
 - with UEFI and Secure Boot, with the signatures of Microsoft from 2011 and from 2023
-- with a legacy BIOS
+- with a legacy BIOS, with 64-bit and with 32-bit processors
+- with a 32-bit UEFI
 - with MBR and with GPT disks
 
 It has these limits:
 
-- **It needs a 64-bit processor from Intel or AMD.** It does not start on PCs with ARM, on Macs with Apple chips, with 32-bit processors or with a 32-bit UEFI.
+- **It needs a processor from Intel or AMD** and at least 1 GB of memory. A 64-bit one runs a 64-bit system, others a 32-bit system with the same tools. The oldest that work are the Pentium 4, the Pentium M and the Athlon 64. It does not start on PCs with ARM or on Macs with Apple chips.
+- **The PC must be able to start from a DVD drive on USB.** Nearly all can. Very old ones only start from a built-in drive.
 - **Some PCs only trust Microsoft.** If Secure Boot is set to “Microsoft only”, allow “Microsoft 3rd Party UEFI CA” in the BIOS.
 - **There is no Wi-Fi.** Use a network cable if you need the network.
 - **The memory test needs Secure Boot to be off.**
-- **Repair Linux does not handle LVM, RAID or encrypted systems.** It then changes nothing and says so.
+- **Repair Linux needs a 64-bit PC.** It does not handle LVM, RAID or encrypted systems. It then changes nothing and says so.
 
 ::: warning BitLocker
 If you change something about Secure Boot, Windows can ask for the recovery key of BitLocker at its next start. Have the key ready before you change it.
@@ -222,7 +224,7 @@ If you change something about Secure Boot, Windows can ask for the recovery key 
 
 ## Your own tools
 
-Programs in the directory `tools` of the SD card are available in the rescue system, which finds them in `/media/dongle`. The files `rescue-….pack` there belong to the rescue system; leave them. Only files directly in `tools` count, up to 48 together with these, with names of letters, digits, `-`, `_` and `.`. Once the PC starts again from its own disk, the dongle shows the agents instead. The dongle can also show other images to the PC, see [Start the PC from an image](/guide/images).
+Programs in the directory `tools` of the SD card are available in the rescue system, which finds them in `/media/dongle`. The files `rescue-….pack` and `rescue32-….pack` there belong to the rescue system; leave them. Only files directly in `tools` count, up to 48 together with these, with names of letters, digits, `-`, `_` and `.`. Once the PC starts again from its own disk, the dongle shows the agents instead. The dongle can also show other images to the PC, see [Start the PC from an image](/guide/images).
 
 ## End it
 

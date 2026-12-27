@@ -14,7 +14,7 @@ Future<bool> startRescueMode(BuildContext context) async {
     title: 'Rescue mode?',
     text:
         '${state.agent == null ? '' : 'The agent on the PC ends now. '}'
-        'The dongle becomes a drive that the PC can start from. You restart '
+        'The dongle becomes a DVD drive that the PC can start from. You restart '
         'the PC yourself.',
     action: 'Turn on',
   );
@@ -75,7 +75,7 @@ class RescueView extends StatelessWidget {
         ),
         GuideStep(
           3,
-          'Choose the dongle. It is called rdbg service drive or USB drive.',
+          'Choose the dongle. It is called rdbg DVD drive or USB CD/DVD.',
           child: keys(_choiceKeys),
         ),
         const GuideStep(

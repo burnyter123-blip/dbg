@@ -24,10 +24,10 @@ disks	the tools for disks
 network	the tools for the network
     openssh-client cifs-utils nfs-common curl libsqlite3-0 libkrb5-3 libgssapi-krb5-2 libk5crypto3 libkrb5support0
     libtirpc3t64 liblastlog2-2 libgnutls30t64 libgcrypt20 libdb5.3t64 /usr/bin/ntfsdecrypt /usr/sbin/arpd
-    /usr/lib/x86_64-linux-gnu/security/pam_userdb.so /usr/bin/ss /usr/bin/lslogins
+    /usr/lib/*-linux-gnu/security/pam_userdb.so /usr/bin/ss /usr/bin/lslogins
 more	more tools
     nano file tree htop pv 7zip unzip bzip2 tmux psmisc usbutils lshw rsync xz-utils cpio zstd tzdata apt dpkg perl-base
     initramfs-tools initramfs-tools-core live-boot live-boot-initramfs-tools passwd libsemanage2 libsepol2
     /usr/sbin/tc /usr/sbin/ldconfig
-    /usr/lib/x86_64-linux-gnu/gconv -*/gconv/gconv-modules* -*/gconv/UTF-*
+    /usr/lib/*-linux-gnu/gconv -*/gconv/gconv-modules* -*/gconv/UTF-*
     /usr/lib/systemd/systemd-networkd /usr/lib/udev/hwdb.bin

@@ -34,7 +34,7 @@ const USB_BUFFER: usize = 4096;
 const DATA_BUFFER: u64 = 16384;
 const RESCUE_IMAGE: &str = "rescue";
 const IMAGES: [(&str, u64, bool); 3] = [
-    ("rescue.img", 139_460_608, true),
+    ("rescue.iso", 160_432_128, false),
     ("ubuntu-24-04.iso", 6_114_656_256, true),
     ("win11.iso", 5_819_484_160, false),
 ];
@@ -301,7 +301,7 @@ impl Simulator {
                 if wanted == "disc" && !is_iso {
                     return Err("only an .iso file can be a DVD drive".to_string());
                 }
-                let is_disc = found.is_some_and(|(_, _, is_disk)| {
+                let is_disc = image == RESCUE_IMAGE || found.is_some_and(|(_, _, is_disk)| {
                     wanted == "disc" || (wanted == "auto" && is_iso && !is_disk)
                 });
                 {

@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -72,7 +73,7 @@ static size_t put_pieces(int disk, const void *data, size_t length, uint64_t at)
 
 static void tell(uint64_t done, uint64_t size, double speed, uint64_t bad)
 {
-    printf("done\t%lu\t%.0f\t%.0f\t%lu\n", done, speed, speed > 0 ? (size - done) / speed : 0, bad);
+    printf("done\t%" PRIu64 "\t%.0f\t%.0f\t%" PRIu64 "\n", done, speed, speed > 0 ? (size - done) / speed : 0, bad);
     fflush(stdout);
 }
 
@@ -132,7 +133,7 @@ static int remember(int disk, uint64_t size, const char *path)
         }
         place = i < SAMPLES / 4 ? (uint64_t)i * SAMPLE : place % (size / SAMPLE) * SAMPLE;
         if (pread(disk, data, SAMPLE, place) == SAMPLE && (mark = mark_of(data))) {
-            fprintf(file, "%lu %lu\n", place, mark);
+            fprintf(file, "%" PRIu64 " %" PRIu64 "\n", place, mark);
         }
     }
     return fclose(file) ? 1 : 0;
@@ -146,7 +147,7 @@ static int compare(int disk, const char *path)
     if (file == NULL) {
         return 1;
     }
-    while (fscanf(file, "%lu %lu", &place, &mark) == 2) {
+    while (fscanf(file, "%" SCNu64 " %" SCNu64, &place, &mark) == 2) {
         looked++;
         if (pread(disk, data, SAMPLE, place) != SAMPLE) {
             unreadable++;

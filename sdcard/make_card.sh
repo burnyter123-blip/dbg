@@ -21,8 +21,8 @@ fill() {
     for file in $programs; do
         cp "$agents/$file" "$1/drive/$file"
     done
-    cp "$rescue/rescue.img" "$1/images/"
-    cp "$rescue"/rescue-*.pack "$1/tools/"
+    cp "$rescue/rescue.iso" "$1/images/"
+    cp "$rescue"/*.pack "$1/tools/"
 }
 
 fill_directory() {
@@ -49,7 +49,7 @@ for file in $programs; do
     [ -f "$agents/$file" ] || fail "$agents/$file is missing; build it with release/agents.sh"
 done
 
-for file in rescue.img rescue-drivers.pack; do
+for file in rescue.iso rescue-drivers.pack rescue32-drivers.pack; do
     [ -f "$rescue/$file" ] || fail "$rescue/$file is missing; build it with rescue/build.sh"
 done
 
