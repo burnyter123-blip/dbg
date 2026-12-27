@@ -15,7 +15,7 @@ async function request(url, { accept, token }) {
   return fetch(url, { headers, signal: AbortSignal.timeout(120_000) })
 }
 
-export async function fromServer({ api, slug, kind }, token) {
+export async function fromServer({ api, slug }, token) {
   const response = await request(`${api}/repos/${slug}/releases/latest`, { accept: 'application/json', token })
   if (response.status === 404) return null
   if (!response.ok) throw new Error(`${new URL(api).host} answered with HTTP ${response.status}`)
@@ -23,8 +23,7 @@ export async function fromServer({ api, slug, kind }, token) {
   const read = async (name) => {
     const asset = release.assets?.find((candidate) => candidate.name === name)
     if (!asset) throw new Error(`the release ${release.tag_name} has no ${name}`)
-    const url = kind === 'github' ? asset.url : asset.browser_download_url
-    const file = await request(url, { accept: 'application/octet-stream', token })
+    const file = await request(asset.url, { accept: 'application/octet-stream', token })
     if (!file.ok) throw new Error(`${name} could not be downloaded (HTTP ${file.status})`)
     return new Uint8Array(await file.arrayBuffer())
   }
