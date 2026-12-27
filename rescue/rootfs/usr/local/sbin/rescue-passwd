@@ -145,12 +145,13 @@ set_linux() {
 }
 
 clear_windows() {
-    local cfg log
+    local sam cfg log
+    sam=$(windows_sam "$mnt") || refuse "The Windows account files could not be opened for writing. Nothing was changed."
     cfg=$(dirname "$sam")
     log=$work/chntpw.log
     printf '1\nq\ny\n' | chntpw -u "$account" "$sam" "$cfg/SYSTEM" "$cfg/SECURITY" >"$log" 2>&1
     grep -qi "username not found\|no such user" "$log" && refuse "There is no account \"$account\" on this Windows any more."
-    grep -qi "changed\|writing.*sam\|new values" "$log" || refuse "The password could not be cleared. The file may be damaged; nothing was changed."
+    grep -qi -- "- OK" "$log" || refuse "The password could not be written to the disk. The volume may be read-only or its file system damaged; nothing was changed."
     sync
 }
 
