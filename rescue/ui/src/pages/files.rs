@@ -575,9 +575,9 @@ impl ModulePage for Files {
             return;
         }
         if self.step == FilesStep::Volumes && !self.volumes.output.is_empty() {
-            self.look_for_volumes();
+            self.volumes.repeat(&["rescue-files", "volumes"]);
         } else if self.step == FilesStep::Targets {
-            self.show_targets(shared);
+            self.targets.repeat(&["rescue-files", "targets", &self.source]);
         }
     }
 

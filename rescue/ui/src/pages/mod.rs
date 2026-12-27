@@ -15,7 +15,7 @@ pub use score::arc;
 
 use crate::agent_log::AgentLog;
 use crate::jobs::Job;
-use crate::modules::Module;
+use crate::modules::{Module, Tools};
 use crate::platform::console::Console;
 use crate::platform::keys::Key;
 use crate::{InterfaceWindow, PageKind, Shell, SideEntry, Zone};
@@ -84,6 +84,16 @@ fn page_of(module: &Module) -> Option<Page> {
         "repair" => Some(Page::Repair),
         "password" => Some(Page::Password),
         _ => None,
+    }
+}
+
+fn left_to_load(tools: &Tools) -> String {
+    if tools.is_waiting {
+        return "Keep the dongle plugged in".to_string();
+    }
+    match tools.seconds {
+        0..=1 => format!("{:.0}%, almost done", tools.percent),
+        seconds => format!("{:.0}%, about {seconds} seconds left", tools.percent),
     }
 }
 
@@ -161,6 +171,10 @@ impl Pages {
         }
         shell.set_action(self.log.last_action().unwrap_or("").into());
         shell.set_link(self.log.link);
+        let tools = self.shared.modules.loading.as_ref();
+        shell.set_loading(tools.map_or("", |tools| &tools.words).into());
+        shell.set_loaded(tools.map_or(0.0, |tools| tools.percent / 100.0));
+        shell.set_loading_left(tools.map_or(String::new(), left_to_load).into());
         self.shared.describe_dialog(&shell);
         let choices = &self.shared.choices;
         shell.set_scroll(choices.view.scroll);

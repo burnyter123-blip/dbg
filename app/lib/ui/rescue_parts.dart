@@ -274,8 +274,62 @@ class RescueFrame extends StatelessWidget {
       page: page,
       action: action,
       bar: bar,
-      bottom: bottom,
+      bottom: switch (state.rescue.loading) {
+        final loading? => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [LoadingTools(loading), ?bottom],
+        ),
+        null => bottom,
+      },
       child: Builder(builder: builder),
+    );
+  }
+}
+
+class LoadingTools extends StatelessWidget {
+  const LoadingTools(this.loading, {super.key});
+
+  final RescueLoading loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final percent = '${(loading.part * 100).floor()}%';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.all(16),
+      constraints: const BoxConstraints(maxWidth: 560),
+      decoration: BoxDecoration(
+        color: palette.card,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Loading ${loading.words}', style: context.text.bodyLarge),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: loading.part,
+              minHeight: 6,
+              color: palette.main,
+              backgroundColor: palette.fill,
+              semanticsLabel: 'Loaded',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            loading.isWaiting
+                ? 'Keep the dongle plugged in'
+                : loading.seconds > 1
+                ? '$percent, about ${loading.seconds} seconds left'
+                : '$percent, almost done',
+            style: context.text.bodyMedium!.copyWith(color: palette.mute),
+          ),
+        ],
+      ),
     );
   }
 }

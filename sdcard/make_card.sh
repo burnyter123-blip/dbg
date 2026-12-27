@@ -4,7 +4,7 @@ set -eu
 label=RDBG
 here=$(cd "$(dirname "$0")" && pwd)
 agents=$here/../dist/agents
-rescue=$here/../dist/rescue/rescue.img
+rescue=$here/../dist/rescue
 programs="rdbg-amd64.exe rdbg-arm64.exe rdbg-x86.exe
 rdbg-linux-x86_64.com rdbg-linux-aarch64.com rdbg-linux-arm.com rdbg-linux-x86.com
 rdbg-wayland-x86_64.com rdbg-wayland-aarch64.com"
@@ -21,7 +21,8 @@ fill() {
     for file in $programs; do
         cp "$agents/$file" "$1/drive/$file"
     done
-    cp "$rescue" "$1/images/rescue.img"
+    cp "$rescue/rescue.img" "$1/images/"
+    cp "$rescue"/rescue-*.pack "$1/tools/"
 }
 
 fill_directory() {
@@ -48,7 +49,9 @@ for file in $programs; do
     [ -f "$agents/$file" ] || fail "$agents/$file is missing; build it with release/agents.sh"
 done
 
-[ -f "$rescue" ] || fail "$rescue is missing; build it with rescue/build.sh"
+for file in rescue.img rescue-drivers.pack; do
+    [ -f "$rescue/$file" ] || fail "$rescue/$file is missing; build it with rescue/build.sh"
+done
 
 if [ $# -eq 1 ] && [ "${1#-}" = "$1" ]; then
     fill_directory "$1"

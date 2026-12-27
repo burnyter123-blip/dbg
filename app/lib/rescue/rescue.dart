@@ -41,6 +41,26 @@ extension RescueRecords on Iterable<RescueRecord> {
   RescueRecord? newest(String kind) => of(kind).lastOrNull;
 }
 
+class RescueLoading {
+  const RescueLoading(this.words, this.part, this.seconds, this.isWaiting);
+
+  static RescueLoading? of(List<String> fields) => switch (fields) {
+    [_, final state, final percent, final seconds, final words] =>
+      RescueLoading(
+        words,
+        (int.tryParse(percent) ?? 0) / 100,
+        int.tryParse(seconds) ?? 0,
+        state == 'waiting',
+      ),
+    _ => null,
+  };
+
+  final String words;
+  final double part;
+  final int seconds;
+  final bool isWaiting;
+}
+
 enum RescueKind {
   score,
   check,
@@ -210,6 +230,8 @@ class Rescue extends ChangeNotifier {
 
   RescueModule? open;
 
+  RescueLoading? loading;
+
   final _jobs = <String, RescueJob>{};
 
   final _results = <String, RescueJob>{};
@@ -294,6 +316,7 @@ class Rescue extends ChangeNotifier {
     _follow = null;
     _timer?.cancel();
     phase = RescuePhase.none;
+    loading = null;
     if (agent != null && !agent.isWindows && agent.name == _host) {
       unawaited(look());
     }
@@ -376,6 +399,7 @@ class Rescue extends ChangeNotifier {
   Future<void> _watch(String? session) async {
     final known = <String>{};
     var isComplete = false;
+    loading = null;
     final call = _follow = _start('rescue-job follow', watch: true, (line) {
       if (session != _session) return;
       _hear(RescueRecord.split(line), known);
@@ -400,6 +424,10 @@ class Rescue extends ChangeNotifier {
 
   void _hear(List<String> parts, Set<String> known) {
     switch (parts) {
+      case ['loading', ...final fields]:
+        loading = RescueLoading.of(fields);
+        notifyListeners();
+        return;
       case ['job', final name, final state, final seconds, final run, ...]:
         final number = int.tryParse(run) ?? 0;
         final job = _jobs[name];

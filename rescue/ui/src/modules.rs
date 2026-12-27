@@ -65,6 +65,14 @@ pub struct Modules {
     followed_at: Option<Instant>,
     asked: Vec<Job>,
     started_checks: bool,
+    pub loading: Option<Tools>,
+}
+
+pub struct Tools {
+    pub words: String,
+    pub percent: f32,
+    pub is_waiting: bool,
+    pub seconds: u32,
 }
 
 impl Modules {
@@ -85,6 +93,7 @@ impl Modules {
             followed_at: None,
             asked: Vec::new(),
             started_checks: false,
+            loading: None,
         })
     }
 
@@ -132,6 +141,7 @@ impl Modules {
             return;
         }
         self.followed_at = Some(Instant::now());
+        self.loading = None;
         for module in &mut self.list {
             module.run = 0;
         }
@@ -161,6 +171,15 @@ impl Modules {
         let record = Record::parse(line);
         if record.is("alive") {
             self.start_checks();
+            return;
+        }
+        if record.is("loading") {
+            self.loading = Some(record.field(5)).filter(|words| !words.is_empty()).map(|words| Tools {
+                words: words.to_string(),
+                percent: record.field(3).parse().unwrap_or(0.0),
+                is_waiting: record.field(2) == "waiting",
+                seconds: record.field(4).parse().unwrap_or(0),
+            });
             return;
         }
         let Some(number) = self.named(record.field(1)) else {

@@ -15,6 +15,7 @@
 
 #define MODULES "/usr/local/share/rescue/modules"
 #define JOBS "/run/rescue/jobs"
+#define PACKS "/run/rescue/packs"
 #define MOST 64
 #define LOCK 9
 #define ALIVE_SECONDS 10
@@ -445,6 +446,30 @@ static void update(struct followed *job)
     }
 }
 
+static void send_loading(void)
+{
+    static char told[256] = "loading\n";
+    char now[256] = "loading\n", line[256], name[32], word[16], words[64];
+    int percent, left, waited;
+    FILE *file = fopen(PACKS "/state", "re");
+    while (file && fgets(line, sizeof(line), file)) {
+        if (sscanf(line, "%31[a-z]\t%15[a-z]\t%d\t%d\t%d\t%63[^\n]", name, word, &percent, &left, &waited, words) == 6 && waited &&
+            strcmp(word, "ready") && strcmp(word, "wrong")) {
+            snprintf(now, sizeof(now), "loading\t%s\t%s\t%d\t%d\t%s\n", name, word, percent, left, words);
+            if (!strcmp(word, "loading")) {
+                break;
+            }
+        }
+    }
+    if (file) {
+        fclose(file);
+    }
+    if (strcmp(now, told)) {
+        strcpy(told, now);
+        fputs(now, stdout);
+    }
+}
+
 static void add_followed(int watch, const char *name)
 {
     make_place(name);
@@ -473,6 +498,9 @@ static int follow(char **names, int count)
 {
     int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     double alive_at = 0;
+    mkdir("/run/rescue", 0755);
+    mkdir(PACKS, 0755);
+    inotify_add_watch(watch, PACKS, IN_MOVED_TO);
     for (int i = 0; i < (count ? count : module_count); i++) {
         const struct module *module = count ? find_module(names[i]) : &modules[i];
         if (module == NULL || followed_count == MOST) {
@@ -484,6 +512,7 @@ static int follow(char **names, int count)
         for (int i = 0; i < followed_count; i++) {
             update(&followed[i]);
         }
+        send_loading();
         if (seconds() >= alive_at) {
             printf("alive\n");
             alive_at = seconds() + ALIVE_SECONDS;

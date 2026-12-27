@@ -3,7 +3,7 @@ import { withBase } from 'vitepress'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { checkBoard, listPins } from '../../../flasher/board.mjs'
 import { choosePort, connect, hasWebSerial } from '../../../flasher/device.mjs'
-import { RESCUE } from '../../../flasher/card.mjs'
+import { isRescue } from '../../../flasher/card.mjs'
 import { downloadParts, loadRelease } from '../../../flasher/release.mjs'
 import { repository } from '../../../site.config.mjs'
 import { boards, TESTED, UNTESTED } from '../boards.mjs'
@@ -47,7 +47,7 @@ const hasForgottenDevices = ref(false)
 
 const megabytes = (files) => Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1e6)
 const allCardFiles = computed(() => release.value?.card?.files ?? [])
-const cardFiles = computed(() => allCardFiles.value.filter((file) => wantsRescue.value || file.path !== RESCUE))
+const cardFiles = computed(() => allCardFiles.value.filter((file) => wantsRescue.value || !isRescue(file)))
 const canFillCard = computed(() => allCardFiles.value.length > 0 && Boolean(board.value.sd))
 const fillsCard = computed(() => target.value === 'firmware' && canFillCard.value && wantsCard.value)
 
@@ -339,7 +339,7 @@ const canWrite = computed(
           <template v-if="fillsCard">
             <label class="check">
               <input v-model="wantsRescue" type="checkbox" />
-              <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => file.path !== RESCUE)) }} MB.</span>
+              <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
             </label>
             <label class="check">
               <input v-model="eraseCard" type="checkbox" />
@@ -368,7 +368,7 @@ const canWrite = computed(
           <legend class="hidden">SD card</legend>
           <label class="check">
             <input v-model="wantsRescue" type="checkbox" />
-            <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => file.path !== RESCUE)) }} MB.</span>
+            <span><strong>With the rescue system</strong><br />Starts a PC whose own system is broken. {{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
           </label>
           <label class="check">
             <input v-model="eraseCard" type="checkbox" />

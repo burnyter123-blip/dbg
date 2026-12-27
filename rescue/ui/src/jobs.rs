@@ -78,6 +78,7 @@ pub struct Job {
     process: libc::pid_t,
     pipe: Option<File>,
     partial: Vec<u8>,
+    fresh: Option<Output>,
 }
 
 impl Default for Job {
@@ -89,6 +90,7 @@ impl Default for Job {
             process: 0,
             pipe: None,
             partial: Vec::new(),
+            fresh: None,
         }
     }
 }
@@ -123,6 +125,15 @@ impl Job {
         job
     }
 
+    pub fn repeat(&mut self, command: &[&str]) {
+        let shown = std::mem::take(&mut self.output);
+        *self = Job::start(command);
+        if self.running {
+            self.output = shown;
+            self.fresh = Some(Output::default());
+        }
+    }
+
     pub fn stop(&self) {
         if self.running {
             unsafe { libc::kill(-self.process, libc::SIGTERM) };
@@ -137,7 +148,10 @@ impl Job {
         let mut lines = Vec::new();
         let changed = self.read_lines(|line| lines.push(line.to_string()));
         for line in &lines {
-            self.output.add(line);
+            self.fresh.as_mut().unwrap_or(&mut self.output).add(line);
+        }
+        if !self.running && let Some(fresh) = self.fresh.take() {
+            self.output = fresh;
         }
         self.failed = !self.running && self.output.is_empty();
         changed

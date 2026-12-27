@@ -665,8 +665,8 @@ impl ModulePage for Clone {
             return;
         }
         match self.step {
-            CloneStep::Source if !self.sources.output.is_empty() => self.show_sources(),
-            CloneStep::Target => self.show_targets(shared),
+            CloneStep::Source if !self.sources.output.is_empty() => self.sources.repeat(&["rescue-clone", "sources"]),
+            CloneStep::Target => self.targets.repeat(&["rescue-clone", "targets", &self.source]),
             CloneStep::Places if !self.for_target => self.show_places(shared, false),
             _ => {}
         }

@@ -80,8 +80,8 @@ class RescueView extends StatelessWidget {
         ),
         const GuideStep(
           4,
-          'Wait. Loading takes about 2 minutes, then the agent starts by '
-          'itself.',
+          'Wait. Loading takes a bit more than a minute, then the agent '
+          'starts by itself. Keep the dongle plugged in.',
         ),
         Inset(
           top: 30,

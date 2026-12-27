@@ -87,6 +87,7 @@ close_share() {
 }
 
 mkdir -p /run/rescue
+rescue-pack want network
 mkdir -p -m 700 $shares
 case ${1-} in
     list) list_shares ;;

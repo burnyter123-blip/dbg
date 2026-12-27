@@ -11,7 +11,15 @@ echo '127.0.0.1 localhost rescue' > /system/etc/hosts
 : > /system/etc/resolv.conf
 ckbcomp -layout de -variant nodeadkeys > /system/etc/rescue.kmap
 mkdir -p /system/media/dongle
-mksquashfs /system $files/live/filesystem.squashfs -comp xz -b 1M -Xbcj x86 -processors 4 -mem 1G -no-progress -quiet
+squash() { mksquashfs "$1" "$2" -comp xz -b 1M -Xbcj x86 -processors 4 -mem 1G -no-progress -quiet; }
+
+python3 /split.py /system /packs /packed
+grep -v '^ ' /packs | while IFS="$(printf '\t')" read -r name words; do
+    pack=/out/rescue-$name.pack
+    squash "/packed/$name" "$pack"
+    printf '%s\t%s\t%s\t%s\n' "$name" "$(stat -c %s "$pack")" "$(sha256sum "$pack" | cut -d' ' -f1)" "$words"
+done >/system/usr/local/share/rescue/packs
+squash /system $files/live/filesystem.squashfs
 
 cp /usr/lib/shim/shimx64.efi.signed $files/EFI/BOOT/BOOTX64.EFI
 cp /usr/lib/shim/mmx64.efi.signed $files/EFI/BOOT/mmx64.efi
@@ -37,4 +45,4 @@ mcopy -s -Q -i $image@@$offset $files/* ::
 [ "$(stat -c %s /core.img)" -lt $((offset - 512)) ]
 dd if=$modules/boot.img of=$image bs=440 count=1 conv=notrunc status=none
 dd if=/core.img of=$image bs=512 seek=1 conv=notrunc status=none
-du -sh $files/live/*
+du -sh $files/live/* /out/*

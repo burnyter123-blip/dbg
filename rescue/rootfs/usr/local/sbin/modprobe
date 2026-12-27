@@ -1,0 +1,5 @@
+#!/bin/sh
+for module in $(/usr/sbin/modprobe -q --show-depends "$@" 2>/dev/null | sed -n 's/^insmod \([^ ]*\).*/\1/p'); do
+    [ -e "$module" ] || { rescue-pack load drivers >/dev/null 2>&1; break; }
+done
+exec /usr/sbin/modprobe "$@"

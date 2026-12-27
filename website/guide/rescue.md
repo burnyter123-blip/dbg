@@ -11,7 +11,7 @@ It is on the SD card if “With the rescue system” was ticked when the card wa
 1. Choose “Rescue mode” in the app and turn it on. The dongle is now a USB drive and a keyboard. A running agent ends.
 2. Restart the PC and press the key for its boot menu. The app has buttons for these keys.
 3. Choose the USB drive. It is called “rdbg service drive”.
-4. Wait. Loading takes about two minutes. A USB hub can make it slower.
+4. Wait. Loading takes a bit more than a minute. A USB hub can make it slower.
 5. The agent connects by itself.
 
 | Maker | Key for the boot menu |
@@ -22,6 +22,8 @@ It is on the SD card if “With the rescue system” was ticked when the card wa
 | MSI | F11 |
 
 The dongle stays in this mode when the PC cuts its power during the restart.
+
+**Keep the dongle plugged in for another minute.** The checks work at once. Larger tools, for example for cloning, and drivers for rare hardware load in the background. If you need one before it is there, it is loaded next and a bar shows how far it is, on the PC, in the app and in the terminal. You do not have to do anything. After that the PC needs the dongle only for the connection to the app.
 
 ## On the screen of the PC
 
@@ -156,7 +158,7 @@ If you change something about Secure Boot, Windows can ask for the recovery key 
 
 ## Your own tools
 
-Programs in the directory `tools` of the SD card are available in the rescue system, which finds them in `/media/dongle`. Only files directly in `tools` count, up to 48, with names of letters, digits, `-`, `_` and `.`. Once the PC starts again from its own disk, the dongle shows the agents instead. The dongle can also show other images to the PC, see [Start the PC from an image](/guide/images).
+Programs in the directory `tools` of the SD card are available in the rescue system, which finds them in `/media/dongle`. The files `rescue-….pack` there belong to the rescue system; leave them. Only files directly in `tools` count, up to 48 together with these, with names of letters, digits, `-`, `_` and `.`. Once the PC starts again from its own disk, the dongle shows the agents instead. The dongle can also show other images to the PC, see [Start the PC from an image](/guide/images).
 
 ## End it
 

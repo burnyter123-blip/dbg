@@ -73,14 +73,26 @@ judge() {
 is_dongle() {
     udevadm info --query=property "$1" | grep -qx ID_VENDOR_ID=303a || lsblk -nro LABEL "$1" | grep -qx RDBG-RESCUE
 }
-disks() {
+found_disks() {
     lsblk -dnpo NAME,TYPE,TRAN,SIZE | awk '
-        $2 != "disk" || $NF == "0B" || $1 ~ /zram|loop/ {next}
+        $2 != "disk" || $NF == "0B" || $1 ~ /zram|loop|\/fd[0-9]/ {next}
         $3 == "usb" {last = last $1 "\n"; next}
         {print $1}
         END {printf "%s", last}' | while read -r disk; do
         is_dongle "$disk" || echo "$disk"
     done
+}
+disks() {
+    local found
+    found=$(found_disks)
+    [ -n "$found" ] || return 0
+    mkdir -p "$run"
+    {
+        flock 9
+        touch "$run/disks-in-order"
+        grep -vxFf "$run/disks-in-order" <<<"$found" >>"$run/disks-in-order"
+        grep -xF "$found" "$run/disks-in-order"
+    } 9>"$run/disks-in-order.lock"
 }
 size_words() { sed -E 's/^ *([0-9.]+)([KMGT])$/\1 \2B/' <<<"$1"; }
 disk_name() { echo "$(lsblk -dno MODEL "$1" | sed 's/ *$//'), $(size_words "$(lsblk -dno SIZE "$1")")"; }
@@ -116,6 +128,7 @@ volumes() {
 }
 
 show_volume_groups() {
+    lsblk -nro FSTYPE | grep -qx LVM2_member || return 0
     vgs --noheadings -o vg_name 2>/dev/null | while read -r group; do
         vgchange -qq -ay --config "activation { read_only_volume_list = [ \"$group\" ] }" "$group" >/dev/null 2>&1
     done

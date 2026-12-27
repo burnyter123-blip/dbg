@@ -180,6 +180,7 @@ run() {
 }
 
 mkdir -p /run/rescue
+rescue-pack want windows
 case ${1-} in
     find) find_systems ;;
     plan) shift; [ $# -ge 2 ] || { usage; exit 1; }; plan "$@" ;;

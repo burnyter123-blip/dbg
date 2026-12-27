@@ -1,5 +1,5 @@
 import { Theme, Faces, Words, Paragraph } from "theme.slint";
-import { Zone, Choice, Highlight, Button, Picture, Icons } from "widgets.slint";
+import { Zone, Choice, Highlight, Button, Picture, Icons, Progress } from "widgets.slint";
 import { IconSet } from "@lucide";
 
 export enum Link { none, waits, connected }
@@ -16,6 +16,9 @@ export global Shell {
     in property <Link> link;
     in property <[SideEntry]> places;
     in property <string> action;
+    in property <string> loading;
+    in property <float> loaded;
+    in property <string> loading-left;
 
     in property <string> title;
     in property <bool> back;
@@ -196,12 +199,27 @@ export component Strip inherits Rectangle {
     label := Words {
         x: 24px;
         y: Theme.centered(parent.height, self.height);
-        text: "Through the dongle";
+        text: Shell.loading == "" ? "Through the dongle" : "Loading " + Shell.loading;
         face: Faces.small;
-        color: Theme.faint;
+        color: Shell.loading == "" ? Theme.faint : Theme.ink;
     }
 
-    Words {
+    if Shell.loading != "": Progress {
+        x: label.x + label.width + 16px;
+        y: Theme.centered(parent.height, self.height);
+        width: 200px;
+        part: Shell.loaded;
+    }
+
+    if Shell.loading != "": Words {
+        x: label.x + label.width + 232px;
+        y: label.y;
+        text: Shell.loading-left;
+        face: Faces.small;
+        color: Theme.mute;
+    }
+
+    if Shell.loading == "": Words {
         x: label.x + label.width + 12px;
         y: label.y;
         width: Math.min(self.text-width, parent.width - self.x - 24px);

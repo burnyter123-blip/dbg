@@ -1,0 +1,33 @@
+drivers	drivers for rare hardware
+    kernel
+    -*/fs/btrfs/* -*/fs/xfs/* -*/fs/ext4/* -*/fs/fat/* -*/fs/exfat/* -*/fs/nls/* -*/fs/isofs/* -*/fs/fuse/* -*/fs/efivarfs/*
+    -*/fs/overlayfs/* -*/fs/squashfs/* -*/fs/autofs/* -*/fs/configfs/* -*/fs/binfmt_misc.* -*/block/loop.* -*/block/virtio_blk.*
+    -*/drivers/ata/ahci.* -*/drivers/ata/ata_piix.* -*/drivers/ata/ata_generic.* -*/drivers/nvme/host/nvme.* -*/drivers/mmc/*
+    -*/drivers/scsi/scsi_mod.* -*/drivers/scsi/sd_mod.* -*/drivers/scsi/sr_mod.* -*/drivers/scsi/sg.* -*/drivers/scsi/virtio_scsi.*
+    -*/drivers/md/dm-mod.* -*/drivers/md/dm-crypt.* -*/drivers/pci/controller/vmd.* -*/drivers/virtio/*
+    -*/drivers/usb/host/* -*/drivers/usb/core/* -*/drivers/usb/common/* -*/drivers/usb/storage/* -*/drivers/usb/class/cdc-acm.*
+    -*/drivers/hid/hid.* -*/drivers/hid/hid-generic.* -*/drivers/hid/hid-multitouch.* -*/drivers/hid/hid-apple.*
+    -*/drivers/hid/hid-logitech* -*/drivers/hid/hid-microsoft.* -*/drivers/hid/usbhid/* -*/drivers/hid/i2c-hid/* -*/drivers/hid/intel-ish-hid/*
+    -*/drivers/input/keyboard/atkbd.* -*/drivers/input/mouse/* -*/drivers/input/serio/* -*/drivers/input/evdev.* -*/drivers/input/rmi4/*
+    -*/drivers/i2c/busses/i2c-designware* -*/drivers/i2c/busses/i2c-i801.* -*/drivers/mfd/intel-lpss* -*/drivers/dma/idma64.*
+    -*/drivers/gpio/* -*/drivers/pinctrl/*
+    -*/ethernet/realtek/* -*/ethernet/intel/e1000/* -*/ethernet/intel/e1000e/* -*/ethernet/intel/igb/* -*/ethernet/intel/igc/*
+    -*/ethernet/broadcom/tg3.* -*/ethernet/atheros/* -*/ethernet/aquantia/* -*/ethernet/marvell/sky2.* -*/drivers/net/phy/*
+    -*/drivers/net/usb/* -*/drivers/net/virtio_net.* -*/net/packet/*
+    -*/drivers/hwmon/coretemp.* -*/drivers/hwmon/k10temp.* -*/drivers/hwmon/drivetemp.* -*/drivers/acpi/* -*/drivers/char/tpm/*
+    -*/arch/x86/crypto/* -*/kernel/crypto/* -*/kernel/lib/*
+windows	the tools for Windows
+    chntpw libevtx-utils dislocker wimtools
+disks	the tools for disks
+    partclone btrfs-progs xfsprogs f2fs-tools testdisk gddrescue parted gdisk dosfstools exfatprogs nvme-cli sdparm
+    lvm2 liblvm2cmd2.03 dmeventd /usr/sbin/smartd
+network	the tools for the network
+    openssh-client cifs-utils nfs-common curl libsqlite3-0 libkrb5-3 libgssapi-krb5-2 libk5crypto3 libkrb5support0
+    libtirpc3t64 liblastlog2-2 libgnutls30t64 libgcrypt20 libdb5.3t64 /usr/bin/ntfsdecrypt /usr/sbin/arpd
+    /usr/lib/x86_64-linux-gnu/security/pam_userdb.so /usr/bin/ss /usr/bin/lslogins
+more	more tools
+    nano file tree htop pv 7zip unzip bzip2 tmux psmisc usbutils lshw rsync xz-utils cpio zstd tzdata apt dpkg perl-base
+    initramfs-tools initramfs-tools-core live-boot live-boot-initramfs-tools passwd libsemanage2 libsepol2
+    /usr/sbin/tc /usr/sbin/ldconfig
+    /usr/lib/x86_64-linux-gnu/gconv -*/gconv/gconv-modules* -*/gconv/UTF-*
+    /usr/lib/systemd/systemd-networkd /usr/lib/udev/hwdb.bin

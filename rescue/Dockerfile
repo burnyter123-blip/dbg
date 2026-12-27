@@ -22,7 +22,8 @@ COPY tools/ /tools/
 RUN build="gcc -static -O2 -Wall -Werror -s" \
     && $build /tools/copy/copy.c -o /usr/local/bin/rescue-copy \
     && $build /tools/job/job.c -o /usr/local/bin/rescue-job \
-    && $build /tools/blocks/blocks.c -o /usr/local/bin/rescue-blocks
+    && $build /tools/blocks/blocks.c -o /usr/local/bin/rescue-blocks \
+    && $build /tools/pack/pack.c -o /usr/local/bin/rescue-pack
 
 FROM debian:trixie-slim AS system
 ENV DEBIAN_FRONTEND=noninteractive
@@ -42,14 +43,15 @@ RUN apt-get install -y --no-install-recommends \
     && apt-get clean
 COPY rootfs/ /
 COPY --from=agent rdbg-linux-x86_64.com /usr/local/bin/rdbg
-COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks /usr/local/bin/
+COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks \
+    /usr/local/bin/rescue-pack /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
-    && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service getty@tty2.service \
+    && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service rescue-packs.service getty@tty2.service \
     && systemctl mask getty@tty1.service systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer \
         mdcheck_start.timer mdcheck_continue.timer mdmonitor-oneshot.timer e2scrub_all.timer e2scrub_reap.service xfs_scrub_all.timer fstrim.timer \
-        dpkg-db-backup.timer nvmf-autoconnect.service \
-        smartmontools.service nfs-client.target rpcbind.service rpcbind.socket \
+        dpkg-db-backup.timer nvmf-autoconnect.service systemd-hwdb-update.service ldconfig.service \
+        lvm2-monitor.service blk-availability.service smartmontools.service nfs-client.target rpcbind.service rpcbind.socket \
     && cd /lib/modules/*/kernel \
     && rm -rf sound drivers/gpu drivers/media drivers/net/wireless drivers/infiniband drivers/isdn drivers/iio \
         drivers/staging drivers/comedi drivers/accel net/wireless net/mac80211 net/bluetooth drivers/bluetooth \
@@ -74,8 +76,8 @@ RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && update-initramfs -u \
     && rm /usr/local/bin/rescue-ui \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale \
-        /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
-        /usr/bin/ruby* /usr/lib/ruby /usr/lib/x86_64-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
+        /usr/lib/udev/rules.d/69-lvm.rules /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
+        /usr/bin/ruby* /usr/bin/*3.3 /usr/lib/ruby /usr/lib/x86_64-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
         /usr/sbin/xfs_scrub* /usr/lib/x86_64-linux-gnu/libicu* \
     && : > /etc/machine-id
 
@@ -83,10 +85,10 @@ FROM debian:trixie-slim AS image
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         squashfs-tools dosfstools mtools fdisk shim-signed grub-efi-amd64-signed grub-pc-bin grub-common \
-        memtest86+ console-setup xkb-data
+        memtest86+ console-setup xkb-data python3-minimal binutils
 COPY boot/ /boot-files/
 COPY --from=ui /pictures/ /pictures/
-COPY make_image.sh /
+COPY make_image.sh split.py packs /
 COPY --from=system / /system
 RUN sh /make_image.sh
 

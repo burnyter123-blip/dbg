@@ -707,6 +707,7 @@ run() {
 stop_if_asked_early() { [ -z "$stopping" ] || refuse "The clone was stopped. Nothing was changed."; }
 
 mkdir -p /run/rescue
+rescue-pack want disks
 case ${1-} in
     sources) show_sources ;;
     targets) show_targets "$2" ;;
