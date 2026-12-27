@@ -1,6 +1,6 @@
 [package]
 name = "rdbg-screen"
-version = "0.3.18"
+version = "0.3.19"
 edition = "2024"
 description = "Live screen pictures for a slow link: changed tiles first coarse, then sharp"
 
