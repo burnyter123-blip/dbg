@@ -81,6 +81,8 @@ class HidSender {
   final _queue = <Map<String, Object?>>[];
   bool _sending = false;
 
+  bool get isBusy => _sending;
+
   void send(Map<String, Object?> input) {
     if (_queue.isEmpty || !_merge(_queue.last, input)) {
       _queue.add(Map.of(input));

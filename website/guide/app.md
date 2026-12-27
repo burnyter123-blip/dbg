@@ -29,7 +29,11 @@ View and edit text files, create folders, move and delete, upload and download. 
 
 This page works without the agent, because the dongle is a real USB keyboard and mouse to the PC. Use it in the BIOS, at the login screen, or when the PC has no working keyboard.
 
-- Choose the keyboard layout that is set on the PC.
+- **Pointer:** move a finger over the pad. A tap is a click, a tap with two fingers a right click. To drag something, hold until it is picked up, then move.
+- **Scrolling:** use two fingers, or the strip at the edge of the pad.
+- **Keys:** they are in four groups under the pad. Shortcuts are named after what they do on Windows. Arrows, Space and Backspace repeat while you hold them.
+- **Combinations:** tap Ctrl, Shift, Alt, AltGr or Win, then a key or one letter in the text box. The letter is sent at once.
+- Choose the keyboard layout that is set on the PC. On a phone it is behind the button at the top right.
 - Text is refused while Caps Lock is on at the PC.
 - On Linux, the right Ctrl key stops sending your keys to the PC.
 

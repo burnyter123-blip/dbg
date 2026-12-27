@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -12,6 +11,7 @@ import 'keyboard_input.dart';
 import 'navigation.dart';
 import 'scope.dart';
 import 'theme.dart';
+import 'touchpad.dart';
 import 'widgets.dart';
 
 class InputPage extends StatefulWidget {
@@ -35,8 +35,9 @@ class _InputPageState extends State<InputPage> {
 
   final _padKey = GlobalKey();
 
-  static const _keysHeight = 188.0;
-  static const _smallestPad = 150.0;
+  static const _keysHeight = 224.0;
+  static const _gap = 14.0;
+  static const _smallestPad = 140.0;
 
   @override
   void initState() {
@@ -66,9 +67,9 @@ class _InputPageState extends State<InputPage> {
     return PageFrame(
       page: AppPage.input,
       action: RoundButton(
-        icon: Lucide.ellipsis,
-        tooltip: 'More keys and help',
-        onPressed: () => _openMore(state),
+        icon: Lucide.keyboard,
+        tooltip: 'Keyboard settings',
+        onPressed: () => _openSettings(state),
       ),
       bottom: context.isWide
           ? null
@@ -90,13 +91,10 @@ class _InputPageState extends State<InputPage> {
     final padding =
         context.edges(vertical: 0) + const EdgeInsets.fromLTRB(16, 12, 16, 16);
     final height = size.maxHeight - padding.vertical;
-    final pad = _MousePad(
-      key: _padKey,
-      sender: _sender,
-      captureFocus: _captureFocus,
-    );
-    final keys = MainKeys(model: _keyboard);
-    if (height < _keysHeight + _smallestPad && size.maxWidth >= 560) {
+    final pad = _buildPad(context);
+    final keys = KeyPad(model: _keyboard);
+    final left = height - _keysHeight - _gap;
+    if (left < _smallestPad && size.maxWidth >= 560) {
       return SingleChildScrollView(
         padding: padding,
         child: Row(
@@ -105,29 +103,39 @@ class _InputPageState extends State<InputPage> {
             Expanded(
               child: SizedBox(height: max(_smallestPad, height), child: pad),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: _gap),
             Expanded(child: keys),
           ],
         ),
       );
     }
+    final isTyping = View.of(context).viewInsets.bottom > 0;
     return SingleChildScrollView(
       physics: onlyWhenLonger,
+      reverse: isTyping,
       padding: padding,
       child: Column(
         children: [
-          SizedBox(
-            height:
-                max(_smallestPad, height - _keysHeight) +
-                _MousePad.buttonsHeight,
-            child: pad,
-          ),
-          const SizedBox(height: 22),
+          if (left >= _smallestPad || !isTyping) ...[
+            SizedBox(height: max(_smallestPad, left), child: pad),
+            const SizedBox(height: _gap),
+          ],
           keys,
         ],
       ),
     );
   }
+
+  Widget _buildPad(BuildContext context) => ListenableBuilder(
+    key: _padKey,
+    listenable: _captureFocus,
+    builder: (context, _) => Touchpad(
+      sender: _sender,
+      notice: _captureFocus.hasPrimaryFocus && !context.isWide
+          ? _CaptureNotice(_captureFocus)
+          : null,
+    ),
+  );
 
   Widget _buildWide(BuildContext context, AppState state) => LayoutBuilder(
     builder: (context, size) {
@@ -147,21 +155,7 @@ class _InputPageState extends State<InputPage> {
           ],
         ],
       );
-      final pad = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 340,
-            child: _MousePad(
-              key: _padKey,
-              sender: _sender,
-              captureFocus: _captureFocus,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(_padHelp, style: context.text.bodySmall),
-        ],
-      );
+      final pad = SizedBox(height: 420, child: _buildPad(context));
       return SingleChildScrollView(
         padding:
             context.edges(vertical: 24) +
@@ -185,22 +179,15 @@ class _InputPageState extends State<InputPage> {
     },
   );
 
-  static const _padHelp =
-      'Drag to move the pointer, tap to click. Two fingers scroll, a tap with '
-      'two fingers is a right click.';
-
-  Future<void> _openMore(AppState state) async {
+  Future<void> _openSettings(AppState state) async {
     final captures = await showSheet<bool>(
       context,
-      title: 'Keys',
+      title: 'Keyboard',
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Inset(top: 8, child: AllKeys(model: _keyboard)),
-          const Heading('Keyboard layout of the PC'),
+          const Heading('Layout of the PC'),
           const KeyboardLine(),
-          const Heading('Touchpad'),
-          Inset(child: Text(_padHelp, style: context.text.bodyMedium)),
           Heading(context.isPhone ? 'Attached keyboard' : 'This keyboard'),
           Inset(
             child: Text(
@@ -268,283 +255,31 @@ class _Capture extends StatelessWidget {
   );
 }
 
-class _MousePad extends StatefulWidget {
-  const _MousePad({
-    super.key,
-    required this.sender,
-    required this.captureFocus,
-  });
-
-  static const buttonsHeight = 58.0;
-
-  final HidSender sender;
-
-  final FocusNode captureFocus;
-
-  @override
-  State<_MousePad> createState() => _MousePadState();
-}
-
-class _MousePadState extends State<_MousePad> {
-  static const _left = 1;
-  static const _right = 2;
-
-  int _buttons = 0;
-  Offset _rest = Offset.zero;
-  double _scrollRest = 0;
-
-  void _report({int dx = 0, int dy = 0, int wheel = 0}) => widget.sender.send({
-    'mouse': {'dx': dx, 'dy': dy, 'wheel': wheel, 'buttons': _buttons},
-  });
-
-  void _move(Offset delta) {
-    _rest += delta * 1.5;
-    final dx = _rest.dx.truncate();
-    final dy = _rest.dy.truncate();
-    if (dx == 0 && dy == 0) return;
-    _rest -= Offset(dx.toDouble(), dy.toDouble());
-    _report(dx: dx, dy: dy);
-  }
-
-  void _scroll(double pixels, double perStep) {
-    _scrollRest -= pixels / perStep;
-    final steps = _scrollRest.truncate();
-    if (steps == 0) return;
-    _scrollRest -= steps;
-    _report(wheel: steps.clamp(-127, 127));
-  }
-
-  void _hold(int button, {required bool down}) {
-    setState(() => _buttons = down ? _buttons | button : _buttons & ~button);
-    _report();
-  }
-
-  void _click(int button) {
-    _hold(button, down: true);
-    _hold(button, down: false);
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: Listener(
-          onPointerSignal: (event) {
-            if (event is PointerScrollEvent) {
-              GestureBinding.instance.pointerSignalResolver.register(
-                event,
-                (_) => _scroll(event.scrollDelta.dy, 50),
-              );
-            }
-          },
-          child: RawGestureDetector(
-            gestures: {
-              EagerGestureRecognizer:
-                  GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-                    EagerGestureRecognizer.new,
-                    (_) {},
-                  ),
-            },
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _PadSurface(
-                  onMove: _move,
-                  onScroll: (pixels) => _scroll(pixels, 24),
-                  onTap: () => _click(_left),
-                  onSecondaryTap: () => _click(_right),
-                ),
-                if (!context.isWide) _CaptureNotice(widget.captureFocus),
-              ],
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 8),
-      Row(
-        spacing: 8,
-        children: [
-          for (final (label, button) in const [
-            ('Left', _left),
-            ('Right', _right),
-          ])
-            Expanded(
-              child: _PadButton(
-                label: label,
-                isDown: _buttons & button != 0,
-                onHold: (down) => _hold(button, down: down),
-                onClick: () => _click(button),
-              ),
-            ),
-        ],
-      ),
-    ],
-  );
-}
-
 class _CaptureNotice extends StatelessWidget {
   const _CaptureNotice(this.focusNode);
 
   final FocusNode focusNode;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: focusNode,
-    builder: (context, _) => focusNode.hasPrimaryFocus
-        ? Align(
-            alignment: Alignment.topCenter,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                children: [
-                  Text(
-                    _activeCapture(context),
-                    textAlign: TextAlign.center,
-                    style: context.text.bodyMedium,
-                  ),
-                  const SizedBox(height: 10),
-                  ExcludeFocus(
-                    child: Pill(
-                      label: 'Stop sending keys',
-                      isMain: true,
-                      onPressed: focusNode.unfocus,
-                    ),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        children: [
+          Text(
+            _activeCapture(context),
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium,
+          ),
+          const SizedBox(height: 10),
+          ExcludeFocus(
+            child: Pill(
+              label: 'Stop sending keys',
+              isMain: true,
+              onPressed: focusNode.unfocus,
             ),
-          )
-        : const SizedBox.shrink(),
-  );
-}
-
-class _PadButton extends StatelessWidget {
-  const _PadButton({
-    required this.label,
-    required this.isDown,
-    required this.onHold,
-    required this.onClick,
-  });
-
-  final String label;
-  final bool isDown;
-  final ValueChanged<bool> onHold;
-  final VoidCallback onClick;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: '$label button',
-    onTap: onClick,
-    excludeSemantics: true,
-    child: Listener(
-      onPointerDown: (_) {
-        context.tick();
-        onHold(true);
-      },
-      onPointerUp: (_) => onHold(false),
-      onPointerCancel: (_) => onHold(false),
-      child: Container(
-        height: 50,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isDown ? context.palette.main : context.palette.card,
-          borderRadius: BorderRadius.circular(context.isTouch ? 13 : 10),
-          border: Border.all(
-            color: isDown ? context.palette.main : context.palette.line,
           ),
-        ),
-        child: FitText(
-          label,
-          style: context.text.bodyMedium!.copyWith(
-            fontWeight: FontWeight.w500,
-            color: isDown ? context.palette.onMain : context.palette.ink,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _PadSurface extends StatefulWidget {
-  const _PadSurface({
-    required this.onMove,
-    required this.onScroll,
-    required this.onTap,
-    required this.onSecondaryTap,
-  });
-
-  final ValueChanged<Offset> onMove;
-  final ValueChanged<double> onScroll;
-  final VoidCallback onTap;
-  final VoidCallback onSecondaryTap;
-
-  @override
-  State<_PadSurface> createState() => _PadSurfaceState();
-}
-
-class _PadSurfaceState extends State<_PadSurface> {
-  static const _tapTime = Duration(milliseconds: 250);
-  static const _tapDistance = 6.0;
-
-  final _pointers = <int>{};
-  int _mostPointers = 0;
-  double _travelled = 0;
-  Duration _start = Duration.zero;
-  bool _secondary = false;
-
-  void _down(PointerDownEvent event) {
-    if (_pointers.isEmpty) {
-      _start = event.timeStamp;
-      _travelled = 0;
-      _mostPointers = 0;
-      _secondary = event.buttons == kSecondaryButton;
-    }
-    _pointers.add(event.pointer);
-    if (_pointers.length > _mostPointers) _mostPointers = _pointers.length;
-  }
-
-  void _move(PointerMoveEvent event) {
-    _travelled += event.delta.distance;
-    if (_pointers.length == 1) {
-      if (_travelled > _tapDistance) widget.onMove(event.delta);
-    } else {
-      widget.onScroll(event.delta.dy / _pointers.length);
-    }
-  }
-
-  void _up(PointerEvent event) {
-    _pointers.remove(event.pointer);
-    if (_pointers.isNotEmpty ||
-        event is PointerCancelEvent ||
-        _travelled > _tapDistance ||
-        event.timeStamp - _start > _tapTime) {
-      return;
-    }
-    if (_mostPointers == 2 || _secondary) {
-      widget.onSecondaryTap();
-    } else {
-      widget.onTap();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.opaque,
-    onPointerDown: _down,
-    onPointerMove: _move,
-    onPointerUp: _up,
-    onPointerCancel: _up,
-    child: Container(
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: context.palette.fill,
-        borderRadius: BorderRadius.circular(context.isTouch ? 26 : 18),
-        border: context.palette.outline,
-      ),
-      child: Text(
-        'Touchpad',
-        style: context.text.bodyMedium!.copyWith(color: context.palette.faint),
+        ],
       ),
     ),
   );

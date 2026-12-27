@@ -1079,18 +1079,6 @@ class KeyCap extends StatelessWidget {
   static const _padding = 6.0;
   static double sideOf(BuildContext context) => context.isTouch ? 50 : 38;
 
-  static double widthOf(BuildContext context, KeyCap key) {
-    if (key.icon != null) return sideOf(context);
-    final label = TextPainter(
-      text: TextSpan(text: key.label, style: _style(context)),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final width = label.width;
-    label.dispose();
-    return max(sideOf(context), width + 2 * _padding + 2);
-  }
-
   static TextStyle _style(BuildContext context) => context.text.bodyMedium!
       .copyWith(fontWeight: FontWeight.w500, height: 1.2);
 
@@ -1136,66 +1124,6 @@ class KeyCap extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class KeyRow extends StatelessWidget {
-  const KeyRow({super.key, required this.keys, this.isEven = false});
-
-  final List<KeyCap> keys;
-
-  final bool isEven;
-
-  static const _gap = 8.0;
-
-  @override
-  Widget build(BuildContext context) => isEven
-      ? Row(
-          spacing: _gap,
-          children: [for (final key in keys) Expanded(child: key)],
-        )
-      : LayoutBuilder(
-          builder: (context, size) {
-            final widths = [
-              for (final key in keys) KeyCap.widthOf(context, key),
-            ];
-            var perLine = keys.length;
-            while (perLine > 1 && !_fits(widths, perLine, size.maxWidth)) {
-              final lines = (keys.length / perLine).ceil() + 1;
-              perLine = min(perLine - 1, (keys.length / lines).ceil());
-            }
-            return Column(
-              spacing: _gap,
-              children: [
-                for (var start = 0; start < keys.length; start += perLine)
-                  Row(
-                    spacing: _gap,
-                    children: [
-                      for (
-                        var index = start;
-                        index < min(start + perLine, keys.length);
-                        index++
-                      )
-                        Expanded(
-                          flex: widths[index].round(),
-                          child: keys[index],
-                        ),
-                    ],
-                  ),
-              ],
-            );
-          },
-        );
-
-  static bool _fits(List<double> widths, int perLine, double room) {
-    for (var start = 0; start < widths.length; start += perLine) {
-      final line = widths.skip(start).take(perLine);
-      final gaps = _gap * (line.length - 1);
-      if (line.fold(0.0, (sum, width) => sum + width) + gaps > room) {
-        return false;
-      }
-    }
-    return true;
   }
 }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,25 +18,26 @@ const _modifierKeys = {
 };
 
 const _keys = {
-  'Enter': ['enter'],
-  'Esc': ['esc'],
-  'Tab': ['tab'],
-  'Backspace': ['backspace'],
-  'Del': ['delete'],
-  'Space': ['space'],
-  'Left': ['left'],
-  'Down': ['down'],
-  'Up': ['up'],
-  'Right': ['right'],
-  'Home': ['home'],
-  'End': ['end'],
-  'PgUp': ['pageup'],
-  'PgDn': ['pagedown'],
-  'Ctrl+Alt+Del': ['ctrl', 'alt', 'delete'],
-  'Win key': ['win'],
-  'Caps Lock': ['capslock'],
-  'Alt+Tab': ['alt', 'tab'],
-  'Alt+F4': ['alt', 'f4'],
+  'Del': 'delete',
+  'Ins': 'insert',
+  'PgUp': 'pageup',
+  'PgDn': 'pagedown',
+  'Print': 'printscreen',
+  'Caps Lock': 'capslock',
+  'Num Lock': 'numlock',
+  'Scroll Lock': 'scrolllock',
+};
+
+const _repeating = {
+  'Backspace',
+  'Del',
+  'Space',
+  'Left',
+  'Down',
+  'Up',
+  'Right',
+  'PgUp',
+  'PgDn',
 };
 
 const _icons = {
@@ -46,12 +49,56 @@ const _icons = {
   'Right': Lucide.arrowRight,
 };
 
+enum _Keys {
+  main('Keys', [
+    ['Esc', 'Tab', 'Del', 'PgUp', 'Up', 'PgDn'],
+    ['Space', 'Backspace', 'Enter', 'Left', 'Down', 'Right'],
+  ]),
+  shortcuts('Shortcuts', []),
+  functions('F1–F12', [
+    ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'],
+    ['F7', 'F8', 'F9', 'F10', 'F11', 'F12'],
+  ]),
+  more('More', [
+    ['Home', 'End', 'Ins', 'Print', 'Pause', 'Menu'],
+    ['Caps Lock', 'Num Lock', 'Scroll Lock'],
+  ]);
+
+  const _Keys(this.title, this.rows);
+
+  final String title;
+  final List<List<String>> rows;
+}
+
+const _shortcuts = {
+  'Sign-in screen': 'Ctrl+Alt+Del',
+  'Task Manager': 'Ctrl+Shift+Esc',
+  'Start menu': 'Win',
+  'Run': 'Win+R',
+  'Switch window': 'Alt+Tab',
+  'Close window': 'Alt+F4',
+  'Files': 'Win+E',
+  'Settings': 'Win+I',
+  'Admin menu': 'Win+X',
+  'Desktop': 'Win+D',
+  'Copy': 'Ctrl+C',
+  'Paste': 'Ctrl+V',
+  'Undo': 'Ctrl+Z',
+  'Lock': 'Win+L',
+};
+
+String _nameOf(String label) =>
+    _modifierKeys[label] ?? _keys[label] ?? label.toLowerCase();
+
 class KeyboardModel extends ChangeNotifier {
-  KeyboardModel(this.sender);
+  KeyboardModel(this.sender) {
+    text.addListener(_onText);
+  }
 
   final HidSender sender;
   final text = TextEditingController();
   final modifiers = <String>{};
+  bool _wasEmpty = true;
 
   @override
   void dispose() {
@@ -59,14 +106,27 @@ class KeyboardModel extends ChangeNotifier {
     super.dispose();
   }
 
+  void _onText() {
+    final isFirst = _wasEmpty && text.text.length == 1;
+    _wasEmpty = text.text.isEmpty;
+    if (isFirst && modifiers.isNotEmpty) type();
+  }
+
+  String get held => [
+    for (final MapEntry(key: label, value: name) in _modifierKeys.entries)
+      if (modifiers.contains(name)) label,
+  ].join('+');
+
   void toggle(String modifier) {
     if (!modifiers.remove(modifier)) modifiers.add(modifier);
     notifyListeners();
   }
 
-  void press(List<String> keys) {
+  void press(Iterable<String> keys) {
     sender.send({
-      'keys': [...modifiers, ...keys],
+      'keys': [
+        ...{...modifiers, ...keys},
+      ],
     });
     if (modifiers.isEmpty) return;
     modifiers.clear();
@@ -84,7 +144,7 @@ class KeyboardModel extends ChangeNotifier {
     text.clear();
   }
 
-  KeyCap key(String label) {
+  Widget key(String label) {
     if (_modifierKeys[label] case final modifier?) {
       return KeyCap(
         label: label,
@@ -92,12 +152,59 @@ class KeyboardModel extends ChangeNotifier {
         onPressed: () => toggle(modifier),
       );
     }
-    return KeyCap(
+    final key = KeyCap(
       label: label,
       icon: _icons[label],
-      onPressed: () => press(_keys[label] ?? [label.toLowerCase()]),
+      onPressed: () => press([_nameOf(label)]),
     );
+    return _repeating.contains(label)
+        ? _Repeating(
+            onRepeat: () {
+              if (!sender.isBusy) press([_nameOf(label)]);
+            },
+            child: key,
+          )
+        : key;
   }
+}
+
+class _Repeating extends StatefulWidget {
+  const _Repeating({required this.onRepeat, required this.child});
+
+  final VoidCallback onRepeat;
+  final Widget child;
+
+  @override
+  State<_Repeating> createState() => _RepeatingState();
+}
+
+class _RepeatingState extends State<_Repeating> {
+  static const _every = Duration(milliseconds: 60);
+
+  Timer? _timer;
+
+  void _start() {
+    context.tick();
+    widget.onRepeat();
+    _timer = Timer.periodic(_every, (_) => widget.onRepeat());
+  }
+
+  void _stop() => _timer?.cancel();
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    excludeFromSemantics: true,
+    onLongPressStart: (_) => _start(),
+    onLongPressEnd: (_) => _stop(),
+    onLongPressCancel: _stop,
+    child: widget.child,
+  );
 }
 
 class TypeLine extends StatelessWidget {
@@ -107,38 +214,153 @@ class TypeLine extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) => Composer(
-    controller: model.text,
-    hint: 'Text to type on the PC',
-    action: 'Type',
-    isPlain: true,
-    keepsKeyboard: true,
-    autofocus: autofocus,
-    onSubmit: model.type,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) => Composer(
+      controller: model.text,
+      hint: model.modifiers.isEmpty
+          ? 'Text to type on the PC'
+          : 'Letter to press with ${model.held}',
+      action: 'Type',
+      isPlain: true,
+      keepsKeyboard: true,
+      autofocus: autofocus,
+      onSubmit: model.type,
+    ),
   );
 }
 
-class MainKeys extends StatelessWidget {
-  const MainKeys({super.key, required this.model});
+const _gap = 8.0;
+
+class _Row extends StatelessWidget {
+  const _Row(this.model, this.labels);
+
+  final KeyboardModel model;
+  final Iterable<String> labels;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: _gap,
+    children: [for (final label in labels) Expanded(child: model.key(label))],
+  );
+}
+
+class _Shortcut extends StatelessWidget {
+  const _Shortcut(this.model, this.title);
+
+  final KeyboardModel model;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final keys = _shortcuts[title]!;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(context.isTouch ? 13 : 9),
+      side: BorderSide(color: palette.line),
+    );
+    return Semantics(
+      button: true,
+      child: Material(
+        color: palette.card,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: () {
+            context.tick();
+            model.press(keys.split('+').map(_nameOf));
+          },
+          child: Container(
+            height: context.isTouch ? KeyCap.sideOf(context) : 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                children: [
+                  Text(
+                    title,
+                    style: context.text.bodyMedium!.copyWith(
+                      fontWeight: FontWeight.w500,
+                      height: 1.25,
+                    ),
+                  ),
+                  Text(
+                    keys,
+                    style: context.text.bodySmall!.copyWith(height: 1.25),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class KeyPad extends StatefulWidget {
+  const KeyPad({super.key, required this.model});
 
   final KeyboardModel model;
 
-  static const _rows = [
-    ['Esc', 'Tab', 'Del', 'Up', 'Enter'],
-    ['Ctrl', 'Alt', 'Win', 'Down', 'Backspace'],
-  ];
+  @override
+  State<KeyPad> createState() => _KeyPadState();
+}
+
+class _KeyPadState extends State<KeyPad> {
+  _Keys _shown = _Keys.main;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
-    builder: (context, _) => Column(
-      spacing: 8,
-      children: [
-        for (final row in _rows)
-          KeyRow(isEven: true, keys: [for (final key in row) model.key(key)]),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final model = widget.model;
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Segments(
+            options: {for (final keys in _Keys.values) keys: keys.title},
+            selected: _shown,
+            onSelected: (keys) => setState(() => _shown = keys),
+          ),
+          const SizedBox(height: 10),
+          if (_shown == _Keys.shortcuts)
+            _buildShortcuts(model)
+          else
+            Column(
+              spacing: _gap,
+              children: [for (final row in _shown.rows) _Row(model, row)],
+            ),
+          const SizedBox(height: _gap),
+          _Row(model, _modifierKeys.keys),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShortcuts(KeyboardModel model) {
+    final titles = _shortcuts.keys.toList();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        spacing: _gap,
+        children: [
+          for (var index = 0; index < titles.length; index += 2)
+            IntrinsicWidth(
+              child: Column(
+                spacing: _gap,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Shortcut(model, titles[index]),
+                  _Shortcut(model, titles[index + 1]),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class AllKeys extends StatelessWidget {
@@ -146,31 +368,27 @@ class AllKeys extends StatelessWidget {
 
   final KeyboardModel model;
 
-  static final _groups = [
-    _modifierKeys.keys,
-    const ['Enter', 'Esc', 'Tab', 'Backspace', 'Del', 'Space'],
-    const ['Left', 'Down', 'Up', 'Right', 'Home', 'End', 'PgUp', 'PgDn'],
-    [for (var number = 1; number <= 12; number++) 'F$number'],
-    const ['Ctrl+Alt+Del', 'Win key', 'Caps Lock', 'Alt+Tab', 'Alt+F4'],
-  ];
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: _gap,
       children: [
-        for (final (index, group) in _groups.indexed) ...[
-          if (index > 0) const SizedBox(height: 18),
-          KeyRow(keys: [for (final key in group) model.key(key)]),
-          if (index == 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Held for the next key or letter.',
-                style: context.text.bodySmall,
-              ),
-            ),
+        _Row(model, _modifierKeys.keys),
+        Text('Held for the next key or letter.', style: context.text.bodySmall),
+        for (final keys in _Keys.values) ...[
+          const SizedBox(height: 4),
+          if (keys == _Keys.shortcuts)
+            Wrap(
+              spacing: _gap,
+              runSpacing: _gap,
+              children: [
+                for (final title in _shortcuts.keys) _Shortcut(model, title),
+              ],
+            )
+          else
+            for (final row in keys.rows) _Row(model, row),
         ],
       ],
     ),
@@ -189,10 +407,15 @@ class KeyStrip extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
-        spacing: 8,
+        spacing: _gap,
         children: [
-          for (final key in AllKeys._groups.expand((group) => group))
-            model.key(key),
+          for (final label in _modifierKeys.keys) model.key(label),
+          for (final keys in _Keys.values)
+            if (keys == _Keys.shortcuts)
+              for (final title in _shortcuts.keys) _Shortcut(model, title)
+            else
+              for (final label in keys.rows.expand((row) => row))
+                model.key(label),
         ],
       ),
     ),
