@@ -36,6 +36,8 @@ component Place {
     in property <int> index;
     in property <SideEntry> entry;
     choice := Choice {
+        width: parent.width;
+        height: parent.height;
         zone: Zone.side;
         index: root.index;
     }
