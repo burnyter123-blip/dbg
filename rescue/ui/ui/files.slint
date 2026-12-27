@@ -83,7 +83,10 @@ component Targets inherits VerticalLayout {
     }
 }
 
-component LeftOut inherits VerticalLayout {
+export component LeftOut inherits VerticalLayout {
+    in property <[SkippedFile]> files;
+    in property <length> view-top;
+    in property <length> view-bottom;
     padding-top: 20px;
     VerticalLayout {
         padding-bottom: 4px;
@@ -95,13 +98,13 @@ component LeftOut inherits VerticalLayout {
 
     Rectangle {
         property <length> each: 50px;
-        property <length> above: Files.view-top - 60px - self.absolute-position.y;
-        property <length> below: Files.view-bottom - self.absolute-position.y;
-        property <int> first: Math.min(Files.skipped.length, Math.max(0, Math.floor(above / each) + 1));
-        property <int> end: Math.min(Files.skipped.length, Math.max(first, Math.ceil(below / each)));
-        height: Files.skipped.length * each;
+        property <length> above: root.view-top - 60px - self.absolute-position.y;
+        property <length> below: root.view-bottom - self.absolute-position.y;
+        property <int> first: Math.min(files.length, Math.max(0, Math.floor(above / each) + 1));
+        property <int> end: Math.min(files.length, Math.max(first, Math.ceil(below / each)));
+        height: files.length * each;
         for number in end - first: Rectangle {
-            property <SkippedFile> skipped: Files.skipped[first + number];
+            property <SkippedFile> skipped: files[first + number];
             x: 0;
             y: (first + number) * each;
             width: parent.width;
@@ -157,7 +160,11 @@ component RunningCopy inherits VerticalLayout {
         }
     }
 
-    if Files.skipped.length > 0: LeftOut { }
+    if Files.skipped.length > 0: LeftOut {
+        files: Files.skipped;
+        view-top: Files.view-top;
+        view-bottom: Files.view-bottom;
+    }
 }
 
 component EndedCopy inherits VerticalLayout {
@@ -184,7 +191,11 @@ component EndedCopy inherits VerticalLayout {
         }
     }
 
-    if Files.skipped.length > 0: LeftOut { }
+    if Files.skipped.length > 0: LeftOut {
+        files: Files.skipped;
+        view-top: Files.view-top;
+        view-bottom: Files.view-bottom;
+    }
 }
 
 export component FilesPage inherits VerticalLayout {

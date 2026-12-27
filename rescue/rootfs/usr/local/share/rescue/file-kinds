@@ -1,0 +1,5 @@
+pictures	Pictures	photos, also raw ones	jpg png gif bmp tif psd raf x3f rw2 orf mrw crw riff mov	jpg jpeg jpe png gif bmp tif tiff webp heic heif avif psd svg ico jp2 cr2 cr3 crw nef arw dng raf rw2 orf pef sr2 x3f mrw
+documents	Documents	Office, PDF, mail	pdf doc zip pst	pdf doc docx docm dot dotx xls xlsx xlsm xlsb ppt pptx pps ppsx odt ods odp odg rtf txt csv md tex pages numbers key pst ost eml msg dbx epub one vsd vsdx pub mdb accdb
+videos	Videos	films and clips	mov mpg mkv riff asf flv m2ts	mp4 m4v mov avi mkv webm wmv asf mpg mpeg m2ts mts ts vob flv 3gp 3g2
+music	Music	music and recordings	mp3 riff flac ogg mov asf ape amr au aif mid	mp3 wav flac ogg oga opus m4a m4b aac wma ape amr au aif aiff mid
+archives	Archives	packed files and images of disks	zip 7z rar gz bz2 cab iso	zip 7z rar gz tgz bz2 xz zst tar cab iso img vhd vhdx vmdk

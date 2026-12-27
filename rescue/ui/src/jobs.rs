@@ -4,7 +4,8 @@ use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
-const FIELDS: usize = 12;
+const FIELDS: usize = 16;
+const ONLY_THE_NEWEST_COUNTS: [&str; 3] = ["done", "progress", "counts"];
 
 pub struct Record {
     fields: Vec<String>,
@@ -56,7 +57,8 @@ pub struct Output {
 impl Output {
     pub fn add(&mut self, line: &str) {
         let record = Record::parse(line);
-        match self.records.iter_mut().rfind(|old| record.is("done") && old.is("done")) {
+        let replaces = ONLY_THE_NEWEST_COUNTS.contains(&record.kind());
+        match self.records.iter_mut().rfind(|old| replaces && old.is(record.kind())) {
             Some(old) => *old = record,
             None => self.records.push(record),
         }

@@ -116,6 +116,7 @@ class RescueEnd extends StatelessWidget {
     return switch (state.rescue.writing?.kind) {
       RescueKind.files => 'Not during a copy',
       RescueKind.clone => 'Not while a disk is cloned',
+      RescueKind.recover => 'Not during a recovery',
       RescueKind.repair => 'Not during a repair',
       _ => null,
     };

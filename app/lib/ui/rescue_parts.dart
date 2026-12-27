@@ -12,6 +12,7 @@ import 'widgets.dart';
 IconData rescueIcon(RescueModule module) => switch (module.icon) {
   'folder' => Lucide.folder,
   'copy' => Lucide.copy,
+  'file-search' => Lucide.fileSearch,
   'grid2x2' => logos['windows']!,
   'life-buoy' => Lucide.lifeBuoy,
   'lock' => Lucide.lock,
@@ -40,6 +41,7 @@ extension RescuePages on RescueModule {
     RescueKind.page => AppPage.rescueCheck,
     RescueKind.files => AppPage.rescueFiles,
     RescueKind.clone => AppPage.rescueClone,
+    RescueKind.recover => AppPage.rescueRecover,
     RescueKind.repair => AppPage.rescueRepair,
     RescueKind.password => AppPage.rescuePassword,
   };
@@ -52,8 +54,13 @@ String? rescueProgress(Rescue rescue, RescueModule module) {
   final job = rescue.job(module);
   if (job == null || !job.isRunning) return null;
   if (module.kind == RescueKind.repair) return 'Runs';
-  final part = copiedPart(job);
+  final part = searchedPart(job) ?? copiedPart(job);
   return part == null ? 'Runs' : '${(part * 100).floor()}%';
+}
+
+double? searchedPart(RescueJob job) {
+  final percent = double.tryParse(job.records.newest('progress')?[0] ?? '');
+  return percent == null ? null : percent / 100;
 }
 
 double? copiedPart(RescueJob job) {
@@ -225,6 +232,7 @@ class RescueFrame extends StatelessWidget {
 
   static const _writingPages = {
     AppPage.rescueFiles,
+    AppPage.rescueRecover,
     AppPage.rescueClone,
     AppPage.rescueRepair,
   };

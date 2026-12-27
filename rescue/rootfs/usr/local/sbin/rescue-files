@@ -60,7 +60,7 @@ case ${1-} in
             touch "$place.kept"
             tell place "$place"
         else
-            refuse "This volume cannot be read. Its file system may be damaged; testdisk on the command line can look for files."
+            refuse "This volume cannot be read. Its file system may be damaged; “Recover files” can search it."
         fi
         ;;
     targets) show_target_volumes "$2" ;;

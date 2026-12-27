@@ -55,9 +55,9 @@ fn is_key(name: &str) -> bool {
 }
 
 const RESCUE_TOOLS: &str = include_str!("simulator/rescue.sh");
-const RESCUE_NAMES: [&str; 11] = [
+const RESCUE_NAMES: [&str; 12] = [
     "rescue", "rescue-job", "rescue-files", "rescue-copy", "rescue-share", "rescue-clone",
-    "rescue-repair", "rescue-unlock", "rescue-passwd", "reboot", "poweroff",
+    "rescue-repair", "rescue-unlock", "rescue-passwd", "rescue-recover", "reboot", "poweroff",
 ];
 
 struct RescuePc(PathBuf);

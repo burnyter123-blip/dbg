@@ -52,6 +52,53 @@ pub struct Entry {
     pub name: String,
     pub is_folder: bool,
     pub bytes: f64,
+    pub note: String,
+}
+
+#[derive(Default)]
+pub struct Ticks {
+    pub paths: Vec<String>,
+}
+
+impl Ticks {
+    fn covering(&self, path: &str) -> Option<usize> {
+        let covers = |ticked: &String| {
+            path.strip_prefix(ticked.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        self.paths.iter().position(covers)
+    }
+
+    pub fn of(&self, path: &str) -> Tick {
+        match self.covering(path) {
+            None => Tick::Off,
+            Some(tick) if self.paths[tick] == path => Tick::On,
+            Some(_) => Tick::OnAbove,
+        }
+    }
+
+    pub fn toggle(&mut self, path: String) {
+        match self.covering(&path) {
+            Some(tick) if self.paths[tick] == path => {
+                self.paths.swap_remove(tick);
+            }
+            Some(_) => {}
+            None => {
+                let inside = format!("{path}/");
+                for tick in (0..self.paths.len()).rev() {
+                    if self.paths[tick].starts_with(&inside) {
+                        self.paths.swap_remove(tick);
+                    }
+                }
+                self.paths.push(path);
+            }
+        }
+    }
+}
+
+pub struct Deleted {
+    pub device: String,
+    pub kind: String,
 }
 
 pub struct Folder {
@@ -59,6 +106,7 @@ pub struct Folder {
     pub path: String,
     pub listing: Job,
     pub entries: Vec<Entry>,
+    pub deleted: Option<Deleted>,
     left: String,
     in_sight: Rc<VecModel<FileEntry>>,
 }
@@ -72,6 +120,7 @@ impl Folder {
             path: String::new(),
             listing: Job::default(),
             entries: Vec::new(),
+            deleted: None,
             left: String::new(),
             in_sight,
         }
@@ -79,7 +128,13 @@ impl Folder {
 
     fn list(&mut self, choices: &mut Choices) {
         self.entries.clear();
-        self.listing = Job::start(&["rescue-copy", "--list", &self.path]);
+        self.listing = match &self.deleted {
+            None => Job::start(&["rescue-copy", "--list", &self.path]),
+            Some(Deleted { device, kind }) => {
+                let folder = self.path.trim_start_matches('/');
+                Job::start(&["rescue-recover", "list", device, kind, folder])
+            }
+        };
         choices.view.scroll = 0.0;
         choices.focus[Zone::Page as usize] = 0;
     }
@@ -107,6 +162,10 @@ impl Folder {
         true
     }
 
+    pub fn path_of(&self, entry: &Entry) -> String {
+        format!("{}/{}", self.path, entry.name)
+    }
+
     pub fn path_below_top(&self) -> &str {
         &self.path[self.top.len()..]
     }
@@ -126,6 +185,7 @@ impl Folder {
                 name: record.field(1).to_string(),
                 is_folder: record.is("folder"),
                 bytes: record.field(2).parse().unwrap_or(0.0),
+                note: record.field(3).to_string(),
             })
             .collect();
         self.entries.sort_by(folders_first_then_by_name);
@@ -133,6 +193,16 @@ impl Folder {
             choices.focus[Zone::Page as usize] = left;
         }
         self.left.clear();
+    }
+
+    fn size_of(&self, entry: &Entry) -> String {
+        match (entry.is_folder, entry.note.as_str()) {
+            (true, "") => String::new(),
+            (true, "1") => "1 file".to_string(),
+            (true, count) => format!("{count} files"),
+            (false, "partly") => format!("{}, partly overwritten", size_words(entry.bytes, 1000.0)),
+            (false, _) => size_words(entry.bytes, 1000.0),
+        }
     }
 
     pub fn describe(
@@ -149,6 +219,8 @@ impl Folder {
             "Reading the folder"
         } else if failed {
             "This folder cannot be read. Go back and try another one."
+        } else if self.entries.is_empty() && self.deleted.is_some() {
+            "There are no files of this kind."
         } else if self.entries.is_empty() {
             "This folder is empty."
         } else {
@@ -165,11 +237,7 @@ impl Folder {
         let entry = |entry: &Entry| FileEntry {
             name: printable(&entry.name).into(),
             is_folder: entry.is_folder,
-            size: if entry.is_folder {
-                Default::default()
-            } else {
-                size_words(entry.bytes, 1000.0).into()
-            },
+            size: self.size_of(entry).into(),
             tick: tick_of(entry),
         };
         update(&self.in_sight, self.entries[in_sight].iter().map(entry).collect());

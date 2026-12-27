@@ -24,6 +24,7 @@ import 'rescue_check_page.dart';
 import 'rescue_clone_page.dart';
 import 'rescue_files_page.dart';
 import 'rescue_password_page.dart';
+import 'rescue_recover_page.dart';
 import 'rescue_repair_page.dart';
 import 'scope.dart';
 import 'screen_page.dart';
@@ -282,6 +283,7 @@ class _ShellState extends State<Shell>
     AppPage.settings => const SettingsPage(),
     AppPage.rescueCheck => const RescueCheckPage(),
     AppPage.rescueFiles => const RescueFilesPage(),
+    AppPage.rescueRecover => const RescueRecoverPage(),
     AppPage.rescueClone => const RescueClonePage(),
     AppPage.rescueRepair => const RescueRepairPage(),
     AppPage.rescuePassword => const RescuePasswordPage(),

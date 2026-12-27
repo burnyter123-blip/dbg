@@ -20,7 +20,7 @@ windows	the tools for Windows
     chntpw libevtx-utils dislocker wimtools
 disks	the tools for disks
     partclone btrfs-progs xfsprogs f2fs-tools testdisk gddrescue parted gdisk dosfstools exfatprogs nvme-cli sdparm
-    lvm2 liblvm2cmd2.03 dmeventd /usr/sbin/smartd
+    lvm2 liblvm2cmd2.03 dmeventd /usr/sbin/smartd /usr/local/bin/rescue-deleted
 network	the tools for the network
     openssh-client cifs-utils nfs-common curl libsqlite3-0 libkrb5-3 libgssapi-krb5-2 libk5crypto3 libkrb5support0
     libtirpc3t64 liblastlog2-2 libgnutls30t64 libgcrypt20 libdb5.3t64 /usr/bin/ntfsdecrypt /usr/sbin/arpd

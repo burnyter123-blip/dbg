@@ -35,6 +35,7 @@ enum AppPage {
 
   rescueCheck('Rescue', Lucide.lifeBuoy),
   rescueFiles('Rescue files', Lucide.folder),
+  rescueRecover('Recover files', Lucide.fileSearch),
   rescueClone('Clone disk', Lucide.copy),
   rescueRepair('Repair Linux', Lucide.lifeBuoy),
   rescuePassword('Reset password', Lucide.lock),
@@ -69,6 +70,7 @@ enum AppPage {
   static const rescue = {
     rescueCheck,
     rescueFiles,
+    rescueRecover,
     rescueClone,
     rescueRepair,
     rescuePassword,

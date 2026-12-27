@@ -42,9 +42,24 @@ class _RescueFilesPageState extends State<RescueFilesPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final rescue = AppScope.of(context).rescue;
-    if (!rescue.isReady || rescue.boot == _boot) return;
-    _boot = rescue.boot;
-    _showVolumes();
+    if (!rescue.isReady) return;
+    if (rescue.boot != _boot) {
+      _boot = rescue.boot;
+      _showVolumes();
+    }
+    _showWanted();
+  }
+
+  void _showWanted() {
+    final wanted = _rescue.wantedVolume;
+    if (wanted == null) return;
+    _rescue.wantedVolume = null;
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      _chosen.clear();
+      _step = _Step.volumes;
+      unawaited(_openVolume(wanted));
+    });
   }
 
   Rescue get _rescue => AppScope.read(context).rescue;

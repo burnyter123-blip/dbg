@@ -150,6 +150,7 @@ static char **command_of(const struct module *module, char **arguments, int coun
         const char *kind, *program, *word;
     } tools[] = {{"files", "rescue-files", "copy"}, {"repair", "rescue-repair", "run"}, {"clone", "rescue-clone", "run"},
                  {"password", "rescue-passwd", "run"}};
+    bool recover = !strcmp(module->kind, "recover");
     char **command = calloc(count + 4, sizeof(*command));
     bool check = is_check(module);
     command[0] = "rescue";
@@ -160,11 +161,27 @@ static char **command_of(const struct module *module, char **arguments, int coun
             command[1] = (char *)tools[i].word;
         }
     }
+    if (recover) {
+        command[0] = "rescue-recover";
+        memcpy(command + 1, arguments, count * sizeof(*arguments));
+        return command;
+    }
     if (check) {
         command[2] = (char *)module->name;
     }
     memcpy(command + 2 + check, arguments, count * sizeof(*arguments));
     return command;
+}
+
+static bool is_recovery(char **arguments, int count)
+{
+    const char *words[] = {"deleted", "save", "content", "lost", "back", "undo"};
+    for (size_t i = 0; count >= 2 && i < sizeof(words) / sizeof(*words); i++) {
+        if (!strcmp(arguments[0], words[i])) {
+            return !strncmp(arguments[1], "/dev/", 5);
+        }
+    }
+    return false;
 }
 
 static const char *wrong_arguments(const struct module *module, char **arguments, int count)
@@ -177,6 +194,9 @@ static const char *wrong_arguments(const struct module *module, char **arguments
     }
     if (!strcmp(module->kind, "password")) {
         return count < 3 || strncmp(arguments[0], "/dev/", 5) ? "Say whose password to reset: SYSTEM ACCOUNT PIPE." : NULL;
+    }
+    if (!strcmp(module->kind, "recover")) {
+        return is_recovery(arguments, count) ? NULL : "Say what to recover: deleted|save|content|lost|back|undo DEVICE [...]. rescue-recover alone tells more.";
     }
     bool files = !strcmp(module->kind, "files");
     if ((files ? count < 3 : count != 1) || strncmp(arguments[0], "/dev/", 5)) {
@@ -238,6 +258,11 @@ static int wait_for(int process, bool may_stop, bool *stopped)
     return status;
 }
 
+static bool writes_table(const struct module *module, char **arguments)
+{
+    return !strcmp(module->kind, "recover") && (!strcmp(arguments[0], "back") || !strcmp(arguments[0], "undo"));
+}
+
 static int run(const struct module *module, char **arguments, int count)
 {
     struct state state;
@@ -247,7 +272,7 @@ static int run(const struct module *module, char **arguments, int count)
     read_state(module->name, &state);
     int output = open(output_place(module->name, state.run), O_WRONLY | O_APPEND | O_CLOEXEC);
     int process = run_tool(command_of(module, arguments, count), output);
-    bool may_stop = strcmp(module->kind, "repair") && strcmp(module->kind, "password");
+    bool may_stop = strcmp(module->kind, "repair") && strcmp(module->kind, "password") && !writes_table(module, arguments);
     int status = wait_for(process, may_stop, &stopped);
     bool good = status == 0 && fstat(output, &written) == 0 && written.st_size > 0;
     bool complete = good && !strcmp(module->kind, "clone");

@@ -45,7 +45,7 @@ component FileRow {
     Words {
         x: start + 28px;
         y: Theme.centered(parent.height, self.height);
-        width: Math.min(self.text-width, parent.width - start - 130px);
+        width: Math.min(self.text-width, parent.width - start - Math.max(130px, Theme.rounded(size.text-width) + 64px));
         text: entry.name;
     }
 
@@ -55,8 +55,8 @@ component FileRow {
         icon: IconSet.ChevronRight;
         stroke: Theme.faint;
     }
-    if !entry.is-folder: Words {
-        x: parent.width - self.width;
+    size := Words {
+        x: parent.width - self.width - (entry.is-folder ? 24px : 0);
         y: Theme.centered(parent.height, self.height);
         text: entry.size;
         face: Faces.small;

@@ -61,7 +61,7 @@ export component Highlight inherits Choice {
 
 export global Icons {
     pure public function named(name: string) -> Icon {
-        return name == "folder" ? IconSet.Folder : name == "grid2x2" ? IconSet.Grid2x2 : name == "life-buoy" ? IconSet.LifeBuoy : name == "hard-drive" ? IconSet.HardDrive : name == "cpu" ? IconSet.Cpu : name == "memory-stick" ? IconSet.MemoryStick : name == "circuit-board" ? IconSet.CircuitBoard : name == "battery-medium" ? IconSet.BatteryMedium : name == "monitor" ? IconSet.Monitor : name == "network" ? IconSet.Network : name == "usb" ? IconSet.Usb : name == "gauge" ? IconSet.Gauge : name == "thermometer" ? IconSet.Thermometer : name == "heart-pulse" ? IconSet.HeartPulse : name == "copy" ? IconSet.Copy : name == "lock" ? IconSet.Lock : name == "house" ? IconSet.House : name == "history" ? IconSet.History : name == "square-terminal" ? IconSet.SquareTerminal : name == "refresh-cw" ? IconSet.RefreshCw : name == "power" ? IconSet.Power : IconSet.File;
+        return name == "folder" ? IconSet.Folder : name == "grid2x2" ? IconSet.Grid2x2 : name == "life-buoy" ? IconSet.LifeBuoy : name == "hard-drive" ? IconSet.HardDrive : name == "cpu" ? IconSet.Cpu : name == "memory-stick" ? IconSet.MemoryStick : name == "circuit-board" ? IconSet.CircuitBoard : name == "battery-medium" ? IconSet.BatteryMedium : name == "monitor" ? IconSet.Monitor : name == "network" ? IconSet.Network : name == "usb" ? IconSet.Usb : name == "gauge" ? IconSet.Gauge : name == "thermometer" ? IconSet.Thermometer : name == "heart-pulse" ? IconSet.HeartPulse : name == "file-search" ? IconSet.FileSearch : name == "copy" ? IconSet.Copy : name == "lock" ? IconSet.Lock : name == "house" ? IconSet.House : name == "history" ? IconSet.History : name == "square-terminal" ? IconSet.SquareTerminal : name == "refresh-cw" ? IconSet.RefreshCw : name == "power" ? IconSet.Power : IconSet.File;
     }
     pure public function sign(state: State) -> Icon {
         return Tones.is-bad(state) ? IconSet.CircleAlert : state == State.good ? IconSet.CircleCheck : IconSet.CircleDashed;
@@ -97,8 +97,9 @@ export component Row {
     in property <string> name;
     in property <string> value;
     in property <color> value-color: Theme.mute;
+    in property <length> least: 150px;
     property <length> long-name: name-words.text-width + 16px;
-    property <length> first: long-name < 150px ? 150px : Math.min(long-name, Theme.floored(self.width * 0.6));
+    property <length> first: long-name < least ? least : Math.min(long-name, Theme.floored(self.width * 0.6));
     height: 40px;
     Highlight {
         x: -12px;
@@ -224,7 +225,9 @@ export struct Line {
 
 export component Lines inherits VerticalLayout {
     in property <[Line]> lines;
+    in property <length> least: 150px;
     for line in lines: Row {
+        least: root.least;
         index: line.index;
         name: line.name;
         value: line.value;
@@ -327,5 +330,43 @@ export component Field {
             height: parent.height - 20px;
             background: Theme.ink;
         }
+    }
+}
+
+export struct OptionEntry {
+    index: int,
+    on: bool,
+    words: string,
+    more: string,
+}
+
+export component OptionLine {
+    in property <OptionEntry> option;
+    height: 34px;
+    Highlight {
+        x: -12px;
+        width: parent.width + 24px;
+        height: parent.height;
+        index: option.index;
+    }
+
+    TickBox {
+        x: 0;
+        y: Theme.centered(parent.height, self.height);
+        tick: option.on ? Tick.on : Tick.off;
+    }
+
+    words := Words {
+        x: 30px;
+        y: Theme.centered(parent.height, self.height);
+        text: option.words;
+    }
+
+    Words {
+        x: words.x + Theme.rounded(words.width) + 12px;
+        y: Theme.centered(parent.height, self.height);
+        width: Math.min(self.text-width, parent.width - self.x);
+        text: option.more;
+        color: Theme.faint;
     }
 }

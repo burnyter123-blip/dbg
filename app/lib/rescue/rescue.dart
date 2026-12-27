@@ -67,11 +67,16 @@ enum RescueKind {
   page,
   files,
   clone,
+  recover,
   repair,
   password;
 
   bool get writes =>
-      this == files || this == clone || this == repair || this == password;
+      this == files ||
+      this == clone ||
+      this == recover ||
+      this == repair ||
+      this == password;
 }
 
 @immutable
@@ -120,11 +125,13 @@ class RescueJob {
   final records = <RescueRecord>[];
   final DateTime _started;
 
+  static const _onlyTheNewestCounts = {'done', 'progress', 'counts'};
+
   bool get isRunning => state == 'running';
   Duration get elapsed => DateTime.now().difference(_started);
 
   void _add(RescueRecord record) {
-    if (record.kind == 'done' || record.kind == 'progress') {
+    if (_onlyTheNewestCounts.contains(record.kind)) {
       records.removeWhere((old) => old.kind == record.kind);
     }
     records.add(record);
@@ -232,6 +239,8 @@ class Rescue extends ChangeNotifier {
 
   RescueLoading? loading;
 
+  RescueRecord? wantedVolume;
+
   final _jobs = <String, RescueJob>{};
 
   final _results = <String, RescueJob>{};
@@ -298,6 +307,11 @@ class Rescue extends ChangeNotifier {
 
   void putAway(RescueModule module) {
     if (_jobs[module.id] case final job?) _seen[module.id] = job.run;
+    notifyListeners();
+  }
+
+  void openVolume(RescueRecord volume) {
+    wantedVolume = volume;
     notifyListeners();
   }
 

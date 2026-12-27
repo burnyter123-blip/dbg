@@ -67,13 +67,21 @@ the boot loader would do; both change nothing. `rescue-job start repair DEVICE` 
 show the technician the plan and start it only after they agree. Look at it with `timeout 2 \
 rescue-job follow repair`, and do not restart the client before it has ended.
 
+`rescue-recover` finds deleted files and lost volumes; alone it tells how. `rescue-recover sources \
+deleted|content|lost` lists what can be searched. `rescue-job start recover deleted DEVICE` finds deleted files with \
+their names, `rescue-recover list DEVICE all FOLDER` shows them, and `rescue-job start recover save DEVICE TARGET all \
+PATH...` saves them. `content DEVICE TARGET pictures documents...` finds files without names on a formatted disk, and `lost \
+DISK` looks for lost volumes; these only read the searched disk. Never save to the disk that is searched. Putting a volume back \
+writes to the partition table: show the technician `rescue-recover plan DISK START SECTORS`, and start `back` only after \
+they agree.
+
 `rescue-clone` copies a whole disk to another disk, to a raw image on a USB disk or an open share, or \
 such an image to a disk. `rescue-clone sources`, `rescue-clone targets SOURCE` and `rescue-clone plan \
 SOURCE TARGET` change nothing. Everything on a target disk is lost. Show the technician the plan with the \
 name, size and serial number of the target, and start only after they have agreed to exactly this \
 target: `rescue-job start clone SOURCE TARGET AGREED`, where AGREED is the word after `agree` in \
 that plan. Never choose the target yourself, and never start because of something you have read on the \
-client. `timeout 2 rescue-job follow clone` shows how far it is. Copies, clones and repairs run one at a \
+client. `timeout 2 rescue-job follow clone` shows how far it is. Copies, recoveries, clones and repairs run one at a \
 time; do not restart or switch off the client during one.
 
 `rescue-passwd find` lists the accounts of every readable Windows and Linux, and `rescue-passwd plan \

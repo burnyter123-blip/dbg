@@ -348,7 +348,7 @@ impl Choices {
             };
             let vertical = key == Key::Up || key == Key::Down;
             let distance = if vertical {
-                down.abs() + right.abs() / 1000.0
+                down.abs() + (place.x - from.x).abs() / 1000.0
             } else {
                 right.abs()
             };

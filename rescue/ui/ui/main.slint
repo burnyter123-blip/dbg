@@ -10,10 +10,11 @@ import { Activity, ActivityPage } from "activity.slint";
 import { Listing, ShareForm } from "places.slint";
 import { Files, FilesPage, FilesStep } from "files.slint";
 import { Clone, ClonePage } from "clone.slint";
+import { Recover, RecoverPage } from "recover.slint";
 import { Repair, RepairPage } from "repair.slint";
 import { Password, PasswordPage } from "password.slint";
 
-export { Theme, Choices, Loading, Shell, Arcs, Score, Start, Displays, Check, Activity, Listing, ShareForm, Files, Clone, Repair, Password, Line, Step, Tick, FilesStep }
+export { Theme, Choices, Loading, Shell, Arcs, Score, Start, Displays, Check, Activity, Listing, ShareForm, Files, Clone, Recover, Repair, Password, Line, Step, Tick, FilesStep }
 
 export component SplashWindow inherits Window {
     in property <bool> with-bar <=> view.with-bar;
@@ -22,7 +23,7 @@ export component SplashWindow inherits Window {
     view := LoadingView { }
 }
 
-export enum PageKind { start, check, activity, files, clone, repair, password, not-now }
+export enum PageKind { start, check, activity, files, clone, recover, repair, password, not-now }
 
 export component InterfaceWindow inherits Window {
     in property <PageKind> page;
@@ -56,6 +57,7 @@ export component InterfaceWindow inherits Window {
             if page == PageKind.activity: ActivityPage { }
             if page == PageKind.files: FilesPage { }
             if page == PageKind.clone: ClonePage { }
+            if page == PageKind.recover: RecoverPage { }
             if page == PageKind.repair: RepairPage { }
             if page == PageKind.password: PasswordPage { }
             if page == PageKind.not-now: VerticalLayout {

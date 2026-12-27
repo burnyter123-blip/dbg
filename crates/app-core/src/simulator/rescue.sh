@@ -20,6 +20,8 @@ modules() {
     say module messages check "Messages" "Messages of the hardware" message-square-warning auto "Check again" "Checking" "" ""
     say module files files "Rescue files" "Rescue files" folder ask "Copy" "Copying" "" \
         "Copies folders of this PC to a USB disk or a network share. The disk of the PC is only read."
+    say module recover recover "Recover files" "Recover lost files" file-search ask "Save" "Recovering" "" \
+        "Finds deleted files and lost volumes, and saves them to a USB disk or a network share. The searched disk is only read."
     say module clone clone "Clone disk" "Clone a disk" copy ask "Clone" "Cloning" "" \
         "Copies a whole disk to another one, or to an image on a USB disk or a network share, and back. The source is only read."
     say module crashes page "Windows crashes" "Why did Windows crash" grid2x2 open "Look again" "Reading the log of Windows" "" ""
@@ -203,6 +205,71 @@ copy() {
     say ready
 }
 
+recover() {
+    read -r mode device rest <"$jobs/recover/args"
+    case $mode in
+        deleted)
+            say mode deleted "$device" Windows
+            for count in 214 1820 4377; do say progress "" "$count files found so far"; sleep .5; done
+            case $device in
+                *p3) say unnamed "ext4 does not keep the names of deleted files. Search by content instead." ;;
+                *) say found 4391 210 all; say ready ;;
+            esac ;;
+        save)
+            say mode save "$device" Windows
+            say folder "Recovered files" "${rest%% *}"
+            say total 96000000 32
+            for step in 1 2 3 4 5 6 7 8; do say done $((step * 12000000)) $((step * 4)) "Users/Anna Müller/Pictures/IMG_10$step.jpg"; sleep .5; done
+            say skipped "Users/Anna Müller/Documents/Old.pst" "Only its beginning can be read."
+            say partly 2
+            say writing
+            sleep .3
+            say finished 31 1
+            say ready ;;
+        content)
+            say mode content "$device" Windows
+            say folder "Recovered files" "${rest%% *}"
+            for step in 1 2 3 4 5 6 7 8 9; do
+                say progress $((step * 11)).3
+                say counts $((step * 143)) pictures $((step * 100)) documents $((step * 31)) videos $((step * 2)) music 0 archives 0 other $((step * 10))
+                sleep .6
+            done
+            say writing
+            sleep .8
+            say finished 1287
+            say ready ;;
+        lost)
+            say mode lost "$device" "Example HDD, 1 TB" "$rest"
+            for part in 8 31 55 82 97; do say progress $part.0; sleep .5; done
+            say lost /dev/mapper/rescue-lost-sda-2048 Photos "NTFS, 640 GB, disk 2" readable "$device" 2048 1342177280 ""
+            [ "$rest" = deep ] && say lost /dev/mapper/rescue-lost-sda-1400000000 "Volume without a name" "FAT, 80 GB, disk 2" damaged "$device" 1400000000 167772160 \
+                "A volume that the disk lists now lies over it, so it cannot be put back. Copy its files instead."
+            say finished ;;
+        back)
+            say mode back "$device" "Example HDD, 1 TB"
+            for step in "Keeping the old partition table for an undo" "Adding “Photos”" "Looking whether it can be read"; do say step "$step"; sleep .5; done
+            say ready Photos ;;
+        undo)
+            say mode undo "$device" "Example HDD, 1 TB"
+            say step "Writing the old partition table again"
+            sleep .5
+            say ready ;;
+    esac
+}
+
+list_deleted() {
+    case $1.$2 in
+        *.Users) say folder "Anna Müller" 0 4391 ;;
+        music.* | archives.* | videos.*) ;;
+        pictures.*/*/Pictures) say file IMG_101.jpg 4200000 whole; say file IMG_102.jpg 3900000 partly ;;
+        *.*/*/Pictures) say folder "Summer 2025" 0 812; say file IMG_101.jpg 4200000 whole; say file IMG_102.jpg 3900000 partly ;;
+        *.*/*/Documents) say file "Letter 1.pdf" 182000 whole; say file Taxes.xlsx 94000 whole ;;
+        *.Users/*) say folder Documents 0 2; say folder Pictures 0 814 ;;
+        *.) say folder Users 0 4391 ;;
+    esac
+    say listed
+}
+
 clone_disk() {
     say step "Looking at both disks"
     sleep 1
@@ -381,10 +448,10 @@ reset_pw() {
 
 work() {
     name=$1
-    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; password) reset_pw ;; *) check "$name" ;; esac >"$jobs/$name/output"
+    case $name in files) copy ;; repair) mend ;; clone) clone_disk ;; recover) recover ;; password) reset_pw ;; *) check "$name" ;; esac >"$jobs/$name/output"
     echo ended >"$jobs/$name/state"
     case $name in
-        score | files | clone | repair | password | crashes) ;;
+        score | files | clone | recover | repair | password | crashes) ;;
         *) while [[ $(start score) == running* ]]; do sleep .1; done ;;
     esac
 }
@@ -417,8 +484,8 @@ start() {
     shift
     [ "$(cat "$jobs/$name/state" 2>/dev/null)" = running ] && { say running "$name"; return; }
     case $name in
-        files | clone | repair | password)
-            grep -qx running "$jobs"/{files,clone,repair,password}/state 2>/dev/null &&
+        files | clone | recover | repair | password)
+            grep -qx running "$jobs"/{files,clone,recover,repair,password}/state 2>/dev/null &&
                 { say error "Another tool is writing now. Wait for its end, or stop it."; exit 1; } ;;
     esac
     mkdir -p "$jobs/$name"
@@ -435,7 +502,13 @@ start() {
 stop() {
     [ "$1" = repair ] && { say error "A repair cannot be stopped."; exit 1; }
     kill -- "-$(cat "$jobs/$1/process")"
-    if [ "$1" = clone ]; then
+    if [ "$1" = recover ]; then
+        case $(cat "$jobs/recover/args") in
+            save*) say stopped 12 0 ;;
+            content*) say writing; say stopped 429; say ready ;;
+            *) say stopped ;;
+        esac
+    elif [ "$1" = clone ]; then
         say error "The clone was stopped."
         say incomplete "${outer[0]} (disk 3) is not a complete clone. It has no partition table, so no PC can start from it."
     else
@@ -481,6 +554,30 @@ case ${0##*/}.$1 in
         [[ $2 = /dev/* ]] && say volume /dev/sdc1 BACKUP "exFAT, 2 TB, disk 3" readable
         say suggest "Example SSD 2026-12-24.img" ;;
     rescue-clone.plan) shift; plan_clone "$@" ;;
+    rescue-recover.kinds)
+        say kind pictures Pictures "photos, also raw ones"
+        say kind documents Documents "Office, PDF, mail"
+        say kind videos Videos "films and clips"
+        say kind music Music "music and recordings"
+        say kind archives Archives "packed files and images of disks" ;;
+    rescue-recover.sources)
+        if [ "$2" != lost ]; then
+            say volume /dev/nvme0n1p2 Windows "NTFS, 300 GB, disk 1" readable
+            say volume /dev/nvme0n1p3 linux "ext4, 180 GB, disk 1" readable
+            say volume /dev/sda1 Data "BitLocker, locked, 1 TB, disk 2" locked
+        fi
+        if [ "$2" != deleted ]; then
+            say disk "${internal[2]}" "${internal[0]}" "512 GB, disk 1"
+            say disk /dev/sda "Example HDD" "1 TB, disk 2"
+        fi
+        [ "$2" = lost ] || say note "SSDs usually erase deleted files for good within minutes, so there may be little left on them: ${internal[0]}, 512 GB." ;;
+    rescue-recover.list) list_deleted "$3" "$4" ;;
+    rescue-recover.plan)
+        say name Photos
+        say step "Add “Photos” to the partition table, exactly where it was found"
+        say note "The files themselves are not touched. Until the rescue system is restarted, this can be undone."
+        say warning "If the files matter, copy them to another disk first."
+        say agree 123456-78 ;;
     rescue-repair.find)
         say system /dev/nvme0n1p3 "Debian GNU/Linux 13 (trixie)" "disk 1, nvme0n1p3, 180 GB"
         say note "sda1 is locked, so it was not looked into." ;;

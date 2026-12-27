@@ -59,6 +59,8 @@ From 90 the number is green, up to 50 it is red. What was not checked is grey an
 
 **Rescue files** copies folders of the PC to a USB disk or a network share. The disk of the PC is only read. Files that cannot be read are left out and listed. The files go into a new folder called “Rescued files”.
 
+**Recover files** finds files that were deleted and volumes that are missing. See [Recover lost files](#recover-lost-files).
+
 **Clone disk** copies a whole disk: to another disk, to an image on a USB disk or a network share, or from an image back to a disk. See [Clone a disk](#clone-a-disk).
 
 **Windows crashes** shows the last crashes, sudden shutdowns and hardware errors of Windows, and what they usually mean.
@@ -70,6 +72,23 @@ From 90 the number is green, up to 50 it is red. What was not checked is grey an
 Encrypted volumes are shown as locked. Their files cannot be read here.
 
 Alt+F2 opens the checks as a text menu, Alt+F3 a command line, and Alt+F1 goes back.
+
+## Recover lost files
+
+Do not use the disk any more until its files are saved. Whatever is written to it, also by Windows itself, can overwrite what you look for. Start the rescue system instead, choose “Recover files”, and say what happened:
+
+- **Files were deleted** shows the deleted files of a volume in the folders they were in, with their names. Files from an emptied recycle bin have their old names and folders again. You can show only pictures, documents, videos, music or archives, tick what you want, or save all. This works with NTFS, FAT, exFAT and HFS+. Linux file systems do not keep the names of deleted files.
+- **A volume is missing** looks for volumes that a disk does not list any more, for example after its partition table was deleted or damaged. You can look at the files of a volume that was found and copy them. You can also put it back, so that the PC lists it again.
+- **Nothing else helped** looks for files by their content. It also works on a formatted or damaged disk. Files found this way have no names. They are sorted into folders by kind, and small pictures, which often come from programs, get a folder of their own. A large disk can take many hours. You can stop it, and what was found until then stays.
+
+Files are saved to a USB disk or a network share, into a new folder called “Recovered files”. They never go to the disk that is searched, because this could overwrite the rest. The searched disk is only read. The one exception is “Put it back”, which writes to the partition table: it first shows what it will do, and you can undo it until the rescue system ends.
+
+What to expect:
+
+- **SSDs** usually erase deleted files for good within minutes. There is often nothing left to find. A lost volume can still be found.
+- **“Partly overwritten”** means that something else already uses a part of the file. It may not open.
+- **If a disk is failing**, clone it first and search the clone. Long searches can finish off a failing disk.
+- **Encrypted volumes** must be opened with their key first, see [Unlock an encrypted disk](#unlock-an-encrypted-disk).
 
 ## Clone a disk
 
@@ -127,7 +146,7 @@ The share stays open until the PC restarts. You can open it on the PC or in the 
 
 ## In the app
 
-The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Rescue files, Clone disk, Repair Linux and Reset password are under “Rescue”: on Linux in the list on the left, on Android on the first page.
+The app has the same tools while the PC runs the rescue system. The first page shows the health of the PC with the same ring and lists the checks. Windows crashes, Rescue files, Recover files, Clone disk, Repair Linux and Reset password are under “Rescue”: on Linux in the list on the left, on Android on the first page.
 
 You can start something in the app and watch it on the PC, or the other way round. A copy or a clone goes on when the app loses the connection, and the app shows it again when it is back.
 

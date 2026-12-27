@@ -1,11 +1,11 @@
-use super::places::{Entry, Folder, line, printable, size_words};
+use super::places::{Folder, Ticks, line, printable, size_words};
 use super::shared::{ModulePage, Shared, update};
 use super::{Action as AnyAction, Page};
 use crate::choices::Choices;
 use crate::jobs::{Job, Output, Record};
 use crate::modules::{Module, Run};
 use crate::platform::keys::Key;
-use crate::{FilesStep, InterfaceWindow, Line, SkippedFile, Tick, Tone, Zone};
+use crate::{FilesStep, InterfaceWindow, Line, SkippedFile, Tone, Zone};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 
@@ -39,10 +39,10 @@ pub struct Files {
     opening: Job,
     targets: Job,
     folder: Folder,
-    chosen_volume: usize,
+    volume_name: String,
     source: String,
     target: String,
-    ticked: Vec<String>,
+    ticked: Ticks,
     asks_to_stop: bool,
     seen_run: u32,
     showed_copy: bool,
@@ -55,11 +55,11 @@ fn module(shared: &Shared) -> Option<&Module> {
     shared.module_of(Files::KIND).map(|number| &shared.modules.list[number])
 }
 
-fn run_of(module: &Module) -> &Run {
+pub fn run_of(module: &Module) -> &Run {
     if module.now.running { &module.now } else { &module.last }
 }
 
-fn bytes_of(record: Option<&Record>) -> f64 {
+pub fn bytes_of(record: Option<&Record>) -> f64 {
     record.map_or(0.0, |record| record.field(1).parse().unwrap_or(0.0))
 }
 
@@ -70,7 +70,7 @@ fn path_in_volume(full: &str) -> &str {
     inner.unwrap_or(full)
 }
 
-fn time_left(run: &Run, part: f64) -> String {
+pub fn time_left(run: &Run, part: f64) -> String {
     let took = run.started.map_or(0.0, |started| started.elapsed().as_secs_f64());
     if part <= SMALLEST_PART_FOR_A_GUESS || took < SECONDS_BEFORE_A_GUESS {
         return String::new();
@@ -160,7 +160,7 @@ fn result_of(output: &Output) -> (String, String) {
     }
 }
 
-fn skipped_of(output: &Output) -> Vec<SkippedFile> {
+pub fn skipped_of(output: &Output) -> Vec<SkippedFile> {
     let skipped = output.records.iter().filter(|record| record.is("skipped"));
     skipped
         .map(|file| SkippedFile {
@@ -178,6 +178,19 @@ impl Files {
         })
     }
 
+    fn open_volume(&mut self, device: String, name: String) {
+        self.opening = Job::start(&["rescue-files", "open", &device]);
+        self.source = device;
+        self.volume_name = name;
+    }
+
+    pub fn show_volume(&mut self, shared: &mut Shared, (device, name): (String, String)) {
+        self.see_the_end(shared);
+        self.ticked.paths.clear();
+        self.look_for_volumes();
+        self.open_volume(device, name);
+    }
+
     fn look_for_volumes(&mut self) {
         self.step = FilesStep::Volumes;
         self.volumes = Job::start(&["rescue-files", "volumes"]);
@@ -190,46 +203,6 @@ impl Files {
         shared.shares.look();
     }
 
-    fn path_of(&self, entry: &Entry) -> String {
-        format!("{}/{}", self.folder.path, entry.name)
-    }
-
-    fn tick_covering(&self, path: &str) -> Option<usize> {
-        let covers = |ticked: &String| {
-            path.strip_prefix(ticked.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        };
-        self.ticked.iter().position(covers)
-    }
-
-    fn tick_of(&self, entry: &Entry) -> Tick {
-        let path = self.path_of(entry);
-        match self.tick_covering(&path) {
-            None => Tick::Off,
-            Some(tick) if self.ticked[tick] == path => Tick::On,
-            Some(_) => Tick::OnAbove,
-        }
-    }
-
-    fn toggle(&mut self, number: usize) {
-        let path = self.path_of(&self.folder.entries[number]);
-        match self.tick_covering(&path) {
-            Some(tick) if self.ticked[tick] == path => {
-                self.ticked.swap_remove(tick);
-            }
-            Some(_) => {}
-            None => {
-                let inside = format!("{path}/");
-                for tick in (0..self.ticked.len()).rev() {
-                    if self.ticked[tick].starts_with(&inside) {
-                        self.ticked.swap_remove(tick);
-                    }
-                }
-                self.ticked.push(path);
-            }
-        }
-    }
-
     fn ask_to_copy(&mut self, shared: &mut Shared, target: &str, name: &str) {
         self.target = target.to_string();
         let details = "Everything goes into a new folder there, \u{201c}Rescued files\u{201d}. What is already on it stays as it is.";
@@ -240,7 +213,7 @@ impl Files {
     fn copy(&mut self, shared: &mut Shared) {
         shared.close_dialog();
         let mut arguments = vec![self.source.as_str(), self.target.as_str()];
-        arguments.extend(self.ticked.iter().map(String::as_str));
+        arguments.extend(self.ticked.paths.iter().map(String::as_str));
         if let Some(module) = shared.module_of(Self::KIND) {
             shared.modules.start(module, &arguments);
         }
@@ -270,7 +243,7 @@ impl Files {
 
     fn start_again(&mut self, shared: &mut Shared) {
         self.see_the_end(shared);
-        self.ticked.clear();
+        self.ticked.paths.clear();
         shared.choices.view.scroll = 0.0;
         self.look_for_volumes();
     }
@@ -295,7 +268,7 @@ impl Files {
         let (title, below) = result_of(&run.output);
         layout.set_title(title.into());
         layout.set_about(below.into());
-        let again = run.output.find("error").is_some() && !self.ticked.is_empty();
+        let again = run.output.find("error").is_some() && !self.ticked.paths.is_empty();
         let first = if again {
             Action::ChooseOtherTarget
         } else {
@@ -382,15 +355,9 @@ impl Files {
         match self.step {
             FilesStep::Volumes => String::new(),
             FilesStep::Browse => {
-                let volume = self
-                    .volumes
-                    .output
-                    .records
-                    .get(self.chosen_volume)
-                    .map_or("", |volume| volume.field(2));
                 let path: Vec<char> = self.folder.path_below_top().chars().collect();
                 let shown = path.len().saturating_sub(MOST_OF_A_PATH_IN_THE_TITLE);
-                volume
+                self.volume_name
                     .chars()
                     .take(MOST_OF_A_NAME_IN_THE_TITLE)
                     .chain(path[shown..].iter().copied())
@@ -412,10 +379,10 @@ impl ModulePage for Files {
             opening: Job::default(),
             targets: Job::default(),
             folder: Folder::new(window),
-            chosen_volume: 0,
+            volume_name: String::new(),
             source: String::new(),
             target: String::new(),
-            ticked: Vec::new(),
+            ticked: Ticks::default(),
             asks_to_stop: false,
             seen_run: 0,
             showed_copy: false,
@@ -456,14 +423,14 @@ impl ModulePage for Files {
             FilesStep::Browse => {
                 let entry = |number| AnyAction::Files(Action::ChooseEntry(number));
                 self.folder
-                    .describe(&mut shared.choices, window, |entry| self.tick_of(entry), entry);
+                    .describe(&mut shared.choices, window, |entry| self.ticked.of(&self.folder.path_of(entry)), entry);
             }
             FilesStep::Targets => self.describe_targets(shared),
             FilesStep::Share => shared.shares.describe_form(&mut shared.choices, window),
         }
         let back = (self.step != FilesStep::Volumes).then_some(AnyAction::Files(Action::GoBack));
-        let copy = format!("Copy {}", self.ticked.len());
-        let wants_copy = self.step == FilesStep::Browse && !self.ticked.is_empty();
+        let copy = format!("Copy {}", self.ticked.paths.len());
+        let wants_copy = self.step == FilesStep::Browse && !self.ticked.paths.is_empty();
         let button = wants_copy.then_some((copy.as_str(), true, AnyAction::Files(Action::ShowTargets)));
         shared.describe_header(window, &self.title(&words), back, button);
     }
@@ -471,15 +438,15 @@ impl ModulePage for Files {
     fn act(&mut self, shared: &mut Shared, action: Action) {
         match action {
             Action::OpenVolume(number) => {
-                self.source = self.volumes.output.records[number].field(1).to_string();
-                self.chosen_volume = number;
-                self.opening = Job::start(&["rescue-files", "open", &self.source]);
+                let volume = &self.volumes.output.records[number];
+                let (device, name) = (volume.field(1).to_string(), volume.field(2).to_string());
+                self.open_volume(device, name);
             }
             Action::ChooseEntry(number) => {
                 let on_the_box = shared.choices.clicked_at.is_some_and(|at| at < TICK_BOX_REACH);
                 let entry = &self.folder.entries[number];
                 if !entry.is_folder || on_the_box {
-                    self.toggle(number);
+                    self.ticked.toggle(self.folder.path_of(entry));
                 } else {
                     let name = entry.name.clone();
                     self.folder.enter(&mut shared.choices, &name);
@@ -522,7 +489,7 @@ impl ModulePage for Files {
             FilesStep::Volumes => return false,
             FilesStep::Browse => {
                 if !self.folder.leave(&mut shared.choices) {
-                    self.ticked.clear();
+                    self.ticked.paths.clear();
                     self.look_for_volumes();
                 }
             }
@@ -539,7 +506,7 @@ impl ModulePage for Files {
         if !browses || key != Key::Space || !on_an_entry {
             return false;
         }
-        self.toggle(chosen);
+        self.ticked.toggle(self.folder.path_of(&self.folder.entries[chosen]));
         true
     }
 
@@ -559,7 +526,7 @@ impl ModulePage for Files {
             .find("place")
             .map(|place| place.field(1).to_string());
         if let (false, Some(place)) = (self.opening.running, place) {
-            self.ticked.clear();
+            self.ticked.paths.clear();
             self.step = FilesStep::Browse;
             self.folder.open(&mut shared.choices, &place);
             self.opening = Job::default();

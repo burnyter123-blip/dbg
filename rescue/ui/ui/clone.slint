@@ -1,5 +1,5 @@
 import { Theme, Faces, Words, Paragraph, Tone, Tones } from "theme.slint";
-import { Heading, Line, Lines, Fact, Button, Progress, Highlight, Tick, TickBox, Step, StepList, Field } from "widgets.slint";
+import { Heading, Line, Lines, Fact, Button, Progress, Step, StepList, Field, OptionEntry, OptionLine } from "widgets.slint";
 import { FolderView, ShareFormView } from "places.slint";
 import { Display, DisplayList } from "displays.slint";
 
@@ -8,13 +8,6 @@ export enum CloneStep { source, target, places, share, folder, name, plan }
 export struct CloneNote {
     text: string,
     tone: Tone,
-}
-
-export struct CloneOption {
-    index: int,
-    on: bool,
-    words: string,
-    more: string,
 }
 
 export struct CloneFact {
@@ -40,7 +33,7 @@ export global Clone {
     in property <[CloneNote]> lost;
     in property <[Display]> displays;
     in property <[Step]> steps;
-    in property <[CloneOption]> options;
+    in property <[OptionEntry]> options;
     in property <int> button-index;
     in property <string> button;
     in property <bool> runs;
@@ -135,37 +128,6 @@ component Naming inherits VerticalLayout {
     }
 }
 
-component Option {
-    in property <CloneOption> option;
-    height: 34px;
-    Highlight {
-        x: -12px;
-        width: parent.width + 24px;
-        height: parent.height;
-        index: option.index;
-    }
-
-    TickBox {
-        x: 0;
-        y: Theme.centered(parent.height, self.height);
-        tick: option.on ? Tick.on : Tick.off;
-    }
-
-    words := Words {
-        x: 30px;
-        y: Theme.centered(parent.height, self.height);
-        text: option.words;
-    }
-
-    Words {
-        x: words.x + Theme.rounded(words.width) + 12px;
-        y: Theme.centered(parent.height, self.height);
-        width: Math.min(self.text-width, parent.width - self.x);
-        text: option.more;
-        color: Theme.faint;
-    }
-}
-
 component Plan inherits VerticalLayout {
     padding-bottom: Clone.has-plan || Clone.plans ? 0 : 20px;
     Heading {
@@ -193,7 +155,7 @@ component Plan inherits VerticalLayout {
             }
         }
 
-        for option in Clone.options: Option {
+        for option in Clone.options: OptionLine {
             option: option;
         }
         VerticalLayout {

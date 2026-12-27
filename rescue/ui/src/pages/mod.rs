@@ -5,6 +5,7 @@ mod displays;
 mod files;
 mod password;
 pub mod places;
+mod recover;
 mod repair;
 mod score;
 pub mod shared;
@@ -31,6 +32,7 @@ pub enum Page {
     Activity,
     Files,
     Clone,
+    Recover,
     Repair,
     Password,
 }
@@ -49,6 +51,7 @@ pub enum Action {
     OpenShare,
     Files(files::Action),
     Clone(clone::Action),
+    Recover(recover::Action),
     Repair(repair::Action),
     Password(password::Action),
 }
@@ -73,6 +76,7 @@ pub struct Pages {
     lists: Lists,
     files: files::Files,
     clone: clone::Clone,
+    recover: recover::Recover,
     repair: repair::Repair,
     password: password::Password,
 }
@@ -81,6 +85,7 @@ fn page_of(module: &Module) -> Option<Page> {
     match module.kind.as_str() {
         "files" => Some(Page::Files),
         "clone" => Some(Page::Clone),
+        "recover" => Some(Page::Recover),
         "repair" => Some(Page::Repair),
         "password" => Some(Page::Password),
         _ => None,
@@ -119,6 +124,7 @@ impl Pages {
             lists,
             files: ModulePage::new(window),
             clone: ModulePage::new(window),
+            recover: ModulePage::new(window),
             repair: ModulePage::new(window),
             password: ModulePage::new(window),
         }
@@ -159,6 +165,10 @@ impl Pages {
             (Page::Clone, None) => {
                 self.clone.describe(&mut self.shared, window);
                 window.set_page(PageKind::Clone);
+            }
+            (Page::Recover, None) => {
+                self.recover.describe(&mut self.shared, window);
+                window.set_page(PageKind::Recover);
             }
             (Page::Repair, None) => {
                 self.repair.describe(&mut self.shared, window);
@@ -240,6 +250,13 @@ impl Pages {
             Action::OpenShare => shared.shares.open(),
             Action::Files(action) => self.files.act(shared, action),
             Action::Clone(action) => self.clone.act(shared, action),
+            Action::Recover(action) => {
+                self.recover.act(shared, action);
+                if let Some(volume) = self.recover.wanted_volume.take() {
+                    self.open(Page::Files);
+                    self.files.show_volume(&mut self.shared, volume);
+                }
+            }
             Action::Repair(action) => self.repair.act(shared, action),
             Action::Password(action) => self.password.act(shared, action),
         }
@@ -269,6 +286,7 @@ impl Pages {
         match next {
             Page::Files => self.files.open(shared),
             Page::Clone => self.clone.open(shared),
+            Page::Recover => self.recover.open(shared),
             Page::Repair => self.repair.open(shared),
             Page::Password => self.password.open(shared),
             Page::Start | Page::Check(_) | Page::Activity => {}
@@ -296,6 +314,7 @@ impl Pages {
         let went_back_on_the_page = match shared.now {
             Page::Files => self.files.go_back(shared),
             Page::Clone => self.clone.go_back(shared),
+            Page::Recover => self.recover.go_back(shared),
             Page::Repair => self.repair.go_back(shared),
             Page::Password => self.password.go_back(shared),
             Page::Start | Page::Check(_) | Page::Activity => false,
@@ -313,6 +332,7 @@ impl Pages {
         match shared.now {
             Page::Files => self.files.take_key(shared, key),
             Page::Clone => self.clone.take_key(shared, key),
+            Page::Recover => self.recover.take_key(shared, key),
             Page::Repair => self.repair.take_key(shared, key),
             Page::Password => self.password.take_key(shared, key),
             Page::Start | Page::Check(_) | Page::Activity => false,
@@ -323,6 +343,7 @@ impl Pages {
         let mut jobs = self.shared.shares.jobs();
         jobs.extend(self.files.jobs());
         jobs.extend(self.clone.jobs());
+        jobs.extend(self.recover.jobs());
         jobs.extend(self.repair.jobs());
         jobs.extend(self.password.jobs());
         jobs
@@ -343,6 +364,7 @@ impl Pages {
             self.tell_start_error();
             self.files.jobs_ended(&mut self.shared);
             self.clone.jobs_ended(&mut self.shared);
+            self.recover.jobs_ended(&mut self.shared);
             self.repair.jobs_ended(&mut self.shared);
             self.password.jobs_ended(&mut self.shared);
         }
@@ -373,6 +395,8 @@ impl Pages {
             Some(("Files are being copied", stoppable))
         } else if runs("clone") {
             Some(("A disk is being cloned", stoppable))
+        } else if runs("recover") {
+            Some(("Lost files are being recovered", stoppable))
         } else {
             None
         }
@@ -416,6 +440,7 @@ impl Pages {
         }
         self.files.disks_changed(&mut self.shared);
         self.clone.disks_changed(&mut self.shared);
+        self.recover.disks_changed(&mut self.shared);
     }
 
     pub fn network_changed(&mut self) {
@@ -446,7 +471,11 @@ fn progress_of(module: &Module) -> String {
     if !module.now.running {
         return String::new();
     }
-    if module.kind != "files" && module.kind != "clone" {
+    if let Some(progress) = module.now.output.find("progress").filter(|_| module.kind == "recover") {
+        let percent = progress.field(1).parse::<f64>();
+        return percent.map_or("Runs".to_string(), |percent| format!("{percent:.0}%"));
+    }
+    if module.kind != "files" && module.kind != "clone" && module.now.output.find("total").is_none() {
         return "Runs".to_string();
     }
     let bytes = |kind| {

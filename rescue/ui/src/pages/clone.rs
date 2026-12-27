@@ -6,7 +6,7 @@ use crate::choices::{Choices, Text};
 use crate::jobs::{Job, Output, Record};
 use crate::modules::{Module, Run};
 use crate::platform::keys::Key;
-use crate::{CloneFact, CloneNote, CloneOption, CloneStep, Display, InterfaceWindow, Line, Step, Tick, Tone, Zone};
+use crate::{CloneFact, CloneNote, OptionEntry, CloneStep, Display, InterfaceWindow, Line, Step, Tick, Tone, Zone};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -44,7 +44,7 @@ struct Lists {
     lost: Rc<VecModel<CloneNote>>,
     displays: Rc<VecModel<Display>>,
     steps: Rc<VecModel<Step>>,
-    options: Rc<VecModel<CloneOption>>,
+    options: Rc<VecModel<OptionEntry>>,
     bad: Rc<VecModel<CloneFact>>,
 }
 
@@ -355,8 +355,8 @@ impl Clone {
         layout.set_name(self.image_name.get().into());
     }
 
-    fn option(&self, choices: &mut Choices, option: usize, on: bool, words: &str, more: &str) -> CloneOption {
-        CloneOption {
+    fn option(&self, choices: &mut Choices, option: usize, on: bool, words: &str, more: &str) -> OptionEntry {
+        OptionEntry {
             index: choices.add(Zone::Page, Some(act(Action::Toggle(option)))),
             on,
             words: words.into(),

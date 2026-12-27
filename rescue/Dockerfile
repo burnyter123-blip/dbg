@@ -16,6 +16,17 @@ RUN cd /source/rescue/ui && cargo build --release --locked \
         sed "s/MODE/$mode/" /boot-files/theme.txt > "/pictures/$mode.txt"; \
     done
 
+FROM debian:trixie-slim AS sleuthkit
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends g++ make dpkg-dev autoconf automake libtool pkg-config \
+    && cd /tmp && apt-get source sleuthkit && mv sleuthkit-*/ /sleuthkit && cd /sleuthkit && ./bootstrap \
+    && ./configure --disable-java --disable-shared --disable-multithreading --without-afflib --without-libewf \
+        --without-libvhdi --without-libvmdk --without-libbfio CFLAGS=-O2 CXXFLAGS=-O2 \
+    && make -j"$(nproc)" -C tsk
+COPY tools/deleted/ /tools/deleted/
+RUN gcc -O2 -Wall -Werror -I/sleuthkit -c /tools/deleted/deleted.c -o /tmp/deleted.o \
+    && g++ -static -s /tmp/deleted.o /sleuthkit/tsk/.libs/libtsk.a -o /usr/local/bin/rescue-deleted
+
 FROM debian:trixie-slim AS programs
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY tools/ /tools/
@@ -45,6 +56,7 @@ COPY rootfs/ /
 COPY --from=agent rdbg-linux-x86_64.com /usr/local/bin/rdbg
 COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks \
     /usr/local/bin/rescue-pack /usr/local/bin/
+COPY --from=sleuthkit /usr/local/bin/rescue-deleted /usr/local/bin/
 RUN chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
     && passwd -l root \
     && systemctl enable rdbg.service release-dongle.service splash-end.service interface.service rescue-packs.service getty@tty2.service \

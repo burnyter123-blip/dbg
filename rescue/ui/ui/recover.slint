@@ -1,0 +1,185 @@
+import { Theme, Faces, Words, Paragraph } from "theme.slint";
+import { Choice, Heading, Line, Lines, Fact, Progress, Button, Step, StepList, OptionEntry, OptionLine } from "widgets.slint";
+import { FolderView, ShareFormView } from "places.slint";
+import { SkippedFile, LeftOut } from "files.slint";
+
+export struct RecoverButton {
+    index: int,
+    text: string,
+    main: bool,
+}
+
+export struct RecoverCount {
+    name: string,
+    value: string,
+}
+
+export struct RecoverKind {
+    index: int,
+    text: string,
+    on: bool,
+}
+
+export global Recover {
+    in property <bool> browses;
+    in property <bool> for-share;
+    in property <[RecoverKind]> kinds;
+    in property <string> heading;
+    in property <string> below;
+    in property <string> problem;
+    in property <[Line]> lines;
+    in property <string> note;
+    in property <bool> has-progress;
+    in property <float> part;
+    in property <string> file;
+    in property <[RecoverCount]> counts;
+    in property <[OptionEntry]> options;
+    in property <[Step]> steps;
+    in property <[string]> notes;
+    in property <[RecoverButton]> buttons;
+    in property <[SkippedFile]> skipped;
+    in property <length> view-top;
+    in property <length> view-bottom;
+}
+
+component Kind inherits Choice {
+    in property <RecoverKind> kind;
+    index: kind.index;
+    width: Theme.rounded(words.text-width) + 28px;
+    height: 32px;
+    Rectangle {
+        background: kind.on ? Theme.ink : Theme.chosen;
+        border-radius: 16px;
+    }
+
+    if root.chosen: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 19px;
+        border-width: 1.5px;
+        border-color: kind.on ? Theme.ink : Theme.faint;
+    }
+    words := Words {
+        x: 14px;
+        y: Theme.centered(parent.height, self.height);
+        text: kind.text;
+        color: kind.on ? Theme.page : Theme.ink;
+    }
+}
+
+component Browse inherits VerticalLayout {
+    padding-bottom: 20px;
+    HorizontalLayout {
+        padding-top: 4px;
+        padding-bottom: 12px;
+        spacing: 10px;
+        alignment: start;
+        for kind in Recover.kinds: Kind {
+            kind: kind;
+        }
+    }
+
+    FolderView { }
+
+    if Recover.note != "": VerticalLayout {
+        padding-top: 14px;
+        Paragraph {
+            text: Recover.note;
+            face: Faces.small;
+            color: Theme.faint;
+        }
+    }
+}
+
+component Sheet inherits VerticalLayout {
+    padding-bottom: 20px;
+    Heading {
+        text: Recover.heading;
+        below: Recover.below;
+    }
+
+    if Recover.problem != "": VerticalLayout {
+        padding-bottom: 12px;
+        Paragraph {
+            text: Recover.problem;
+            color: Theme.warn;
+        }
+    }
+    if Recover.has-progress: Rectangle {
+        height: 24px;
+        Progress {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            part: Recover.part;
+        }
+    }
+    if Recover.file != "": Rectangle {
+        height: 24px;
+        Words {
+            x: 0;
+            y: 0;
+            width: Math.min(self.text-width, parent.width);
+            text: Recover.file;
+            face: Faces.small;
+            color: Theme.faint;
+        }
+    }
+    for count in Recover.counts: Fact {
+        name: count.name;
+        value: count.value;
+    }
+    Lines {
+        lines: Recover.lines;
+        least: 180px;
+    }
+
+    if Recover.note != "": VerticalLayout {
+        padding-top: 4px;
+        Paragraph {
+            text: Recover.note;
+            color: Theme.faint;
+        }
+    }
+    for option in Recover.options: OptionLine {
+        option: option;
+    }
+    StepList {
+        steps: Recover.steps;
+    }
+
+    for note in Recover.notes: VerticalLayout {
+        padding-top: 10px;
+        Paragraph {
+            text: note;
+            face: Faces.small;
+            color: Theme.faint;
+        }
+    }
+    if Recover.buttons.length > 0: VerticalLayout {
+        padding-top: 20px;
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            for button in Recover.buttons: Button {
+                index: button.index;
+                text: button.text;
+                main: button.main;
+            }
+        }
+    }
+    if Recover.skipped.length > 0: LeftOut {
+        files: Recover.skipped;
+        view-top: Recover.view-top;
+        view-bottom: Recover.view-bottom;
+    }
+}
+
+export component RecoverPage inherits VerticalLayout {
+    padding-top: Recover.browses ? 16px : 28px;
+    if Recover.for-share: ShareFormView { }
+    if Recover.browses: Browse { }
+    if !Recover.browses && !Recover.for-share: Sheet { }
+}
