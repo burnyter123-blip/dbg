@@ -63,7 +63,7 @@ jobs:
 
   card:
     needs: agents
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,7 +76,7 @@ jobs:
       - name: Build the rescue system
         run: |
           chmod +x dist/agents/*
-          rescue/build.sh --no-cache || { sleep 30; rescue/build.sh; }
+          rescue/build.sh --no-cache
       - name: Collect the files of the SD card
         run: docker build -f release/Dockerfile --target card --output dist/sdcard .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
