@@ -11,9 +11,11 @@ import android.bluetooth.BluetoothStatusCodes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import java.util.UUID
 import kotlin.math.min
 
@@ -63,7 +65,8 @@ class GattLink(
     }
 
     fun connect() {
-        context.registerForBluetooth(bondChanges, BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        val changes = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        ContextCompat.registerReceiver(context, bondChanges, changes, ContextCompat.RECEIVER_EXPORTED)
         if (device.bondState == BluetoothDevice.BOND_BONDED) open() else pair()
     }
 
@@ -200,9 +203,8 @@ class GattLink(
     }
 
     fun disconnect() {
-        if (state == State.ENDED || state == State.CLOSING) return
-        val wasReady = state == State.READY
-        if (!wasReady) return end(CLOSED)
+        if (state == State.CLOSING) return
+        if (state != State.READY) return end(CLOSED)
         state = State.CLOSING
         within(CLOSE_MS, CLOSED)
         gatt?.disconnect()
@@ -215,11 +217,11 @@ class GattLink(
             return open()
         }
         end(
-            when {
-                isEarly -> "Cannot connect to the device (error $status). Is it plugged in and close enough?"
-                else ->
-                    "The device ended the connection. If it was set up again since it was paired, " +
-                        "unpair it and pair again."
+            if (isEarly) {
+                "Cannot connect to the device (error $status). Is it plugged in and close enough?"
+            } else {
+                "The device ended the connection. If it was set up again since it was paired, " +
+                    "unpair it and pair again."
             },
         )
     }

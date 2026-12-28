@@ -104,7 +104,7 @@ class Speech(private val context: Context, private val channel: MethodChannel) :
         recognizer = null
     }
 
-    private fun tell(event: String, value: Any?) {
+    private fun tell(event: String, value: Any) {
         channel.invokeMethod(event, mapOf("session" to session, "value" to value))
     }
 
@@ -152,7 +152,7 @@ class Speech(private val context: Context, private val channel: MethodChannel) :
         else -> "The speech recognition of Android failed (error $error)."
     }
 
-    override fun onReadyForSpeech(params: Bundle?) = tell("ready", null)
+    override fun onReadyForSpeech(params: Bundle?) {}
     override fun onBeginningOfSpeech() {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() = tell("level", 0.0)

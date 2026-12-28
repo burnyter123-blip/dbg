@@ -54,26 +54,24 @@ class WindowsTransport implements DeviceTransport {
   @override
   Stream<List<FoundDevice>> scan() async* {
     await _ready();
-    final found = <String, FoundDevice>{};
-    final seen = <String, DateTime>{};
+    final found = <String, (FoundDevice, DateTime)>{};
     final results = UniversalBle.scanStream.listen((device) {
-      final known = found[device.deviceId];
+      final known = found[device.deviceId]?.$1;
       if (known == null && !_isOurs(device)) return;
-      seen[device.deviceId] = DateTime.now();
-      found[device.deviceId] = FoundDevice(
+      final sighting = FoundDevice(
         id: device.deviceId,
         name: device.name ?? known?.name ?? device.deviceId,
         signal: device.rssi ?? known?.signal,
         paired: device.paired ?? known?.paired ?? false,
       );
+      found[device.deviceId] = (sighting, DateTime.now());
     });
     try {
       await _guarded('Cannot scan', UniversalBle.startScan);
       while (true) {
         final limit = DateTime.now().subtract(_lostAfter);
-        seen.removeWhere((id, time) => time.isBefore(limit));
-        found.removeWhere((id, device) => !seen.containsKey(id));
-        yield found.values.toList();
+        found.removeWhere((id, entry) => entry.$2.isBefore(limit));
+        yield [for (final (device, _) in found.values) device];
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     } finally {
@@ -99,18 +97,18 @@ class WindowsTransport implements DeviceTransport {
       final link = _WindowsLink(id, min(mtu - 3, maxWriteLength));
       await link._open();
       return link;
-    } on PairingException {
+    } on Exception catch (problem) {
       await _hangUp(id);
-      throw const LinkException(pairingRefused);
-    } on UniversalBleException catch (problem) {
-      await _hangUp(id);
-      throw LinkException('Cannot connect: ${problem.message}');
-    } on TimeoutException {
-      await _hangUp(id);
-      throw const LinkException('Cannot connect: the dongle did not answer.');
-    } on LinkException {
-      await _hangUp(id);
-      rethrow;
+      throw switch (problem) {
+        PairingException() => const LinkException(pairingRefused),
+        UniversalBleException(:final message) => LinkException(
+          'Cannot connect: $message',
+        ),
+        TimeoutException() => const LinkException(
+          'Cannot connect: the dongle did not answer.',
+        ),
+        _ => problem,
+      };
     }
   }
 

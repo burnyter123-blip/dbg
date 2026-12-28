@@ -245,19 +245,15 @@ class _BluezLink extends StreamedLink {
     void Function()? onClosed,
   }) {
     socket.writeEventsEnabled = false;
-    socket.listen(
-      (event) {
-        if (event == RawSocketEvent.readClosed) onClosed?.call();
-        if (event != RawSocketEvent.read) return;
-        while (socket.available() > 0) {
-          final packet = socket.read();
-          if (packet == null) return;
-          if (!to.isClosed) to.add(packet);
-        }
-      },
-      onError: (Object _) {},
-      cancelOnError: false,
-    );
+    socket.listen((event) {
+      if (event == RawSocketEvent.readClosed) onClosed?.call();
+      if (event != RawSocketEvent.read) return;
+      while (socket.available() > 0) {
+        final packet = socket.read();
+        if (packet == null) return;
+        if (!to.isClosed) to.add(packet);
+      }
+    }, onError: (Object _) {});
   }
 
   Future<void> _write(

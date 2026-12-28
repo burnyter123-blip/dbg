@@ -15,7 +15,12 @@ import 'responses_api.dart';
 
 enum Provider {
   claude('Claude', 'Anthropic', plan: 'Claude subscription'),
-  chatgpt('ChatGPT', 'OpenAI', plan: 'ChatGPT plan'),
+  chatgpt(
+    'ChatGPT',
+    'OpenAI',
+    plan: 'ChatGPT plan',
+    address: 'https://api.openai.com/v1',
+  ),
   gemini(
     'Gemini',
     'Google',
@@ -183,7 +188,11 @@ class Providers {
   }) async {
     final models = provider == Provider.claude
         ? null
-        : await _fetchModels(provider, address ?? _baseOf(provider), key ?? '');
+        : await _fetchModels(
+            provider,
+            address ?? _addressOf(provider),
+            key ?? '',
+          );
     await _settings.setKey(provider, key, address: address?.toString());
     if (models != null) await _settings.setModels(provider, models);
   }
@@ -198,14 +207,11 @@ class Providers {
     if (provider == Provider.claude) return;
     final models = await _fetchModels(
       provider,
-      provider.hasOwnAddress ? _addressOf(provider) : _baseOf(provider),
+      _addressOf(provider),
       await _bearer(provider),
     );
     await _settings.setModels(provider, models);
   }
-
-  static Uri _baseOf(Provider provider) =>
-      Uri.parse(provider.address ?? 'https://api.openai.com/v1');
 
   Future<List<ModelInfo>> _fetchModels(
     Provider provider,

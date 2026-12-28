@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
@@ -51,7 +52,8 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
                 link?.end("Bluetooth was turned off.")
             }
         }
-        context.registerForBluetooth(changes, BluetoothAdapter.ACTION_STATE_CHANGED)
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        ContextCompat.registerReceiver(context, changes, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -212,14 +214,5 @@ class Bluetooth(private val context: Context, private val channel: MethodChannel
             "rdbg may not scan for Bluetooth devices. This version of Android asks for the location " +
                 "permission for that; rdbg does not use your location."
         }
-    }
-}
-
-fun Context.registerForBluetooth(receiver: BroadcastReceiver, action: String) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_EXPORTED)
-    } else {
-        @SuppressLint("UnspecifiedRegisterReceiverFlag")
-        registerReceiver(receiver, IntentFilter(action))
     }
 }
