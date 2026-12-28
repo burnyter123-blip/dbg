@@ -4,7 +4,7 @@ ENV CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER=i686-linux-gnu-gcc
 RUN rustup target add x86_64-unknown-linux-musl i686-unknown-linux-musl \
     && apt-get update && apt-get install -y --no-install-recommends libjpeg-turbo-progs gcc-i686-linux-gnu libc6-dev-i386-cross
 COPY ui/ /source/rescue/ui/
-COPY boot/theme.txt /boot-files/
+COPY image/boot/theme.txt /boot-files/
 COPY --from=fonts Geist.ttf GeistMono.ttf /source/app/assets/fonts/
 RUN case "$TARGETARCH" in 386) target=i686-unknown-linux-musl ;; *) target=x86_64-unknown-linux-musl ;; esac \
     && cd /source/rescue/ui && cargo build --release --locked --target "$target" \
@@ -25,25 +25,25 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     && ./configure --disable-java --disable-shared --disable-multithreading --without-afflib --without-libewf \
         --without-libvhdi --without-libvmdk --without-libbfio CFLAGS="-O2 -D_FILE_OFFSET_BITS=64" CXXFLAGS="-O2 -D_FILE_OFFSET_BITS=64" \
     && make -j"$(nproc)" -C tsk
-COPY tools/deleted/ /tools/deleted/
-RUN gcc -O2 -Wall -Werror -D_FILE_OFFSET_BITS=64 -I/sleuthkit -c /tools/deleted/deleted.c -o /tmp/deleted.o \
+COPY tools/deleted.c /tools/
+RUN gcc -O2 -Wall -Werror -D_FILE_OFFSET_BITS=64 -I/sleuthkit -c /tools/deleted.c -o /tmp/deleted.o \
     && g++ -static -s /tmp/deleted.o /sleuthkit/tsk/.libs/libtsk.a -o /usr/local/bin/rescue-deleted
 
 FROM debian:trixie-slim AS programs
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY tools/ /tools/
 RUN build="gcc -static -O2 -Wall -Werror -s -D_FILE_OFFSET_BITS=64" \
-    && $build /tools/copy/copy.c -o /usr/local/bin/rescue-copy \
-    && $build /tools/job/job.c -o /usr/local/bin/rescue-job \
-    && $build /tools/blocks/blocks.c -o /usr/local/bin/rescue-blocks \
-    && $build /tools/pack/pack.c -o /usr/local/bin/rescue-pack \
-    && $build /tools/wipe/wipe.c -o /usr/local/bin/rescue-wipe \
-    && $build -pthread /tools/load/load.c -o /usr/local/bin/rescue-load
+    && $build /tools/copy.c -o /usr/local/bin/rescue-copy \
+    && $build /tools/job.c -o /usr/local/bin/rescue-job \
+    && $build /tools/blocks.c -o /usr/local/bin/rescue-blocks \
+    && $build /tools/pack.c -o /usr/local/bin/rescue-pack \
+    && $build /tools/wipe.c -o /usr/local/bin/rescue-wipe \
+    && $build -pthread /tools/load.c -o /usr/local/bin/rescue-load
 
 FROM debian:trixie-slim AS system
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
-COPY debian12.sources /etc/apt/sources.list.d/
+COPY image/debian12.sources /etc/apt/sources.list.d/
 RUN apt-get update && apt-get install -y --no-install-recommends \
         initramfs-tools zstd
 COPY rootfs/etc/initramfs-tools/ /etc/initramfs-tools/
@@ -107,7 +107,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
         squashfs-tools console-setup xkb-data python3-minimal binutils
-COPY make_parts.sh split.py packs /
+COPY image/make_parts.sh image/split.py image/packs /
 COPY --from=system / /system
 RUN sh /make_parts.sh "$TARGETARCH"
 COPY --from=ui /pictures/ /out/pictures/
@@ -117,13 +117,13 @@ COPY --from=pack /out/ /
 
 FROM debian:trixie-slim AS image
 ENV DEBIAN_FRONTEND=noninteractive
-COPY debian12.sources /etc/apt/sources.list.d/
+COPY image/debian12.sources /etc/apt/sources.list.d/
 RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends \
         xorriso dosfstools mtools shim-signed grub-efi-amd64-signed grub-pc-bin grub-common memtest86+ \
     && cd /tmp && apt-get download shim-signed:i386 grub-efi-ia32-signed:i386 \
     && for package in *.deb; do dpkg -x "$package" /i386; done
-COPY boot/ /boot-files/
-COPY make_disc.sh /
+COPY image/boot/ /boot-files/
+COPY image/make_disc.sh /
 COPY --from=systems / /parts
 RUN sh /make_disc.sh
 
