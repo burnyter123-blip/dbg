@@ -10,9 +10,10 @@ import '../core/backend.dart';
 class RescueRecord {
   const RescueRecord(this.kind, this.fields);
 
-  factory RescueRecord.parse(String line) => RescueRecord._of(split(line));
-
-  RescueRecord._of(List<String> parts) : this(parts.first, parts.sublist(1));
+  factory RescueRecord.parse(String line) {
+    final [kind, ...fields] = split(line);
+    return RescueRecord(kind, fields);
+  }
 
   final String kind;
   final List<String> fields;
@@ -39,6 +40,8 @@ extension RescueRecords on Iterable<RescueRecord> {
       where((record) => record.kind == kind);
 
   RescueRecord? newest(String kind) => of(kind).lastOrNull;
+
+  List<String> texts(String kind) => [for (final record in of(kind)) record[0]];
 }
 
 class RescueLoading {
@@ -73,14 +76,7 @@ enum RescueKind {
   stress,
   erase;
 
-  bool get writes =>
-      this == files ||
-      this == clone ||
-      this == recover ||
-      this == repair ||
-      this == password ||
-      this == stress ||
-      this == erase;
+  bool get writes => !const {score, check, page}.contains(this);
 }
 
 @immutable
@@ -138,6 +134,12 @@ class RescueJob {
   };
 
   bool get isRunning => state == 'running';
+  bool get isFinal =>
+      records
+          .where((record) => const {'final', 'unfinal'}.contains(record.kind))
+          .lastOrNull
+          ?.kind ==
+      'final';
   Duration get elapsed => DateTime.now().difference(_started);
 
   void _add(RescueRecord record) {
@@ -192,7 +194,7 @@ class RescueScore {
       advice = record[3],
       checked = record[4],
       areas = all.of('segment').map(RescueArea.new).toList(),
-      hints = all.of('hint').map((hint) => hint[0]).toList();
+      hints = all.texts('hint');
 
   static RescueScore? of(List<RescueRecord> records) =>
       switch (records.newest('score')) {
@@ -513,9 +515,7 @@ class Rescue extends ChangeNotifier {
       });
 
   Future<void> _tellJobs(List<String> words) async {
-    final (:records, :code) = await run(
-      ['rescue-job', ...words].map(quote).join(' '),
-    );
+    final (:records, :code) = await run(command(['rescue-job', ...words]));
     final error = records.newest('error');
     if (error != null || code != 0) {
       throw BackendException(
@@ -526,6 +526,8 @@ class Rescue extends ChangeNotifier {
       throw const BackendException('This already runs on the PC.');
     }
   }
+
+  static String command(List<String> words) => words.map(quote).join(' ');
 
   static String quote(String word) => RegExp(r'^[\w./:=-]+$').hasMatch(word)
       ? word

@@ -314,20 +314,10 @@ class ScoreDetails extends StatelessWidget {
               null => null,
             },
           ),
-        for (final hint in score.hints) _Hint(hint),
+        for (final hint in score.hints) Hint(hint),
       ],
     );
   }
-}
-
-class _Hint extends StatelessWidget {
-  const _Hint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) =>
-      Inset(top: 16, child: Text(text, style: context.text.bodySmall));
 }
 
 class RescueReport extends StatefulWidget {
@@ -412,8 +402,7 @@ class _RescueReportState extends State<RescueReport> {
     'condition' => _Condition(record),
     'entry' => _Entry(record),
     'group' => _Group(record, isFirst: isFirst),
-    'line' || 'raw' => ConsoleLine('${record[0]} ${record[1]}'.trim()),
-    'hint' => _Hint(record[0]),
+    'hint' => Hint(record[0]),
     _ => null,
   };
 }

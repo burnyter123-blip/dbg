@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../rescue/rescue.dart';
+import '../format.dart';
 import '../frame.dart';
 import '../icons.dart';
 import '../logos.dart';
@@ -36,8 +37,8 @@ IconData? partIcon(String name) => switch (name) {
   _ => null,
 };
 
-extension RescuePages on RescueModule {
-  AppPage get page => switch (kind) {
+extension RescueKindPage on RescueKind {
+  AppPage get page => switch (this) {
     RescueKind.score ||
     RescueKind.check ||
     RescueKind.page => AppPage.rescueCheck,
@@ -49,6 +50,10 @@ extension RescuePages on RescueModule {
     RescueKind.stress => AppPage.rescueStress,
     RescueKind.erase => AppPage.rescueErase,
   };
+}
+
+extension RescuePages on RescueModule {
+  AppPage get page => kind.page;
 
   bool isOpen(AppPage shown, Rescue rescue) =>
       shown == page && (page != AppPage.rescueCheck || rescue.open?.id == id);
@@ -95,22 +100,60 @@ class CopyBar extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Inset(
-    top: 24,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(3),
-      child: LinearProgressIndicator(
-        value: part,
-        minHeight: 6,
-        color: context.palette.main,
-        backgroundColor: context.palette.fill,
-        semanticsLabel: label,
-      ),
+  Widget build(BuildContext context) =>
+      Inset(top: 24, child: ProgressBar(part, label: label));
+}
+
+class ProgressBar extends StatelessWidget {
+  const ProgressBar(this.part, {super.key, required this.label});
+
+  final double part;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(3),
+    child: LinearProgressIndicator(
+      value: part,
+      minHeight: 6,
+      color: context.palette.main,
+      backgroundColor: context.palette.fill,
+      semanticsLabel: label,
     ),
   );
 }
 
-String timeLeft(num seconds) => seconds < 60
+String speedWords(RescueJob job) {
+  final done = job.records.newest('done');
+  if (done == null) return 'It begins.';
+  final total = job.records.newest('total')!.number(0);
+  final speed = done.number(1);
+  return [
+    '${formatSize(done.number(0))} of ${formatSize(total)}',
+    if (speed > 0) ...[
+      '${formatSize(speed)} per second',
+      _timeLeft(done.number(2)),
+    ],
+  ].join(', ');
+}
+
+String copiedWords(RescueJob job, double part) {
+  final done = job.records.newest('done')?.number(0) ?? 0;
+  final total = job.records.newest('total')?.number(0) ?? 0;
+  return '${formatDiskSize(done)} of ${formatDiskSize(total)}'
+      '${leftWords(job, part)}';
+}
+
+String leftWords(RescueJob job, double part) {
+  final took = job.elapsed.inSeconds;
+  return part > 0.01 && took >= 5 ? ', ${_timeLeft(took / part - took)}' : '';
+}
+
+const lastFiles = 'The last files go to the target. Keep it plugged in.';
+
+String filesInWords(int count) => count == 1 ? '1 file' : '$count files';
+
+String _timeLeft(num seconds) => seconds < 60
     ? 'less than a minute left'
     : seconds < 5400
     ? 'about ${(seconds / 60).round()} min left'
@@ -149,20 +192,79 @@ class QuietLine extends StatelessWidget {
   );
 }
 
-class LookAgain extends StatelessWidget {
-  const LookAgain({super.key, required this.onPressed});
+class Hint extends StatelessWidget {
+  const Hint(this.text, {super.key, this.top = 16});
 
-  final VoidCallback onPressed;
+  final String text;
+  final double top;
 
   @override
   Widget build(BuildContext context) => Inset(
-    top: 20,
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Pill(
-        icon: Lucide.refreshCw,
-        label: 'Look again',
-        onPressed: onPressed,
+    top: top,
+    child: Text(text, style: context.text.bodySmall),
+  );
+}
+
+List<Widget> notesOf(Iterable<RescueRecord> records, {double top = 14}) => [
+  for (final note in records.of('note')) Hint(note[0], top: top),
+];
+
+List<Widget> warningsOf(Iterable<RescueRecord> records, {double top = 18}) => [
+  for (final warning in records.of('warning'))
+    Inset(top: top, child: Note(warning[0])),
+];
+
+class MainButton extends StatelessWidget {
+  const MainButton(
+    this.label,
+    this.onPressed, {
+    super.key,
+    this.top = 28,
+    this.bottom = 0,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final double top;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: top,
+    bottom: bottom,
+    child: FilledButton(onPressed: onPressed, child: FitText(label)),
+  );
+}
+
+class QuietButton extends StatelessWidget {
+  const QuietButton(this.label, this.onPressed, {super.key, this.top = 14});
+
+  final String label;
+  final VoidCallback onPressed;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: top,
+    child: OutlinedButton(onPressed: onPressed, child: FitText(label)),
+  );
+}
+
+class BottomButton extends StatelessWidget {
+  const BottomButton(this.label, this.onPressed, {super.key});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: FilledButton(onPressed: onPressed, child: FitText(label)),
       ),
     ),
   );
@@ -335,16 +437,7 @@ class LoadingTools extends StatelessWidget {
         children: [
           Text('Loading ${loading.words}', style: context.text.bodyLarge),
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: loading.part,
-              minHeight: 6,
-              color: palette.main,
-              backgroundColor: palette.fill,
-              semanticsLabel: 'Loaded',
-            ),
-          ),
+          ProgressBar(loading.part, label: 'Loaded'),
           const SizedBox(height: 8),
           Text(
             loading.isWaiting
@@ -376,51 +469,69 @@ class ConsoleLine extends StatelessWidget {
 }
 
 class NumberedSteps extends StatelessWidget {
-  const NumberedSteps(this.steps, {super.key, this.done = 0, this.current});
+  const NumberedSteps(this.steps, {super.key}) : job = null;
+
+  NumberedSteps.of(RescueJob this.job, {super.key})
+    : steps = job.records.texts('step');
 
   final List<String> steps;
-
-  final int done;
-
-  final Widget? current;
+  final RescueJob? job;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (index, step) in steps.indexed)
-        Inset(
-          top: index == 0 ? 20 : 14,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 30 * MediaQuery.textScalerOf(context).scale(1),
-                child: index < done
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: Icon(
-                          Lucide.check,
-                          size: 20,
-                          color: context.palette.good,
-                          semanticLabel: 'Done',
+  Widget build(BuildContext context) {
+    final job = this.job;
+    final done = job == null
+        ? 0
+        : job.records.newest('ready') != null
+        ? steps.length
+        : steps.length - 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, step) in steps.indexed)
+          Inset(
+            top: index == 0 ? 20 : 14,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 30 * MediaQuery.textScalerOf(context).scale(1),
+                  child: job == null
+                      ? Text(
+                          '${index + 1}',
+                          style: context.text.bodyLarge!.copyWith(
+                            color: context.palette.mute,
+                          ),
+                        )
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: index < done
+                              ? Icon(
+                                  Lucide.check,
+                                  size: 20,
+                                  color: context.palette.good,
+                                  semanticLabel: 'Done',
+                                )
+                              : job.isRunning
+                              ? const Padding(
+                                  padding: EdgeInsets.only(top: 3),
+                                  child: Busy(),
+                                )
+                              : Icon(
+                                  Lucide.circleX,
+                                  size: 20,
+                                  color: context.palette.bad,
+                                  semanticLabel: 'Failed',
+                                ),
                         ),
-                      )
-                    : index == done && current != null
-                    ? Align(alignment: Alignment.centerLeft, child: current)
-                    : Text(
-                        '${index + 1}',
-                        style: context.text.bodyLarge!.copyWith(
-                          color: context.palette.mute,
-                        ),
-                      ),
-              ),
-              Expanded(child: Text(step, style: context.text.bodyLarge)),
-            ],
+                ),
+                Expanded(child: Text(step, style: context.text.bodyLarge)),
+              ],
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 Future<void> onPc(BuildContext context, Future<void> action) {
