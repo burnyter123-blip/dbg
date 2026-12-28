@@ -1,0 +1,8 @@
+[package]
+name = "rdbg-dist"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+sha2 = "0.11.1"

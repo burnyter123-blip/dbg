@@ -1,5 +1,2 @@
 /dist/
 /target/
-/sdcard/*.img
-/sdcard/card.*/
-__pycache__/
