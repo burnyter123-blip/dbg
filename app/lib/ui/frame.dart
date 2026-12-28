@@ -110,15 +110,15 @@ class PageFrame extends StatelessWidget {
 }
 
 class BarTitle extends StatelessWidget {
-  const BarTitle(this.text, {super.key, this.hasBack = true});
+  const BarTitle(this.text, {super.key, this.left = 0});
 
   final String text;
-  final bool hasBack;
+  final double left;
 
   @override
   Widget build(BuildContext context) => Expanded(
     child: Padding(
-      padding: EdgeInsets.only(left: hasBack ? 0 : 8),
+      padding: EdgeInsets.only(left: left),
       child: Semantics(
         header: true,
         child: OneLine(text, style: context.text.titleMedium),
@@ -325,7 +325,7 @@ class _WideBar extends StatelessWidget {
           if (tools case final tools?)
             ...tools
           else
-            BarTitle(page.titleIn(AppScope.of(context)), hasBack: false),
+            BarTitle(page.titleIn(AppScope.of(context)), left: 8),
           if (!pages.isAssistantOpen && !pages.isFullScreen)
             IconButton(
               tooltip: 'Open the assistant',

@@ -291,7 +291,7 @@ class _ActionsPageState extends State<ActionsPage> with AddsActions {
       page: AppPage.actions,
       action: add,
       bar: [
-        BarTitle(AppPage.actions.title, hasBack: false),
+        BarTitle(AppPage.actions.title, left: 8),
         if (isBusy) const Busy(),
         Pill(
           icon: AppPage.sources.icon,
