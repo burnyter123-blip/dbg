@@ -1,17 +1,15 @@
 #define _GNU_SOURCE
-#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define MODULES "/usr/local/share/rescue/modules"
 #define JOBS "/run/rescue/jobs"
@@ -32,18 +30,22 @@ static struct module {
 } modules[MOST];
 static int module_count;
 
-static double seconds(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec + now.tv_nsec / 1e9;
-}
-
-static int refuse(const char *words)
-{
-    printf("error\t%s\n", words);
-    return 1;
-}
+static const struct tool {
+    char *kind, *program, *word;
+    int least, most;
+    bool takes_device;
+    const char *usage;
+} tools[] = {
+    {"files", "rescue-files", "copy", 3, INT_MAX, true, "Say what to copy: DEVICE TARGET PATH..."},
+    {"repair", "rescue-repair", "run", 1, 1, true, "Say which Linux to repair: DEVICE"},
+    {"clone", "rescue-clone", "run", 3, INT_MAX, false,
+     "Say what to clone: SOURCE TARGET AGREED [OPTION...]. rescue-clone plan tells what AGREED is."},
+    {"password", "rescue-passwd", "run", 3, INT_MAX, true, "Say whose password to reset: SYSTEM ACCOUNT PIPE."},
+    {"stress", "rescue-stress", "run", 1, 1, false, "Say how long to test: MINUTES."},
+    {"erase", "rescue-erase", "run", 3, 3, true, "Say what to erase: DISK AGREED TYPED. rescue-erase plan tells what they are."},
+    {"recover", "rescue-recover", NULL, 2, INT_MAX, false,
+     "Say what to recover: deleted|save|content|lost|back|undo DEVICE [...]. rescue-recover alone tells more."},
+};
 
 static void read_modules(void)
 {
@@ -68,11 +70,6 @@ static const struct module *find_module(const char *name)
         }
     }
     return NULL;
-}
-
-static bool is_check(const struct module *module)
-{
-    return !strcmp(module->kind, "check") || !strcmp(module->kind, "page") || !strcmp(module->kind, "score");
 }
 
 static const char *place(const char *name, const char *file)
@@ -144,77 +141,61 @@ static bool look_at(const char *name, struct state *state)
     return true;
 }
 
-static char **command_of(const struct module *module, char **arguments, int count)
-{
-    const struct {
-        const char *kind, *program, *word;
-    } tools[] = {{"files", "rescue-files", "copy"}, {"repair", "rescue-repair", "run"}, {"clone", "rescue-clone", "run"},
-                 {"password", "rescue-passwd", "run"}, {"stress", "rescue-stress", "run"}, {"erase", "rescue-erase", "run"}};
-    bool recover = !strcmp(module->kind, "recover");
-    char **command = calloc(count + 4, sizeof(*command));
-    bool check = is_check(module);
-    command[0] = "rescue";
-    command[1] = "fields";
-    for (size_t i = 0; i < sizeof(tools) / sizeof(*tools); i++) {
-        if (!strcmp(module->kind, tools[i].kind)) {
-            command[0] = (char *)tools[i].program;
-            command[1] = (char *)tools[i].word;
-        }
-    }
-    if (recover) {
-        command[0] = "rescue-recover";
-        memcpy(command + 1, arguments, count * sizeof(*arguments));
-        return command;
-    }
-    if (check) {
-        command[2] = (char *)module->name;
-    }
-    memcpy(command + 2 + check, arguments, count * sizeof(*arguments));
-    return command;
-}
-
-static bool is_recovery(char **arguments, int count)
+static bool is_recovery(const char *word)
 {
     const char *words[] = {"deleted", "save", "content", "lost", "back", "undo"};
-    for (size_t i = 0; count >= 2 && i < sizeof(words) / sizeof(*words); i++) {
-        if (!strcmp(arguments[0], words[i])) {
-            return !strncmp(arguments[1], "/dev/", 5);
+    for (size_t i = 0; i < sizeof(words) / sizeof(*words); i++) {
+        if (!strcmp(word, words[i])) {
+            return true;
         }
     }
     return false;
 }
 
-static const char *wrong_arguments(const struct module *module, char **arguments, int count)
+static const struct tool *find_tool(const struct module *module)
 {
-    if (is_check(module)) {
-        return count ? "A check takes no arguments." : NULL;
-    }
-    if (!strcmp(module->kind, "clone")) {
-        return count < 3 ? "Say what to clone: SOURCE TARGET AGREED [OPTION...]. rescue-clone plan tells what AGREED is." : NULL;
-    }
-    if (!strcmp(module->kind, "password")) {
-        return count < 3 || strncmp(arguments[0], "/dev/", 5) ? "Say whose password to reset: SYSTEM ACCOUNT PIPE." : NULL;
-    }
-    if (!strcmp(module->kind, "recover")) {
-        return is_recovery(arguments, count) ? NULL : "Say what to recover: deleted|save|content|lost|back|undo DEVICE [...]. rescue-recover alone tells more.";
-    }
-    if (!strcmp(module->kind, "stress")) {
-        return count != 1 || atoi(arguments[0]) < 1 ? "Say how long to test: MINUTES." : NULL;
-    }
-    if (!strcmp(module->kind, "erase")) {
-        return count != 3 || strncmp(arguments[0], "/dev/", 5) ? "Say what to erase: DISK AGREED TYPED. rescue-erase plan tells what they are." : NULL;
-    }
-    bool files = !strcmp(module->kind, "files");
-    if ((files ? count < 3 : count != 1) || strncmp(arguments[0], "/dev/", 5)) {
-        return files ? "Say what to copy: DEVICE TARGET PATH..." : "Say which Linux to repair: DEVICE";
+    for (size_t i = 0; i < sizeof(tools) / sizeof(*tools); i++) {
+        if (!strcmp(module->kind, tools[i].kind)) {
+            return &tools[i];
+        }
     }
     return NULL;
 }
 
+static char **command_of(const struct module *module, char **arguments, int count)
+{
+    const struct tool *tool = find_tool(module);
+    char **command = calloc(count + 4, sizeof(*command)), **next = command;
+    *next++ = tool ? tool->program : "rescue";
+    if (tool == NULL) {
+        *next++ = "fields";
+        *next++ = (char *)module->name;
+    } else if (tool->word) {
+        *next++ = tool->word;
+    }
+    memcpy(next, arguments, count * sizeof(*arguments));
+    return command;
+}
+
+static const char *wrong_arguments(const struct module *module, char **arguments, int count)
+{
+    const struct tool *tool = find_tool(module);
+    if (tool == NULL) {
+        return count ? "A check takes no arguments." : NULL;
+    }
+    bool right = count >= tool->least && count <= tool->most && (!tool->takes_device || !strncmp(arguments[0], "/dev/", 5));
+    if (!strcmp(tool->kind, "recover")) {
+        right = right && is_recovery(arguments[0]) && !strncmp(arguments[1], "/dev/", 5);
+    } else if (!strcmp(tool->kind, "stress")) {
+        right = right && atoi(arguments[0]) >= 1;
+    }
+    return right ? NULL : tool->usage;
+}
+
 static const char *other_writer(const struct module *module)
 {
-    for (int i = 0; i < module_count && !is_check(module); i++) {
-        if (&modules[i] != module && !is_check(&modules[i]) && is_locked(modules[i].name)) {
+    for (int i = 0; i < module_count && find_tool(module); i++) {
+        if (&modules[i] != module && find_tool(&modules[i]) && is_locked(modules[i].name)) {
             return modules[i].words;
         }
     }

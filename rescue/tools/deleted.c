@@ -1,23 +1,20 @@
 #define _GNU_SOURCE
 #include <ctype.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <time.h>
 #include <tsk/libtsk.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define KINDS "/usr/local/share/rescue/file-kinds"
 #define NO_FOLDER "Without a folder"
+#define NOT_ALLOWED "<>:\"|?*\\"
 #define MOST_FILES 400000
 #define PIECE (1 << 20)
 #define SAMPLE (1 << 16)
-#define TELL_SECONDS .5
 
 struct file {
     char *path;
@@ -37,37 +34,21 @@ static size_t bin_count;
 static bool looks_for_zeros, is_full;
 static volatile sig_atomic_t stopped;
 
-static double seconds(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec + now.tv_nsec / 1e9;
-}
-
-static void write_word(FILE *to, const char *word)
-{
-    for (; *word; word++) {
-        switch (*word) {
-        case '\\': fputs("\\\\", to); break;
-        case '\n': fputs("\\n", to); break;
-        case '\t': fputs("\\t", to); break;
-        default: putc(*word, to);
-        }
-    }
-}
-
-static int refuse(const char *words)
-{
-    printf("error\t%s\n", words);
-    return 1;
-}
-
 static void *need(void *memory)
 {
     if (memory == NULL) {
         exit(refuse("The memory of the rescue system is full. Restart it and try again."));
     }
     return memory;
+}
+
+static void add_file(struct file file)
+{
+    if (file_count == file_room) {
+        file_room = file_room ? file_room * 2 : 1024;
+        files = need(realloc(files, file_room * sizeof(*files)));
+    }
+    files[file_count++] = file;
 }
 
 static const char *ending_of(const char *path)
@@ -214,7 +195,6 @@ static TSK_WALK_RET_ENUM count_piece(TSK_FS_FILE *file, TSK_OFF_T offset, TSK_DA
     TSK_FS_BLOCK_FLAG_ENUM flags, void *to)
 {
     struct pieces *pieces = to;
-    (void)file, (void)offset, (void)address, (void)data, (void)length;
     if (flags & TSK_FS_BLOCK_FLAG_RAW) {
         pieces->all++;
         pieces->taken += (flags & TSK_FS_BLOCK_FLAG_ALLOC) != 0;
@@ -232,7 +212,7 @@ static bool is_erased(TSK_FS_FILE *file)
 static void tell_found(void)
 {
     static double told;
-    if (seconds() - told >= TELL_SECONDS) {
+    if (seconds() - told >= .5) {
         told = seconds();
         printf("progress\t\t%zu files found so far\n", file_count);
         fflush(stdout);
@@ -251,7 +231,6 @@ static bool is_old_name(const TSK_FS_FILE *file)
 static TSK_WALK_RET_ENUM look_at(TSK_FS_FILE *file, const char *folder, void *nothing)
 {
     char path[PATH_MAX];
-    (void)nothing;
     tell_found();
     const TSK_FS_NAME *name = file->name;
     if (name == NULL || file->meta == NULL || name->name == NULL || TSK_FS_ISDOT(name->name) || file->meta->size <= 0 ||
@@ -289,11 +268,7 @@ static TSK_WALK_RET_ENUM look_at(TSK_FS_FILE *file, const char *folder, void *no
     if (file_count == MOST_FILES) {
         return TSK_WALK_STOP;
     }
-    if (file_count == file_room) {
-        file_room = file_room ? file_room * 2 : 1024;
-        files = need(realloc(files, file_room * sizeof(*files)));
-    }
-    files[file_count++] = (struct file){need(strdup(path)), file->meta->addr, file->meta->size, file->meta->mtime, deleted && pieces.taken};
+    add_file((struct file){need(strdup(path)), file->meta->addr, file->meta->size, file->meta->mtime, deleted && pieces.taken});
     return TSK_WALK_CONT;
 }
 
@@ -388,14 +363,10 @@ static void read_index(const char *place, const char *endings)
             !has_ending(endings, line + at + 1)) {
             continue;
         }
-        if (file_count == file_room) {
-            file_room = file_room ? file_room * 2 : 1024;
-            files = need(realloc(files, file_room * sizeof(*files)));
-        }
         file.number = number;
         file.partly = partly;
         file.path = need(strdup(line + at + 1));
-        files[file_count++] = file;
+        add_file(file);
     }
     fclose(index);
 }
@@ -416,14 +387,14 @@ static int list(const char *folder)
             continue;
         }
         printf("file\t");
-        write_word(stdout, rest);
+        put_escaped(rest);
         printf("\t%lld\t%s\n", files[i].bytes, files[i].partly ? "partly" : "whole");
     }
     qsort(folders, count, sizeof(*folders), by_name);
     for (size_t i = 0, first = 0; i < count; i++) {
         if (i + 1 == count || strcmp(folders[i], folders[i + 1])) {
             printf("folder\t");
-            write_word(stdout, folders[i]);
+            put_escaped(folders[i]);
             printf("\t0\t%zu\n", i + 1 - first);
             first = i + 1;
         }
@@ -432,19 +403,10 @@ static int list(const char *folder)
     return 0;
 }
 
-static void skip(const char *path, const char *reason)
-{
-    printf("skipped\t");
-    write_word(stdout, path);
-    printf("\t%s\n", reason);
-}
-
-static bool is_not_allowed(char letter) { return strchr("<>:\"|?*\\", letter) != NULL; }
-
 static void make_allowed(char *path)
 {
-    for (; *path; path++) {
-        *path = is_not_allowed(*path) ? '_' : *path;
+    while ((path = strpbrk(path, NOT_ALLOWED)) != NULL) {
+        *path = '_';
     }
 }
 
@@ -484,7 +446,7 @@ static int create(const char *target, const char *name)
         } else if (errno == EEXIST) {
             char *whole;
             need(asprintf(&whole, "%s/%s", target, name) < 0 ? NULL : whole);
-            if (strpbrk(path + strlen(target), "<>:\"|?*\\") == NULL) {
+            if (strpbrk(path + strlen(target), NOT_ALLOWED) == NULL) {
                 make_allowed(whole + strlen(target));
             }
             next = numbered(whole, number++);
@@ -499,34 +461,6 @@ static int create(const char *target, const char *name)
     free(path);
     errno = error;
     return file;
-}
-
-static void tell_done(long long bytes, size_t count, const char *path, bool now)
-{
-    static double told;
-    if (now || seconds() - told >= TELL_SECONDS) {
-        told = seconds();
-        printf("done\t%lld\t%zu\t", bytes, count);
-        write_word(stdout, path);
-        putchar('\n');
-        fflush(stdout);
-    }
-}
-
-static bool write_all(int to, const char *data, size_t length)
-{
-    while (length) {
-        ssize_t written = write(to, data, length);
-        if (written < 0 && errno == EINTR) {
-            continue;
-        }
-        if (written <= 0) {
-            return false;
-        }
-        data += written;
-        length -= written;
-    }
-    return true;
 }
 
 static const char *save_file(TSK_FS_INFO *system, const struct file *file, const char *target, long long before, size_t count)
@@ -569,7 +503,6 @@ static const char *save_file(TSK_FS_INFO *system, const struct file *file, const
 
 static void stop(int signal)
 {
-    (void)signal;
     stopped = 1;
 }
 
@@ -613,7 +546,7 @@ static int save(const char *device, const char *target, char **folders, int coun
             break;
         }
         if (problem) {
-            skip(files[i].path, problem);
+            tell_skipped(files[i].path, problem);
             skipped++;
         } else {
             saved++;

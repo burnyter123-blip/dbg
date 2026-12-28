@@ -1,17 +1,14 @@
 #define _GNU_SOURCE
-#include <errno.h>
 #include <fcntl.h>
 #include <linux/fs.h>
 #include <inttypes.h>
-#include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/random.h>
-#include <time.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define CHUNK (4 << 20)
 #define PIECE (64 << 10)
@@ -19,13 +16,6 @@
 #define SAMPLES 1000
 #define SAMPLE_SECONDS 60
 #define GONE 2
-
-static double seconds(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec + now.tv_nsec / 1e9;
-}
 
 static uint64_t size_of(int disk)
 {

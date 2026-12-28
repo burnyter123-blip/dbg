@@ -25,20 +25,16 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
     && ./configure --disable-java --disable-shared --disable-multithreading --without-afflib --without-libewf \
         --without-libvhdi --without-libvmdk --without-libbfio CFLAGS="-O2 -D_FILE_OFFSET_BITS=64" CXXFLAGS="-O2 -D_FILE_OFFSET_BITS=64" \
     && make -j"$(nproc)" -C tsk
-COPY tools/deleted.c /tools/
+COPY tools/common.h tools/deleted.c /tools/
 RUN gcc -O2 -Wall -Werror -D_FILE_OFFSET_BITS=64 -I/sleuthkit -c /tools/deleted.c -o /tmp/deleted.o \
     && g++ -static -s /tmp/deleted.o /sleuthkit/tsk/.libs/libtsk.a -o /usr/local/bin/rescue-deleted
 
 FROM debian:trixie-slim AS programs
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY tools/ /tools/
-RUN build="gcc -static -O2 -Wall -Werror -s -D_FILE_OFFSET_BITS=64" \
-    && $build /tools/copy.c -o /usr/local/bin/rescue-copy \
-    && $build /tools/job.c -o /usr/local/bin/rescue-job \
-    && $build /tools/blocks.c -o /usr/local/bin/rescue-blocks \
-    && $build /tools/pack.c -o /usr/local/bin/rescue-pack \
-    && $build /tools/wipe.c -o /usr/local/bin/rescue-wipe \
-    && $build -pthread /tools/load.c -o /usr/local/bin/rescue-load
+RUN for tool in blocks copy job load pack wipe; do \
+        gcc -static -pthread -O2 -Wall -Werror -s -D_FILE_OFFSET_BITS=64 "/tools/$tool.c" -o "/usr/local/bin/rescue-$tool" || exit 1; \
+    done
 
 FROM debian:trixie-slim AS system
 ARG TARGETARCH
@@ -61,9 +57,8 @@ RUN case "$TARGETARCH" in 386) kernel=686 ;; *) kernel=amd64 ;; esac \
     && apt-get clean
 COPY rootfs/ /
 COPY --from=agent rdbg-linux-x86.com rdbg-linux-x86_64.com /agents/
-COPY --from=programs /usr/local/bin/rescue-copy /usr/local/bin/rescue-job /usr/local/bin/rescue-blocks \
-    /usr/local/bin/rescue-pack /usr/local/bin/rescue-wipe /usr/local/bin/rescue-load /usr/local/bin/
-COPY --from=sleuthkit /usr/local/bin/rescue-deleted /usr/local/bin/
+COPY --from=programs /usr/local/bin/ /usr/local/bin/
+COPY --from=sleuthkit /usr/local/bin/ /usr/local/bin/
 RUN case "$TARGETARCH" in 386) agent=x86 ;; *) agent=x86_64 ;; esac \
     && mv "/agents/rdbg-linux-$agent.com" /usr/local/bin/rdbg && rm -r /agents \
     && chmod 755 /usr/local/bin/rdbg /usr/local/sbin/* \
