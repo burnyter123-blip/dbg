@@ -1,7 +1,5 @@
 #include "bootstrap.h"
 
-#include "utf8.h"
-
 #define USAGE_ENTER 0x28
 #define ADMINISTRATOR (KEY_MODIFIER_CTRL | KEY_MODIFIER_SHIFT)
 
@@ -22,39 +20,20 @@ typedef struct {
 
 static const char *check_text(const char *text, const pc_keyboard_t *pc)
 {
-    while (*text != '\0') {
-        uint32_t character;
-        keystroke_t strokes[LAYOUT_MAX_STROKES];
-        size_t count;
-        if (!utf8_next(&text, &character)) {
-            return "text is not valid UTF-8";
-        }
-        if (character < ' ') {
+    for (const char *c = text; *c != '\0'; c++) {
+        if ((unsigned char)*c < ' ') {
             return "text must not contain control characters";
         }
-        const char *error = layout_character(character, pc, strokes, &count);
-        if (error != NULL) {
-            return error;
-        }
     }
-    return NULL;
+    return layout_type(text, pc, NULL);
 }
 
 static const char *prepare_chord(json_t *json, int keys, letter_usage_t letter_usage, keystroke_t *stroke)
 {
-    if (json->tokens[keys].type != JSMN_ARRAY || json->tokens[keys].size == 0) {
-        return "keys must be a list of key names";
-    }
     key_chord_t chord = {0};
-    for (int i = 0; i < json->tokens[keys].size; i++) {
-        const char *name = json_string(json, json_element(json, keys, i));
-        if (name == NULL) {
-            return "keys must be a list of key names";
-        }
-        const char *error = keys_add(&chord, name, letter_usage);
-        if (error != NULL) {
-            return error;
-        }
+    const char *error = keys_read(json, keys, letter_usage, &chord);
+    if (error != NULL) {
+        return error;
     }
     if (chord.usages[1] != 0) {
         return "keys must have at most one key besides ctrl, shift, alt, win";
@@ -123,31 +102,13 @@ static const char *prepare_all(json_t *json, int steps, const pc_keyboard_t *pc,
     return NULL;
 }
 
-static const char *type_text(const char *text, const pc_keyboard_t *pc, const bootstrap_keyboard_t *keyboard)
-{
-    while (*text != '\0') {
-        uint32_t character;
-        keystroke_t strokes[LAYOUT_MAX_STROKES];
-        size_t count;
-        utf8_next(&text, &character);
-        layout_character(character, pc, strokes, &count);
-        for (size_t i = 0; i < count; i++) {
-            const char *error = keyboard->press(strokes[i]);
-            if (error != NULL) {
-                return error;
-            }
-        }
-    }
-    return NULL;
-}
-
 static const char *perform(const action_t *action, const pc_keyboard_t *pc, const bootstrap_keyboard_t *keyboard)
 {
     switch (action->kind) {
     case STEP_KEYS:
         return keyboard->press(action->chord);
     case STEP_TEXT:
-        return type_text(action->text, pc, keyboard);
+        return layout_type(action->text, pc, keyboard->press);
     case STEP_DELAY:
         break;
     }

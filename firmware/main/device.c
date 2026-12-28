@@ -11,7 +11,6 @@
 #include "nvs.h"
 #include "storage.h"
 #include "usb.h"
-#include "utf8.h"
 #include <stdatomic.h>
 #include <string.h>
 
@@ -202,38 +201,18 @@ static const char *fire_payload(json_t *json, int steps)
     return error;
 }
 
-static const char *each_character(const char *text, bool type)
-{
-    pc_keyboard_t pc = pc_keyboard();
-    while (*text != '\0') {
-        uint32_t character;
-        if (!utf8_next(&text, &character)) {
-            return "text is not valid UTF-8";
-        }
-        keystroke_t strokes[LAYOUT_MAX_STROKES];
-        size_t count;
-        const char *error = layout_character(character, &pc, strokes, &count);
-        for (size_t i = 0; type && error == NULL && i < count; i++) {
-            error = press_stroke(strokes[i]);
-        }
-        if (error != NULL) {
-            return error;
-        }
-    }
-    return NULL;
-}
-
 static const char *type_text(const char *text)
 {
+    pc_keyboard_t pc = pc_keyboard();
     const char *error = check_caps_lock();
     if (error == NULL) {
-        error = each_character(text, false);
+        error = layout_type(text, &pc, NULL);
     }
     if (error != NULL) {
         return error;
     }
     begin_activity(INPUT_TYPING);
-    error = each_character(text, true);
+    error = layout_type(text, &pc, press_stroke);
     end_activity();
     return error;
 }

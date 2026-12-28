@@ -83,3 +83,17 @@ const char *keys_add(key_chord_t *chord, const char *name, letter_usage_t letter
     }
     return "too many keys in one chord";
 }
+
+const char *keys_read(json_t *json, int list, letter_usage_t letter_usage, key_chord_t *chord)
+{
+    static const char NO_LIST[] = "keys must be a list of key names";
+    if (json->tokens[list].type != JSMN_ARRAY || json->tokens[list].size == 0) {
+        return NO_LIST;
+    }
+    const char *error = NULL;
+    for (int i = 0; i < json->tokens[list].size && error == NULL; i++) {
+        const char *name = json_string(json, json_element(json, list, i));
+        error = name == NULL ? NO_LIST : keys_add(chord, name, letter_usage);
+    }
+    return error;
+}

@@ -18,7 +18,7 @@ typedef struct {
     uint8_t entries;
 } vdrive_file_t;
 
-typedef bool (*vdrive_read_file_t)(void *context, int file, uint32_t offset, void *buffer, size_t length);
+typedef bool (*vdrive_read_file_t)(int file, uint32_t offset, void *buffer, size_t length);
 
 typedef struct {
     vdrive_file_t files[VDRIVE_MAX_FILES];
@@ -30,10 +30,9 @@ typedef struct {
     uint32_t sectors;
     uint32_t serial;
     vdrive_read_file_t read_file;
-    void *context;
 } vdrive_t;
 
-void vdrive_begin(vdrive_t *drive, vdrive_read_file_t read_file, void *context);
+void vdrive_begin(vdrive_t *drive, vdrive_read_file_t read_file);
 bool vdrive_add(vdrive_t *drive, const char *name, uint32_t size);
 void vdrive_finish(vdrive_t *drive);
 bool vdrive_read(vdrive_t *drive, uint32_t sector, void *buffer, uint32_t sectors);

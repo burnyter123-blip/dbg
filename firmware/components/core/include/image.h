@@ -18,7 +18,5 @@ typedef enum {
 
 bool image_as_parse(const char *text, image_as_t *as);
 bool image_file_name(const char *name, char file[IMAGE_NAME_SIZE]);
-bool image_is_disc_file(const char *file);
-bool image_part_number(const char *entry, char file[IMAGE_NAME_SIZE], unsigned *number);
 bool image_starts_as_disk(const uint8_t first[IMAGE_SECTOR_SIZE]);
 const char *image_choose(const char *file, bool starts_as_disk, uint64_t size, image_as_t as, bool *as_disc);

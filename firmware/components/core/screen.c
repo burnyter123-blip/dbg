@@ -1,7 +1,6 @@
 #include "screen.h"
 
 #include "screen_assets.h"
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -35,16 +34,14 @@
 #define SPLASH_MARK_LEFT 30
 #define SPLASH_TEXT_LEFT 74
 
-__attribute__((format(printf, 3, 4)))
-static void set_text(char *text, size_t size, const char *format, ...)
-{
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(text, size, format, arguments);
-    va_end(arguments);
-}
+#define SET(field, ...) snprintf(field, sizeof(field), __VA_ARGS__)
 
-#define SET(field, ...) set_text(field, sizeof(field), __VA_ARGS__)
+static void begin(screen_t *screen, screen_view_t view)
+{
+    memset(screen, 0, sizeof(*screen));
+    screen->percent = SCREEN_NO_PROGRESS;
+    screen->view = view;
+}
 
 static void say(screen_t *screen, screen_tone_t tone, const char *headline)
 {
@@ -140,12 +137,10 @@ static void compose_slots(const screen_status_t *status, screen_t *screen)
 
 void screen_compose(const screen_status_t *status, screen_t *screen)
 {
-    memset(screen, 0, sizeof(*screen));
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_STATUS);
     if (compose_takeover(status, screen)) {
         return;
     }
-    screen->view = VIEW_STATUS;
     SET(screen->name, "%s", status->device_name);
     if (status->ble == BLE_CONNECTED) {
         say(screen, TONE_PLAIN, status->app_attached ? "In session" : "Connected");
@@ -181,10 +176,7 @@ void screen_compose_setup(const setup_status_t *status, screen_t *screen)
         [SETUP_WRITING] = "Writing",
         [SETUP_CHECKING] = "Checking",
     };
-    static const char STAY[] = "Do not unplug";
-    memset(screen, 0, sizeof(*screen));
-    screen->view = VIEW_PROGRESS;
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_PROGRESS);
     SET(screen->name, "SD card");
     switch (status->step) {
     case SETUP_WAITING:
@@ -194,7 +186,7 @@ void screen_compose_setup(const setup_status_t *status, screen_t *screen)
         break;
     case SETUP_FORMATTING:
         say(screen, TONE_WARN, "Formatting");
-        SET(screen->detail, "%s", STAY);
+        SET(screen->detail, "Do not unplug");
         break;
     case SETUP_COMPARING:
     case SETUP_WRITING:
@@ -228,17 +220,14 @@ led_color_t screen_setup_led(const setup_status_t *status)
 
 void screen_compose_card_lock(screen_t *screen)
 {
-    memset(screen, 0, sizeof(*screen));
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_ALERT);
     alert(screen, TONE_WARN, SIGN_CARD, "SD card");
     SET(screen->detail, "Press the button to allow changes");
 }
 
 void screen_compose_splash(const char *firmware, screen_t *screen)
 {
-    memset(screen, 0, sizeof(*screen));
-    screen->view = VIEW_SPLASH;
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_SPLASH);
     SET(screen->headline, "rdbg");
     SET(screen->detail, "%s", firmware);
 }
@@ -247,7 +236,6 @@ screen_area_t screen_fit(int display_width, int display_height)
 {
     int across = display_width / SCREEN_WIDTH, down = display_height / SCREEN_HEIGHT;
     int scale = across < down ? across : down;
-    scale = scale > SCREEN_MAX_SCALE ? SCREEN_MAX_SCALE : scale;
     int width = SCREEN_WIDTH * scale, height = SCREEN_HEIGHT * scale;
     return (screen_area_t){.scale = scale,
                            .x = (display_width - width) / 2,

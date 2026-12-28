@@ -47,17 +47,6 @@ static int read_member(reader_t *reader, const char *key)
     return token;
 }
 
-static bool is_literal(const reader_t *reader, int token, const char *literal)
-{
-    if (token == JSON_NONE || reader->json->tokens[token].type != JSMN_PRIMITIVE) {
-        return false;
-    }
-    const jsmntok_t *found = &reader->json->tokens[token];
-    size_t length = strlen(literal);
-    return (size_t)(found->end - found->start) == length &&
-           memcmp(reader->json->text + found->start, literal, length) == 0;
-}
-
 static int read_integer(reader_t *reader, const char *key, int minimum, int maximum)
 {
     long value;
@@ -73,8 +62,8 @@ static int read_integer(reader_t *reader, const char *key, int minimum, int maxi
 static bool read_boolean(reader_t *reader, const char *key)
 {
     int token = read_member(reader, key);
-    bool value = is_literal(reader, token, "true");
-    if (!value && !is_literal(reader, token, "false")) {
+    bool value = json_is(reader->json, token, "true");
+    if (!value && !json_is(reader->json, token, "false")) {
         fail(reader, key, "must be true or false");
     }
     return value;
@@ -117,7 +106,7 @@ static int read_pin(reader_t *reader, const char *key)
 static int read_optional_pin(reader_t *reader, const char *key)
 {
     int token = json_member(reader->json, reader->object, key);
-    if (is_literal(reader, token, "-1")) {
+    if (json_is(reader->json, token, "-1")) {
         read_member(reader, key);
         return BOARD_NO_PIN;
     }
@@ -142,7 +131,7 @@ static void end_object(reader_t *reader)
 static bool begin_object(reader_t *reader, const char *key, const char *prefix)
 {
     int token = read_member(reader, key);
-    if (is_literal(reader, token, "null")) {
+    if (json_is(reader->json, token, "null")) {
         return false;
     }
     if (token == JSON_NONE || reader->json->tokens[token].type != JSMN_OBJECT) {

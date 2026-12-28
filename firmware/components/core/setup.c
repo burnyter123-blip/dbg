@@ -317,9 +317,8 @@ static const char *list(setup_t *setup, int params, long id)
     if (path == NULL || (path[0] != '\0' && !setup_path_valid(path))) {
         return "path is not a valid directory name";
     }
-    uint32_t from = 0;
-    int given = json_member(&setup->json, params, "from");
-    if (given != JSON_NONE && !json_size(&setup->json, given, &from)) {
+    uint32_t from;
+    if (!json_size(&setup->json, json_member(&setup->json, params, "from"), &from)) {
         return "from must be a whole number";
     }
     size_t count = 0;

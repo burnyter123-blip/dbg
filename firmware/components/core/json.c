@@ -152,6 +152,16 @@ char *json_string(json_t *json, int token)
     return start;
 }
 
+bool json_is(const json_t *json, int token, const char *literal)
+{
+    if (token == JSON_NONE || json->tokens[token].type != JSMN_PRIMITIVE) {
+        return false;
+    }
+    const jsmntok_t *found = &json->tokens[token];
+    size_t length = strlen(literal);
+    return (size_t)(found->end - found->start) == length && memcmp(json->text + found->start, literal, length) == 0;
+}
+
 bool json_integer(const json_t *json, int token, long minimum, long maximum, long *value)
 {
     if (token == JSON_NONE || json->tokens[token].type != JSMN_PRIMITIVE) {

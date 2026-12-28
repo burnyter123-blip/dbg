@@ -130,7 +130,7 @@ static void close_files(void)
     }
 }
 
-static bool read_drive_file(void *context, int index, uint32_t offset, void *buffer, size_t length)
+static bool read_drive_file(int index, uint32_t offset, void *buffer, size_t length)
 {
     if (drive_file == NO_FILE || drive_file_index != index) {
         if (drive_file != NO_FILE) {
@@ -147,7 +147,7 @@ static bool read_drive_file(void *context, int index, uint32_t offset, void *buf
 
 static int list_folder(const char *folder)
 {
-    vdrive_begin(&drive, read_drive_file, NULL);
+    vdrive_begin(&drive, read_drive_file);
     drive_folder = folder;
     DIR *directory = opendir(folder);
     if (directory == NULL) {
