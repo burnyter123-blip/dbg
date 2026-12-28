@@ -1,6 +1,7 @@
 use crate::{Outgoing, Sink};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::fmt::Display;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -82,13 +83,13 @@ impl Activity {
         self.running.lock().unwrap().retain(|_, (from, _)| from != source);
     }
 
-    pub async fn run(
+    pub async fn run<T: Display>(
         &self,
         source: &str,
         tool: &str,
         arguments: &Value,
-        work: impl Future<Output = Result<String, String>>,
-    ) -> Result<String, String> {
+        work: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (stop, stopped) = oneshot::channel();
         self.running.lock().unwrap().insert(id, (source.to_string(), stop));
@@ -114,8 +115,8 @@ impl Activity {
             }
         };
         match &result {
-            Ok(text) => entry.end("done", text),
-            Err(text) => entry.end("failed", text),
+            Ok(done) => entry.end("done", &done.to_string()),
+            Err(problem) => entry.end("failed", problem),
         }
         result
     }

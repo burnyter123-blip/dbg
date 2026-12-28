@@ -1,6 +1,5 @@
 mod activity;
 mod agent_tools;
-mod card;
 mod catalog;
 mod client;
 mod console;
@@ -15,6 +14,7 @@ mod mcp;
 mod payloads;
 mod pipe;
 mod screen;
+#[cfg(target_os = "linux")]
 mod serial;
 mod share;
 #[cfg(feature = "simulator")]
@@ -24,6 +24,8 @@ mod tools;
 mod writer;
 
 use activity::Activity;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use control::Control;
 use hub::Hub;
 use pipe::{Pipe, PipeEvent};
@@ -33,8 +35,9 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use text::clean_terminal;
 use writer::Writer;
+
+const TERMINAL_PAUSE: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -136,7 +139,7 @@ impl Core {
     }
 
     fn set_status(&self, status: Value) {
-        if let Some(connected) = status.get("agent_connected").and_then(Value::as_bool) {
+        if let Some(connected) = status["agent_connected"].as_bool() {
             self.pipe.send(PipeEvent::Agent(connected));
         }
         *self.status.lock().unwrap() = status.clone();
@@ -145,7 +148,7 @@ impl Core {
 
     fn device_event(self: &Arc<Self>, event: Value) {
         let mut status = self.status.lock().unwrap().clone();
-        match event.get("event").and_then(Value::as_str) {
+        match event["event"].as_str() {
             Some(name @ ("agent_connected" | "agent_disconnected")) => {
                 let connected = name == "agent_connected";
                 if connected {
@@ -196,23 +199,12 @@ impl Core {
     }
 
     pub async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, String> {
-        let text = |key: &str| {
-            params
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::to_string)
-                .ok_or_else(|| format!("missing `{key}`"))
-        };
-        let number = |key: &str| {
-            params
-                .get(key)
-                .and_then(Value::as_u64)
-                .ok_or_else(|| format!("missing `{key}`"))
-        };
+        let text = |key: &str| params[key].as_str().ok_or_else(|| format!("missing `{key}`"));
+        let number = |key: &str| params[key].as_u64().ok_or_else(|| format!("missing `{key}`"));
+        let size = |key: &str| number(key).map(|n| n.clamp(2, 500) as u16);
         match method {
             "call_tool" => {
-                let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-                let output = self.call_tool(&text("source")?, &text("name")?, &arguments).await?;
+                let output = self.call_tool(text("source")?, text("name")?, &params["arguments"]).await?;
                 if output.images.is_empty() {
                     return Ok(Value::from(output.text));
                 }
@@ -251,7 +243,6 @@ impl Core {
             "follow_command" => {
                 let command = text("command")?;
                 let (stream, sink) = (number("stream")?, self.sink.clone());
-                let watches = params["watch"].as_bool().unwrap_or(false);
                 let mut lines = text::Lines::default();
                 let show = move |data: &[u8]| {
                     let lines = lines.push(data);
@@ -261,22 +252,14 @@ impl Core {
                     }
                 };
                 let client = self.hub.client()?;
-                let code = std::sync::Mutex::new(None);
-                let work = async {
-                    let ended = client.exec_live("sh", &command, show).await?;
-                    *code.lock().unwrap() = ended;
-                    Ok(match ended {
-                        Some(code) => format!("Exit code: {code}"),
-                        None => "Killed".to_string(),
-                    })
-                };
-                let source = if watches { activity::WATCHER } else { "operator" };
+                let source = if params["watch"] == true { activity::WATCHER } else { "operator" };
                 let arguments = json!({"command": command});
-                self.activity.run(source, "run_command", &arguments, work).await?;
-                Ok(json!(code.into_inner().unwrap()))
+                let work = client.exec_live("sh", command, show);
+                let ended = self.activity.run(source, "run_command", &arguments, work).await?;
+                Ok(json!(ended.0))
             }
             "list_directory" => {
-                let entries = self.hub.client()?.list_directory(&text("path")?).await?;
+                let entries = self.hub.client()?.list_directory(text("path")?).await?;
                 Ok(entries
                     .into_iter()
                     .map(|entry| {
@@ -292,56 +275,33 @@ impl Core {
             }
             "session_open" => {
                 let shell = text("shell")?;
-                let size = |key: &str| params[key].as_u64().map(|n| n.clamp(2, 500) as u16);
-                let terminal = size("cols").zip(size("rows"));
                 let client = self.hub.client()?;
-                let open = async { Ok(client.open_session(&shell, None, terminal).await?.to_string()) };
+                let open = client.open_session(shell, None, Some((size("cols")?, size("rows")?)));
                 let arguments = json!({"shell": shell});
-                let session = self.activity.run("operator", "session_open", &arguments, open).await?;
-                let session: u32 = session.parse().map_err(|_| "bad session id".to_string())?;
-                Ok(json!(session))
+                self.activity.run("operator", "session_open", &arguments, open).await.map(Value::from)
             }
             "session_write" => {
                 let session = number("session")? as u32;
-                let input = text("input")?;
+                let input = text("input")?.as_bytes();
                 let client = self.hub.client()?;
-                if params["keys"] == true {
-                    for line in client.typed_lines(session, input.as_bytes()) {
-                        let arguments = json!({"session": session, "input": line});
-                        let typed = async { Ok(String::new()) };
-                        self.activity.run("operator", "session_send", &arguments, typed).await?;
-                    }
-                    let data = input.into_bytes();
-                    return client.request(Request::SessionWrite { session, data }).await.map(|_| Value::Null);
+                for line in client.typed_lines(session, input) {
+                    let arguments = json!({"session": session, "input": line});
+                    let typed = std::future::ready(Ok(""));
+                    self.activity.run("operator", "session_send", &arguments, typed).await?;
                 }
-                let arguments = json!({"session": session, "input": input});
-                let write = async {
-                    let data = input.into_bytes();
-                    client.request(Request::SessionWrite { session, data }).await.map(|_| String::new())
-                };
-                self.activity.run("operator", "session_send", &arguments, write).await.map(Value::from)
+                let data = input.to_vec();
+                client.request(Request::SessionWrite { session, data }).await.map(|_| Value::Null)
             }
             "session_resize" => {
-                let size = |key: &str| number(key).map(|n| n.clamp(2, 500) as u16);
-                let (session, cols, rows) = (number("session")? as u32, size("cols")?, size("rows")?);
-                self.hub.client()?.resize_session(session, cols, rows).await.map(|()| Value::Null)
+                let session = number("session")? as u32;
+                let client = self.hub.client()?;
+                client.resize_session(session, size("cols")?, size("rows")?).await.map(|()| Value::Null)
             }
             "session_read" => {
                 let session = number("session")? as u32;
                 let wait = Duration::from_millis(number("wait_ms")?);
-                let is_raw = params["raw"] == true;
-                let idle = Duration::from_millis(if is_raw { 10 } else { 60 });
-                let out = self.hub.client()?.read_session(session, idle, wait).await?;
-                let ended = json!({"ended": out.exited.is_some(), "code": out.exited.flatten()});
-                if is_raw {
-                    let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &out.data);
-                    return Ok(json!({"data": data, "ended": ended["ended"], "code": ended["code"]}));
-                }
-                let mut text = clean_terminal(&out.data);
-                if out.data.ends_with(b" ") {
-                    text.push(' ');
-                }
-                Ok(json!({"text": text, "ended": ended["ended"], "code": ended["code"]}))
+                let out = self.hub.client()?.read_session(session, TERMINAL_PAUSE, wait).await?;
+                Ok(json!({"data": STANDARD.encode(&out.data), "ended": out.exited.is_some()}))
             }
             "session_close" => {
                 let session = number("session")? as u32;
@@ -362,7 +322,7 @@ impl Core {
                 if let Some(old) = http.take() {
                     old.stop().await;
                 }
-                let server = http::HttpServer::start(self.clone(), port, &token).await?;
+                let server = http::HttpServer::start(self.clone(), port, token).await?;
                 let port = server.port;
                 *http = Some(server);
                 Ok(json!({"port": port}))

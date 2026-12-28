@@ -61,14 +61,7 @@ impl Control {
                 }
             }
         });
-        Control {
-            writer,
-            sink,
-            queue,
-            pending,
-            next_id: AtomicU64::new(0),
-            received: Mutex::default(),
-        }
+        Control { writer, sink, queue, pending, next_id: AtomicU64::new(0), received: Mutex::default() }
     }
 
     pub fn up(&self, payload: usize) {

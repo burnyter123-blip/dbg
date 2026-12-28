@@ -1,12 +1,18 @@
-use crate::{Core, agent_tools, catalog, screen};
+use crate::agent_tools::{self, str_arg};
+use crate::{Core, catalog, screen};
 use serde_json::{Value, json};
-use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 #[derive(Debug)]
 pub struct Output {
     pub text: String,
     pub images: Vec<Image>,
+}
+
+impl std::fmt::Display for Output {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
 }
 
 #[derive(Debug)]
@@ -244,13 +250,6 @@ fn device_definitions() -> Vec<Value> {
     ]
 }
 
-fn text<'a>(arguments: &'a Value, key: &str) -> Result<&'a str, String> {
-    arguments
-        .get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(|| format!("missing argument `{key}`"))
-}
-
 impl Core {
     pub async fn call_tool(
         &self,
@@ -258,17 +257,14 @@ impl Core {
         name: &str,
         arguments: &Value,
     ) -> Result<Output, String> {
-        let images = Mutex::new(Vec::new());
         let work = async {
             if name == "screenshot" {
-                let output = self.screenshot(source, arguments).await?;
-                *images.lock().unwrap() = output.images;
-                return Ok(output.text);
+                return self.screenshot(source, arguments).await;
             }
-            self.run_tool(source, name, arguments).await
+            let text = self.run_tool(source, name, arguments).await?;
+            Ok(Output { text, images: Vec::new() })
         };
-        let text = self.activity.run(source, name, arguments, work).await?;
-        Ok(Output { text, images: images.into_inner().unwrap() })
+        self.activity.run(source, name, arguments, work).await
     }
 
     async fn run_tool(
@@ -297,14 +293,14 @@ impl Core {
     }
 
     async fn set(&self, method: &str, key: &str, arguments: &Value) -> Result<String, String> {
-        let value = text(arguments, key)?;
+        let value = str_arg(arguments, key)?;
         self.device_request(method, json!({key: value})).await?;
         self.refresh_status().await?;
         Ok(format!("Set to {value}."))
     }
 
     async fn set_image(&self, arguments: &Value) -> Result<String, String> {
-        let image = text(arguments, "image")?;
+        let image = str_arg(arguments, "image")?;
         let mut params = json!({"image": image});
         if let Some(wanted) = arguments.get("as") {
             params["as"] = wanted.clone();
@@ -347,7 +343,7 @@ impl Core {
             }
             _ => {}
         }
-        let characters: Vec<char> = text(arguments, "text")?.chars().collect();
+        let characters: Vec<char> = str_arg(arguments, "text")?.chars().collect();
         for piece in characters.chunks(TEXT_PIECE) {
             let piece: String = piece.iter().collect();
             self.device_request("inject_hid", json!({"text": piece})).await?;

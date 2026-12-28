@@ -103,17 +103,13 @@ async fn check(State(guard): State<Guard>, request: Request, next: Next) -> Resp
     next.run(request).await
 }
 
-async fn message(
-    State(server): State<Arc<Server>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+async fn message(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
     let message: Value = match serde_json::from_slice(&body) {
         Ok(message @ Value::Object(_)) => message,
         Ok(_) => return json(StatusCode::BAD_REQUEST, parse_error("not a single message")),
         Err(e) => return json(StatusCode::BAD_REQUEST, parse_error(e)),
     };
-    let method = message.get("method").and_then(Value::as_str).unwrap_or("").to_string();
+    let method = message["method"].as_str().unwrap_or("").to_string();
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let session = header(SESSION_HEADER).unwrap_or("");
     let Some(reply) = server.accept(session, message) else {

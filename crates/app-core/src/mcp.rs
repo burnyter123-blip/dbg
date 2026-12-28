@@ -2,7 +2,6 @@ use crate::Core;
 use crate::tools::{self, INSTRUCTIONS, Output};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
@@ -39,8 +38,8 @@ impl Server {
     }
 
     pub fn accept(self: &Arc<Self>, connection: &str, message: Value) -> Option<Reply> {
-        let method = message.get("method").and_then(Value::as_str).unwrap_or("");
-        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        let method = message["method"].as_str().unwrap_or("");
+        let params = message["params"].clone();
         let Some(id) = message.get("id").cloned() else {
             if method == "notifications/cancelled"
                 && let Some(request_id) = params.get("requestId")
@@ -52,12 +51,8 @@ impl Server {
         };
         let result = match method {
             "initialize" => {
-                let version = params
-                    .get("protocolVersion")
-                    .and_then(Value::as_str)
-                    .unwrap_or(DEFAULT_PROTOCOL);
                 Ok(json!({
-                    "protocolVersion": version,
+                    "protocolVersion": params["protocolVersion"].as_str().unwrap_or(DEFAULT_PROTOCOL),
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "rdbg", "version": env!("CARGO_PKG_VERSION")},
                     "instructions": INSTRUCTIONS,
@@ -81,16 +76,11 @@ impl Server {
         let key = (connection.to_string(), id.to_string());
         let (cancel, cancelled) = oneshot::channel();
         self.running.lock().unwrap().insert(key.clone(), cancel);
-        let running = Running {
-            server: self.clone(),
-            key,
-        };
+        let running = Running { server: self.clone(), key };
         Box::pin(async move {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let empty = json!({});
-            let args = params.get("arguments").unwrap_or(&empty);
+            let name = params["name"].as_str().unwrap_or("");
             let result = tokio::select! {
-                result = running.server.core.call_tool("mcp", name, args) => result,
+                result = running.server.core.call_tool("mcp", name, &params["arguments"]) => result,
                 _ = cancelled => return None,
             };
             let (output, is_error) = match result {
