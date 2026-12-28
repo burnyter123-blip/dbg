@@ -17,7 +17,6 @@
 
 #define CONTROL_BUFFER_SIZE 1024
 #define EVENT_SIZE 256
-#define NETWORK_EVENT_SIZE 640
 #define CONGESTED_WAIT_MS 2
 
 static StaticSemaphore_t lock_storage;
@@ -33,7 +32,6 @@ static frame_reader_t reader;
 static control_t control;
 static char reply[FRAME_MAX_PAYLOAD + 1];
 static char queued_event[EVENT_SIZE];
-static char network_event[NETWORK_EVENT_SIZE];
 static atomic_bool network_changed;
 static uint32_t request_connection;
 
@@ -55,11 +53,11 @@ static bool may_write_control(void)
     return ring_free(&requests) >= LINK_MAX_WRITE;
 }
 
-bridge_write_result_t bridge_app_write(bridge_channel_t channel, const uint8_t *data, size_t length)
+bridge_write_result_t bridge_app_write(channel_t channel, const uint8_t *data, size_t length)
 {
     bridge_write_result_t result = BRIDGE_ACCEPTED;
     take();
-    if (channel == BRIDGE_DATA) {
+    if (channel == CHANNEL_DATA) {
         if (!link_app_write(&link_state, data, length)) {
             result = BRIDGE_NO_ROOM;
         }
@@ -73,7 +71,7 @@ bridge_write_result_t bridge_app_write(bridge_channel_t channel, const uint8_t *
         }
     }
     give();
-    if (channel == BRIDGE_DATA) {
+    if (channel == CHANNEL_DATA) {
         usb_wake();
     } else {
         xTaskNotifyGive(control_task_handle);
@@ -81,10 +79,10 @@ bridge_write_result_t bridge_app_write(bridge_channel_t channel, const uint8_t *
     return result;
 }
 
-void bridge_app_subscribed(bridge_channel_t channel, bool subscribed)
+void bridge_app_subscribed(channel_t channel, bool subscribed)
 {
     take();
-    if (channel == BRIDGE_DATA) {
+    if (channel == CHANNEL_DATA) {
         link_set_app(&link_state, subscribed);
     } else {
         uplink_set_control(&uplink, subscribed);
@@ -111,7 +109,6 @@ void bridge_set_dtr(bool dtr, bool endpoint_busy)
     take();
     bool changed = dtr != link_state.dtr;
     link_set_dtr(&link_state, dtr, endpoint_busy, now_ms());
-    link_poll(&link_state, endpoint_busy, now_ms());
     give();
     if (changed) {
         xTaskNotifyGive(uplink_task_handle);
@@ -188,8 +185,7 @@ static void send_chunk(const uplink_chunk_t *chunk)
         take();
         bool current = uplink_is_current(&uplink, &link_state, chunk);
         give();
-        bridge_channel_t channel = chunk->channel == UPLINK_DATA ? BRIDGE_DATA : BRIDGE_CONTROL;
-        if (!current || ble_notify(channel, chunk->data, chunk->length)) {
+        if (!current || ble_notify(chunk->channel, chunk->data, chunk->length)) {
             return;
         }
         vTaskDelay(pdMS_TO_TICKS(CONGESTED_WAIT_MS));
@@ -210,7 +206,7 @@ static void uplink_task(void *argument)
             ulTaskNotifyTake(pdTRUE, answer_waiting ? pdMS_TO_TICKS(20) : portMAX_DELAY);
             continue;
         }
-        if (chunk.channel == UPLINK_DATA) {
+        if (chunk.channel == CHANNEL_DATA) {
             usb_wake();
         } else {
             xTaskNotifyGive(control_task_handle);
@@ -270,11 +266,10 @@ void bridge_network_changed(void)
 
 static void tell_network(void)
 {
-    control_network_t network;
-    control.operations.get_network(&network);
-    size_t length = control_network_event(&network, network_event, sizeof(network_event));
-    if (length > 0 && bridge_app_attached()) {
-        submit(network_event, length);
+    if (bridge_app_attached()) {
+        control_network_t network;
+        control.operations.get_network(&network);
+        submit(reply, control_network_event(&network, reply, sizeof(reply)));
     }
 }
 

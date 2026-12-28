@@ -66,9 +66,6 @@ void app_main(void)
     bool card_requested = take_card_request(partition);
     static board_t board;
     read_board(&board, partition);
-    if (card_requested) {
-        card_setup_allow();
-    }
     device_set_board(&board);
     settings_init();
     net_init();
@@ -78,7 +75,7 @@ void app_main(void)
     device_recall_layout();
     display_start(&board.display, &board.led);
     bridge_start();
-    card_setup_start(&board);
+    card_setup_start(&board, card_requested);
     usb_start();
     ble_start(board.button);
 }

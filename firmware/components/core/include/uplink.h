@@ -18,7 +18,7 @@ typedef struct {
 } uplink_t;
 
 typedef struct {
-    enum { UPLINK_CONTROL, UPLINK_DATA } channel;
+    channel_t channel;
     uint32_t connection;
     uint32_t generation;
     size_t length;
