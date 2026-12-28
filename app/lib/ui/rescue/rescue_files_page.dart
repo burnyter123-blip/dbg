@@ -33,7 +33,7 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
     scheduleMicrotask(() {
       if (!mounted) return;
       chosen.clear();
-      if (!isAt(_volumes)) show(_volumes);
+      if (!isAt(_volumes)) _showVolumes(asks: false);
       _open(wanted);
     });
   }
@@ -41,8 +41,11 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
   @override
   void begin() {
     chosen.clear();
-    show(_volumes, command: 'rescue-files volumes');
+    _showVolumes();
   }
+
+  void _showVolumes({bool asks = true}) =>
+      show(_volumes, command: 'rescue-files volumes', asks: asks);
 
   void _open(RescueRecord volume) {
     _volume = volume;

@@ -52,7 +52,7 @@ class _RescueErasePageState extends RescueToolState<RescueErasePage> {
       action: 'Erase',
       isDestructive: true,
     );
-    if (!sure || !mounted) return;
+    if (!sure || !mounted || !isAt(_plan)) return;
     await start([_disk, plan.newest('agree')![0], _typed.text.trim()]);
   }
 

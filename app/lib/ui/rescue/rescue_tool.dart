@@ -19,7 +19,7 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
   void begin();
   List<Widget> buildRun(RescueJob job);
 
-  late List<Widget> Function() _step;
+  List<Widget> Function()? _step;
   VoidCallback? _back;
   Widget? Function()? _bottom;
   String _command = '';
@@ -52,15 +52,16 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     VoidCallback? back,
     Widget? Function()? bottom,
     String? command,
+    bool asks = true,
   }) {
     _step = step;
     _back = back;
     _bottom = bottom;
-    if (command == null) {
-      _forgetAnswer();
-    } else {
-      _command = command;
+    _command = command ?? '';
+    if (command != null && asks) {
       _ask();
+    } else {
+      _forgetAnswer();
     }
   }
 
@@ -126,7 +127,7 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
         bottom: isChoosing ? _bottom?.call() : null,
         builder: (context) => PageScroll(
           key: ValueKey((job?.run, _step, place)),
-          children: job == null ? _step() : buildRun(job),
+          children: job == null ? _step!() : buildRun(job),
         ),
       ),
     );
@@ -238,7 +239,7 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
             job.isFinal || copiedPart(job) == null ? waiting : speedWords(job),
           )
         : ready != null
-        ? (ready[0], ready[1].isEmpty ? null : ready[1])
+        ? (ready[0], ready.fields.elementAtOrNull(1))
         : (left == null ? nothing : incomplete, failureOf(job));
     return [
       PageIntro(title: title, text: text),
