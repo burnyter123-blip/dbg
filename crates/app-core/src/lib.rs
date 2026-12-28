@@ -235,10 +235,7 @@ impl Core {
             "reset_password" => self.reset_password(&params).await,
             "type_steps" => {
                 let work = self.type_steps(&params["steps"]);
-                self.activity
-                    .run("operator", "type_steps", &params, work)
-                    .await
-                    .map(Value::from)
+                self.activity.run("operator", "type_steps", &params, work).await.map(Value::from)
             }
             "follow_command" => {
                 let command = text("command")?;

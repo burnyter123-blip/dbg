@@ -67,11 +67,7 @@ fn shorten_values(arguments: &Value) -> Value {
 
 impl Activity {
     pub fn new(sink: Sink) -> Activity {
-        Activity {
-            sink,
-            next_id: AtomicU64::new(1),
-            running: Mutex::default(),
-        }
+        Activity { sink, next_id: AtomicU64::new(1), running: Mutex::default() }
     }
 
     pub fn stop_all(&self) {
@@ -101,12 +97,7 @@ impl Activity {
             "tool": tool,
             "arguments": shorten_values(arguments),
         })));
-        let mut entry = Entry {
-            activity: self,
-            id,
-            started: Instant::now(),
-            ended: false,
-        };
+        let mut entry = Entry { activity: self, id, started: Instant::now(), ended: false };
         let result = tokio::select! {
             result = work => result,
             _ = stopped => {
