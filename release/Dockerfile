@@ -39,7 +39,8 @@ COPY --from=build-linux-other /src/target/armv7-unknown-linux-musleabihf/release
 COPY --from=build-linux-other /src/target/i686-unknown-linux-musl/release/rdbg /rdbg-linux-x86.com
 
 FROM agents-source AS build-wayland
-RUN cargo zigbuild --release -p rdbg-wayland --target x86_64-unknown-linux-gnu.2.31 --target aarch64-unknown-linux-gnu.2.31
+RUN cargo zigbuild --release -p rdbg-wayland --target x86_64-unknown-linux-gnu.2.31
+RUN cargo zigbuild --release -p rdbg-wayland --target aarch64-unknown-linux-gnu.2.31
 
 FROM scratch AS wayland
 COPY --from=build-wayland /src/target/x86_64-unknown-linux-gnu/release/rdbg-wayland /rdbg-wayland-x86_64.com
