@@ -19,6 +19,7 @@ const BTN_TOOL_FINGER: u16 = 0x145;
 const BTN_TOUCH: u16 = 0x14a;
 const KEY_MAX: usize = 0x2ff;
 const INPUT_PROP_POINTER: u8 = 0;
+const REACH_OF_A_TOUCHPAD: [f64; 2] = [700.0, 450.0];
 
 const fn request(number: u16, size: usize) -> libc::Ioctl {
     (2 << 30 | (size as u32) << 16 | (b'E' as u32) << 8 | number as u32) as libc::Ioctl
@@ -28,10 +29,8 @@ struct Device {
     file: File,
     touchpad: bool,
     touched: bool,
-    x: libc::input_absinfo,
-    y: libc::input_absinfo,
-    last_x: Option<f64>,
-    last_y: Option<f64>,
+    axes: [libc::input_absinfo; 2],
+    last: [Option<f64>; 2],
     moved: f64,
     since: Instant,
 }
@@ -66,15 +65,12 @@ impl Device {
             libc::ioctl(file.as_raw_fd(), request(0x40 + ABS_Y, size), &mut axes[1]);
         }
         let touchpad = places && properties[0] >> INPUT_PROP_POINTER & 1 == 1 && has(EV_KEY, BTN_TOOL_FINGER);
-        let [x, y] = axes;
         Some(Device {
             file,
             touchpad,
             touched: false,
-            x,
-            y,
-            last_x: None,
-            last_y: None,
+            axes,
+            last: [None; 2],
             moved: 0.0,
             since: Instant::now(),
         })
@@ -173,31 +169,18 @@ impl Pointer {
         self.move_to(self.x + x * speed * self.scale, self.y + y * speed * self.scale);
     }
 
-    fn place(&mut self, device: &mut Device, across: bool, value: i32) {
-        let now = part_of(if across { &device.x } else { &device.y }, value);
-        let last = if across { device.last_x } else { device.last_y };
+    fn place(&mut self, device: &mut Device, axis: usize, value: i32) {
+        let now = part_of(&device.axes[axis], value);
+        let last = device.last[axis].replace(now);
         if !device.touchpad {
-            if !self.placed {
-                self.move_to(0.0, 0.0);
-            }
-            if across {
-                self.move_to(now * self.width, self.y);
-            } else {
-                self.move_to(self.x, now * self.height);
-            }
+            let mut at = [self.x, self.y];
+            at[axis] = now * [self.width, self.height][axis];
+            self.move_to(at[0], at[1]);
         } else if let (true, Some(last)) = (device.touched, last) {
-            let by = (now - last) * if across { 700.0 } else { 450.0 };
-            device.moved += by.abs();
-            if across {
-                self.move_by(by, 0.0);
-            } else {
-                self.move_by(0.0, by);
-            }
-        }
-        if across {
-            device.last_x = Some(now);
-        } else {
-            device.last_y = Some(now);
+            let mut by = [0.0; 2];
+            by[axis] = (now - last) * REACH_OF_A_TOUCHPAD[axis];
+            device.moved += by[axis].abs();
+            self.move_by(by[0], by[1]);
         }
     }
 
@@ -210,8 +193,7 @@ impl Pointer {
             self.pressed = true;
         }
         device.touched = down;
-        device.last_x = None;
-        device.last_y = None;
+        device.last = [None; 2];
         device.moved = 0.0;
         device.since = Instant::now();
     }
@@ -221,7 +203,7 @@ impl Pointer {
             (EV_REL, REL_X) => self.move_by(value as f64, 0.0),
             (EV_REL, REL_Y) => self.move_by(0.0, value as f64),
             (EV_REL, REL_WHEEL) => self.wheel += value,
-            (EV_ABS, ABS_X | ABS_Y) => self.place(device, code == ABS_X, value),
+            (EV_ABS, ABS_X | ABS_Y) => self.place(device, code as usize, value),
             (EV_KEY, BTN_LEFT) if value < 2 => self.pressed |= value == 1,
             (EV_KEY, BTN_TOUCH) if value < 2 => self.touch(device, value == 1),
             _ => {}
@@ -247,8 +229,8 @@ impl Arrow {
         let size = self.below.len().isqrt();
         for (number, pixel) in self.below.iter().enumerate() {
             let (x, y) = (left + number % size, top + number / size);
-            if x < picture.width && y < picture.height {
-                picture.pixels[y * picture.width + x] = *pixel;
+            if let Some(place) = picture.at(x, y) {
+                *place = *pixel;
             }
         }
     }
@@ -263,12 +245,7 @@ impl Arrow {
         self.below.clear();
         for number in 0..size * size {
             let (x, y) = (left + number % size, top + number / size);
-            let inside = x < picture.width && y < picture.height;
-            self.below.push(if inside {
-                picture.pixels[y * picture.width + x]
-            } else {
-                PAGE
-            });
+            self.below.push(picture.at(x, y).map_or(PAGE, |pixel| *pixel));
         }
         for row in 0..size {
             let reach = if (row as f64) < size as f64 * 0.72 {
@@ -279,9 +256,8 @@ impl Arrow {
             for column in 0..=reach as usize {
                 let edge =
                     (column as f64) < scale || column as f64 > reach - scale * 1.4 || row >= size - scale as usize;
-                let (x, y) = (left + column, top + row);
-                if x < picture.width && y < picture.height {
-                    picture.pixels[y * picture.width + x] = if edge { PAGE } else { INK };
+                if let Some(pixel) = picture.at(left + column, top + row) {
+                    *pixel = if edge { PAGE } else { INK };
                 }
             }
         }

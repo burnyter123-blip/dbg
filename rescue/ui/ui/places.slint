@@ -1,5 +1,5 @@
 import { Theme, Faces, Words, Paragraph } from "theme.slint";
-import { Zone, Choices, ListPlace, Tick, TickBox, Picture, Field, Button, Heading } from "widgets.slint";
+import { Zone, Choices, ListPlace, Tick, TickBox, Picture, Button } from "widgets.slint";
 import { IconSet } from "@lucide";
 
 export struct FileEntry {
@@ -9,13 +9,20 @@ export struct FileEntry {
     tick: Tick,
 }
 
+export struct SkippedFile {
+    path: string,
+    reason: string,
+}
+
 export global Listing {
     in property <string> instead;
     in property <bool> failed;
     in property <[FileEntry]> in-sight;
     in property <int> first-in-sight;
     in property <int> count;
-    in property <int> first-index;
+    in property <[string]> filters;
+    in property <int> filter;
+    in property <[SkippedFile]> skipped;
 }
 
 component FileRow {
@@ -67,8 +74,6 @@ component FileRow {
 export component FolderView {
     property <length> row-height: 34px;
     property <ListPlace> place: {
-        zone: Zone.page,
-        first: Listing.first-index,
         x: self.absolute-position.x - 12px,
         y: self.absolute-position.y,
         width: self.width + 24px,
@@ -95,60 +100,50 @@ export component FolderView {
         y: (Listing.first-in-sight + number) * row-height;
         width: parent.width;
         entry: entry;
-        chosen: Choices.zone == Zone.page && Choices.chosen == Listing.first-index + Listing.first-in-sight + number;
+        chosen: Choices.zone == Zone.page && Choices.chosen == Listing.first-in-sight + number;
     }
 }
 
-export global ShareForm {
-    in property <string> address;
-    in property <string> user;
-    in property <string> password;
-    in property <string> status;
-    in property <bool> failed;
-    in property <int> first-index;
+export component Filters inherits HorizontalLayout {
+    spacing: 10px;
+    alignment: start;
+    for text[number] in Listing.filters: Button {
+        size: 32px;
+        index: Listing.count + number;
+        text: text;
+        main: number == Listing.filter;
+    }
 }
 
-export component ShareFormView inherits VerticalLayout {
-    Heading {
-        text: "Network share";
-        below: "Write the address as //server/share. The share stays open until the PC restarts.";
-    }
-
-    Field {
-        index: ShareForm.first-index;
-        name: "Address";
-        text: ShareForm.address;
-    }
-
-    Field {
-        index: ShareForm.first-index + 1;
-        name: "Name";
-        text: ShareForm.user;
-    }
-
-    Field {
-        index: ShareForm.first-index + 2;
-        name: "Password";
-        text: ShareForm.password;
-    }
-
-    Rectangle {
-        height: (ShareForm.status == "" ? 0 : status.height) + 60px;
-        status := Paragraph {
-            x: 110px;
+export component LeftOut {
+    in property <length> view-top;
+    in property <length> view-bottom;
+    property <length> each: 50px;
+    property <length> above: root.view-top - 60px - self.absolute-position.y;
+    property <length> below: root.view-bottom - self.absolute-position.y;
+    property <int> first: Math.min(Listing.skipped.length, Math.max(0, Math.floor(above / each) + 1));
+    property <int> end: Math.min(Listing.skipped.length, Math.max(first, Math.ceil(below / each)));
+    height: Listing.skipped.length * each;
+    for number in end - first: Rectangle {
+        property <SkippedFile> skipped: Listing.skipped[first + number];
+        x: 0;
+        y: (first + number) * each;
+        width: parent.width;
+        height: each;
+        Words {
+            x: 0;
             y: 0;
-            width: parent.width - 110px;
-            visible: ShareForm.status != "";
-            text: ShareForm.status;
-            color: ShareForm.failed ? Theme.bad : Theme.faint;
+            width: Math.min(self.text-width, parent.width);
+            text: skipped.path;
         }
 
-        Button {
-            x: 110px;
-            y: (ShareForm.status == "" ? 0 : status.height) + 8px;
-            index: ShareForm.first-index + 3;
-            text: "Open";
-            main: true;
+        Words {
+            x: 0;
+            y: 22px;
+            width: Math.min(self.text-width, parent.width);
+            text: skipped.reason;
+            face: Faces.small;
+            color: Theme.faint;
         }
     }
 }

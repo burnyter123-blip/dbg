@@ -24,8 +24,18 @@ pub struct Module {
     pub now: Run,
     pub last: Run,
     pub run: u32,
+    pub seen_run: u32,
+    pub shows_run: bool,
     again: bool,
     dropped: bool,
+}
+
+impl Run {
+    pub fn can_stop(&self) -> bool {
+        let told = |record: &&Record| record.is("final") || record.is("unfinal");
+        let newest = self.output.records.iter().rfind(told);
+        self.running && newest.is_none_or(|record| record.is("unfinal"))
+    }
 }
 
 impl Module {
@@ -45,6 +55,8 @@ impl Module {
             now: Run::default(),
             last: Run::default(),
             run: 0,
+            seen_run: 0,
+            shows_run: false,
             again: false,
             dropped: false,
         }
@@ -52,6 +64,15 @@ impl Module {
 
     pub fn is_check(&self) -> bool {
         matches!(self.kind.as_str(), "check" | "page" | "score")
+    }
+
+    pub fn shown_run(&self) -> &Run {
+        if self.now.running { &self.now } else { &self.last }
+    }
+
+    pub fn unseen_run(&self) -> Option<&Run> {
+        let has_ended = !self.last.output.is_empty() || self.last.failed;
+        (self.now.running || (self.run != self.seen_run && has_ended)).then(|| self.shown_run())
     }
 
     pub fn starts_by(&self, start: &str) -> bool {
@@ -101,12 +122,16 @@ impl Modules {
         self.list.iter().position(|module| module.name == name)
     }
 
+    pub fn of_kind(&self, kind: &str) -> Option<usize> {
+        self.list.iter().position(|module| module.kind == kind)
+    }
+
     fn ask(&mut self, word: &str, module: usize, arguments: &[&str]) {
         let mut command = vec!["rescue-job", word, self.list[module].name.as_str()];
         command.extend_from_slice(arguments);
         let job = Job::start(&command);
         self.asked
-            .retain(|answer| answer.running || answer.output.find("error").is_some());
+            .retain(|answer| answer.running || answer.output.has("error"));
         self.asked.push(job);
     }
 
@@ -129,9 +154,9 @@ impl Modules {
         let refused = self
             .asked
             .iter()
-            .position(|answer| !answer.running && answer.output.find("error").is_some())?;
+            .position(|answer| !answer.running && answer.output.has("error"))?;
         let answer = self.asked.remove(refused);
-        Some(answer.output.find("error")?.field(1).to_string())
+        answer.output.text("error").map(str::to_string)
     }
 
     pub fn follow(&mut self) {

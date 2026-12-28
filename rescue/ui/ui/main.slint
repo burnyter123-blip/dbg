@@ -1,22 +1,14 @@
 import { Theme } from "theme.slint";
-import { Choices, Heading, Line, Step, Tick } from "widgets.slint";
+import { Choices } from "widgets.slint";
 import { Loading, LoadingView } from "loading.slint";
 import { Shell, Sidebar, Header, Strip, Dialog, Leaving } from "shell.slint";
 import { Arcs, Score } from "score.slint";
-import { Start, StartPage } from "start.slint";
-import { Displays } from "displays.slint";
-import { Check, CheckPage } from "check.slint";
+import { Heat } from "heat.slint";
+import { Displays, Sheet, SheetPage } from "displays.slint";
 import { Activity, ActivityPage } from "activity.slint";
-import { Listing, ShareForm } from "places.slint";
-import { Files, FilesPage, FilesStep } from "files.slint";
-import { Clone, ClonePage } from "clone.slint";
-import { Recover, RecoverPage } from "recover.slint";
-import { Repair, RepairPage } from "repair.slint";
-import { Password, PasswordPage } from "password.slint";
-import { Stress, StressPage } from "stress.slint";
-import { Erase, ErasePage } from "erase.slint";
+import { Listing } from "places.slint";
 
-export { Theme, Choices, Loading, Shell, Arcs, Score, Start, Displays, Check, Activity, Listing, ShareForm, Files, Clone, Recover, Repair, Password, Stress, Erase, Line, Step, Tick, FilesStep }
+export { Theme, Choices, Loading, Shell, Arcs, Score, Heat, Displays, Sheet, Activity, Listing }
 
 export component SplashWindow inherits Window {
     in property <bool> with-bar <=> view.with-bar;
@@ -25,16 +17,14 @@ export component SplashWindow inherits Window {
     view := LoadingView { }
 }
 
-export enum PageKind { start, check, activity, files, clone, recover, repair, password, stress, erase, not-now }
-
 export component InterfaceWindow inherits Window {
-    in property <PageKind> page;
+    in property <bool> shows-activity;
     in property <float> arrival: 1;
     out property <length> view-top: view.y;
     out property <length> view-height: view.height;
     out property <length> page-length: column.preferred-height;
 
-    property <bool> low: self.height < 700px;
+    out property <bool> low: self.height < 700px;
     property <length> side-width: self.width >= 1100px ? 240px : 216px;
     out property <length> columns: Math.min(self.width - side-width - 56px, 720px);
     property <length> left: side-width + Theme.floored((self.width - side-width - columns) / 2);
@@ -52,24 +42,10 @@ export component InterfaceWindow inherits Window {
             y: -Shell.scroll;
             width: columns;
             height: self.preferred-height;
-            if page == PageKind.start: StartPage {
-                low: root.low;
-            }
-            if page == PageKind.check: CheckPage { }
-            if page == PageKind.activity: ActivityPage { }
-            if page == PageKind.files: FilesPage { }
-            if page == PageKind.clone: ClonePage { }
-            if page == PageKind.recover: RecoverPage { }
-            if page == PageKind.repair: RepairPage { }
-            if page == PageKind.password: PasswordPage { }
-            if page == PageKind.stress: StressPage { }
-            if page == PageKind.erase: ErasePage { }
-            if page == PageKind.not-now: VerticalLayout {
-                padding-top: 28px;
-                Heading {
-                    text: "Not now";
-                    below: Shell.running-instead + " is running. Wait for its end.";
-                }
+            if shows-activity: ActivityPage { }
+            if !shows-activity: SheetPage {
+                view-top: root.view-top;
+                view-bottom: root.view-top + root.view-height;
             }
         }
     }

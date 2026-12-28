@@ -1,15 +1,16 @@
-use super::Action;
 use super::shared::update;
+use super::sheet::Sheet;
+use super::Action;
 use crate::choices::{Choices, Text, wipe};
-use crate::jobs::{Job, Output, Record};
-use crate::{FileEntry, InterfaceWindow, Line, Listing, ShareForm, Step, Tick, Tone, Zone};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use crate::jobs::{Job, Record};
+use crate::{DisplayKind, FileEntry, Listing, Tick, Zone};
+use slint::ComponentHandle;
 use std::cmp::Ordering;
-use std::rc::Rc;
 
 const ADDRESS_ROOM: usize = 256;
 const NAME_ROOM: usize = 128;
 const PASSWORD_ROOM: usize = 128;
+const SECONDS_TOLD_IN_MINUTES: f64 = 5400.0;
 
 pub fn size_words(bytes: f64, thousand: f64) -> String {
     const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
@@ -25,73 +26,46 @@ pub fn size_words(bytes: f64, thousand: f64) -> String {
     }
 }
 
-pub fn line(choices: &mut Choices, name: &str, value: &str, tone: Tone, action: Action) -> Line {
-    Line {
-        name: name.into(),
-        value: value.into(),
-        tone,
-        index: choices.add(Zone::Page, Some(action)),
+pub fn time_left_words(seconds: f64) -> String {
+    if seconds < 60.0 {
+        ", less than a minute left".to_string()
+    } else if seconds < SECONDS_TOLD_IN_MINUTES {
+        format!(", about {:.0} minutes left", seconds / 60.0 + 0.5)
+    } else {
+        format!(", about {:.1} hours left", seconds / 3600.0)
     }
 }
 
-pub fn steps(output: &Output, kind: &str, planned: bool) -> Vec<Step> {
-    let records: Vec<&Record> = output.records.iter().filter(|record| record.is(kind)).collect();
-    let ready = output.find("ready").is_some();
-    let step = |(number, record): (usize, &&Record)| {
-        let is_running_now = !planned && number + 1 == records.len() && !ready;
-        Step {
-            number: slint::format!("{}", number + 1),
-            done: !planned && !is_running_now,
-            text: record.field(1).into(),
-        }
-    };
-    records.iter().enumerate().map(step).collect()
+pub fn files_words(count: &str) -> String {
+    match count {
+        "1" => "1 file".to_string(),
+        count => format!("{count} files"),
+    }
 }
 
 pub struct Entry {
     pub name: String,
     pub is_folder: bool,
-    pub bytes: f64,
-    pub note: String,
+    bytes: f64,
+    note: String,
 }
 
-#[derive(Default)]
-pub struct Ticks {
-    pub paths: Vec<String>,
-}
-
-impl Ticks {
-    fn covering(&self, path: &str) -> Option<usize> {
-        let covers = |ticked: &String| {
-            path.strip_prefix(ticked.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        };
-        self.paths.iter().position(covers)
-    }
-
-    pub fn of(&self, path: &str) -> Tick {
-        match self.covering(path) {
-            None => Tick::Off,
-            Some(tick) if self.paths[tick] == path => Tick::On,
-            Some(_) => Tick::OnAbove,
+impl Entry {
+    fn new(record: &Record) -> Entry {
+        Entry {
+            name: record.field(1).to_string(),
+            is_folder: record.is("folder"),
+            bytes: record.number(2),
+            note: record.field(3).to_string(),
         }
     }
 
-    pub fn toggle(&mut self, path: String) {
-        match self.covering(&path) {
-            Some(tick) if self.paths[tick] == path => {
-                self.paths.swap_remove(tick);
-            }
-            Some(_) => {}
-            None => {
-                let inside = format!("{path}/");
-                for tick in (0..self.paths.len()).rev() {
-                    if self.paths[tick].starts_with(&inside) {
-                        self.paths.swap_remove(tick);
-                    }
-                }
-                self.paths.push(path);
-            }
+    fn size(&self) -> String {
+        match (self.is_folder, self.note.as_str()) {
+            (true, "") => String::new(),
+            (true, count) => files_words(count),
+            (false, "partly") => format!("{}, partly overwritten", size_words(self.bytes, 1000.0)),
+            (false, _) => size_words(self.bytes, 1000.0),
         }
     }
 }
@@ -101,30 +75,19 @@ pub struct Deleted {
     pub kind: String,
 }
 
+#[derive(Default)]
 pub struct Folder {
-    pub top: String,
     pub path: String,
     pub listing: Job,
     pub entries: Vec<Entry>,
+    pub ticked: Vec<String>,
     pub deleted: Option<Deleted>,
+    top: String,
     left: String,
-    in_sight: Rc<VecModel<FileEntry>>,
 }
 
 impl Folder {
-    pub fn new(window: &InterfaceWindow) -> Folder {
-        let in_sight = Rc::<VecModel<FileEntry>>::default();
-        window.global::<Listing>().set_in_sight(ModelRc::from(in_sight.clone()));
-        Folder {
-            top: String::new(),
-            path: String::new(),
-            listing: Job::default(),
-            entries: Vec::new(),
-            deleted: None,
-            left: String::new(),
-            in_sight,
-        }
-    }
+    pub const TOP: f32 = 20.0;
 
     fn list(&mut self, choices: &mut Choices) {
         self.entries.clear();
@@ -143,12 +106,22 @@ impl Folder {
         self.top = top.to_string();
         self.path = top.to_string();
         self.left.clear();
+        self.ticked.clear();
         self.list(choices);
     }
 
-    pub fn enter(&mut self, choices: &mut Choices, name: &str) {
-        self.path = format!("{}/{name}", self.path);
+    pub fn enter(&mut self, choices: &mut Choices, number: usize) {
+        self.path = self.path_of(&self.entries[number]);
         self.list(choices);
+    }
+
+    pub fn tick_or_enter(&mut self, choices: &mut Choices, number: usize) {
+        let entry = &self.entries[number];
+        if !entry.is_folder || choices.ticks {
+            self.toggle(self.path_of(entry));
+        } else {
+            self.enter(choices, number);
+        }
     }
 
     pub fn leave(&mut self, choices: &mut Choices) -> bool {
@@ -170,24 +143,43 @@ impl Folder {
         &self.path[self.top.len()..]
     }
 
+    fn covering(&self, path: &str) -> Option<usize> {
+        let covers = |ticked: &String| {
+            path.strip_prefix(ticked.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        self.ticked.iter().position(covers)
+    }
+
+    fn tick_of(&self, path: &str) -> Tick {
+        match self.covering(path) {
+            None => Tick::Off,
+            Some(tick) if self.ticked[tick] == path => Tick::On,
+            Some(_) => Tick::OnAbove,
+        }
+    }
+
+    fn toggle(&mut self, path: String) {
+        match self.covering(&path) {
+            Some(tick) if self.ticked[tick] == path => {
+                self.ticked.swap_remove(tick);
+            }
+            Some(_) => {}
+            None => {
+                let inside = format!("{path}/");
+                self.ticked.retain(|ticked| !ticked.starts_with(&inside));
+                self.ticked.push(path);
+            }
+        }
+    }
+
     pub fn jobs_ended(&mut self, choices: &mut Choices) {
         if self.listing.running || self.listing.output.is_empty() || !self.entries.is_empty() {
             return;
         }
-        let listed = self
-            .listing
-            .output
-            .records
-            .iter()
-            .filter(|record| record.is("folder") || record.is("file"));
-        self.entries = listed
-            .map(|record| Entry {
-                name: record.field(1).to_string(),
-                is_folder: record.is("folder"),
-                bytes: record.field(2).parse().unwrap_or(0.0),
-                note: record.field(3).to_string(),
-            })
-            .collect();
+        let records = self.listing.output.records.iter();
+        let listed = records.filter(|record| record.is("folder") || record.is("file"));
+        self.entries = listed.map(Entry::new).collect();
         self.entries.sort_by(folders_first_then_by_name);
         if let Some(left) = self.entries.iter().position(|entry| entry.name == self.left) {
             choices.focus[Zone::Page as usize] = left;
@@ -195,26 +187,9 @@ impl Folder {
         self.left.clear();
     }
 
-    fn size_of(&self, entry: &Entry) -> String {
-        match (entry.is_folder, entry.note.as_str()) {
-            (true, "") => String::new(),
-            (true, "1") => "1 file".to_string(),
-            (true, count) => format!("{count} files"),
-            (false, "partly") => format!("{}, partly overwritten", size_words(entry.bytes, 1000.0)),
-            (false, _) => size_words(entry.bytes, 1000.0),
-        }
-    }
-
-    pub fn describe(
-        &self,
-        choices: &mut Choices,
-        window: &InterfaceWindow,
-        tick_of: impl Fn(&Entry) -> Tick,
-        action_of: impl Fn(usize) -> Action,
-    ) {
-        let listing = window.global::<Listing>();
-        listing.set_in_sight(ModelRc::from(self.in_sight.clone()));
-        let failed = self.listing.output.find("error").is_some();
+    pub fn describe<Act: Into<Action>>(&self, sheet: &mut Sheet, with_ticks: bool, action: impl Fn(usize) -> Act) {
+        let listing = sheet.window.global::<Listing>();
+        let failed = self.listing.output.has("error");
         let instead = if self.listing.running {
             "Reading the folder"
         } else if failed {
@@ -229,18 +204,19 @@ impl Folder {
         listing.set_instead(instead.into());
         listing.set_failed(failed);
         let count = if instead.is_empty() { self.entries.len() } else { 0 };
-        let first_index = choices.add_list(Zone::Page, (0..count).map(action_of));
-        let in_sight = choices.rows_in_sight(Zone::Page, first_index as usize, count);
+        sheet.choices.add_list((0..count).map(|number| action(number).into()));
+        let in_sight = sheet.choices.rows_in_sight();
         listing.set_count(count as i32);
-        listing.set_first_index(first_index);
         listing.set_first_in_sight(in_sight.start as i32);
         let entry = |entry: &Entry| FileEntry {
             name: printable(&entry.name).into(),
             is_folder: entry.is_folder,
-            size: self.size_of(entry).into(),
-            tick: tick_of(entry),
+            size: entry.size().into(),
+            tick: if with_ticks { self.tick_of(&self.path_of(entry)) } else { Tick::None },
         };
-        update(&self.in_sight, self.entries[in_sight].iter().map(entry).collect());
+        let entries = self.entries[in_sight].iter().map(entry).collect();
+        update(listing.get_in_sight(), entries, |entries| listing.set_in_sight(entries));
+        sheet.add_kind(DisplayKind::Folder);
     }
 }
 
@@ -287,54 +263,23 @@ impl Shares {
         self.list = Job::start(&["rescue-share", "list"]);
     }
 
-    pub fn lines(&self, choices: &mut Choices, choose: impl Fn(usize) -> Action, open_new: Action) -> Vec<Line> {
-        let mut lines = Vec::new();
-        for (number, share) in self
-            .list
-            .output
-            .records
-            .iter()
-            .enumerate()
-            .filter(|(_, share)| share.is("share"))
-        {
-            let (value, tone) = match share.field(4) {
-                "lost" => ("does not answer", Tone::Warn),
-                _ => (share.field(3), Tone::Mute),
-            };
-            lines.push(line(choices, share.field(1), value, tone, choose(number)));
-        }
-        lines.push(line(
-            choices,
-            "Network share",
-            "on another PC or a NAS",
-            Tone::Mute,
-            open_new,
-        ));
-        lines
-    }
-
     pub fn begin_form(&mut self, choices: &mut Choices) {
         self.opening = Job::default();
         choices.to_top();
     }
 
-    pub fn describe_form(&self, choices: &mut Choices, window: &InterfaceWindow) {
-        let form = window.global::<ShareForm>();
-        let error = self.opening.output.find("error");
-        form.set_first_index(choices.add_field(Zone::Page, &self.address));
-        choices.add_field(Zone::Page, &self.user);
-        choices.add_field(Zone::Page, &self.password);
-        choices.add(Zone::Page, Some(Action::OpenShare));
-        form.set_address(self.address.get().into());
-        form.set_user(self.user.get().into());
-        form.set_password(self.password.hidden().into());
-        form.set_failed(error.is_some());
-        let status = match error {
-            Some(error) => error.field(1),
-            None if self.opening.running => "Opening the share",
-            None => "",
-        };
-        form.set_status(status.into());
+    pub fn describe_form(&self, sheet: &mut Sheet) {
+        let below = "Write the address as //server/share. The share stays open until the PC restarts.";
+        sheet.heading("Network share", below);
+        for (name, text) in [("Address", &self.address), ("Name", &self.user), ("Password", &self.password)] {
+            sheet.field(name, text);
+            sheet.space(10.0);
+        }
+        let waiting = if self.opening.running { "Opening the share" } else { "" };
+        sheet.status_beside_the_names(self.opening.output.text("error"), waiting);
+        sheet.space(8.0);
+        sheet.button("Open", true, Action::OpenShare);
+        sheet.move_beside_the_names();
     }
 
     pub fn open(&mut self) {
@@ -356,7 +301,7 @@ impl Shares {
             return false;
         }
         self.password.wipe();
-        let opened = self.opening.output.find("share").is_some();
+        let opened = self.opening.output.has("share");
         if opened {
             self.opening = Job::default();
         }

@@ -1,14 +1,12 @@
 use super::Action as AnyAction;
-use super::places::{Folder, line, size_words, steps};
-use super::shared::{ModulePage, Shared, update};
-use super::{Page, displays};
+use super::places::{Folder, size_words, time_left_words};
+use super::shared::{ModulePage, Shared};
+use super::sheet::Sheet;
+use super::displays;
 use crate::choices::{Choices, Text};
 use crate::jobs::{Job, Output, Record};
 use crate::modules::{Module, Run};
-use crate::platform::keys::Key;
-use crate::{CloneFact, CloneNote, OptionEntry, CloneStep, Display, InterfaceWindow, Line, Step, Tick, Tone, Zone};
-use slint::{ComponentHandle, ModelRc, VecModel};
-use std::rc::Rc;
+use crate::{Tone, Zone};
 
 const NAME_ROOM: usize = 200;
 const OPTION_WORDS: [&str; 3] = ["everything", "check", "keep-size"];
@@ -16,7 +14,6 @@ const EVERYTHING: usize = 0;
 const CHECK: usize = 1;
 const KEEP_SIZE: usize = 2;
 const BINARY: f64 = 1024.0;
-const SECONDS_TOLD_IN_MINUTES: f64 = 5400.0;
 
 #[derive(Clone, Copy)]
 pub enum Action {
@@ -33,23 +30,22 @@ pub enum Action {
     AskToRun,
     Run,
     AskToStop,
-    Stop,
     StartAgain,
-    GoBack,
 }
 
-struct Lists {
-    lines: Rc<VecModel<Line>>,
-    notes: Rc<VecModel<CloneNote>>,
-    lost: Rc<VecModel<CloneNote>>,
-    displays: Rc<VecModel<Display>>,
-    steps: Rc<VecModel<Step>>,
-    options: Rc<VecModel<OptionEntry>>,
-    bad: Rc<VecModel<CloneFact>>,
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Source,
+    Target,
+    Places,
+    Share,
+    Folder,
+    Name,
+    Plan,
 }
 
 pub struct Clone {
-    step: CloneStep,
+    step: Step,
     for_target: bool,
     sources: Job,
     targets: Job,
@@ -61,109 +57,75 @@ pub struct Clone {
     target: String,
     image_name: Text,
     options: [bool; 3],
-    seen_run: u32,
-    asks_to_stop: bool,
-    shown: bool,
-    lists: Lists,
 }
 
-fn act(action: Action) -> AnyAction {
-    AnyAction::Clone(action)
-}
-
-fn module_of(shared: &Shared) -> Option<&Module> {
-    shared.module_of(Clone::KIND).map(|number| &shared.modules.list[number])
-}
-
-pub fn number(record: &Record, field: usize) -> f64 {
-    record.field(field).parse().unwrap_or(0.0)
-}
-
-pub fn notes(output: &Output, kind: &str, tone: Tone) -> Vec<CloneNote> {
-    let told = |record: &&Record| record.is(kind) && !record.field(1).is_empty();
-    let note = |record: &Record| CloneNote {
-        text: record.field(1).into(),
-        tone,
-    };
-    output.records.iter().filter(told).map(note).collect()
-}
-
-pub fn disks(job: &Job, choices: &mut Choices, choose: impl Fn(usize) -> AnyAction) -> Vec<Line> {
-    let mut lines = Vec::new();
-    for (number, disk) in job.output.records.iter().enumerate() {
-        if disk.is("disk") {
-            lines.push(line(
-                choices,
-                disk.field(2),
-                disk.field(3),
-                Tone::Mute,
-                choose(number),
-            ));
+pub fn describe_amounts(sheet: &mut Sheet, heading: &str, all: &Record, done: &Record) {
+    let words = |bytes| size_words(bytes, BINARY);
+    let mut below = format!("{} of {}", words(done.number(1)), words(all.number(1)));
+    if done.number(2) > 0.0 {
+        below += &format!(", {} per second", words(done.number(2)));
+        if !done.field(3).is_empty() {
+            below += &time_left_words(done.number(3));
         }
     }
-    lines
+    sheet.heading(heading, below);
+    sheet.bar(done.number(1) / all.number(1).max(1.0));
+    sheet.space(18.0);
 }
 
-fn time_left(seconds_left: &str) -> String {
-    let left: f64 = seconds_left.parse().unwrap_or(0.0);
-    if seconds_left.is_empty() {
-        String::new()
-    } else if left < 60.0 {
-        ", less than a minute left".to_string()
-    } else if left < SECONDS_TOLD_IN_MINUTES {
-        format!(", about {:.0} minutes left", left / 60.0 + 0.5)
-    } else {
-        format!(", about {:.1} hours left", left / 3600.0)
+pub fn describe_unreadable(sheet: &mut Sheet, output: &Output, what: &str) {
+    let bytes = output.find("done").map_or(0.0, |done| done.number(4));
+    if bytes > 0.0 {
+        sheet.text(format!("{} could not be {what} so far.", size_words(bytes, BINARY)), Tone::Warn);
+        sheet.space(6.0);
     }
 }
 
-pub fn amounts(all: &Record, done: &Record) -> String {
-    let copied = size_words(number(done, 1), BINARY);
-    let total = size_words(number(all, 1), BINARY);
-    if number(done, 2) > 0.0 {
-        let speed = size_words(number(done, 2), BINARY);
-        format!("{copied} of {total}, {speed} per second{}", time_left(done.field(3)))
-    } else {
-        format!("{copied} of {total}")
+fn describe_waiting(sheet: &mut Sheet, waiting: &str) {
+    if !waiting.is_empty() {
+        sheet.space(8.0);
+        sheet.text(waiting, Tone::Faint);
     }
 }
 
-fn unreadable(done: &Record) -> String {
-    if number(done, 4) > 0.0 {
-        format!("{} could not be read so far.", size_words(number(done, 4), BINARY))
-    } else {
-        String::new()
+fn describe_end(sheet: &mut Sheet, output: &Output) {
+    if let Some(ready) = output.text("ready") {
+        sheet.heading(ready, "");
+        return;
     }
+    let heading = if output.has("incomplete") { "The clone is not complete" } else { "Nothing was cloned" };
+    sheet.heading(heading, output.text("error").unwrap_or("It ended early. Start it again."));
 }
 
-fn bad_places(output: &Output) -> Vec<CloneFact> {
-    let fact = |bad: &Record| {
-        let places = if bad.field(2) == "1" { "place" } else { "places" };
-        let bytes = size_words(number(bad, 3), BINARY);
-        CloneFact {
-            name: bad.field(1).into(),
-            value: slint::format!("{bytes} in {} {places}", bad.field(2)),
-        }
-    };
-    let records = output.records.iter();
-    records.filter(|record| record.is("bad")).map(fact).collect()
+fn is_disk(place: &str) -> bool {
+    place.starts_with("/dev/")
 }
 
 impl Clone {
-    fn shows_run(&self, shared: &Shared) -> bool {
-        module_of(shared).is_some_and(|module| {
-            let has_ended = !module.last.output.is_empty() || module.last.failed;
-            module.now.running || (module.run != self.seen_run && has_ended)
-        })
+    pub fn new() -> Clone {
+        Clone {
+            step: Step::Source,
+            for_target: false,
+            sources: Job::default(),
+            targets: Job::default(),
+            volumes: Job::default(),
+            opening: Job::default(),
+            planning: Job::default(),
+            folder: Folder::default(),
+            source: String::new(),
+            target: String::new(),
+            image_name: Text::with_room(NAME_ROOM),
+            options: [false; 3],
+        }
     }
 
     fn show_sources(&mut self) {
-        self.step = CloneStep::Source;
+        self.step = Step::Source;
         self.sources = Job::start(&["rescue-clone", "sources"]);
     }
 
     fn show_targets(&mut self, shared: &mut Shared) {
-        self.step = CloneStep::Target;
+        self.step = Step::Target;
         shared.choices.to_top();
         self.targets = Job::start(&["rescue-clone", "targets", &self.source]);
     }
@@ -177,11 +139,12 @@ impl Clone {
         let mut command = vec!["rescue-clone", "plan", self.source.as_str(), self.target.as_str()];
         command.extend(self.chosen_options());
         let planning = Job::start(&command);
-        self.step = CloneStep::Plan;
+        self.step = Step::Plan;
         self.planning = planning;
     }
 
-    fn plan_anew(&mut self, shared: &mut Shared) {
+    fn plan_anew(&mut self, shared: &mut Shared, target: String) {
+        self.target = target;
         self.options = [false; 3];
         shared.choices.to_top();
         self.show_plan();
@@ -189,7 +152,7 @@ impl Clone {
 
     fn show_places(&mut self, shared: &mut Shared, for_target: bool) {
         self.for_target = for_target;
-        self.step = CloneStep::Places;
+        self.step = Step::Places;
         shared.choices.to_top();
         if !for_target {
             self.volumes = Job::start(&["rescue-files", "volumes"]);
@@ -203,7 +166,7 @@ impl Clone {
     }
 
     fn show_folder(&mut self, choices: &mut Choices, place: &str) {
-        self.step = CloneStep::Folder;
+        self.step = Step::Folder;
         choices.zone = Zone::Page;
         self.folder.open(choices, place);
     }
@@ -211,19 +174,11 @@ impl Clone {
     fn choose_entry(&mut self, shared: &mut Shared, number: usize) {
         let entry = &self.folder.entries[number];
         if entry.is_folder {
-            let name = entry.name.clone();
-            self.folder.enter(&mut shared.choices, &name);
+            self.folder.enter(&mut shared.choices, number);
         } else if !self.for_target {
-            self.source = format!("{}/{}", self.folder.path, entry.name);
+            self.source = self.folder.path_of(entry);
             self.show_targets(shared);
         }
-    }
-
-    fn name_image(&mut self, choices: &mut Choices) {
-        let suggested = self.targets.output.find("suggest");
-        self.image_name.set(suggested.map_or("disk.img", |name| name.field(1)));
-        self.step = CloneStep::Name;
-        choices.to_top();
     }
 
     fn choose_name(&mut self, shared: &mut Shared) {
@@ -235,11 +190,10 @@ impl Clone {
         }
         let has_end = name.len() > 4 && name.ends_with(".img");
         let end = if has_end { "" } else { ".img" };
-        self.target = format!("{}/{name}{end}", self.folder.path);
-        self.plan_anew(shared);
+        self.plan_anew(shared, format!("{}/{name}{end}", self.folder.path));
     }
 
-    fn ask_to_run(&mut self, shared: &mut Shared) {
+    fn ask_to_run(&self, shared: &mut Shared) {
         let Some(lost) = self.planning.output.find("lost") else {
             return;
         };
@@ -247,427 +201,254 @@ impl Clone {
             "" => ("The source is only read.", "Write"),
             everything => (everything, "Overwrite"),
         };
-        shared.ask(lost.field(2), details, Some((yes, act(Action::Run))));
+        shared.ask(lost.field(2), details, Some((yes, Action::Run.into())));
     }
 
-    fn run(&mut self, shared: &mut Shared) {
+    fn run(&self, shared: &mut Shared) {
         shared.close_dialog();
-        let agreed = self.planning.output.find("agree");
-        let (Some(module), Some(agreed)) = (shared.module_of(Self::KIND), agreed) else {
-            return;
-        };
-        let mut arguments = vec![self.source.as_str(), self.target.as_str(), agreed.field(1)];
-        arguments.extend(self.chosen_options());
-        shared.modules.start(module, &arguments);
-    }
-
-    fn toggle(&mut self, option: usize) {
-        if !self.planning.running {
-            self.options[option] = !self.options[option];
-            self.show_plan();
+        if let Some(agreed) = self.planning.output.text("agree") {
+            let mut arguments = vec![self.source.as_str(), self.target.as_str(), agreed];
+            arguments.extend(self.chosen_options());
+            shared.start(&arguments);
         }
     }
 
-    fn ask_to_stop(&mut self, shared: &mut Shared) {
-        self.asks_to_stop = true;
-        let details = "The target cannot be used then.";
-        shared.ask("Stop cloning?", details, Some(("Stop", act(Action::Stop))));
-    }
-
-    fn stop(&mut self, shared: &mut Shared) {
-        shared.close_dialog();
-        self.asks_to_stop = false;
-        if let Some(module) = shared.module_of(Self::KIND) {
-            shared.modules.stop(module);
+    fn describe_disks(&self, sheet: &mut Sheet, disks: &Job, image: Option<&str>, notes: Tone) {
+        let choose = if self.step == Step::Source { Action::ChooseSource } else { Action::ChooseTarget };
+        sheet.lines(disks.output.numbered("disk"), choose);
+        if let Some(place) = image {
+            let for_target = self.step == Step::Target;
+            sheet.line("Image file", place, Tone::Mute, Action::ShowPlaces { for_target });
         }
+        describe_waiting(sheet, if disks.running { "Looking for disks" } else { "" });
+        sheet.space(14.0);
+        sheet.notes(&disks.output, "note", notes);
     }
 
-    fn start_again(&mut self, shared: &mut Shared) {
-        self.seen_run = module_of(shared).map_or(0, |module| module.run);
-        shared.choices.to_top();
-        self.show_sources();
-    }
-
-    fn describe_sources(&self, choices: &mut Choices, layout: &crate::Clone) {
-        let mut lines = disks(&self.sources, choices, |disk| act(Action::ChooseSource(disk)));
-        lines.push(line(
-            choices,
-            "Image file",
-            "on a disk or a network share",
-            Tone::Mute,
-            act(Action::ShowPlaces { for_target: false }),
-        ));
-        update(&self.lists.lines, lines);
-        layout.set_error("".into());
-        layout.set_waiting(if self.sources.running { "Looking for disks" } else { "" }.into());
-        update(&self.lists.notes, notes(&self.sources.output, "note", Tone::Warn));
-    }
-
-    fn describe_targets(&self, choices: &mut Choices, layout: &crate::Clone) {
-        let mut lines = disks(&self.targets, choices, |disk| act(Action::ChooseTarget(disk)));
-        if self.source.starts_with("/dev/") {
-            lines.push(line(
-                choices,
-                "Image file",
-                "on a USB disk or a network share",
-                Tone::Mute,
-                act(Action::ShowPlaces { for_target: true }),
-            ));
-        }
-        update(&self.lists.lines, lines);
-        layout.set_error("".into());
-        layout.set_waiting(if self.targets.running { "Looking for disks" } else { "" }.into());
-        update(&self.lists.notes, notes(&self.targets.output, "note", Tone::Faint));
-    }
-
-    fn describe_places(&self, shared: &mut Shared, layout: &crate::Clone) {
-        let Shared { shares, choices, .. } = shared;
+    fn describe_places(&self, sheet: &mut Sheet) {
         let job = self.volumes_to_show();
-        let error = self.opening.output.find("error");
-        layout.set_error(error.map_or("", |error| error.field(1)).into());
-        let mut lines = Vec::new();
-        for (number, volume) in job.output.records.iter().enumerate() {
-            if volume.is("volume") && volume.field(4) == "readable" {
-                lines.push(line(
-                    choices,
-                    volume.field(2),
-                    volume.field(3),
-                    Tone::Mute,
-                    act(Action::OpenVolume(number)),
-                ));
-            }
+        let heading = if self.for_target { "Where to put the image?" } else { "Where is the image?" };
+        sheet.heading(heading, "");
+        if let Some(error) = self.opening.output.text("error") {
+            sheet.text(error, Tone::Bad);
+            sheet.space(12.0);
         }
-        let choose_share = |number| act(Action::ChooseShare(number));
-        lines.extend(shares.lines(choices, choose_share, act(Action::OpenShareForm)));
-        update(&self.lists.lines, lines);
+        let readable = job.output.numbered("volume").filter(|(_, volume)| volume.field(4) == "readable");
+        sheet.lines(readable, Action::OpenVolume);
+        sheet.share_lines(Action::ChooseShare, Action::OpenShareForm);
         let waiting = match (self.opening.running, job.running) {
             (true, _) => "Opening the volume",
             (false, true) => "Looking for volumes",
             (false, false) => "",
         };
-        layout.set_waiting(waiting.into());
-        update(&self.lists.notes, notes(&job.output, "note", Tone::Faint));
-    }
-
-    fn describe_name(&self, choices: &mut Choices, layout: &crate::Clone) {
-        layout.set_name_index(choices.add_field(Zone::Page, &self.image_name));
-        choices.add(Zone::Page, Some(act(Action::ChooseName)));
-        layout.set_name(self.image_name.get().into());
-    }
-
-    fn option(&self, choices: &mut Choices, option: usize, on: bool, words: &str, more: &str) -> OptionEntry {
-        OptionEntry {
-            index: choices.add(Zone::Page, Some(act(Action::Toggle(option)))),
-            on,
-            words: words.into(),
-            more: more.into(),
+        describe_waiting(sheet, waiting);
+        if self.for_target {
+            sheet.space(14.0);
+            sheet.notes(&job.output, "note", Tone::Faint);
         }
     }
 
-    fn describe_plan(&self, choices: &mut Choices, layout: &crate::Clone) {
+    fn describe_folder(&self, sheet: &mut Sheet) {
+        let below_top = self.folder.path_below_top();
+        if !below_top.is_empty() {
+            sheet.title = below_top.to_string();
+        }
+        sheet.button = self.for_target.then(|| ("Put it here".to_string(), true, Action::NameImage.into()));
+        sheet.top = Folder::TOP;
+        let help = "Open the folder, then press Tab for the button.";
+        sheet.small(if self.for_target { help } else { "Choose the image." });
+        sheet.space(10.0);
+        self.folder.describe(sheet, false, Action::ChooseEntry);
+    }
+
+    fn describe_plan(&self, sheet: &mut Sheet) {
         let output = &self.planning.output;
-        let error = output.find("error");
-        let can_start = error.is_none() && output.find("agree").is_some();
-        layout.set_plans(self.planning.running);
-        layout.set_has_plan(!self.planning.running && can_start);
         if self.planning.running {
-            layout.set_heading("Plan".into());
-            layout.set_below("Looking at both disks".into());
+            sheet.heading("Plan", "Looking at both disks");
             return;
         }
-        if !can_start {
-            let reason = "The disks could not be read.";
-            layout.set_heading("This does not work".into());
-            layout.set_below(error.map_or(reason, |error| error.field(1)).into());
+        if output.has("error") || !output.has("agree") {
+            let reason = output.text("error").unwrap_or("The disks could not be read.");
+            sheet.heading("This does not work", reason);
             return;
         }
-        layout.set_heading("Plan".into());
-        layout.set_below("".into());
-        update(&self.lists.lost, notes(output, "lost", Tone::Warn));
-        update(&self.lists.displays, displays::of(output, false, 0, choices));
-        update(&self.lists.steps, steps(output, "do", true));
-        let mut options = Vec::new();
+        sheet.heading("Plan", "");
+        sheet.notes(output, "lost", Tone::Warn);
+        sheet.space(14.0);
+        displays::describe(sheet, output, false, 0);
+        sheet.space(18.0);
+        sheet.plan_steps(output, "do");
+        sheet.space(4.0);
         if let Some(grow) = output.find("grow") {
             let whole_target = !self.options[KEEP_SIZE];
-            options.push(self.option(choices, KEEP_SIZE, whole_target, grow.field(1), grow.field(2)));
+            sheet.option(whole_target, grow.field(1), grow.field(2), Action::Toggle(KEEP_SIZE));
         }
         let (check, everything) = (self.options[CHECK], self.options[EVERYTHING]);
-        options.push(self.option(choices, CHECK, check, "Compare afterwards", "reads both disks again"));
-        let longer = "takes longer";
-        options.push(self.option(choices, EVERYTHING, everything, "Copy every sector", longer));
-        update(&self.lists.options, options);
-        let mut told = notes(output, "warning", Tone::Warn);
-        told.extend(notes(output, "note", Tone::Faint));
-        update(&self.lists.notes, told);
-        layout.set_button_index(choices.add(Zone::Page, Some(act(Action::AskToRun))));
+        sheet.option(check, "Compare afterwards", "reads both disks again", Action::Toggle(CHECK));
+        sheet.option(everything, "Copy every sector", "takes longer", Action::Toggle(EVERYTHING));
+        sheet.space(12.0);
+        sheet.notes(output, "warning", Tone::Warn);
+        sheet.notes(output, "note", Tone::Faint);
+        sheet.space(14.0);
+        sheet.button("Clone", true, Action::AskToRun);
+        sheet.space(6.0);
     }
 
-    fn describe_part(&self, output: &Output, layout: &crate::Clone) {
-        let now = output.find("step").map_or("Starting", |step| step.field(1));
-        let is_final = output.find("final").is_some();
-        layout.set_heading(now.into());
-        match (output.find("total"), output.find("done")) {
-            (Some(all), Some(done)) if !is_final => {
-                layout.set_below(amounts(all, done).into());
-                layout.set_has_progress(true);
-                layout.set_part((number(done, 1) / number(all, 1).max(1.0)) as f32);
-                layout.set_unreadable(unreadable(done).into());
-            }
-            _ => {
-                let below = if is_final {
-                    "This part cannot be stopped."
-                } else {
-                    ""
-                };
-                layout.set_below(below.into());
-            }
-        }
-    }
-
-    fn describe_end(&self, output: &Output, layout: &crate::Clone) {
-        if let Some(ready) = output.find("ready") {
-            layout.set_heading(ready.field(1).into());
-            layout.set_below("".into());
-            return;
-        }
-        let heading = match output.find("incomplete") {
-            Some(_) => "The clone is not complete",
-            None => "Nothing was cloned",
-        };
-        let reason = output
-            .find("error")
-            .map_or("It ended early. Start it again.", |error| error.field(1));
-        layout.set_heading(heading.into());
-        layout.set_below(reason.into());
-    }
-
-    fn describe_run(&self, run: &Run, choices: &mut Choices, layout: &crate::Clone) {
-        let output = &run.output;
-        layout.set_runs(run.running);
-        layout.set_has_progress(false);
-        layout.set_unreadable("".into());
-        if run.running {
-            self.describe_part(output, layout);
-        } else {
-            self.describe_end(output, layout);
-        }
-        update(&self.lists.steps, steps(output, "step", false));
-        update(&self.lists.bad, bad_places(output));
-        let mut told = notes(output, "incomplete", Tone::Bad);
-        told.extend(notes(output, "warning", Tone::Warn));
-        told.extend(notes(output, "note", Tone::Mute));
-        update(&self.lists.notes, told);
-        let button = match (run.running, output.find("final")) {
-            (false, _) => Some(("Done", Action::StartAgain)),
-            (true, None) => Some(("Stop", Action::AskToStop)),
-            (true, Some(_)) => None,
-        };
-        layout.set_button(button.map_or("", |(words, _)| words).into());
-        if let Some((_, action)) = button {
-            layout.set_button_index(choices.add(Zone::Page, Some(act(action))));
-        }
-    }
-
-    fn describe_step(&self, shared: &mut Shared, window: &InterfaceWindow, layout: &crate::Clone) {
-        match self.step {
-            CloneStep::Source => self.describe_sources(&mut shared.choices, layout),
-            CloneStep::Target => self.describe_targets(&mut shared.choices, layout),
-            CloneStep::Places => self.describe_places(shared, layout),
-            CloneStep::Share => shared.shares.describe_form(&mut shared.choices, window),
-            CloneStep::Folder => {
-                let choose = |number| act(Action::ChooseEntry(number));
-                self.folder
-                    .describe(&mut shared.choices, window, |_| Tick::None, choose);
-            }
-            CloneStep::Name => self.describe_name(&mut shared.choices, layout),
-            CloneStep::Plan => self.describe_plan(&mut shared.choices, layout),
-        }
-    }
-
-    fn title<'a>(&'a self, words: &'a str) -> &'a str {
-        let below_top = self.folder.path_below_top();
-        match self.step {
-            CloneStep::Source => "",
-            CloneStep::Folder if !below_top.is_empty() => below_top,
-            _ => words,
-        }
-    }
-}
-
-impl ModulePage for Clone {
-    type Action = Action;
-    const KIND: &'static str = "clone";
-
-    fn new(window: &InterfaceWindow) -> Clone {
-        let lists = Lists {
-            lines: Rc::default(),
-            notes: Rc::default(),
-            lost: Rc::default(),
-            displays: Rc::default(),
-            steps: Rc::default(),
-            options: Rc::default(),
-            bad: Rc::default(),
-        };
-        let layout = window.global::<crate::Clone>();
-        layout.set_lines(ModelRc::from(lists.lines.clone()));
-        layout.set_notes(ModelRc::from(lists.notes.clone()));
-        layout.set_lost(ModelRc::from(lists.lost.clone()));
-        layout.set_displays(ModelRc::from(lists.displays.clone()));
-        layout.set_steps(ModelRc::from(lists.steps.clone()));
-        layout.set_options(ModelRc::from(lists.options.clone()));
-        layout.set_bad(ModelRc::from(lists.bad.clone()));
-        Clone {
-            step: CloneStep::Source,
-            for_target: false,
-            sources: Job::default(),
-            targets: Job::default(),
-            volumes: Job::default(),
-            opening: Job::default(),
-            planning: Job::default(),
-            folder: Folder::new(window),
-            source: String::new(),
-            target: String::new(),
-            image_name: Text::with_room(NAME_ROOM),
-            options: [false; 3],
-            seen_run: 0,
-            asks_to_stop: false,
-            shown: false,
-            lists,
-        }
-    }
-
-    fn open(&mut self, shared: &mut Shared) {
-        if self.step == CloneStep::Source && !self.shows_run(shared) {
-            self.show_sources();
-        }
-    }
-
-    fn describe(&mut self, shared: &mut Shared, window: &InterfaceWindow) {
-        let layout = window.global::<crate::Clone>();
-        let Some(number) = shared.module_of(Self::KIND) else {
-            return;
-        };
-        let shows_run = self.shows_run(shared);
-        let Shared { modules, choices, .. } = shared;
-        let module = &modules.list[number];
-        let words = module.words.clone();
-        layout.set_title(module.title.as_str().into());
-        layout.set_shows_run(shows_run);
-        layout.set_step(self.step);
-        layout.set_for_target(self.for_target);
-        if shows_run {
-            let run = if module.now.running { &module.now } else { &module.last };
-            self.describe_run(run, choices, &layout);
-            shared.describe_header(window, &words, None, None);
-            return;
-        }
-        self.describe_step(shared, window, &layout);
-        let back = (self.step != CloneStep::Source).then_some(act(Action::GoBack));
-        let puts_here = self.step == CloneStep::Folder && self.for_target;
-        let button = puts_here.then_some(("Put it here", true, act(Action::NameImage)));
-        shared.describe_header(window, self.title(&words), back, button);
-    }
-
-    fn act(&mut self, shared: &mut Shared, action: Action) {
+    pub fn act(&mut self, shared: &mut Shared, action: Action) {
         match action {
             Action::ChooseSource(number) => {
                 self.source = self.sources.output.records[number].field(1).to_string();
                 self.show_targets(shared);
             }
             Action::ChooseTarget(number) => {
-                self.target = self.targets.output.records[number].field(1).to_string();
-                self.plan_anew(shared);
+                let target = self.targets.output.records[number].field(1).to_string();
+                self.plan_anew(shared, target);
             }
             Action::ShowPlaces { for_target } => self.show_places(shared, for_target),
             Action::OpenVolume(number) => {
                 let device = self.volumes_to_show().output.records[number].field(1);
-                let opening = Job::start(&["rescue-files", "open", device]);
-                self.opening = opening;
+                self.opening = Job::start(&["rescue-files", "open", device]);
             }
             Action::ChooseShare(number) => {
-                let place = shared.shares.list.output.records[number].field(2).to_string();
-                self.show_folder(&mut shared.choices, &place);
+                let place = shared.shares.list.output.records[number].field(2);
+                self.show_folder(&mut shared.choices, place);
             }
             Action::OpenShareForm => {
-                self.step = CloneStep::Share;
+                self.step = Step::Share;
                 shared.shares.begin_form(&mut shared.choices);
             }
             Action::ChooseEntry(number) => self.choose_entry(shared, number),
-            Action::NameImage => self.name_image(&mut shared.choices),
+            Action::NameImage => {
+                self.image_name.set(self.targets.output.text("suggest").unwrap_or("disk.img"));
+                self.step = Step::Name;
+                shared.choices.to_top();
+            }
             Action::ChooseName => self.choose_name(shared),
-            Action::Toggle(option) => self.toggle(option),
+            Action::Toggle(option) => {
+                if !self.planning.running {
+                    self.options[option] = !self.options[option];
+                    self.show_plan();
+                }
+            }
             Action::AskToRun => self.ask_to_run(shared),
             Action::Run => self.run(shared),
-            Action::AskToStop => self.ask_to_stop(shared),
-            Action::Stop => self.stop(shared),
-            Action::StartAgain => self.start_again(shared),
-            Action::GoBack => {
-                self.go_back(shared);
+            Action::AskToStop => shared.ask_to_stop("Stop cloning?", "The target cannot be used then."),
+            Action::StartAgain => {
+                shared.see_the_end();
+                shared.choices.to_top();
+                self.show_sources();
             }
         }
     }
+}
+
+impl ModulePage for Clone {
+    fn open(&mut self, _shared: &mut Shared, shows_run: bool) {
+        if self.step == Step::Source && !shows_run {
+            self.show_sources();
+        }
+    }
+
+    fn describe(&self, sheet: &mut Sheet, module: &Module) {
+        match self.step {
+            Step::Source => {
+                sheet.first_step(&module.title, "What should be copied?");
+                let place = Some("on a disk or a network share");
+                self.describe_disks(sheet, &self.sources, place, Tone::Warn);
+            }
+            Step::Target => {
+                sheet.heading("Where to?", "Plug in the target disk. Everything on it is overwritten.");
+                let place = is_disk(&self.source).then_some("on a USB disk or a network share");
+                self.describe_disks(sheet, &self.targets, place, Tone::Faint);
+            }
+            Step::Places => self.describe_places(sheet),
+            Step::Share => sheet.shares.describe_form(sheet),
+            Step::Folder => self.describe_folder(sheet),
+            Step::Name => {
+                sheet.heading("Name of the image", "");
+                sheet.field("Name", &self.image_name);
+                sheet.space(18.0);
+                sheet.button("Continue", true, Action::ChooseName);
+                sheet.move_beside_the_names();
+            }
+            Step::Plan => self.describe_plan(sheet),
+        }
+    }
+
+    fn describe_run(&self, sheet: &mut Sheet, run: &Run) {
+        let output = &run.output;
+        if run.running {
+            let heading = output.text("step").unwrap_or("Starting");
+            match (output.find("total"), output.find("done")) {
+                _ if !run.can_stop() => sheet.heading(heading, "This part cannot be stopped."),
+                (Some(all), Some(done)) => {
+                    describe_amounts(sheet, heading, all, done);
+                    describe_unreadable(sheet, output, "read");
+                }
+                _ => sheet.heading(heading, ""),
+            }
+            sheet.space(6.0);
+        } else {
+            describe_end(sheet, output);
+        }
+        sheet.run_steps(output);
+        sheet.space(8.0);
+        for bad in output.all("bad") {
+            let places = if bad.field(2) == "1" { "place" } else { "places" };
+            let bytes = size_words(bad.number(3), BINARY);
+            sheet.fact(bad.field(1), format!("{bytes} in {} {places}", bad.field(2)), Tone::Warn);
+        }
+        sheet.notes(output, "incomplete", Tone::Bad);
+        sheet.notes(output, "warning", Tone::Warn);
+        sheet.notes(output, "note", Tone::Mute);
+        sheet.space(14.0);
+        if !run.running {
+            sheet.button("Done", true, Action::StartAgain);
+        } else if run.can_stop() {
+            sheet.button("Stop", false, Action::AskToStop);
+        } else {
+            sheet.space(34.0);
+        }
+        sheet.space(2.0);
+    }
 
     fn go_back(&mut self, shared: &mut Shared) -> bool {
-        if self.shows_run(shared) || self.step == CloneStep::Source {
+        if self.step == Step::Source {
             return false;
         }
-        if self.step == CloneStep::Folder && self.folder.leave(&mut shared.choices) {
+        if self.step == Step::Folder && self.folder.leave(&mut shared.choices) {
             return true;
         }
-        let place = if self.step == CloneStep::Plan {
-            &self.target
-        } else {
-            &self.source
-        };
-        let is_image = !place.starts_with("/dev/");
         shared.choices.to_top();
-        match (self.step, is_image) {
-            (CloneStep::Plan, false) => self.show_targets(shared),
-            (CloneStep::Plan, true) => self.step = CloneStep::Name,
-            (CloneStep::Name, _) => self.step = CloneStep::Folder,
-            (CloneStep::Folder | CloneStep::Share, _) => self.show_places(shared, self.for_target),
-            (CloneStep::Places, _) if self.for_target => self.show_targets(shared),
-            (CloneStep::Target, true) => self.show_places(shared, false),
-            (CloneStep::Places | CloneStep::Target | CloneStep::Source, _) => self.show_sources(),
+        match self.step {
+            Step::Plan if is_disk(&self.target) => self.show_targets(shared),
+            Step::Plan => self.step = Step::Name,
+            Step::Name => self.step = Step::Folder,
+            Step::Folder | Step::Share => self.show_places(shared, self.for_target),
+            Step::Places if self.for_target => self.show_targets(shared),
+            Step::Target if !is_disk(&self.source) => self.show_places(shared, false),
+            Step::Places | Step::Target | Step::Source => self.show_sources(),
         }
         true
     }
 
-    fn take_key(&mut self, _shared: &mut Shared, _key: Key) -> bool {
-        false
-    }
-
-    fn jobs_ended(&mut self, shared: &mut Shared) {
-        let runs = module_of(shared).is_some_and(|module| module.now.running);
-        if self.asks_to_stop && !runs {
-            self.asks_to_stop = false;
-            shared.close_dialog();
-        }
-        let shows_run = self.shows_run(shared);
-        if shows_run && !self.shown && shared.is_on(Page::Clone) {
-            shared.choices.to_top();
-        }
-        self.shown = shows_run;
-        let place = self.opening.output.find("place");
-        let place = place.map(|place| place.field(1).to_string());
-        if let (CloneStep::Places, false, Some(place)) = (self.step, self.opening.running, place) {
+    fn jobs_ended(&mut self, shared: &mut Shared, _appears: bool) {
+        let place = self.opening.output.text("place").map(str::to_string);
+        if let (Step::Places, false, Some(place)) = (self.step, self.opening.running, place) {
             self.show_folder(&mut shared.choices, &place);
             self.opening = Job::default();
         }
         self.folder.jobs_ended(&mut shared.choices);
-        if self.step == CloneStep::Share && shared.shares.has_opened() {
+        if self.step == Step::Share && shared.shares.has_opened() {
             self.show_places(shared, self.for_target);
         }
     }
 
     fn disks_changed(&mut self, shared: &mut Shared) {
-        if self.shows_run(shared) {
-            return;
-        }
         match self.step {
-            CloneStep::Source if !self.sources.output.is_empty() => self.sources.repeat(&["rescue-clone", "sources"]),
-            CloneStep::Target => self.targets.repeat(&["rescue-clone", "targets", &self.source]),
-            CloneStep::Places if !self.for_target => self.show_places(shared, false),
+            Step::Source if !self.sources.output.is_empty() => self.sources.repeat(&["rescue-clone", "sources"]),
+            Step::Target => self.targets.repeat(&["rescue-clone", "targets", &self.source]),
+            Step::Places if !self.for_target => self.show_places(shared, false),
             _ => {}
         }
     }
@@ -681,5 +462,11 @@ impl ModulePage for Clone {
             &mut self.planning,
             &mut self.folder.listing,
         ]
+    }
+}
+
+impl From<Action> for AnyAction {
+    fn from(action: Action) -> AnyAction {
+        AnyAction::Clone(action)
     }
 }

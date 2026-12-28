@@ -1,6 +1,8 @@
 use slint::platform::software_renderer::{PremultipliedRgbaColor, TargetPixel};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 
+const WHITE: u8 = 0xfa;
+
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Pixel(pub u32);
@@ -45,25 +47,16 @@ impl Picture {
             pixels: vec![Pixel(0); width * height],
         }
     }
-}
 
-pub struct Alpha {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: &'static [u8],
-}
-
-impl Alpha {
-    pub fn image(&self, red: u8, green: u8, blue: u8) -> Image {
-        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(self.width, self.height);
-        for (pixel, alpha) in buffer.make_mut_slice().iter_mut().zip(self.pixels) {
-            *pixel = Rgba8Pixel {
-                r: red,
-                g: green,
-                b: blue,
-                a: *alpha,
-            };
-        }
-        Image::from_rgba8(buffer)
+    pub fn at(&mut self, x: usize, y: usize) -> Option<&mut Pixel> {
+        (x < self.width && y < self.height).then(|| &mut self.pixels[y * self.width + x])
     }
+}
+
+pub fn white_where(width: u32, height: u32, alphas: impl Iterator<Item = u8>) -> Image {
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    for (pixel, alpha) in buffer.make_mut_slice().iter_mut().zip(alphas) {
+        *pixel = Rgba8Pixel::new(WHITE, WHITE, WHITE, alpha);
+    }
+    Image::from_rgba8(buffer)
 }

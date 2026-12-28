@@ -1,21 +1,16 @@
-use super::places::{Folder, Ticks, line, printable, size_words};
-use super::shared::{ModulePage, Shared, update};
-use super::{Action as AnyAction, Page};
-use crate::choices::Choices;
-use crate::jobs::{Job, Output, Record};
+use super::Action as AnyAction;
+use super::places::{Folder, files_words, printable, size_words, time_left_words};
+use super::shared::{ModulePage, Shared};
+use super::sheet::Sheet;
+use crate::jobs::{Job, Output};
 use crate::modules::{Module, Run};
-use crate::platform::keys::Key;
-use crate::{FilesStep, InterfaceWindow, Line, SkippedFile, Tone, Zone};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::rc::Rc;
+use crate::{SkippedFile, Tone};
 
-const TICK_BOX_REACH: f32 = 44.0;
 const MOST_OF_A_PATH_IN_THE_TITLE: usize = 170;
 const MOST_OF_A_NAME_IN_THE_TITLE: usize = 60;
 const WHERE_VOLUMES_ARE_OPENED: &str = "/run/rescue/";
 const SMALLEST_PART_FOR_A_GUESS: f64 = 0.01;
 const SECONDS_BEFORE_A_GUESS: f64 = 5.0;
-const SECONDS_TOLD_IN_MINUTES: f64 = 5400.0;
 
 #[derive(Clone, Copy)]
 pub enum Action {
@@ -27,14 +22,22 @@ pub enum Action {
     OpenShareForm,
     Copy,
     AskToStop,
-    Stop,
     StartAgain,
     ChooseOtherTarget,
-    GoBack,
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Step {
+    #[default]
+    Volumes,
+    Browse,
+    Targets,
+    Share,
+}
+
+#[derive(Default)]
 pub struct Files {
-    step: FilesStep,
+    step: Step,
     volumes: Job,
     opening: Job,
     targets: Job,
@@ -42,25 +45,6 @@ pub struct Files {
     volume_name: String,
     source: String,
     target: String,
-    ticked: Ticks,
-    asks_to_stop: bool,
-    seen_run: u32,
-    showed_copy: bool,
-    lines: Rc<VecModel<Line>>,
-    locked: Rc<VecModel<SharedString>>,
-    skipped: Rc<VecModel<SkippedFile>>,
-}
-
-fn module(shared: &Shared) -> Option<&Module> {
-    shared.module_of(Files::KIND).map(|number| &shared.modules.list[number])
-}
-
-pub fn run_of(module: &Module) -> &Run {
-    if module.now.running { &module.now } else { &module.last }
-}
-
-pub fn bytes_of(record: Option<&Record>) -> f64 {
-    record.map_or(0.0, |record| record.field(1).parse().unwrap_or(0.0))
 }
 
 fn path_in_volume(full: &str) -> &str {
@@ -72,112 +56,68 @@ fn path_in_volume(full: &str) -> &str {
 
 pub fn time_left(run: &Run, part: f64) -> String {
     let took = run.started.map_or(0.0, |started| started.elapsed().as_secs_f64());
-    if part <= SMALLEST_PART_FOR_A_GUESS || took < SECONDS_BEFORE_A_GUESS {
-        return String::new();
-    }
-    let left = took / part - took;
-    if left < 0.0 {
+    if part <= SMALLEST_PART_FOR_A_GUESS || took < SECONDS_BEFORE_A_GUESS || part > 1.0 {
         String::new()
-    } else if left < 60.0 {
-        ", less than a minute left".to_string()
-    } else if left < SECONDS_TOLD_IN_MINUTES {
-        format!(", about {:.0} minutes left", left / 60.0 + 0.5)
     } else {
-        format!(", about {:.1} hours left", left / 3600.0)
+        time_left_words(took / part - took)
     }
 }
 
-struct Progress {
-    title: &'static str,
-    below: String,
-    part: f64,
+pub fn describe_saving(sheet: &mut Sheet, run: &Run, title: &str) {
+    let number = |kind| run.output.find(kind).map_or(0.0, |record| record.number(1));
+    let (now, all) = (number("done"), number("total"));
+    let part = if all > 0.0 { now / all } else { 0.0 };
+    if run.output.has("writing") {
+        sheet.heading("Saving", "Keep the target plugged in.");
+        sheet.bar(1.0);
+    } else {
+        let (now, all) = (size_words(now, 1000.0), size_words(all, 1000.0));
+        sheet.heading(title, format!("{now} of {all}{}", time_left(run, part)));
+        sheet.bar(part);
+    }
 }
 
-fn progress_of(run: &Run) -> Progress {
-    let (all, done) = (run.output.find("total"), run.output.find("done"));
-    let (bytes, total) = (bytes_of(done), bytes_of(all));
-    let part = if total > 0.0 { bytes / total } else { 0.0 };
-    if run.output.find("writing").is_some() {
-        Progress {
-            title: "Saving",
-            below: "Keep the target plugged in.".to_string(),
-            part: 1.0,
-        }
-    } else if all.is_none() {
-        Progress {
-            title: "Counting the files",
-            below: "".to_string(),
-            part,
-        }
-    } else {
-        let (now, end) = (size_words(bytes, 1000.0), size_words(total, 1000.0));
-        Progress {
-            title: "Copying",
-            below: format!("{now} of {end}{}", time_left(run, part)),
-            part,
-        }
-    }
+pub fn where_it_is(output: &Output) -> String {
+    let place = output.find("folder");
+    let on_a_share = place.is_some_and(|place| !place.field(2).starts_with("/dev/"));
+    format!(
+        "in the folder \u{201c}{}\u{201d}{}",
+        place.map_or("", |place| place.field(1)),
+        if on_a_share { " on the share." } else { ". You can unplug the disk now." }
+    )
 }
 
 fn result_of(output: &Output) -> (String, String) {
-    let stopped = output.find("stopped");
-    let end = output.find("finished").or(stopped);
-    match (output.find("error"), end) {
-        (Some(error), _) => ("The copy did not finish".to_string(), error.field(1).to_string()),
+    let stopped = output.has("stopped");
+    match (output.text("error"), output.text("finished").or(output.text("stopped"))) {
+        (Some(error), _) => ("The copy did not finish".to_string(), error.to_string()),
         (None, None) => (
             "The copy did not finish".to_string(),
             "It ended early. Copy the files again.".to_string(),
         ),
-        (None, Some(end)) if end.field(1) == "0" => {
-            let why = if stopped.is_some() {
-                "The copy was stopped."
-            } else {
-                "None of the files could be read."
-            };
+        (None, Some("0")) => {
+            let why = if stopped { "The copy was stopped." } else { "None of the files could be read." };
             ("Nothing was copied".to_string(), why.to_string())
         }
-        (None, Some(end)) => {
-            let count = end.field(1);
-            let place = output.find("folder");
-            let on_a_share = place.is_some_and(|place| !place.field(2).starts_with("/dev/"));
-            let words = format!("{count} file{} copied", if count == "1" { "" } else { "s" });
-            let below = format!(
-                "{}They are in the folder \u{201c}{}\u{201d}{}.",
-                if stopped.is_some() {
-                    "The copy was stopped. "
-                } else {
-                    ""
-                },
-                place.map_or("", |place| place.field(1)),
-                if on_a_share {
-                    " on the share"
-                } else {
-                    ". You can unplug the disk now"
-                },
-            );
-            (words, below)
+        (None, Some(count)) => {
+            let stopped = if stopped { "The copy was stopped. " } else { "" };
+            (
+                format!("{} copied", files_words(count)),
+                format!("{stopped}They are {}", where_it_is(output)),
+            )
         }
     }
 }
 
 pub fn skipped_of(output: &Output) -> Vec<SkippedFile> {
-    let skipped = output.records.iter().filter(|record| record.is("skipped"));
-    skipped
-        .map(|file| SkippedFile {
-            path: printable(path_in_volume(file.field(1))).into(),
-            reason: file.field(2).into(),
-        })
-        .collect()
+    let skipped = output.all("skipped").map(|file| SkippedFile {
+        path: printable(path_in_volume(file.field(1))).into(),
+        reason: file.field(2).into(),
+    });
+    skipped.collect()
 }
 
 impl Files {
-    fn shows_copy(&self, shared: &Shared) -> bool {
-        module(shared).is_some_and(|module| {
-            let ended_unseen = !module.last.output.is_empty() || module.last.failed;
-            module.now.running || (module.run != self.seen_run && ended_unseen)
-        })
-    }
-
     fn open_volume(&mut self, device: String, name: String) {
         self.opening = Job::start(&["rescue-files", "open", &device]);
         self.source = device;
@@ -185,375 +125,200 @@ impl Files {
     }
 
     pub fn show_volume(&mut self, shared: &mut Shared, (device, name): (String, String)) {
-        self.see_the_end(shared);
-        self.ticked.paths.clear();
+        shared.see_the_end();
         self.look_for_volumes();
         self.open_volume(device, name);
     }
 
     fn look_for_volumes(&mut self) {
-        self.step = FilesStep::Volumes;
+        self.folder.ticked.clear();
+        self.step = Step::Volumes;
         self.volumes = Job::start(&["rescue-files", "volumes"]);
     }
 
     fn show_targets(&mut self, shared: &mut Shared) {
-        self.step = FilesStep::Targets;
+        self.step = Step::Targets;
         shared.choices.to_top();
         self.targets = Job::start(&["rescue-files", "targets", &self.source]);
         shared.shares.look();
     }
 
-    fn ask_to_copy(&mut self, shared: &mut Shared, target: &str, name: &str) {
-        self.target = target.to_string();
+    fn ask_to_copy(&mut self, shared: &mut Shared, target: String, name: &str) {
+        self.target = target;
         let details = "The files go into a new folder, \u{201c}Rescued files\u{201d}.";
-        let copy = AnyAction::Files(Action::Copy);
-        shared.ask(&format!("Copy to {name}?"), details, Some(("Copy", copy)));
+        shared.ask(&format!("Copy to {name}?"), details, Some(("Copy", Action::Copy.into())));
     }
 
-    fn copy(&mut self, shared: &mut Shared) {
-        shared.close_dialog();
-        let mut arguments = vec![self.source.as_str(), self.target.as_str()];
-        arguments.extend(self.ticked.paths.iter().map(String::as_str));
-        if let Some(module) = shared.module_of(Self::KIND) {
-            shared.modules.start(module, &arguments);
-        }
-    }
-
-    fn ask_to_stop(&mut self, shared: &mut Shared) {
-        self.asks_to_stop = true;
-        let stop = AnyAction::Files(Action::Stop);
-        shared.ask(
-            "Stop copying?",
-            "Copied files stay on the target.",
-            Some(("Stop", stop)),
-        );
-    }
-
-    fn stop(&mut self, shared: &mut Shared) {
-        shared.close_dialog();
-        self.asks_to_stop = false;
-        if let Some(module) = shared.module_of(Self::KIND) {
-            shared.modules.stop(module);
-        }
-    }
-
-    fn see_the_end(&mut self, shared: &Shared) {
-        self.seen_run = module(shared).map_or(0, |module| module.run);
-    }
-
-    fn start_again(&mut self, shared: &mut Shared) {
-        self.see_the_end(shared);
-        self.ticked.paths.clear();
-        shared.choices.view.scroll = 0.0;
-        self.look_for_volumes();
-    }
-
-    fn describe_copy(&mut self, choices: &mut Choices, layout: &crate::Files, module: &Module) {
-        let run = run_of(module);
-        layout.set_copy_runs(run.running);
-        layout.set_view_top(choices.view.top);
-        layout.set_view_bottom(choices.view.bottom);
-        update(&self.skipped, skipped_of(&run.output));
-        if run.running {
-            let progress = progress_of(run);
-            let done = run.output.find("done");
-            layout.set_title(progress.title.into());
-            layout.set_about(progress.below.into());
-            layout.set_part(progress.part as f32);
-            let file = done.map_or("", |done| path_in_volume(done.field(3)));
-            layout.set_file(printable(file).into());
-            layout.set_first_button(choices.add(Zone::Page, Some(AnyAction::Files(Action::AskToStop))));
-            return;
-        }
-        let (title, below) = result_of(&run.output);
-        layout.set_title(title.into());
-        layout.set_about(below.into());
-        let again = run.output.find("error").is_some() && !self.ticked.paths.is_empty();
-        let first = if again {
-            Action::ChooseOtherTarget
-        } else {
-            Action::StartAgain
-        };
-        layout.set_first_button(choices.add(Zone::Page, Some(AnyAction::Files(first))));
-        layout.set_offers_other_target(again);
-        if again {
-            choices.add(Zone::Page, Some(AnyAction::Files(Action::StartAgain)));
-        }
-    }
-
-    fn describe_volumes(&mut self, shared: &mut Shared, layout: &crate::Files) {
-        let open = |number| AnyAction::Files(Action::OpenVolume(number));
-        let volumes = || {
-            self.volumes
-                .output
-                .records
-                .iter()
-                .enumerate()
-                .filter(|(_, volume)| volume.is("volume"))
-        };
-        let mut lines = Vec::new();
-        layout.set_error(
-            self.opening
-                .output
-                .find("error")
-                .map_or("", |error| error.field(1))
-                .into(),
-        );
+    fn describe_volumes(&self, sheet: &mut Sheet, module: &Module) {
+        sheet.first_step(&module.title, &module.about);
         if self.opening.running {
-            layout.set_error("".into());
-            layout.set_note("Opening the volume".into());
-            update(&self.lines, lines);
-            update(&self.locked, Vec::new());
+            sheet.text("Opening the volume", Tone::Faint);
             return;
         }
-        for (number, volume) in volumes().filter(|(_, volume)| volume.field(4) == "readable") {
-            lines.push(line(
-                &mut shared.choices,
-                volume.field(2),
-                volume.field(3),
-                Tone::Mute,
-                open(number),
-            ));
+        if let Some(error) = self.opening.output.text("error") {
+            sheet.text(error, Tone::Bad);
+            sheet.space(12.0);
         }
-        let note = match (self.volumes.running, lines.is_empty()) {
-            (true, _) => "Looking for volumes",
-            (false, true) => "No volume can be read here.",
-            (false, false) => "",
+        let in_state = |state| {
+            let volumes = self.volumes.output.numbered("volume");
+            volumes.filter(move |(_, volume)| volume.field(4) == state)
         };
-        layout.set_note(note.into());
-        update(&self.lines, lines);
-        let locked = volumes().filter(|(_, volume)| volume.field(4) == "locked");
-        update(&self.locked, locked.map(|(_, volume)| volume.field(2).into()).collect());
-    }
-
-    fn describe_targets(&mut self, shared: &mut Shared) {
-        let choose = |number| AnyAction::Files(Action::ChooseTarget(number));
-        let mut lines = Vec::new();
-        for (number, target) in self
-            .targets
-            .output
-            .records
-            .iter()
-            .enumerate()
-            .filter(|(_, target)| target.is("volume"))
-        {
-            lines.push(line(
-                &mut shared.choices,
-                target.field(2),
-                target.field(3),
-                Tone::Mute,
-                choose(number),
-            ));
+        sheet.lines(in_state("readable"), Action::OpenVolume);
+        if self.volumes.running {
+            sheet.text("Looking for volumes", Tone::Faint);
+        } else if in_state("readable").next().is_none() {
+            sheet.text("No volume can be read here.", Tone::Faint);
         }
-        let Shared { shares, choices, .. } = shared;
-        let choose_share = |number| AnyAction::Files(Action::ChooseShare(number));
-        lines.extend(shares.lines(choices, choose_share, AnyAction::Files(Action::OpenShareForm)));
-        update(&self.lines, lines);
-    }
-
-    fn title(&self, words: &str) -> String {
-        match self.step {
-            FilesStep::Volumes => String::new(),
-            FilesStep::Browse => {
-                let path: Vec<char> = self.folder.path_below_top().chars().collect();
-                let shown = path.len().saturating_sub(MOST_OF_A_PATH_IN_THE_TITLE);
-                self.volume_name
-                    .chars()
-                    .take(MOST_OF_A_NAME_IN_THE_TITLE)
-                    .chain(path[shown..].iter().copied())
-                    .collect()
-            }
-            FilesStep::Targets | FilesStep::Share => words.to_string(),
-        }
-    }
-}
-
-impl ModulePage for Files {
-    type Action = Action;
-    const KIND: &'static str = "files";
-
-    fn new(window: &InterfaceWindow) -> Files {
-        let files = Files {
-            step: FilesStep::Volumes,
-            volumes: Job::default(),
-            opening: Job::default(),
-            targets: Job::default(),
-            folder: Folder::new(window),
-            volume_name: String::new(),
-            source: String::new(),
-            target: String::new(),
-            ticked: Ticks::default(),
-            asks_to_stop: false,
-            seen_run: 0,
-            showed_copy: false,
-            lines: Rc::default(),
-            locked: Rc::default(),
-            skipped: Rc::default(),
-        };
-        let layout = window.global::<crate::Files>();
-        layout.set_lines(ModelRc::from(files.lines.clone()));
-        layout.set_locked(ModelRc::from(files.locked.clone()));
-        layout.set_skipped(ModelRc::from(files.skipped.clone()));
-        files
-    }
-
-    fn open(&mut self, shared: &mut Shared) {
-        if self.step == FilesStep::Volumes && !self.shows_copy(shared) {
-            self.look_for_volumes();
+        for (_, volume) in in_state("locked") {
+            sheet.space(8.0);
+            sheet.fact(volume.field(2), "locked", Tone::Faint);
         }
     }
 
-    fn describe(&mut self, shared: &mut Shared, window: &InterfaceWindow) {
-        let layout = window.global::<crate::Files>();
-        let shows_copy = self.shows_copy(shared);
-        let Shared { modules, choices, .. } = shared;
-        let module = modules.list.iter().find(|module| module.kind == Self::KIND);
-        let words = module.map_or(String::new(), |module| module.words.clone());
-        layout.set_shows_copy(shows_copy);
-        if let (true, Some(module)) = (shows_copy, module) {
-            self.describe_copy(choices, &layout, module);
-            shared.describe_header(window, &words, None, None);
-            return;
-        }
-        layout.set_title(module.map_or("", |module| &module.title).into());
-        layout.set_about(module.map_or("", |module| &module.about).into());
-        layout.set_step(self.step);
-        match self.step {
-            FilesStep::Volumes => self.describe_volumes(shared, &layout),
-            FilesStep::Browse => {
-                let entry = |number| AnyAction::Files(Action::ChooseEntry(number));
-                self.folder
-                    .describe(&mut shared.choices, window, |entry| self.ticked.of(&self.folder.path_of(entry)), entry);
-            }
-            FilesStep::Targets => self.describe_targets(shared),
-            FilesStep::Share => shared.shares.describe_form(&mut shared.choices, window),
-        }
-        let back = (self.step != FilesStep::Volumes).then_some(AnyAction::Files(Action::GoBack));
-        let copy = format!("Copy {}", self.ticked.paths.len());
-        let wants_copy = self.step == FilesStep::Browse && !self.ticked.paths.is_empty();
-        let button = wants_copy.then_some((copy.as_str(), true, AnyAction::Files(Action::ShowTargets)));
-        shared.describe_header(window, &self.title(&words), back, button);
+    fn browser_title(&self) -> String {
+        let path: Vec<char> = self.folder.path_below_top().chars().collect();
+        let shown = path.len().saturating_sub(MOST_OF_A_PATH_IN_THE_TITLE);
+        let name = self.volume_name.chars().take(MOST_OF_A_NAME_IN_THE_TITLE);
+        name.chain(path[shown..].iter().copied()).collect()
     }
 
-    fn act(&mut self, shared: &mut Shared, action: Action) {
+    pub fn act(&mut self, shared: &mut Shared, action: Action) {
         match action {
             Action::OpenVolume(number) => {
                 let volume = &self.volumes.output.records[number];
                 let (device, name) = (volume.field(1).to_string(), volume.field(2).to_string());
                 self.open_volume(device, name);
             }
-            Action::ChooseEntry(number) => {
-                let on_the_box = shared.choices.clicked_at.is_some_and(|at| at < TICK_BOX_REACH);
-                let entry = &self.folder.entries[number];
-                if !entry.is_folder || on_the_box {
-                    self.ticked.toggle(self.folder.path_of(entry));
-                } else {
-                    let name = entry.name.clone();
-                    self.folder.enter(&mut shared.choices, &name);
-                }
-            }
+            Action::ChooseEntry(number) => self.folder.tick_or_enter(&mut shared.choices, number),
             Action::ShowTargets => self.show_targets(shared),
             Action::ChooseTarget(number) => {
                 let target = &self.targets.output.records[number];
                 let (device, name) = (target.field(1).to_string(), target.field(2).to_string());
-                self.ask_to_copy(shared, &device, &name);
+                self.ask_to_copy(shared, device, &name);
             }
             Action::ChooseShare(number) => {
                 let address = shared.shares.list.output.records[number].field(1).to_string();
-                self.ask_to_copy(shared, &address, &address);
+                self.ask_to_copy(shared, address.clone(), &address);
             }
             Action::OpenShareForm => {
-                self.step = FilesStep::Share;
+                self.step = Step::Share;
                 shared.shares.begin_form(&mut shared.choices);
             }
-            Action::Copy => self.copy(shared),
-            Action::AskToStop => self.ask_to_stop(shared),
-            Action::Stop => self.stop(shared),
-            Action::StartAgain => self.start_again(shared),
+            Action::Copy => {
+                let mut arguments = vec![self.source.as_str(), self.target.as_str()];
+                arguments.extend(self.folder.ticked.iter().map(String::as_str));
+                shared.start(&arguments);
+            }
+            Action::AskToStop => shared.ask_to_stop("Stop copying?", "Copied files stay on the target."),
+            Action::StartAgain => {
+                shared.see_the_end();
+                shared.choices.view.scroll = 0.0;
+                self.look_for_volumes();
+            }
             Action::ChooseOtherTarget => {
-                self.see_the_end(shared);
+                shared.see_the_end();
                 self.show_targets(shared);
             }
-            Action::GoBack => {
-                self.go_back(shared);
+        }
+    }
+}
+
+impl ModulePage for Files {
+    fn open(&mut self, _shared: &mut Shared, shows_run: bool) {
+        if self.step == Step::Volumes && !shows_run {
+            self.look_for_volumes();
+        }
+    }
+
+    fn describe(&self, sheet: &mut Sheet, module: &Module) {
+        match self.step {
+            Step::Volumes => self.describe_volumes(sheet, module),
+            Step::Browse => {
+                sheet.title = self.browser_title();
+                let count = self.folder.ticked.len();
+                sheet.button = (count > 0).then(|| (format!("Copy {count}"), true, Action::ShowTargets.into()));
+                sheet.top = Folder::TOP;
+                sheet.small("Enter opens, Space ticks, Tab goes to the button.");
+                sheet.space(10.0);
+                self.folder.describe(sheet, true, Action::ChooseEntry);
+            }
+            Step::Targets => {
+                sheet.heading("Where to?", "Plug in a USB disk or open a network share.");
+                sheet.lines(self.targets.output.numbered("volume"), Action::ChooseTarget);
+                sheet.share_lines(Action::ChooseShare, Action::OpenShareForm);
+            }
+            Step::Share => sheet.shares.describe_form(sheet),
+        }
+    }
+
+    fn describe_run(&self, sheet: &mut Sheet, run: &Run) {
+        let output = &run.output;
+        if run.running {
+            if output.has("total") || output.has("writing") {
+                describe_saving(sheet, run, "Copying");
+            } else {
+                sheet.heading("Counting the files", "");
+                sheet.bar(0.0);
+            }
+            sheet.space(12.0);
+            sheet.file(printable(output.find("done").map_or("", |done| path_in_volume(done.field(3)))));
+            sheet.space(14.0);
+            sheet.button("Stop", false, Action::AskToStop);
+            sheet.space(4.0);
+        } else {
+            let (title, below) = result_of(output);
+            sheet.heading(title, below);
+            if output.has("error") && !self.folder.ticked.is_empty() {
+                let other_target = ("Other target", Action::ChooseOtherTarget);
+                sheet.buttons(true, other_target, ("Cancel", Action::StartAgain));
+            } else {
+                sheet.button("Done", true, Action::StartAgain);
             }
         }
+        sheet.left_out(skipped_of(output));
     }
 
     fn go_back(&mut self, shared: &mut Shared) -> bool {
+        if self.step == Step::Volumes {
+            return false;
+        }
         shared.choices.to_top();
-        if self.shows_copy(shared) {
-            return false;
-        }
         match self.step {
-            FilesStep::Volumes => return false,
-            FilesStep::Browse => {
-                if !self.folder.leave(&mut shared.choices) {
-                    self.ticked.paths.clear();
-                    self.look_for_volumes();
-                }
-            }
-            FilesStep::Targets => self.step = FilesStep::Browse,
-            FilesStep::Share => self.show_targets(shared),
+            Step::Browse if self.folder.leave(&mut shared.choices) => {}
+            Step::Targets => self.step = Step::Browse,
+            Step::Share => self.show_targets(shared),
+            Step::Volumes | Step::Browse => self.look_for_volumes(),
         }
         true
     }
 
-    fn take_key(&mut self, shared: &mut Shared, key: Key) -> bool {
-        let chosen = shared.choices.chosen();
-        let on_an_entry = shared.choices.zone == Zone::Page && chosen < self.folder.entries.len();
-        let browses = self.step == FilesStep::Browse && !self.shows_copy(shared);
-        if !browses || key != Key::Space || !on_an_entry {
-            return false;
-        }
-        self.ticked.toggle(self.folder.path_of(&self.folder.entries[chosen]));
-        true
-    }
-
-    fn jobs_ended(&mut self, shared: &mut Shared) {
-        let shows_copy = self.shows_copy(shared);
-        if self.asks_to_stop && !module(shared).is_some_and(|module| module.now.running) {
-            self.asks_to_stop = false;
-            shared.close_dialog();
-        }
-        if shows_copy && !self.showed_copy && shared.is_on(Page::Files) {
-            shared.choices.to_top();
-        }
-        self.showed_copy = shows_copy;
-        let place = self
-            .opening
-            .output
-            .find("place")
-            .map(|place| place.field(1).to_string());
-        if let (false, Some(place)) = (self.opening.running, place) {
-            self.ticked.paths.clear();
-            self.step = FilesStep::Browse;
-            self.folder.open(&mut shared.choices, &place);
+    fn jobs_ended(&mut self, shared: &mut Shared, _appears: bool) {
+        if let (false, Some(place)) = (self.opening.running, self.opening.output.text("place")) {
+            self.step = Step::Browse;
+            self.folder.open(&mut shared.choices, place);
             self.opening = Job::default();
         }
         self.folder.jobs_ended(&mut shared.choices);
-        if self.step == FilesStep::Share && shared.shares.has_opened() {
+        if self.step == Step::Share && shared.shares.has_opened() {
             self.show_targets(shared);
         }
     }
 
-    fn disks_changed(&mut self, shared: &mut Shared) {
-        if self.shows_copy(shared) {
-            return;
-        }
-        if self.step == FilesStep::Volumes && !self.volumes.output.is_empty() {
+    fn disks_changed(&mut self, _shared: &mut Shared) {
+        if self.step == Step::Volumes && !self.volumes.output.is_empty() {
             self.volumes.repeat(&["rescue-files", "volumes"]);
-        } else if self.step == FilesStep::Targets {
+        } else if self.step == Step::Targets {
             self.targets.repeat(&["rescue-files", "targets", &self.source]);
         }
     }
 
     fn jobs(&mut self) -> Vec<&mut Job> {
-        vec![
-            &mut self.volumes,
-            &mut self.opening,
-            &mut self.targets,
-            &mut self.folder.listing,
-        ]
+        vec![&mut self.volumes, &mut self.opening, &mut self.targets, &mut self.folder.listing]
+    }
+}
+
+impl From<Action> for AnyAction {
+    fn from(action: Action) -> AnyAction {
+        AnyAction::Files(action)
     }
 }

@@ -27,20 +27,18 @@ fn write_logos(out: &Path) {
         (left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1))
     });
     let cropped = image::imageops::crop_imm(&alpha, left, top, right - left, bottom - top).to_image();
-    let mut code = String::new();
+    let mut code = "type Logo = (u32, u32, &'static [u8]);\n".to_string();
     for layout_width in LOGO_WIDTHS {
+        writeln!(code, "const LOGO_{layout_width}: [Logo; {}] = [", SCALES.len()).unwrap();
         for scale in SCALES {
             let width = layout_width * scale;
             let height = (cropped.height() as f64 * width as f64 / cropped.width() as f64).round() as u32;
             let name = format!("logo-{layout_width}-{scale}.alpha");
             let resized = image::imageops::resize(&cropped, width, height, image::imageops::FilterType::Lanczos3);
             std::fs::write(out.join(&name), resized.as_raw()).unwrap();
-            writeln!(
-                code,
-                "pub const LOGO_{layout_width}_{scale}: Alpha = Alpha {{ width: {width}, height: {height}, pixels: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}\")) }};"
-            )
-            .unwrap();
+            writeln!(code, "({width}, {height}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}\"))),").unwrap();
         }
+        writeln!(code, "];").unwrap();
     }
     std::fs::write(out.join("logos.rs"), code).unwrap();
 }

@@ -1,0 +1,111 @@
+import { Theme, Faces, Words, State, Tones } from "theme.slint";
+
+export global Heat {
+    in property <bool> runs;
+    in property <string> now;
+    in property <State> state;
+    in property <string> highest;
+    in property <string> curve;
+    in property <length> curve-height;
+    in property <length> limit-at;
+    in property <string> limit;
+    in property <length> end-x;
+    in property <length> end-y;
+    in property <string> length;
+}
+
+export component HeatView {
+    height: 84px + Heat.curve-height + 40px;
+    number := Words {
+        x: 0;
+        y: 0;
+        text: Heat.now;
+        face: Faces.number;
+        color: Tones.is-bad(Heat.state) ? Tones.of-state(Heat.state) : Theme.ink;
+    }
+
+    unit := Words {
+        x: number.width + 8px;
+        y: 24px;
+        text: "°C";
+        face: Faces.large;
+        color: Theme.mute;
+    }
+
+    Words {
+        x: parent.width - self.width;
+        y: 27px;
+        text: Heat.highest;
+        color: Theme.mute;
+    }
+
+    chart := Rectangle {
+        x: 0;
+        y: 76px;
+        width: parent.width;
+        height: Heat.curve-height;
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.track;
+        }
+
+        Rectangle {
+            x: 0;
+            y: Heat.limit-at;
+            height: 1px;
+            background: Theme.bad;
+            opacity: 0.6;
+        }
+
+        Words {
+            x: 0;
+            y: Heat.limit-at - self.height - 1px;
+            text: Heat.limit;
+            face: Faces.small;
+            color: Theme.bad;
+        }
+
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: self.width / 1px;
+            viewbox-height: self.height / 1px;
+            commands: Heat.curve;
+            stroke: Theme.ink;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+
+        if Heat.runs: Rectangle {
+            x: Heat.end-x - 4px;
+            y: Heat.end-y - 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.ink;
+        }
+    }
+
+    Words {
+        x: 0;
+        y: chart.y + chart.height + 6px;
+        text: "Start";
+        face: Faces.small;
+        color: Theme.faint;
+    }
+
+    Words {
+        x: parent.width - self.width;
+        y: chart.y + chart.height + 6px;
+        text: Heat.length;
+        face: Faces.small;
+        color: Theme.faint;
+    }
+}

@@ -1,15 +1,11 @@
-use super::clone::notes;
-use super::places::line;
-use super::shared::{ModulePage, Shared, state_of, update};
-use super::{Action as AnyAction, Page};
-use crate::choices::Choices;
+use super::Action as AnyAction;
+use super::shared::{ModulePage, Shared, state_of};
+use super::sheet::Sheet;
 use crate::jobs::{Job, Output, Record};
 use crate::modules::{Module, Run};
-use crate::platform::keys::Key;
-use crate::{CloneNote, InterfaceWindow, Line, State, StressFact, StressFinding, Tone, Zone};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use crate::{Display, DisplayKind, Heat, State, Tone};
+use slint::ComponentHandle;
 use std::fmt::Write;
-use std::rc::Rc;
 
 const LENGTHS: [(&str, &str, &str); 3] = [
     ("5", "5 minutes", "a quick look at heat and faults"),
@@ -26,52 +22,23 @@ pub enum Action {
     AskToRun(usize),
     Run(usize),
     AskToStop,
-    Stop,
     StartAgain,
 }
 
-struct Lists {
-    facts: Rc<VecModel<StressFact>>,
-    lengths: Rc<VecModel<Line>>,
-    notes: Rc<VecModel<CloneNote>>,
-    findings: Rc<VecModel<StressFinding>>,
-}
-
+#[derive(Default)]
 pub struct Stress {
     about: Job,
-    seen_run: u32,
-    asks_to_stop: bool,
-    shown: bool,
-    lists: Lists,
-}
-
-fn act(action: Action) -> AnyAction {
-    AnyAction::Stress(action)
-}
-
-fn module_of(shared: &Shared) -> Option<&Module> {
-    shared
-        .module_of(Stress::KIND)
-        .map(|number| &shared.modules.list[number])
 }
 
 fn number(record: &Record, field: usize) -> f32 {
-    record.field(field).parse().unwrap_or(0.0)
+    record.number(field) as f32
 }
 
-fn fact(name: &str, value: impl Into<SharedString>) -> StressFact {
-    StressFact {
-        name: name.into(),
-        value: value.into(),
-        state: State::None,
-    }
-}
-
-fn length_words(seconds: f32) -> SharedString {
+fn length_words(seconds: f32) -> String {
     match (seconds / 60.0).round() as u32 {
-        60 => "1 hour".into(),
-        1 => "1 minute".into(),
-        minutes => slint::format!("{minutes} minutes"),
+        60 => "1 hour".to_string(),
+        1 => "1 minute".to_string(),
+        minutes => format!("{minutes} minutes"),
     }
 }
 
@@ -79,295 +46,193 @@ fn clock_words(seconds: f32) -> String {
     format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60)
 }
 
-fn slowest(output: &Output) -> f32 {
-    let points = output.records.iter().filter(|record| record.is("point"));
-    points.map(|point| number(point, 3)).fold(100.0, f32::min)
-}
-
-fn faults(output: &Output) -> StressFact {
-    let (wrong, broken) = output
-        .find("faults")
-        .map_or((0.0, 0.0), |faults| (number(faults, 1), number(faults, 2)));
-    let (value, state) = match (wrong > 0.0, broken > 0.0) {
-        (false, false) => ("none", State::None),
-        (true, false) => ("the processor calculated wrong", State::Fail),
-        (false, true) => ("the memory lost its content", State::Fail),
-        (true, true) => ("processor and memory", State::Fail),
+fn describe_faults(sheet: &mut Sheet, output: &Output) {
+    let count = |field| output.find("faults").map_or(0.0, |faults| number(faults, field));
+    let (words, tone) = match (count(1) > 0.0, count(2) > 0.0) {
+        (false, false) => ("none", Tone::Ink),
+        (true, false) => ("the processor calculated wrong", Tone::Bad),
+        (false, true) => ("the memory lost its content", Tone::Bad),
+        (true, true) => ("processor and memory", Tone::Bad),
     };
-    StressFact {
-        state,
-        ..fact("Faults", value)
-    }
+    sheet.fact("Faults", words, tone);
 }
 
-fn speed(percent: f32) -> StressFact {
-    let slows = percent < SLOW;
-    StressFact {
-        state: if slows { State::Care } else { State::None },
-        ..fact(
-            "Speed",
-            slint::format!("{percent:.0}% of its best{}", if slows { ", it slows down" } else { "" }),
-        )
-    }
+fn describe_speed(sheet: &mut Sheet, name: &str, percent: f32) {
+    let (slows, tone) = if percent < SLOW { (", it slows down", Tone::Warn) } else { ("", Tone::Ink) };
+    sheet.fact(name, format!("{percent:.0}% of its best{slows}"), tone);
 }
 
-fn describe_heat(output: &Output, columns: f32, layout: &crate::Stress) {
-    let (Some(now), Some(mode)) = (output.find("now"), output.find("mode")) else {
-        layout.set_has_heat(false);
-        return;
-    };
+fn describe_heat(sheet: &mut Sheet, run: &Run, now: &Record, length: f32) {
+    let layout = sheet.window.global::<Heat>();
     let (heat, limit, highest) = (number(now, 2), number(now, 3), number(now, 7));
-    layout.set_has_heat(highest > 0.0);
     let hottest_shown = highest.max(limit) + ABOVE_THE_LIMIT;
-    let across = |second: f32| second / number(mode, 1).max(1.0) * columns;
+    let across = |second: f32| second / length.max(1.0) * sheet.choices.view.columns;
     let down = |heat: f32| CURVE_HEIGHT * (1.0 - (heat.max(COOLEST) - COOLEST) / (hottest_shown - COOLEST));
-    let newest = output.records.iter().filter(|record| record.is("point")).chain([now]);
-    let measured = newest.filter(|point| !point.field(2).is_empty());
+    let measured = run.output.all("point").chain([now]).filter(|point| !point.field(2).is_empty());
     let mut curve = String::new();
     for (place, point) in measured.enumerate() {
         let word = if place == 0 { 'M' } else { 'L' };
         let (x, y) = (across(number(point, 1)), down(number(point, 2)));
         let _ = write!(curve, "{word} {x:.1} {y:.1} ");
     }
+    let shown = now.field(if run.running { 2 } else { 7 });
+    let highest = if run.running { format!("Highest {} °C", now.field(7)) } else { "Highest heat".to_string() };
+    layout.set_runs(run.running);
+    layout.set_now(if shown.is_empty() { "-" } else { shown }.into());
+    layout.set_state(if shown.parse().unwrap_or(0.0) >= limit { State::Care } else { State::None });
+    layout.set_highest(highest.into());
     layout.set_curve(curve.into());
     layout.set_curve_height(CURVE_HEIGHT);
     layout.set_end_x(across(number(now, 1)));
     layout.set_end_y(down(heat));
     layout.set_limit_at(down(limit).round());
     layout.set_limit(slint::format!("Limit {limit:.0} °C"));
-    layout.set_length(length_words(number(mode, 1)));
+    layout.set_length(length_words(length).into());
+    sheet.space(4.0);
+    sheet.add_kind(DisplayKind::Heat);
+}
+
+fn describe_heading(sheet: &mut Sheet, run: &Run, tested: f32, length: f32) {
+    let output = &run.output;
+    if run.running {
+        sheet.heading("Testing", format!("{} of {}", clock_words(tested), length_words(length)));
+    } else if let Some(result) = output.find("result") {
+        let heading = match output.all("finding").count() {
+            0 => result.field(2).to_string(),
+            1 => "One problem found".to_string(),
+            found => format!("{found} problems found"),
+        };
+        sheet.heading(heading, if result.field(1) == "good" { result.field(3) } else { "" });
+    } else {
+        let reason = output.text("error").unwrap_or("It ended early. Start it again.");
+        sheet.heading("The test did not work", reason);
+    }
+}
+
+fn describe_now(sheet: &mut Sheet, run: &Run, now: &Record, tested: f32) {
+    if !run.running {
+        let points = run.output.all("point");
+        let slowest = points.map(|point| number(point, 3)).fold(100.0, f32::min);
+        sheet.fact("Tested", format!("{} minutes", clock_words(tested)), Tone::Ink);
+        describe_speed(sheet, "Slowest", slowest);
+        return;
+    }
+    describe_speed(sheet, "Speed", number(now, 4));
+    let clock = number(now, 5);
+    if clock > 0.0 {
+        sheet.fact("Clock", format!("{:.1} GHz", clock / 1000.0), Tone::Ink);
+    }
+    if !now.field(6).is_empty() {
+        sheet.fact("Fan", format!("{} turns per minute", now.field(6)), Tone::Ink);
+    }
+    describe_faults(sheet, &run.output);
 }
 
 impl Stress {
-    fn shows_run(&self, shared: &Shared) -> bool {
-        module_of(shared).is_some_and(|module| {
-            let has_ended = !module.last.output.is_empty() || module.last.failed;
-            module.now.running || (module.run != self.seen_run && has_ended)
-        })
-    }
-
     fn look(&mut self) {
         self.about = Job::start(&["rescue-stress", "about"]);
     }
 
-    fn ask_to_run(&mut self, shared: &mut Shared, length: usize) {
-        let details = "The PC gets hot and loud.";
-        let question = format!("Test for {}?", LENGTHS[length].1);
-        shared.ask(&question, details, Some(("Start", act(Action::Run(length)))));
-    }
-
-    fn describe_begin(&self, choices: &mut Choices, layout: &crate::Stress, module: &Module) {
-        let output = &self.about.output;
-        layout.set_heading(module.title.as_str().into());
-        layout.set_below(module.about.as_str().into());
-        let mut facts = Vec::new();
-        if let Some(processor) = output.find("processor") {
-            let value = slint::format!("{}, {} threads", processor.field(1), processor.field(2));
-            facts.push(fact("Processor", value));
-        }
-        if let Some(memory) = output.find("memory") {
-            facts.push(fact("Memory", slint::format!("{} are tested", memory.field(1))));
-        }
-        if let Some(heat) = output.find("heat") {
-            let value = slint::format!("{} °C now, its limit is {} °C", heat.field(1), heat.field(2));
-            facts.push(fact("Heat", value));
-        }
-        update(&self.lists.facts, facts);
-        let mut told = notes(output, "warning", Tone::Warn);
-        told.extend(notes(output, "note", Tone::Faint));
-        update(&self.lists.notes, told);
-        let lengths = LENGTHS.iter().enumerate();
-        let lines = lengths.map(|(length, (_, words, more))| {
-            line(choices, words, more, Tone::Mute, act(Action::AskToRun(length)))
-        });
-        update(&self.lists.lengths, lines.collect());
-    }
-
-    fn describe_run(&self, run: &Run, choices: &mut Choices, layout: &crate::Stress) {
-        let output = &run.output;
-        let now = output.find("now");
-        let tested = now.map_or(0.0, |now| number(now, 1));
-        let length = output.find("mode").map_or(0.0, |mode| number(mode, 1));
-        let result = output.find("result");
-        layout.set_runs(run.running);
-        layout.set_part(tested / length.max(1.0));
-        if run.running {
-            layout.set_heading("Testing".into());
-            layout.set_below(slint::format!("{} of {}", clock_words(tested), length_words(length)));
-        } else if let Some(result) = result {
-            let is_good = result.field(1) == "good";
-            let found = output.records.iter().filter(|record| record.is("finding")).count();
-            let heading = match found {
-                0 => result.field(2).into(),
-                1 => "One problem found".into(),
-                _ => slint::format!("{found} problems found"),
-            };
-            layout.set_heading(heading);
-            layout.set_below(if is_good { result.field(3) } else { "" }.into());
-        } else {
-            let reason = output.find("error").map_or("It ended early. Start it again.", |error| error.field(1));
-            layout.set_heading("The test did not work".into());
-            layout.set_below(reason.into());
-        }
-        describe_heat(output, choices.view.columns, layout);
-        if let Some(now) = now {
-            let heat = if run.running { now.field(2) } else { now.field(7) };
-            let is_at_limit = heat.parse().unwrap_or(0.0) >= number(now, 3);
-            layout.set_heat(if heat.is_empty() { "-" } else { heat }.into());
-            layout.set_heat_state(if is_at_limit { State::Care } else { State::None });
-            let highest = slint::format!("Highest {} °C", now.field(7));
-            layout.set_highest(if run.running { highest } else { "Highest heat".into() });
-        }
-        let mut facts = Vec::new();
-        if let Some(now) = now {
-            let clock = number(now, 5);
-            if run.running {
-                facts.push(speed(number(now, 4)));
-                if clock > 0.0 {
-                    facts.push(fact("Clock", slint::format!("{:.1} GHz", clock / 1000.0)));
-                }
-                if !now.field(6).is_empty() {
-                    facts.push(fact("Fan", slint::format!("{} turns per minute", now.field(6))));
-                }
-                facts.push(faults(output));
-            } else {
-                facts.push(fact("Tested", slint::format!("{} minutes", clock_words(tested))));
-                facts.push(StressFact {
-                    name: "Slowest".into(),
-                    ..speed(slowest(output))
-                });
+    pub fn act(&mut self, shared: &mut Shared, action: Action) {
+        match action {
+            Action::AskToRun(length) => {
+                let question = format!("Test for {}?", LENGTHS[length].1);
+                shared.ask(&question, "The PC gets hot and loud.", Some(("Start", Action::Run(length).into())));
+            }
+            Action::Run(length) => shared.start(&[LENGTHS[length].0]),
+            Action::AskToStop => shared.ask_to_stop("Stop the test?", "You see what it found so far."),
+            Action::StartAgain => {
+                shared.see_the_end();
+                shared.choices.to_top();
+                self.look();
             }
         }
-        if let Some(mode) = output.find("mode") {
-            facts.push(fact("Processor", mode.field(2)));
-            facts.push(fact("Memory", mode.field(4)));
-        }
-        update(&self.lists.facts, facts);
-        let findings = output.records.iter().filter(|record| record.is("finding"));
-        let finding = |record: &Record| StressFinding {
-            state: state_of(record.field(1)),
-            text: record.field(2).into(),
-            advice: record.field(3).into(),
-        };
-        update(&self.lists.findings, findings.map(finding).collect());
-        let mut told = notes(output, "note", Tone::Faint);
-        if run.running {
-            told.push(CloneNote {
-                text: "If the PC switches off or restarts now, the cause is heat or a weak power supply.".into(),
-                tone: Tone::Faint,
-            });
-        }
-        update(&self.lists.notes, told);
-        let (words, action) = if run.running {
-            ("Stop", Action::AskToStop)
-        } else {
-            ("Done", Action::StartAgain)
-        };
-        layout.set_button(words.into());
-        layout.set_button_index(choices.add(Zone::Page, Some(act(action))));
     }
 }
 
 impl ModulePage for Stress {
-    type Action = Action;
-    const KIND: &'static str = "stress";
-
-    fn new(window: &InterfaceWindow) -> Stress {
-        let lists = Lists {
-            facts: Rc::default(),
-            lengths: Rc::default(),
-            notes: Rc::default(),
-            findings: Rc::default(),
-        };
-        let layout = window.global::<crate::Stress>();
-        layout.set_facts(ModelRc::from(lists.facts.clone()));
-        layout.set_lengths(ModelRc::from(lists.lengths.clone()));
-        layout.set_notes(ModelRc::from(lists.notes.clone()));
-        layout.set_findings(ModelRc::from(lists.findings.clone()));
-        Stress {
-            about: Job::default(),
-            seen_run: 0,
-            asks_to_stop: false,
-            shown: false,
-            lists,
-        }
-    }
-
-    fn open(&mut self, shared: &mut Shared) {
-        if !self.shows_run(shared) {
+    fn open(&mut self, _shared: &mut Shared, shows_run: bool) {
+        if !shows_run {
             self.look();
         }
     }
 
-    fn describe(&mut self, shared: &mut Shared, window: &InterfaceWindow) {
-        let layout = window.global::<crate::Stress>();
-        let shows_run = self.shows_run(shared);
-        let Shared { modules, choices, .. } = shared;
-        let Some(module) = modules.list.iter().find(|module| module.kind == Self::KIND) else {
-            return;
-        };
-        layout.set_shows_run(shows_run);
-        if shows_run {
-            let run = if module.now.running { &module.now } else { &module.last };
-            self.describe_run(run, choices, &layout);
+    fn describe(&self, sheet: &mut Sheet, module: &Module) {
+        let output = &self.about.output;
+        sheet.first_step(&module.title, &module.about);
+        if let Some(processor) = output.find("processor") {
+            let value = format!("{}, {} threads", processor.field(1), processor.field(2));
+            sheet.fact("Processor", value, Tone::Ink);
+        }
+        if let Some(memory) = output.text("memory") {
+            sheet.fact("Memory", format!("{memory} are tested"), Tone::Ink);
+        }
+        if let Some(heat) = output.find("heat") {
+            let value = format!("{} °C now, its limit is {} °C", heat.field(1), heat.field(2));
+            sheet.fact("Heat", value, Tone::Ink);
+        }
+        sheet.space(14.0);
+        sheet.notes(output, "warning", Tone::Warn);
+        sheet.notes(output, "note", Tone::Faint);
+        if output.has("warning") || output.has("note") {
+            sheet.space(8.0);
+        }
+        for (length, (_, words, more)) in LENGTHS.iter().enumerate() {
+            sheet.line(words, more, Tone::Mute, Action::AskToRun(length));
+        }
+    }
+
+    fn describe_run(&self, sheet: &mut Sheet, run: &Run) {
+        let output = &run.output;
+        let (now, mode) = (output.find("now"), output.find("mode"));
+        let tested = now.map_or(0.0, |now| number(now, 1));
+        let length = mode.map_or(0.0, |mode| number(mode, 1));
+        describe_heading(sheet, run, tested, length);
+        for finding in output.all("finding") {
+            sheet.add(Display {
+                kind: DisplayKind::Finding,
+                state: state_of(finding.field(1)),
+                name: finding.field(2).into(),
+                meaning: finding.field(3).into(),
+                ..Default::default()
+            });
+        }
+        if let (Some(now), Some(_)) = (now.filter(|now| number(now, 7) > 0.0), mode) {
+            describe_heat(sheet, run, now, length);
+        } else if run.running {
+            sheet.bar((tested / length.max(1.0)).into());
+            sheet.space(18.0);
+        }
+        if let Some(now) = now {
+            describe_now(sheet, run, now, tested);
+        }
+        if let Some(mode) = mode {
+            sheet.fact("Processor", mode.field(2), Tone::Ink);
+            sheet.fact("Memory", mode.field(4), Tone::Ink);
+        }
+        sheet.space(14.0);
+        sheet.notes(output, "note", Tone::Faint);
+        if run.running {
+            let cause = "If the PC switches off or restarts now, the cause is heat or a weak power supply.";
+            sheet.text(cause, Tone::Faint);
+            sheet.space(6.0);
+        }
+        sheet.space(8.0);
+        if run.running {
+            sheet.button("Stop", false, Action::AskToStop);
         } else {
-            self.describe_begin(choices, &layout, module);
+            sheet.button("Done", true, Action::StartAgain);
         }
-        let title = if shows_run { module.words.clone() } else { String::new() };
-        shared.describe_header(window, &title, None, None);
+        sheet.space(12.0);
     }
-
-    fn act(&mut self, shared: &mut Shared, action: Action) {
-        let module = shared.module_of(Self::KIND);
-        match (action, module) {
-            (Action::AskToRun(length), _) => self.ask_to_run(shared, length),
-            (Action::Run(length), Some(module)) => {
-                shared.close_dialog();
-                shared.modules.start(module, &[LENGTHS[length].0]);
-            }
-            (Action::AskToStop, _) => {
-                self.asks_to_stop = true;
-                let details = "You see what it found so far.";
-                shared.ask("Stop the test?", details, Some(("Stop", act(Action::Stop))));
-            }
-            (Action::Stop, Some(module)) => {
-                shared.close_dialog();
-                self.asks_to_stop = false;
-                shared.modules.stop(module);
-            }
-            (Action::StartAgain, _) => {
-                self.seen_run = module_of(shared).map_or(0, |module| module.run);
-                shared.choices.to_top();
-                self.look();
-            }
-            (_, None) => {}
-        }
-    }
-
-    fn go_back(&mut self, _shared: &mut Shared) -> bool {
-        false
-    }
-
-    fn take_key(&mut self, _shared: &mut Shared, _key: Key) -> bool {
-        false
-    }
-
-    fn jobs_ended(&mut self, shared: &mut Shared) {
-        let runs = module_of(shared).is_some_and(|module| module.now.running);
-        if self.asks_to_stop && !runs {
-            self.asks_to_stop = false;
-            shared.close_dialog();
-        }
-        let shows_run = self.shows_run(shared);
-        if shows_run && !self.shown && shared.is_on(Page::Stress) {
-            shared.choices.to_top();
-        }
-        self.shown = shows_run;
-    }
-
-    fn disks_changed(&mut self, _shared: &mut Shared) {}
 
     fn jobs(&mut self) -> Vec<&mut Job> {
         vec![&mut self.about]
+    }
+}
+
+impl From<Action> for AnyAction {
+    fn from(action: Action) -> AnyAction {
+        AnyAction::Stress(action)
     }
 }

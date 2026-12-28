@@ -1,9 +1,11 @@
-import { Theme, Faces, Words, Paragraph, State, Tones } from "theme.slint";
-import { Highlight, Fact, Progress, Picture, Icons } from "widgets.slint";
-import { Arc } from "score.slint";
+import { Theme, Faces, Words, Paragraph, State, Tone, Tones } from "theme.slint";
+import { Highlight, Heading, Row, OptionLine, StepLine, Field, Button, Fact, Progress, Picture, Icons } from "widgets.slint";
+import { Arc, ScoreView, ScoreSummary } from "score.slint";
+import { HeatView } from "heat.slint";
+import { FolderView, Filters, LeftOut } from "places.slint";
 import { IconSet } from "@lucide";
 
-export enum DisplayKind { part, line, hint, fact, meter, scale, condition, map, way, entry, group, event, more, raw, progress }
+export enum DisplayKind { heading, text, small, mono, choice, option, step, field, button, fact, file, bar, finding, part, meter, scale, condition, map, way, entry, group, event, more, raw, score, summary, heat, folder, filters, left-out }
 
 export enum PieceKind { windows, linux, data, boot, locked, free, other }
 
@@ -31,16 +33,24 @@ export struct Display {
     value: string,
     meaning: string,
     hint: string,
+    tone: Tone,
     state: State,
     icon: string,
+    on: bool,
     measured: bool,
     part: float,
-    first: bool,
     follows: bool,
-    open: bool,
     index: int,
+    indent: length,
+    least: length,
+    space: length,
     pieces: [Piece],
     hops: [Hop],
+}
+
+export global Sheet {
+    in property <length> top;
+    in property <[Display]> rows;
 }
 
 export global Displays {
@@ -49,52 +59,24 @@ export global Displays {
 
 component PartLine {
     in property <Display> display;
-    property <length> top: display.first ? 0 : 24px;
     property <length> start: display.icon == "" ? 0 : 28px;
-    height: top + 32px;
+    height: 32px;
     if display.icon != "": Picture {
         x: 0;
-        y: top + Theme.centered(21px, self.height);
+        y: Theme.centered(21px, self.height);
         icon: Icons.named(display.icon);
     }
     name := Words {
         x: start;
-        y: top;
+        y: 0;
         text: display.name;
     }
 
     Words {
         x: name.x + name.width + 10px;
-        y: top;
+        y: 0;
         width: Math.min(self.text-width, parent.width - self.x);
         text: display.value;
-        color: Theme.faint;
-    }
-}
-
-component TextLine {
-    in property <Display> display;
-    height: display.name == "" ? 8px : words.height + 3px;
-    words := Paragraph {
-        x: 0;
-        y: 0;
-        width: parent.width;
-        visible: display.name != "";
-        text: display.name;
-        face: Faces.mono;
-        color: Theme.mute;
-    }
-}
-
-component Hint {
-    in property <Display> display;
-    height: 14px + words.height;
-    words := Paragraph {
-        x: 0;
-        y: 14px;
-        width: parent.width;
-        text: display.name;
-        face: Faces.small;
         color: Theme.faint;
     }
 }
@@ -430,31 +412,30 @@ component Entry {
 
 component Group {
     in property <Display> display;
-    property <length> top: display.first ? 0 : 16px;
-    height: top + 24px + meaning.height + 2px;
+    height: 24px + meaning.height + 2px;
     Picture {
         x: 0;
-        y: top + Theme.centered(21px, self.height);
+        y: Theme.centered(21px, self.height);
         icon: Tones.is-bad(display.state) ? IconSet.CircleAlert : IconSet.CircleCheck;
         stroke: Tones.of-state(display.state);
     }
 
     name := Words {
         x: 28px;
-        y: top;
+        y: 0;
         text: display.name;
     }
 
     Words {
         x: name.x + name.width + 10px;
-        y: top;
+        y: 0;
         text: display.value;
         color: Theme.faint;
     }
 
     meaning := Paragraph {
         x: 28px;
-        y: top + 24px;
+        y: 24px;
         width: parent.width - 28px;
         text: display.meaning;
         color: Theme.mute;
@@ -532,7 +513,7 @@ component More {
     Picture {
         x: 0;
         y: 12px;
-        icon: display.open ? IconSet.ChevronDown : IconSet.ChevronRight;
+        icon: display.on ? IconSet.ChevronDown : IconSet.ChevronRight;
         stroke: Theme.faint;
     }
 
@@ -567,41 +548,120 @@ component Raw {
     }
 }
 
-component Running {
+component Finding {
     in property <Display> display;
-    height: 24px + words.height + 8px;
-    Progress {
+    height: words.height + advice.height + 16px;
+    Picture {
         x: 0;
-        y: 8px;
-        width: parent.width;
-        part: display.part;
+        y: 1px;
+        icon: Icons.sign(display.state);
+        stroke: Tones.of-state(display.state);
     }
 
     words := Paragraph {
-        x: 0;
-        y: 24px;
-        width: parent.width;
+        x: 30px;
+        y: 0;
+        width: parent.width - 30px;
         text: display.name;
+    }
+
+    advice := Paragraph {
+        x: 30px;
+        y: words.height + 2px;
+        width: parent.width - 30px;
+        text: display.meaning;
         color: Theme.mute;
     }
 }
 
-export component DisplayList inherits VerticalLayout {
-    in property <[Display]> displays;
-    for display in displays: VerticalLayout {
-        if display.kind == DisplayKind.part: PartLine {
-            display: display;
+export component SheetPage inherits VerticalLayout {
+    in property <length> view-top;
+    in property <length> view-bottom;
+    padding-top: Sheet.top;
+    padding-bottom: 20px;
+    for display in Sheet.rows: VerticalLayout {
+        padding-left: display.indent;
+        padding-bottom: display.space;
+        if display.kind == DisplayKind.heading: Heading {
+            text: display.name;
+            below: display.value;
         }
-        if display.kind == DisplayKind.line: TextLine {
-            display: display;
+        if display.kind == DisplayKind.text: Paragraph {
+            text: display.name;
+            color: Tones.of(display.tone);
         }
-        if display.kind == DisplayKind.hint: Hint {
-            display: display;
+        if display.kind == DisplayKind.small: Paragraph {
+            text: display.name;
+            face: Faces.small;
+            color: Tones.of(display.tone);
+        }
+        if display.kind == DisplayKind.mono: Paragraph {
+            text: display.name;
+            face: Faces.mono;
+            color: Tones.of(display.tone);
+        }
+        if display.kind == DisplayKind.choice: Row {
+            index: display.index;
+            name: display.name;
+            value: display.value;
+            value-color: Tones.of(display.tone);
+            least: display.least;
+        }
+        if display.kind == DisplayKind.option: OptionLine {
+            index: display.index;
+            on: display.on;
+            name: display.name;
+            more: display.value;
+        }
+        if display.kind == DisplayKind.step: StepLine {
+            done: display.on;
+            number: display.value;
+            text: display.name;
+        }
+        if display.kind == DisplayKind.field: Field {
+            index: display.index;
+            name: display.name;
+            text: display.value;
+        }
+        if display.kind == DisplayKind.button: HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            Button {
+                index: display.index;
+                text: display.name;
+                main: display.on;
+            }
+
+            if display.value != "": Button {
+                index: display.index + 1;
+                text: display.value;
+                main: !display.on;
+            }
         }
         if display.kind == DisplayKind.fact: Fact {
             name: display.name;
             value: display.value;
-            value-color: Tones.is-bad(display.state) ? Tones.of-state(display.state) : Theme.ink;
+            value-color: Tones.of(display.tone);
+        }
+        if display.kind == DisplayKind.file: Rectangle {
+            height: 20px;
+            Words {
+                x: 0;
+                y: 0;
+                width: Math.min(self.text-width, parent.width);
+                text: display.name;
+                face: Faces.small;
+                color: Theme.faint;
+            }
+        }
+        if display.kind == DisplayKind.bar: Progress {
+            part: display.part;
+        }
+        if display.kind == DisplayKind.finding: Finding {
+            display: display;
+        }
+        if display.kind == DisplayKind.part: PartLine {
+            display: display;
         }
         if display.kind == DisplayKind.meter || display.kind == DisplayKind.scale: Meter {
             display: display;
@@ -630,8 +690,14 @@ export component DisplayList inherits VerticalLayout {
         if display.kind == DisplayKind.raw: Raw {
             display: display;
         }
-        if display.kind == DisplayKind.progress: Running {
-            display: display;
+        if display.kind == DisplayKind.score: ScoreView { }
+        if display.kind == DisplayKind.summary: ScoreSummary { }
+        if display.kind == DisplayKind.heat: HeatView { }
+        if display.kind == DisplayKind.folder: FolderView { }
+        if display.kind == DisplayKind.filters: Filters { }
+        if display.kind == DisplayKind.left-out: LeftOut {
+            view-top: root.view-top;
+            view-bottom: root.view-bottom;
         }
     }
 }

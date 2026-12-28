@@ -1,13 +1,10 @@
-use super::places::{line, steps};
-use super::shared::{ModulePage, Shared, update};
-use super::{Action as AnyAction, Page};
-use crate::choices::{Choices, Text, wipe};
+use super::Action as AnyAction;
+use super::shared::{ModulePage, Shared};
+use super::sheet::Sheet;
+use crate::Tone;
+use crate::choices::{Text, wipe};
 use crate::jobs::Job;
-use crate::modules::Module;
-use crate::platform::keys::Key;
-use crate::{FoundLine, InterfaceWindow, Line, PasswordStep, Tone, Zone};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::rc::Rc;
+use crate::modules::{Module, Run};
 
 const SECRET_ROOM: usize = 128;
 const SEND_PASSWORD: &str = "pipe=$(rescue-share key | cut -f2); [ -n \"$pipe\" ] || exit 1; \
@@ -26,7 +23,6 @@ pub enum Action {
     Run,
     LookAgain,
     StartAgain,
-    GoBack,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -42,8 +38,6 @@ pub struct Password {
     planning: Job,
     unlocking: Job,
     starting: Job,
-    seen_run: u32,
-    run_was_shown: bool,
     device: String,
     account: String,
     is_linux: bool,
@@ -51,25 +45,30 @@ pub struct Password {
     password: Text,
     again: Text,
     key: Text,
-    found: Rc<VecModel<FoundLine>>,
-    locked_lines: Rc<VecModel<Line>>,
-    steps: Rc<VecModel<crate::Step>>,
-    notes: Rc<VecModel<SharedString>>,
-    warnings: Rc<VecModel<SharedString>>,
 }
 
-fn module_of(shared: &Shared) -> Option<&Module> {
-    shared
-        .module_of(Password::KIND)
-        .map(|number| &shared.modules.list[number])
+fn describe_button(sheet: &mut Sheet, words: &str, main: bool, action: Action) {
+    sheet.space(20.0);
+    sheet.button(words, main, action);
+    sheet.space(6.0);
 }
 
 impl Password {
-    fn shows_run(&self, shared: &Shared) -> bool {
-        module_of(shared).is_some_and(|module| {
-            let has_ended = !module.last.output.is_empty() || module.last.failed;
-            module.now.running || (module.run != self.seen_run && has_ended)
-        })
+    pub fn new() -> Password {
+        Password {
+            step: Step::Find,
+            finding: Job::default(),
+            planning: Job::default(),
+            unlocking: Job::default(),
+            starting: Job::default(),
+            device: String::new(),
+            account: String::new(),
+            is_linux: false,
+            locked: String::new(),
+            password: Text::for_secret(SECRET_ROOM),
+            again: Text::for_secret(SECRET_ROOM),
+            key: Text::for_secret(SECRET_ROOM),
+        }
     }
 
     fn find_accounts(&mut self) {
@@ -94,8 +93,7 @@ impl Password {
         self.device = record.field(1).to_string();
         self.account = record.field(2).to_string();
         self.is_linux = record.field(4) == "linux";
-        self.password.wipe();
-        self.again.wipe();
+        self.wipe_secrets();
         self.step = Step::Plan;
         shared.choices.to_top();
         self.planning = Job::start(&["rescue-passwd", "plan", &self.device, &self.account]);
@@ -103,7 +101,7 @@ impl Password {
 
     fn show_unlock(&mut self, shared: &mut Shared, number: usize) {
         self.locked = self.finding.output.records[number].field(1).to_string();
-        self.key.wipe();
+        self.wipe_secrets();
         self.unlocking = Job::default();
         self.step = Step::Unlock;
         shared.choices.to_top();
@@ -116,7 +114,7 @@ impl Password {
         let line = self.key.line();
         self.unlocking = Job::start_with(&["sh", "-c", SEND_KEY, "sh", &self.locked], Some(&line));
         wipe(line);
-        self.key.wipe();
+        self.wipe_secrets();
     }
 
     fn run(&mut self, shared: &mut Shared) {
@@ -125,8 +123,7 @@ impl Password {
         let command = ["sh", "-c", SEND_PASSWORD, "sh", &self.device, &self.account];
         self.starting = Job::start_with(&command, Some(&line));
         wipe(line);
-        self.password.wipe();
-        self.again.wipe();
+        self.wipe_secrets();
     }
 
     fn has_a_repeated_password(&self) -> bool {
@@ -137,12 +134,11 @@ impl Password {
         repeated
     }
 
-    fn ask_to_run(&mut self, shared: &mut Shared) {
+    fn ask_to_run(&self, shared: &mut Shared) {
         if self.is_linux && !self.has_a_repeated_password() {
             return;
         }
-        let confirm = self.planning.output.find("confirm");
-        let question = confirm.map_or("Reset the password?", |confirm| confirm.field(1));
+        let question = self.planning.output.text("confirm").unwrap_or("Reset the password?");
         let (details, yes) = if self.is_linux {
             (
                 "This writes to the disk of the PC. Claude does not see the password.",
@@ -151,206 +147,80 @@ impl Password {
         } else {
             ("This writes to the disk of the PC.", "Clear")
         };
-        shared.ask(question, details, Some((yes, AnyAction::Password(Action::Run))));
+        shared.ask(question, details, Some((yes, Action::Run.into())));
     }
 
-    fn start_again(&mut self, shared: &mut Shared) {
-        if let Some(module) = module_of(shared) {
-            self.seen_run = module.run;
-        }
-        self.look_again(shared);
-    }
-
-    fn describe_button(choices: &mut Choices, layout: &crate::Password, words: &str, action: Action) {
-        layout.set_button(words.into());
-        layout.set_button_index(choices.add(Zone::Page, Some(AnyAction::Password(action))));
-    }
-
-    fn describe_find(&self, choices: &mut Choices, layout: &crate::Password, module: &Module) {
-        let records = || self.finding.output.records.iter().enumerate();
-        let mut found = Vec::new();
-        let mut accounts = 0;
-        layout.set_heading(module.title.as_str().into());
-        layout.set_below(module.about.as_str().into());
-        for (number, record) in records() {
+    fn describe_find(&self, sheet: &mut Sheet, module: &Module) {
+        let output = &self.finding.output;
+        sheet.first_step(&module.title, &module.about);
+        for (number, record) in output.records.iter().enumerate() {
             if record.is("system") {
-                found.push(FoundLine {
-                    is_system: true,
-                    name: record.field(2).into(),
-                    more: record.field(4).into(),
-                    index: -1,
-                });
+                sheet.space(16.0);
+                sheet.text(record.field(2), Tone::Ink);
+                if !record.field(4).is_empty() {
+                    sheet.space(1.0);
+                    sheet.small(record.field(4));
+                }
             } else if record.is("account") {
-                let show = AnyAction::Password(Action::ShowPlan(number));
-                found.push(FoundLine {
-                    is_system: false,
-                    name: record.field(2).into(),
-                    more: record.field(3).into(),
-                    index: choices.add(Zone::Page, Some(show)),
-                });
-                accounts += 1;
+                sheet.line(record.field(2), record.field(3), Tone::Mute, Action::ShowPlan(number));
             }
         }
-        update(&self.found, found);
-        let note = match (self.finding.running, accounts) {
-            (true, _) => "Looking for accounts",
-            (false, 0) => "No Windows or Linux was found.",
-            (false, _) => "",
-        };
-        layout.set_note(note.into());
-        let unlock = |(number, note): (usize, &crate::jobs::Record)| {
-            let show = AnyAction::Password(Action::ShowUnlock(number));
-            line(choices, "Unlock an encrypted disk", note.field(2), Tone::Mute, show)
-        };
-        let locked = records().filter(|(_, record)| record.is("note")).map(unlock).collect();
-        update(&self.locked_lines, locked);
-        layout.set_button("".into());
+        if self.finding.running || !output.has("account") {
+            sheet.space(12.0);
+            let nothing = "No Windows or Linux was found.";
+            sheet.text(if self.finding.running { "Looking for accounts" } else { nothing }, Tone::Faint);
+        }
+        for (number, note) in output.numbered("note") {
+            sheet.space(6.0);
+            sheet.line("Unlock an encrypted disk", note.field(2), Tone::Mute, Action::ShowUnlock(number));
+        }
         if !self.finding.running {
-            Self::describe_button(choices, layout, "Look again", Action::LookAgain);
+            describe_button(sheet, "Look again", false, Action::LookAgain);
         }
     }
 
-    fn describe_unlock(&self, choices: &mut Choices, layout: &crate::Password) {
-        let error = self.unlocking.output.find("error");
-        layout.set_field_index(choices.add_field(Zone::Page, &self.key));
-        layout.set_key(self.key.hidden().into());
-        let status = match error {
-            Some(error) => error.field(1),
-            None if self.unlocking.running => "Opening the disk",
-            None => "",
-        };
-        layout.set_status(status.into());
-        layout.set_failed(error.is_some());
-        Self::describe_button(choices, layout, "Unlock", Action::Unlock);
+    fn describe_unlock(&self, sheet: &mut Sheet) {
+        let below = "Type its BitLocker recovery key or password, LUKS passphrase or FileVault password. \
+            Claude does not see it.";
+        sheet.heading("Unlock the disk", below);
+        sheet.field("Key", &self.key);
+        sheet.space(10.0);
+        let waiting = if self.unlocking.running { "Opening the disk" } else { "" };
+        sheet.status_beside_the_names(self.unlocking.output.text("error"), waiting);
+        sheet.space(8.0);
+        sheet.button("Unlock", true, Action::Unlock);
+        sheet.move_beside_the_names();
     }
 
-    fn describe_plan(&self, choices: &mut Choices, layout: &crate::Password) {
+    fn describe_plan(&self, sheet: &mut Sheet) {
         let output = &self.planning.output;
-        let refused = output.find("error");
-        let texts_of = |kind: &str| -> Vec<SharedString> {
-            let of_kind = output.records.iter().filter(|record| record.is(kind));
-            of_kind.map(|record| record.field(1).into()).collect()
-        };
-        layout.set_planned(false);
         if self.planning.running {
-            layout.set_heading(self.account.as_str().into());
-            layout.set_below("Looking at the account".into());
+            sheet.heading(&self.account, "Looking at the account");
             return;
         }
-        if refused.is_some() || output.is_empty() {
-            let reason = "It could not be read.";
-            layout.set_heading("This account cannot be reset here".into());
-            layout.set_below(refused.map_or(reason, |refused| refused.field(1)).into());
+        if output.has("error") || output.is_empty() {
+            let reason = output.text("error").unwrap_or("It could not be read.");
+            sheet.heading("This account cannot be reset here", reason);
             return;
         }
-        layout.set_planned(true);
-        layout.set_heading(self.account.as_str().into());
-        layout.set_below("".into());
-        update(&self.steps, steps(output, "step", true));
-        update(&self.notes, texts_of("note"));
-        update(&self.warnings, texts_of("warning"));
-        layout.set_wants_password(self.is_linux);
+        sheet.heading(&self.account, "");
+        sheet.plan_steps(output, "step");
+        sheet.small_notes(output, 10.0);
+        for warning in output.all("warning") {
+            sheet.space(10.0);
+            sheet.text(warning.field(1), Tone::Warn);
+        }
         if self.is_linux {
-            layout.set_field_index(choices.add_field(Zone::Page, &self.password));
-            choices.add_field(Zone::Page, &self.again);
-            layout.set_password(self.password.hidden().into());
-            layout.set_again(self.again.hidden().into());
+            sheet.space(14.0);
+            sheet.field("New password", &self.password);
+            sheet.field("Repeat", &self.again);
+            sheet.space(10.0);
         }
-        let words = if self.is_linux {
-            "Reset password"
-        } else {
-            "Clear password"
-        };
-        Self::describe_button(choices, layout, words, Action::AskToRun);
+        let words = if self.is_linux { "Reset password" } else { "Clear password" };
+        describe_button(sheet, words, true, Action::AskToRun);
     }
 
-    fn describe_run(&self, choices: &mut Choices, layout: &crate::Password, module: &Module) {
-        let run = if module.now.running { &module.now } else { &module.last };
-        let failed = run.output.find("failed").or_else(|| run.output.find("error"));
-        let (heading, below) = match (run.running, run.output.find("ready")) {
-            (true, _) => ("Resetting", "Do not switch off the PC now."),
-            (false, Some(ready)) => ("Done", ready.field(1)),
-            (false, None) => (
-                "The reset did not work",
-                failed.map_or("It ended without a reason.", |failed| failed.field(1)),
-            ),
-        };
-        layout.set_heading(heading.into());
-        layout.set_below(below.into());
-        update(&self.steps, steps(&run.output, "step", false));
-        layout.set_button("".into());
-        if !run.running {
-            Self::describe_button(choices, layout, "Done", Action::StartAgain);
-        }
-    }
-}
-
-impl ModulePage for Password {
-    type Action = Action;
-    const KIND: &'static str = "password";
-
-    fn new(window: &InterfaceWindow) -> Password {
-        let password = Password {
-            step: Step::Find,
-            finding: Job::default(),
-            planning: Job::default(),
-            unlocking: Job::default(),
-            starting: Job::default(),
-            seen_run: 0,
-            run_was_shown: false,
-            device: String::new(),
-            account: String::new(),
-            is_linux: false,
-            locked: String::new(),
-            password: Text::for_secret(SECRET_ROOM),
-            again: Text::for_secret(SECRET_ROOM),
-            key: Text::for_secret(SECRET_ROOM),
-            found: Rc::default(),
-            locked_lines: Rc::default(),
-            steps: Rc::default(),
-            notes: Rc::default(),
-            warnings: Rc::default(),
-        };
-        let layout = window.global::<crate::Password>();
-        layout.set_found(ModelRc::from(password.found.clone()));
-        layout.set_locked(ModelRc::from(password.locked_lines.clone()));
-        layout.set_steps(ModelRc::from(password.steps.clone()));
-        layout.set_notes(ModelRc::from(password.notes.clone()));
-        layout.set_warnings(ModelRc::from(password.warnings.clone()));
-        password
-    }
-
-    fn open(&mut self, shared: &mut Shared) {
-        if !self.shows_run(shared) && self.step == Step::Find && !self.finding.running {
-            self.find_accounts();
-        }
-    }
-
-    fn describe(&mut self, shared: &mut Shared, window: &InterfaceWindow) {
-        let layout = window.global::<crate::Password>();
-        let shows_run = self.shows_run(shared);
-        let Shared { modules, choices, .. } = shared;
-        let Some(module) = modules.list.iter().find(|module| module.kind == Self::KIND) else {
-            return;
-        };
-        let go_back = AnyAction::Password(Action::GoBack);
-        let (step, title, back) = match (shows_run, self.step) {
-            (true, _) => (PasswordStep::Run, module.words.as_str(), None),
-            (false, Step::Find) => (PasswordStep::Find, "", None),
-            (false, Step::Unlock) => (PasswordStep::Unlock, module.words.as_str(), Some(go_back)),
-            (false, Step::Plan) => (PasswordStep::Plan, module.words.as_str(), Some(go_back)),
-        };
-        layout.set_step(step);
-        match step {
-            PasswordStep::Run => self.describe_run(choices, &layout, module),
-            PasswordStep::Find => self.describe_find(choices, &layout, module),
-            PasswordStep::Unlock => self.describe_unlock(choices, &layout),
-            PasswordStep::Plan => self.describe_plan(choices, &layout),
-        }
-        super::shared::describe_header(choices, window, title, back, None);
-    }
-
-    fn act(&mut self, shared: &mut Shared, action: Action) {
+    pub fn act(&mut self, shared: &mut Shared, action: Action) {
         match action {
             Action::ShowPlan(number) => self.show_plan(shared, number),
             Action::ShowUnlock(number) => self.show_unlock(shared, number),
@@ -358,43 +228,62 @@ impl ModulePage for Password {
             Action::AskToRun => self.ask_to_run(shared),
             Action::Run => self.run(shared),
             Action::LookAgain => self.look_again(shared),
-            Action::StartAgain => self.start_again(shared),
-            Action::GoBack => {
-                self.go_back(shared);
+            Action::StartAgain => {
+                shared.see_the_end();
+                self.look_again(shared);
             }
+        }
+    }
+}
+
+impl ModulePage for Password {
+    fn open(&mut self, _shared: &mut Shared, shows_run: bool) {
+        if self.step == Step::Find && !self.finding.running && !shows_run {
+            self.find_accounts();
+        }
+    }
+
+    fn describe(&self, sheet: &mut Sheet, module: &Module) {
+        match self.step {
+            Step::Find => self.describe_find(sheet, module),
+            Step::Unlock => self.describe_unlock(sheet),
+            Step::Plan => self.describe_plan(sheet),
+        }
+    }
+
+    fn describe_run(&self, sheet: &mut Sheet, run: &Run) {
+        let output = &run.output;
+        let reason = output.text("failed").or(output.text("error"));
+        let (heading, below) = match (run.running, output.text("ready")) {
+            (true, _) => ("Resetting", "Do not switch off the PC now."),
+            (false, Some(ready)) => ("Done", ready),
+            (false, None) => ("The reset did not work", reason.unwrap_or("It ended without a reason.")),
+        };
+        sheet.heading(heading, below);
+        sheet.run_steps(output);
+        if !run.running {
+            describe_button(sheet, "Done", true, Action::StartAgain);
         }
     }
 
     fn go_back(&mut self, shared: &mut Shared) -> bool {
-        if self.step == Step::Find || self.shows_run(shared) {
+        if self.step == Step::Find {
             return false;
         }
         self.look_again(shared);
         true
     }
 
-    fn take_key(&mut self, _shared: &mut Shared, _key: Key) -> bool {
-        false
-    }
-
-    fn jobs_ended(&mut self, shared: &mut Shared) {
-        let has_opened = !self.unlocking.running && self.unlocking.output.find("open").is_some();
-        if self.step == Step::Unlock && has_opened {
+    fn jobs_ended(&mut self, shared: &mut Shared, appears: bool) {
+        if self.step == Step::Unlock && !self.unlocking.running && self.unlocking.output.has("open") {
             self.unlocking = Job::default();
             self.look_again(shared);
         }
-        let shows_run = self.shows_run(shared);
-        if shows_run && !self.run_was_shown {
+        if appears {
             self.step = Step::Find;
             self.wipe_secrets();
-            if shared.is_on(Page::Password) {
-                shared.choices.to_top();
-            }
         }
-        self.run_was_shown = shows_run;
     }
-
-    fn disks_changed(&mut self, _shared: &mut Shared) {}
 
     fn jobs(&mut self) -> Vec<&mut Job> {
         vec![
@@ -403,5 +292,11 @@ impl ModulePage for Password {
             &mut self.unlocking,
             &mut self.starting,
         ]
+    }
+}
+
+impl From<Action> for AnyAction {
+    fn from(action: Action) -> AnyAction {
+        AnyAction::Password(action)
     }
 }
