@@ -165,7 +165,10 @@ class _ActionFormState extends State<ActionForm> {
     final problem = widget.problem;
     Widget? problemOf({int? input, int? step}) =>
         problem != null && problem.input == input && problem.step == step
-        ? KeyedSubtree(key: widget.problemKey, child: _Problem(problem.message))
+        ? KeyedSubtree(
+            key: widget.problemKey,
+            child: _problem(context, problem.message),
+          )
         : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -957,41 +960,28 @@ class _Tick extends StatelessWidget {
   );
 }
 
-class _Problem extends StatelessWidget {
-  const _Problem(this.message);
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              Lucide.circleAlert,
-              size: 16,
-              color: context.palette.bad,
-            ),
+Widget _problem(BuildContext context, String message) => Semantics(
+  liveRegion: true,
+  child: Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(Lucide.circleAlert, size: 16, color: context.palette.bad),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            message,
+            style: context.text.bodySmall!.copyWith(color: context.palette.bad),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: context.text.bodySmall!.copyWith(
-                color: context.palette.bad,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     ),
-  );
-}
+  ),
+);
 
 class _Controls extends StatelessWidget {
   const _Controls({

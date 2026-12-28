@@ -179,7 +179,8 @@ class _Input extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (value is List<String> && options.length > 4)
-          _ListHeading(
+          _listHeading(
+            context,
             input.label,
             action: isAll ? 'None' : 'All',
             onPressed: () => set(
@@ -284,35 +285,25 @@ class _Input extends StatelessWidget {
   }
 }
 
-class _ListHeading extends StatelessWidget {
-  const _ListHeading(
-    this.text, {
-    required this.action,
-    required this.onPressed,
-  });
-
-  final String text;
-  final String action;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: 12,
-    child: Row(
-      children: [
-        Expanded(
-          child: HeaderText(
-            text,
-            style: context.text.bodySmall!.copyWith(
-              fontWeight: FontWeight.w500,
-            ),
-          ),
+Widget _listHeading(
+  BuildContext context,
+  String text, {
+  required String action,
+  required VoidCallback onPressed,
+}) => Inset(
+  top: 12,
+  child: Row(
+    children: [
+      Expanded(
+        child: HeaderText(
+          text,
+          style: context.text.bodySmall!.copyWith(fontWeight: FontWeight.w500),
         ),
-        TextButton(onPressed: onPressed, child: Text(action)),
-      ],
-    ),
-  );
-}
+      ),
+      TextButton(onPressed: onPressed, child: Text(action)),
+    ],
+  ),
+);
 
 class RecordTable extends StatelessWidget {
   const RecordTable({

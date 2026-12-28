@@ -184,7 +184,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
     final (title, text) = _heading(job, mode?.number(0) ?? 0, now);
     return [
       PageIntro(title: title, text: text),
-      for (final finding in records.of('finding')) _Finding(finding),
+      for (final finding in records.of('finding')) _finding(context, finding),
       if (now != null && now.highest > 0)
         _Heat(records, now, isRunning: job.isRunning)
       else if (job.isRunning)
@@ -247,34 +247,27 @@ class _Cut extends StatelessWidget {
   }
 }
 
-class _Finding extends StatelessWidget {
-  const _Finding(this.finding);
-
-  final RescueRecord finding;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: 20,
-    child: SignRow(
-      sign: Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Icon(
-          Lucide.circleAlert,
-          size: 20,
-          color: finding[0] == 'fail'
-              ? context.palette.bad
-              : context.palette.warn,
-        ),
+Widget _finding(BuildContext context, RescueRecord finding) => Inset(
+  top: 20,
+  child: SignRow(
+    sign: Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Icon(
+        Lucide.circleAlert,
+        size: 20,
+        color: finding[0] == 'fail'
+            ? context.palette.bad
+            : context.palette.warn,
       ),
-      gap: 12,
-      lines: [
-        Text(finding[1], style: context.text.bodyLarge),
-        const SizedBox(height: 4),
-        Text(finding[2], style: context.text.bodySmall),
-      ],
     ),
-  );
-}
+    gap: 12,
+    lines: [
+      Text(finding[1], style: context.text.bodyLarge),
+      const SizedBox(height: 4),
+      Text(finding[2], style: context.text.bodySmall),
+    ],
+  ),
+);
 
 class _Heat extends StatelessWidget {
   const _Heat(this.records, this.now, {required this.isRunning});
