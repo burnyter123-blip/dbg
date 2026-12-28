@@ -1,16 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../../core/backend.dart';
 import '../../rescue/rescue.dart';
-import '../frame.dart';
 import '../icons.dart';
-import '../navigation.dart';
-import '../scope.dart';
-import '../theme.dart';
 import '../widgets.dart';
 import 'rescue_parts.dart';
+import 'rescue_tool.dart';
 
 class RescueRepairPage extends StatefulWidget {
   const RescueRepairPage({super.key});
@@ -19,46 +13,27 @@ class RescueRepairPage extends StatefulWidget {
   State<RescueRepairPage> createState() => _RescueRepairPageState();
 }
 
-class _RescueRepairPageState extends State<RescueRepairPage> {
-  String? _boot;
-
-  List<RescueRecord>? _records;
-  String? _problem;
-  int _request = 0;
+class _RescueRepairPageState extends RescueToolState<RescueRepairPage> {
   RescueRecord? _system;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final rescue = AppScope.of(context).rescue;
-    if (!rescue.isReady || rescue.boot == _boot) return;
-    _boot = rescue.boot;
-    _find();
+  RescueKind get kind => RescueKind.repair;
+
+  @override
+  Object? get step => _system?[0];
+
+  @override
+  void begin() {
+    _system = null;
+    ask('rescue-repair find');
   }
 
-  Rescue get _rescue => AppScope.read(context).rescue;
-
-  Future<void> _ask(RescueRecord? system, String command) async {
-    final request = ++_request;
+  void _showPlan(RescueRecord system) {
     _system = system;
-    _records = null;
-    _problem = null;
-    try {
-      final (:records, code: _) = await _rescue.run(command);
-      if (!mounted || request != _request) return;
-      setState(() => _records = records);
-    } on BackendException catch (exception) {
-      if (!mounted || request != _request) return;
-      setState(() => _problem = exception.message);
-    }
+    ask('rescue-repair plan ${Rescue.quote(system[0])}');
   }
 
-  void _find() => unawaited(_ask(null, 'rescue-repair find'));
-
-  void _plan(RescueRecord system) =>
-      unawaited(_ask(system, 'rescue-repair plan ${Rescue.quote(system[0])}'));
-
-  Future<void> _repair(RescueModule module, RescueRecord system) async {
+  Future<void> _repair(RescueRecord system) async {
     final sure = await confirm(
       context,
       title: 'Repair ${system[1]}?',
@@ -67,110 +42,58 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
           'copy its files first.',
       action: module.button,
     );
-    if (!sure || !mounted) return;
-    await onPc(context, _rescue.start(module, [system[0]]));
+    if (sure && mounted) await start([system[0]]);
   }
 
   @override
-  Widget build(BuildContext context) => RescueFrame(
-    page: AppPage.rescueRepair,
-    builder: (context) {
-      final rescue = AppScope.of(context).rescue;
-      final module = rescue.ofKind(RescueKind.repair);
-      if (module == null) {
-        return const Missing(text: 'This rescue system does not repair.');
-      }
-      final job = rescue.shown(module);
-      final system = _system;
-      return PageScroll(
-        key: ValueKey((job?.run, system?[0])),
-        children: job != null
-            ? _run(module, job)
-            : system != null
-            ? _showPlan(module, system)
-            : _systems(module),
-      );
-    },
-  );
+  List<Widget> buildStep() => switch (_system) {
+    final system? => _plan(system),
+    null => _systems(),
+  };
 
-  List<Widget> _systems(RescueModule module) {
-    final systems = _records?.of('system').toList();
-    return [
-      PageIntro(title: module.title, text: module.about),
-      if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
-      const SizedBox(height: 12),
-      if (systems == null && _problem == null)
-        const BusyLine('Looking for Linux systems')
-      else if (systems != null && systems.isEmpty)
-        const QuietLine('No Linux was found on this PC.'),
-      for (final system in systems ?? const <RescueRecord>[])
+  List<Widget> _systems() => buildChoices(
+    title: module.title,
+    text: module.about,
+    busy: 'Looking for Linux systems',
+    none: all('system').isEmpty ? 'No Linux was found on this PC.' : null,
+    choices: [
+      for (final system in all('system'))
         LineButton(
           icon: Lucide.hardDrive,
           title: system[1],
           subtitle: system[2],
-          onTap: () => setState(() => _plan(system)),
+          onTap: () => setState(() => _showPlan(system)),
         ),
-      for (final note in _records?.of('note') ?? const <RescueRecord>[])
-        Inset(top: 14, child: Text(note[0], style: context.text.bodySmall)),
-      if (systems != null || _problem != null)
-        LookAgain(onPressed: () => setState(_find)),
-    ];
+      ...notesOf(all('note')),
+    ],
+    again: begin,
+  );
+
+  List<Widget> _plan(RescueRecord system) {
+    final back = QuietButton('Back', () => setState(begin), top: 10);
+    return buildWithoutPlan(
+          title: system[1],
+          busy: 'Looking at how it starts',
+          refusal: 'This Linux cannot be repaired here',
+          needed: 'step',
+          back: back,
+        ) ??
+        [
+          PageIntro(title: system[1], text: 'This is what will be done:'),
+          NumberedSteps(records!.texts('step')),
+          ...warningsOf(records!, top: 22),
+          MainButton(module.button, () => _repair(system)),
+          back,
+        ];
   }
 
-  List<Widget> _showPlan(RescueModule module, RescueRecord system) {
-    final records = _records;
-    final steps = [...?records?.of('step').map((step) => step[0])];
-    final back = Inset(
-      top: 10,
-      child: OutlinedButton(
-        onPressed: () => setState(_find),
-        child: const FitText('Back'),
-      ),
-    );
-    if (records == null && _problem == null) {
-      return [
-        PageIntro(title: system[1]),
-        const BusyLine('Looking at how it starts'),
-      ];
-    }
-    final refused = records?.newest('refused');
-    if (refused != null || steps.isEmpty) {
-      return [
-        PageIntro(
-          title: 'This Linux cannot be repaired here',
-          text:
-              refused?[0] ??
-              _problem ??
-              'It could not be looked at. Nothing was changed.',
-        ),
-        const SizedBox(height: 14),
-        back,
-      ];
-    }
-    return [
-      PageIntro(title: system[1], text: 'This is what will be done:'),
-      NumberedSteps(steps),
-      for (final warning in records!.of('warning'))
-        Inset(top: 22, child: Note(warning[0])),
-      Inset(
-        top: 28,
-        child: FilledButton(
-          onPressed: () => _repair(module, system),
-          child: FitText(module.button),
-        ),
-      ),
-      back,
-    ];
-  }
-
-  List<Widget> _run(RescueModule module, RescueJob job) {
+  @override
+  List<Widget> buildRun(RescueJob job) {
     final records = job.records;
-    final steps = [for (final step in records.of('step')) step[0]];
-    final isReady = records.newest('ready') != null;
     final reason = records.newest('failed') ?? records.newest('refused');
     final (title, text) = job.isRunning
         ? ('Repairing', 'Do not switch off the PC now.')
-        : isReady
+        : records.newest('ready') != null
         ? ('Repaired', 'Restart the PC and see whether it starts.')
         : (
             'The repair did not work',
@@ -178,32 +101,12 @@ class _RescueRepairPageState extends State<RescueRepairPage> {
           );
     return [
       PageIntro(title: title, text: text),
-      NumberedSteps(
-        steps,
-        done: isReady ? steps.length : steps.length - 1,
-        current: job.isRunning
-            ? const Padding(padding: EdgeInsets.only(top: 3), child: Busy())
-            : Icon(
-                Lucide.circleX,
-                size: 20,
-                color: context.palette.bad,
-                semanticLabel: 'Failed',
-              ),
-      ),
-      if (job.isRunning && steps.isEmpty) BusyLine(module.busy),
+      NumberedSteps.of(job),
+      if (job.isRunning && records.newest('step') == null)
+        BusyLine(module.busy),
       if (records.newest('line') != null) const Heading('What its tools wrote'),
-      for (final line in records.of('line')) ConsoleLine(line[0]),
-      if (!job.isRunning)
-        Inset(
-          top: 28,
-          child: FilledButton(
-            onPressed: () => setState(() {
-              _rescue.putAway(module);
-              _find();
-            }),
-            child: const FitText('Done'),
-          ),
-        ),
+      for (final line in records.texts('line')) ConsoleLine(line),
+      if (!job.isRunning) buildDone(),
     ];
   }
 }

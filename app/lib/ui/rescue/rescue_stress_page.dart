@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../core/backend.dart';
 import '../../rescue/rescue.dart';
 import '../frame.dart';
 import '../icons.dart';
@@ -13,6 +11,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'rescue_displays.dart';
 import 'rescue_parts.dart';
+import 'rescue_tool.dart';
 
 const _lengths = [
   (5, '5 minutes', 'A quick look at heat and faults'),
@@ -32,6 +31,11 @@ String _clock(int seconds) =>
 class _Tick {
   _Tick(this.record);
 
+  static _Tick? of(RescueJob job) => switch (job.records.newest('now')) {
+    final record? => _Tick(record),
+    null => null,
+  };
+
   final RescueRecord record;
 
   int get second => record.number(0);
@@ -41,7 +45,6 @@ class _Tick {
   int get clock => record.number(4);
   String get fan => record[5];
   int get highest => record.number(6);
-  bool get isAtLimit => limit > 0 && (heat ?? 0) >= limit;
 }
 
 class RescueStressPage extends StatefulWidget {
@@ -51,38 +54,17 @@ class RescueStressPage extends StatefulWidget {
   State<RescueStressPage> createState() => _RescueStressPageState();
 }
 
-class _RescueStressPageState extends State<RescueStressPage> {
-  String? _boot;
-  List<RescueRecord>? _about;
-  String? _problem;
-
-  Rescue get _rescue => AppScope.read(context).rescue;
+class _RescueStressPageState extends RescueToolState<RescueStressPage> {
+  @override
+  RescueKind get kind => RescueKind.stress;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final rescue = AppScope.of(context).rescue;
-    if (!rescue.isReady || rescue.boot == _boot) return;
-    _boot = rescue.boot;
-    unawaited(_look());
-  }
+  Object? get step => null;
 
-  Future<void> _look() async {
-    List<RescueRecord>? about;
-    String? problem;
-    try {
-      about = (await _rescue.run('rescue-stress about')).records;
-    } on BackendException catch (exception) {
-      problem = exception.message;
-    }
-    if (!mounted) return;
-    setState(() {
-      _about = about;
-      _problem = problem;
-    });
-  }
+  @override
+  void begin() => ask('rescue-stress about');
 
-  Future<void> _start(RescueModule module, int minutes, String length) async {
+  Future<void> _start(int minutes, String length) async {
     final sure = await confirm(
       context,
       title: 'Test for $length?',
@@ -92,55 +74,33 @@ class _RescueStressPageState extends State<RescueStressPage> {
       action: 'Start',
     );
     if (!sure || !mounted) return;
-    _rescue.forgetCutTest();
-    await onPc(context, _rescue.start(module, ['$minutes']));
+    rescue.forgetCutTest();
+    await start(['$minutes']);
   }
 
   @override
   Widget build(BuildContext context) {
     final rescue = AppScope.of(context).rescue;
-    final module = rescue.ofKind(RescueKind.stress);
-    final job = module == null ? null : rescue.shown(module);
     final cut = rescue.cutTest;
-    if (!rescue.isReady && cut != null) {
-      return PageFrame(
-        page: AppPage.rescueStress,
-        child: PageScroll(children: [_Cut(cut)]),
-      );
-    }
-    return RescueFrame(
+    if (rescue.isReady || cut == null) return super.build(context);
+    return PageFrame(
       page: AppPage.rescueStress,
-      builder: (context) {
-        if (module == null) {
-          return const Missing(
-            text:
-                'The rescue system is too old for this. Update it with the '
-                'web flasher: choose “Fill only the SD card”.',
-          );
-        }
-        if (job != null) {
-          return _Test(module, job, onDone: () => unawaited(_look()));
-        }
-        return PageScroll(
-          children: [
-            if (cut != null)
-              _Cut(cut, onDone: rescue.forgetCutTest)
-            else
-              ..._begin(module),
-          ],
-        );
-      },
+      child: PageScroll(children: [_Cut(cut)]),
     );
   }
 
-  List<Widget> _begin(RescueModule module) {
-    final about = _about ?? const <RescueRecord>[];
+  @override
+  List<Widget> buildStep() {
+    if (rescue.cutTest case final cut?) {
+      return [_Cut(cut, onDone: rescue.forgetCutTest)];
+    }
+    final about = records ?? const <RescueRecord>[];
     final processor = about.newest('processor');
     final memory = about.newest('memory');
     final heat = about.newest('heat');
     return [
       PageIntro(title: module.title, text: module.about),
-      if (_problem case final problem?) Inset(top: 18, child: Note(problem)),
+      if (problem case final problem?) Inset(top: 18, child: Note(problem)),
       const SizedBox(height: 18),
       RescueReport([
         if (processor != null)
@@ -156,94 +116,19 @@ class _RescueStressPageState extends State<RescueStressPage> {
             '${heat[0]} °C now, its limit is ${heat[1]} °C',
           ]),
       ]),
-      for (final warning in about.of('warning'))
-        Inset(top: 18, child: Note(warning[0])),
-      for (final note in about.of('note'))
-        Inset(top: 14, child: Text(note[0], style: context.text.bodySmall)),
+      ...warningsOf(about),
+      ...notesOf(about),
       const Heading('How long?', top: 28),
       for (final (minutes, title, text) in _lengths)
         LineButton(
           title: title,
           subtitle: text,
-          onTap: () => _start(module, minutes, title),
+          onTap: () => _start(minutes, title),
         ),
     ];
   }
-}
 
-class _Cut extends StatelessWidget {
-  const _Cut(this.job, {this.onDone});
-
-  final RescueJob job;
-  final VoidCallback? onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    final records = job.records;
-    final now = records.newest('now');
-    final last = now == null ? null : _Tick(now);
-    final heat = last?.heat;
-    final time = last == null ? 'the start' : _clock(last.second);
-    final isBack = onDone != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PageIntro(
-          title: isBack
-              ? 'The PC restarted during the test'
-              : 'The PC does not answer any more',
-          text: isBack
-              ? 'It went off after $time${heat == null ? '' : ', at $heat °C'}.'
-              : 'The last sign was after $time'
-                    '${heat == null ? '' : ', at $heat °C'}. It may have switched off.',
-        ),
-        if (last != null && last.highest > 0) _Heat(records, isRunning: false),
-        Inset(
-          top: 22,
-          child: Text(
-            last != null && last.limit > 0 && last.highest >= last.limit - 5
-                ? 'It was close to its limit of ${last.limit} °C, so heat is '
-                      'the likely cause. Clean the fan and vents, and renew the '
-                      'thermal paste.'
-                : 'Heat was probably not the cause. Try another power supply '
-                      'first, then test the memory modules one at a time.',
-            style: context.text.bodyLarge,
-          ),
-        ),
-        if (onDone case final onDone?)
-          Inset(
-            top: 28,
-            child: FilledButton(
-              onPressed: onDone,
-              child: const FitText('Done'),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Test extends StatelessWidget {
-  const _Test(this.module, this.job, {required this.onDone});
-
-  final RescueModule module;
-  final RescueJob job;
-  final VoidCallback onDone;
-
-  Future<void> _stop(BuildContext context) async {
-    final rescue = AppScope.read(context).rescue;
-    final sure = await confirm(
-      context,
-      title: 'Stop the test?',
-      text: 'It tells what it found until now.',
-      action: 'Stop',
-    );
-    if (sure && context.mounted && rescue.isRunning(module)) {
-      await onPc(context, rescue.stop(module));
-    }
-  }
-
-  (String, String?) _heading(int length, _Tick? now) {
+  (String, String?) _heading(RescueJob job, int length, _Tick? now) {
     final result = job.records.newest('result');
     if (job.isRunning) {
       return (
@@ -269,28 +154,22 @@ class _Test extends StatelessWidget {
       ? RescueRecord('care', [name, '$percent% of its best, it slows down'])
       : RescueRecord('row', [name, '$percent% of its best']);
 
-  RescueRecord _faults() {
+  RescueRecord _faults(RescueJob job) {
     final faults = job.records.newest('faults');
     final wrong = (faults?.number(0) ?? 0) > 0;
     final broken = (faults?.number(1) ?? 0) > 0;
-    return switch ((wrong, broken)) {
-      (false, false) => const RescueRecord('row', ['Faults', 'none']),
-      (true, false) => const RescueRecord('fail', [
-        'Faults',
-        'the processor calculated wrong',
-      ]),
-      (false, true) => const RescueRecord('fail', [
-        'Faults',
-        'the memory lost its content',
-      ]),
-      (true, true) => const RescueRecord('fail', [
-        'Faults',
-        'processor and memory',
-      ]),
-    };
+    return RescueRecord(wrong || broken ? 'fail' : 'row', [
+      'Faults',
+      switch ((wrong, broken)) {
+        (false, false) => 'none',
+        (true, false) => 'the processor calculated wrong',
+        (false, true) => 'the memory lost its content',
+        (true, true) => 'processor and memory',
+      },
+    ]);
   }
 
-  List<RescueRecord> _facts(_Tick? now, RescueRecord? mode) => [
+  List<RescueRecord> _facts(RescueJob job, _Tick? now, RescueRecord? mode) => [
     if (now != null && job.isRunning) ...[
       _speed('Speed', now.speed),
       if (now.clock > 0)
@@ -300,7 +179,7 @@ class _Test extends StatelessWidget {
         ]),
       if (now.fan.isNotEmpty)
         RescueRecord('row', ['Fan', '${now.fan} turns per minute']),
-      _faults(),
+      _faults(job),
     ] else if (now != null) ...[
       RescueRecord('row', ['Tested', '${_clock(now.second)} minutes']),
       _speed(
@@ -317,43 +196,71 @@ class _Test extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  List<Widget> buildRun(RescueJob job) {
     final records = job.records;
     final mode = records.newest('mode');
-    final newest = records.newest('now');
-    final now = newest == null ? null : _Tick(newest);
-    final (title, text) = _heading(mode?.number(0) ?? 0, now);
-    return PageScroll(
+    final now = _Tick.of(job);
+    final (title, text) = _heading(job, mode?.number(0) ?? 0, now);
+    return [
+      PageIntro(title: title, text: text),
+      for (final finding in records.of('finding')) _Finding(finding),
+      if (now != null && now.highest > 0)
+        _Heat(records, now, isRunning: job.isRunning)
+      else if (job.isRunning)
+        if (testedPart(job) case final part?) CopyBar(part, label: 'Tested'),
+      const SizedBox(height: 18),
+      RescueReport(_facts(job, now, mode)),
+      ...notesOf(records),
+      job.isRunning
+          ? buildStop(
+              'Stop the test?',
+              'It tells what it found until now.',
+              isDestructive: false,
+            )
+          : buildDone(),
+    ];
+  }
+}
+
+class _Cut extends StatelessWidget {
+  const _Cut(this.job, {this.onDone});
+
+  final RescueJob job;
+  final VoidCallback? onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = _Tick.of(job);
+    final heat = last?.heat;
+    final time = last == null ? 'the start' : _clock(last.second);
+    final isBack = onDone != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageIntro(title: title, text: text),
-        for (final finding in records.of('finding')) _Finding(finding),
-        if (now != null && now.highest > 0)
-          _Heat(records, isRunning: job.isRunning)
-        else if (job.isRunning)
-          if (testedPart(job) case final part?) CopyBar(part, label: 'Tested'),
-        const SizedBox(height: 18),
-        RescueReport(_facts(now, mode)),
-        for (final note in records.of('note'))
-          Inset(top: 14, child: Text(note[0], style: context.text.bodySmall)),
-        if (job.isRunning) ...[
-          Inset(
-            top: 20,
-            child: OutlinedButton(
-              onPressed: () => _stop(context),
-              child: const FitText('Stop'),
-            ),
+        PageIntro(
+          title: isBack
+              ? 'The PC restarted during the test'
+              : 'The PC does not answer any more',
+          text: isBack
+              ? 'It went off after $time${heat == null ? '' : ', at $heat °C'}.'
+              : 'The last sign was after $time'
+                    '${heat == null ? '' : ', at $heat °C'}. It may have switched off.',
+        ),
+        if (last != null && last.highest > 0)
+          _Heat(job.records, last, isRunning: false),
+        Inset(
+          top: 22,
+          child: Text(
+            last != null && last.limit > 0 && last.highest >= last.limit - 5
+                ? 'It was close to its limit of ${last.limit} °C, so heat is '
+                      'the likely cause. Clean the fan and vents, and renew the '
+                      'thermal paste.'
+                : 'Heat was probably not the cause. Try another power supply '
+                      'first, then test the memory modules one at a time.',
+            style: context.text.bodyLarge,
           ),
-        ] else
-          Inset(
-            top: 28,
-            child: FilledButton(
-              onPressed: () {
-                AppScope.read(context).rescue.putAway(module);
-                onDone();
-              },
-              child: const FitText('Done'),
-            ),
-          ),
+        ),
+        if (onDone case final onDone?) MainButton('Done', onDone),
       ],
     );
   }
@@ -397,15 +304,15 @@ class _Finding extends StatelessWidget {
 }
 
 class _Heat extends StatelessWidget {
-  const _Heat(this.records, {required this.isRunning});
+  const _Heat(this.records, this.now, {required this.isRunning});
 
   final List<RescueRecord> records;
+  final _Tick now;
   final bool isRunning;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final now = _Tick(records.newest('now')!);
     final length = records.newest('mode')?.number(0) ?? now.second;
     final shown = isRunning ? now.heat : now.highest;
     final isAtLimit = now.limit > 0 && (shown ?? 0) >= now.limit;

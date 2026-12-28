@@ -5,8 +5,6 @@ import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-const _image = 'rescue';
-
 Future<bool> startRescueMode(BuildContext context) async {
   final state = AppScope.read(context);
   final sure = await confirm(
@@ -20,7 +18,9 @@ Future<bool> startRescueMode(BuildContext context) async {
   if (!sure || !context.mounted) return false;
   final done = await guarded(
     context,
-    state.backend.operate('set_msc_image', {'image': _image}).then((_) => true),
+    state.backend
+        .operate('set_msc_image', {'image': 'rescue'})
+        .then((_) => true),
   );
   return done ?? false;
 }
