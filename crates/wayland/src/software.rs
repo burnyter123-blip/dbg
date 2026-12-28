@@ -1,10 +1,10 @@
 use std::os::fd::AsRawFd;
-use std::ptr::null_mut;
 
 use anyhow::{Context, Result, bail};
 
 use crate::card::{Image, Layer};
 use crate::geometry::{Corners, Transform};
+use crate::memory::Mapping;
 use crate::protocol::{Area, Frame};
 
 const LINEAR: u64 = 0;
@@ -13,19 +13,8 @@ const fn code(name: &[u8; 4]) -> u32 {
     u32::from_le_bytes(*name)
 }
 
-struct Memory {
-    address: *mut libc::c_void,
-    length: usize,
-}
-
-impl Drop for Memory {
-    fn drop(&mut self) {
-        unsafe { libc::munmap(self.address, self.length) };
-    }
-}
-
 struct Pixels {
-    memory: Memory,
+    memory: Mapping,
     offset: usize,
     pitch: usize,
     size: (u32, u32),
@@ -43,14 +32,9 @@ impl Pixels {
             bail!("the graphics card cannot be used, and only it can read its pictures");
         };
         let (offset, pitch) = (plane.offset as usize, plane.pitch as usize);
-        let length = offset + pitch * image.size.1 as usize;
-        let address = unsafe {
-            libc::mmap(null_mut(), length, libc::PROT_READ, libc::MAP_SHARED, plane.memory.as_raw_fd(), 0)
-        };
-        if address == libc::MAP_FAILED {
-            return Err(std::io::Error::last_os_error()).context("reading the picture of the screen");
-        }
-        Ok(Self { memory: Memory { address, length }, offset, pitch, size: image.size, has_alpha })
+        let memory = Mapping::new(plane.memory.as_raw_fd(), offset + pitch * image.size.1 as usize)
+            .context("reading the picture of the screen")?;
+        Ok(Self { memory, offset, pitch, size: image.size, has_alpha })
     }
 
     fn at(&self, x: f64, y: f64) -> Option<[u8; 4]> {
@@ -59,7 +43,7 @@ impl Pixels {
         }
         let start = self.offset + y as usize * self.pitch + x as usize * 4;
         assert!(start + 4 <= self.memory.length);
-        Some(unsafe { self.memory.address.cast::<u8>().add(start).cast::<[u8; 4]>().read_volatile() })
+        Some(unsafe { self.memory.address.add(start).cast::<[u8; 4]>().read_volatile() })
     }
 }
 

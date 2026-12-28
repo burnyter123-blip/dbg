@@ -3,6 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use serde_json::{Value, json};
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_output::{self, WlOutput};
 use wayland_client::protocol::wl_registry::WlRegistry;
@@ -18,6 +19,12 @@ pub struct Place {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+}
+
+impl Place {
+    pub fn describe(self) -> Value {
+        json!({"x": self.x, "y": self.y, "width": self.width, "height": self.height})
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -93,12 +100,7 @@ pub fn enclosing_area(outputs: &[Output]) -> Option<Place> {
     let y = areas().map(|area| area.y).min()?;
     let right = areas().map(|area| area.x + area.width).max()?;
     let bottom = areas().map(|area| area.y + area.height).max()?;
-    Some(Place {
-        x,
-        y,
-        width: right - x,
-        height: bottom - y,
-    })
+    Some(Place { x, y, width: right - x, height: bottom - y })
 }
 
 impl Dispatch<ZxdgOutputV1, usize> for Outputs {
