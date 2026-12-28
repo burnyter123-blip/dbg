@@ -5,8 +5,8 @@ usage() {
     cat <<'END'
 rescue-unlock list                    the encrypted volumes and whether they are open
 rescue-unlock open DEVICE PIPE        opens DEVICE with the key from a pipe of "rescue-share key"
-    The key is a BitLocker recovery key or password, a LUKS passphrase, or a
-    FileVault password. It is never an argument; it comes through the pipe.
+    The key is a BitLocker recovery key or password, or a LUKS passphrase. It is
+    never an argument; it comes through the pipe.
 END
 }
 
@@ -16,11 +16,6 @@ kind_of() {
     case $(lsblk -dno FSTYPE "$1" 2>/dev/null) in
         BitLocker) echo bitlk ;;
         crypto_LUKS) echo luks ;;
-        *)
-            cryptsetup bitlkDump "$1" >/dev/null 2>&1 && { echo bitlk; return; }
-            cryptsetup isLuks "$1" 2>/dev/null && { echo luks; return; }
-            cryptsetup fvault2Dump "$1" >/dev/null 2>&1 && echo fvault2
-            ;;
     esac
 }
 
@@ -61,7 +56,7 @@ open_locked() {
 
 unlock() {
     kind=$(kind_of "$device")
-    [ -n "$kind" ] || refuse "This volume is not encrypted with BitLocker, LUKS or FileVault, or it is already open."
+    [ -n "$kind" ] || refuse "This volume is not encrypted with BitLocker or LUKS, or it is already open."
     read_secret key "$pipe" || refuse "The key did not arrive. Try it again."
     [ -n "$key" ] || refuse "No key was given. Type the key of the volume."
     printf '%s' "$key" | cryptsetup "${kind}Open" --key-file=- "$device" "$mapper" 2>/run/rescue/unlock-error ||

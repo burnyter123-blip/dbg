@@ -77,9 +77,7 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
       context: context,
       builder: (_) => SecretDialog(
         title: 'Unlock the disk',
-        text:
-            'A BitLocker recovery key or password, a LUKS passphrase or a '
-            'FileVault password.',
+        text: 'A BitLocker recovery key or password, or a LUKS passphrase.',
         fields: const [('Key', '')],
         hint:
             'The key is not stored. The assistant does not see it, but '

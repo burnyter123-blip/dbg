@@ -117,6 +117,7 @@ class RescueEnd extends StatelessWidget {
         RescueKind.clone => 'Not while a disk is cloned',
         RescueKind.recover => 'Not during a recovery',
         RescueKind.repair => 'Not during a repair',
+        RescueKind.password => 'Not while a password is reset',
         RescueKind.stress => 'Not during the stress test',
         RescueKind.erase => 'Not while a disk is erased',
         _ => null,

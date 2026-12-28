@@ -210,13 +210,14 @@ erase_itself() {
 }
 
 look_for_rest() {
-    local looked same
+    local looked same unreadable
     tell step "Looking whether anything is left"
     blockdev --flushbufs "$disk" 2>/dev/null
-    IFS=$'\t' read -r _ looked same _ < <(rescue-wipe compare "$disk" "$work/before")
+    IFS=$'\t' read -r _ looked same unreadable < <(rescue-wipe compare "$disk" "$work/before")
     [ -n "$looked" ] || failed "The disk cannot be read after erasing, so it is not known whether it is empty."
     [ "${bad:-0}" = 0 ] || failed "$(bytes_words "$bad") could not be written, because the disk is damaged there. All the rest is erased." "The damaged places may still have their old content. Destroy the disk if it matters."
     [ "$same" = 0 ] || failed "The disk still has old content in $same of $looked places."
+    [ "$unreadable" = 0 ] || failed "$unreadable of $looked places cannot be read after erasing, so it is not known whether they are empty." "Start again, or destroy the disk if its content matters."
     checked=$looked
 }
 

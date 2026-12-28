@@ -180,7 +180,7 @@ impl Password {
     }
 
     fn describe_unlock(&self, sheet: &mut Sheet) {
-        let below = "Type its BitLocker recovery key or password, LUKS passphrase or FileVault password. \
+        let below = "Type its BitLocker recovery key or password, or its LUKS passphrase. \
             Claude does not see it.";
         sheet.heading("Unlock the disk", below);
         sheet.field("Key", &self.key);

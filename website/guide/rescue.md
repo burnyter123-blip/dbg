@@ -167,7 +167,7 @@ When a Windows password is cleared, files encrypted by Windows (EFS) and saved s
 
 ### Unlock an encrypted disk
 
-The files and accounts on an encrypted disk stay hidden until you open it with its key. In “Reset password”, choose “Unlock an encrypted disk” and type a BitLocker recovery key or password, a LUKS passphrase, or a FileVault password. The disk then stays open for all tools until the PC restarts.
+The files and accounts on an encrypted disk stay hidden until you open it with its key. In “Reset password”, choose “Unlock an encrypted disk” and type a BitLocker recovery key or password, or a LUKS passphrase. The disk then stays open for all tools until the PC restarts.
 
 The assistant can neither reset a password nor open a disk. [Security](/guide/security#resetting-a-password-and-the-key-of-an-encrypted-disk) explains where the password and the key go.
 
