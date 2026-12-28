@@ -1,3 +1,4 @@
+use crate::Level;
 use jpeg_encoder::{ColorType, Encoder, EncodingError, SamplingFactor};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
@@ -37,28 +38,17 @@ fn header_length(jpeg: &[u8]) -> usize {
     }
 }
 
-pub fn encode_bare(
-    rgb: &[u8],
-    width: usize,
-    height: usize,
-    quality: u8,
-    halved_colour: bool,
-) -> Vec<u8> {
-    let mut jpeg = encode_with(rgb, width, height, quality, halved_colour)
+pub fn encode_bare(rgb: &[u8], width: usize, height: usize, level: &Level) -> Vec<u8> {
+    let mut jpeg = encode_with(rgb, width, height, level.quality, level.halved_colour)
         .expect("sizes are within the limits of JPEG");
     let header = header_length(&jpeg);
     jpeg.drain(..header);
     jpeg
 }
 
-pub fn decode_bare(
-    data: &[u8],
-    width: usize,
-    height: usize,
-    quality: u8,
-    halved_colour: bool,
-) -> Result<Vec<u8>, String> {
-    let mut jpeg = encode_with(&vec![0; width * height * 3], width, height, quality, halved_colour)
+pub fn decode_bare(data: &[u8], width: usize, height: usize, level: &Level) -> Result<Vec<u8>, String> {
+    let blank = vec![0; width * height * 3];
+    let mut jpeg = encode_with(&blank, width, height, level.quality, level.halved_colour)
         .map_err(|e| e.to_string())?;
     jpeg.truncate(header_length(&jpeg));
     jpeg.extend_from_slice(data);
