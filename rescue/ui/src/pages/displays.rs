@@ -179,11 +179,6 @@ pub fn describe(sheet: &mut Sheet, output: &Output, running: bool, opened: u32) 
                 sheet.space(if first { 0.0 } else { 24.0 });
                 sheet.add(part(record));
             }
-            "line" if name.is_empty() => sheet.space(8.0),
-            "line" => {
-                sheet.mono(name);
-                sheet.space(3.0);
-            }
             "hint" => {
                 sheet.space(14.0);
                 sheet.small(name);
