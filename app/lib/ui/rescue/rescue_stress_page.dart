@@ -266,30 +266,22 @@ class _Finding extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Inset(
     top: 20,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(
-            Lucide.circleAlert,
-            size: 20,
-            color: finding[0] == 'fail'
-                ? context.palette.bad
-                : context.palette.warn,
-          ),
+    child: SignRow(
+      sign: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Icon(
+          Lucide.circleAlert,
+          size: 20,
+          color: finding[0] == 'fail'
+              ? context.palette.bad
+              : context.palette.warn,
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(finding[1], style: context.text.bodyLarge),
-              const SizedBox(height: 4),
-              Text(finding[2], style: context.text.bodySmall),
-            ],
-          ),
-        ),
+      ),
+      gap: 12,
+      lines: [
+        Text(finding[1], style: context.text.bodyLarge),
+        const SizedBox(height: 4),
+        Text(finding[2], style: context.text.bodySmall),
       ],
     ),
   );
@@ -321,13 +313,9 @@ class _Heat extends StatelessWidget {
               Text(
                 '${shown ?? '–'}',
                 textScaler: TextScaler.noScaling,
-                style: context.text.headlineLarge!.copyWith(
-                  fontFamily: 'Geist Mono',
-                  fontSize: 42,
-                  height: 1,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w500,
-                  color: isAtLimit ? palette.warn : palette.ink,
+                style: bigNumber(
+                  context,
+                  isAtLimit ? palette.warn : palette.ink,
                 ),
               ),
               const SizedBox(width: 6),

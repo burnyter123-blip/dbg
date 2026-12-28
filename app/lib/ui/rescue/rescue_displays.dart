@@ -90,14 +90,7 @@ class ScoreRing extends StatelessWidget {
     final color = number == null || score.state == 'unknown'
         ? palette.mute
         : _colorOf(context, score.state);
-    final style = context.text.headlineLarge!.copyWith(
-      fontFamily: 'Geist Mono',
-      fontSize: 42,
-      height: 1,
-      letterSpacing: 0,
-      fontWeight: FontWeight.w500,
-      color: color,
-    );
+    final style = bigNumber(context, color);
     return Semantics(
       label: number == null
           ? 'Health of this PC: not known yet'
@@ -330,91 +323,61 @@ List<Widget> diskPlan(List<RescueRecord> plan) {
   ];
 }
 
-class RescueReport extends StatefulWidget {
+class RescueReport extends StatelessWidget {
   const RescueReport(this.records, {super.key, this.isRunning = false});
 
   final List<RescueRecord> records;
   final bool isRunning;
 
   @override
-  State<RescueReport> createState() => _RescueReportState();
-}
-
-class _RescueReportState extends State<RescueReport> {
-  final _open = <int>{};
-
-  @override
   Widget build(BuildContext context) {
     final children = <Widget>[];
-    var hidden = -1;
-    final records = widget.records;
+    var hidden = 0;
     for (var i = 0; i < records.length; i++) {
       final record = records[i];
+      final isFirst = i <= 1;
 
-      List<RescueRecord> run(String kind, int from) =>
-          records.skip(from).takeWhile((next) => next.kind == kind).toList();
-
-      switch (record.kind) {
-        case 'map':
-          final pieces = run('piece', i + 1);
-          children.add(_DiskMap(pieces));
-          i += pieces.length;
-        case 'hop':
-          final hops = run('hop', i);
-          children.add(_Way(hops));
-          i += hops.length - 1;
-        case 'more':
-          final place = ++hidden;
-          final values = run('raw', i + 1);
-          children.add(
-            _More(
-              record[0],
-              values,
-              isOpen: _open.contains(place),
-              onTap: () => setState(() {
-                if (!_open.remove(place)) _open.add(place);
-              }),
-            ),
-          );
-          i += values.length;
-        case 'event':
-          children.add(
-            _Event(
-              record,
-              hasNext: i + 1 < records.length && records[i + 1].kind == 'event',
-            ),
-          );
-        case 'progress':
-          if (widget.isRunning) children.add(_Progress(record));
-        default:
-          if (_line(context, record, isFirst: i <= 1) case final line?) {
-            children.add(line);
-          }
+      List<RescueRecord> following(String kind) {
+        final run = records
+            .skip(i + 1)
+            .takeWhile((next) => next.kind == kind)
+            .toList();
+        i += run.length;
+        return run;
       }
+
+      children.addAll([
+        ?switch (record.kind) {
+          'map' => _DiskMap(following('piece')),
+          'hop' => _Way([record, ...following('hop')]),
+          'more' => _More(record[0], following('raw'), key: ValueKey(hidden++)),
+          'event' => _Event(
+            record,
+            hasNext: records.elementAtOrNull(i + 1)?.kind == 'event',
+          ),
+          'progress' when isRunning => _Progress(record),
+          'part' => _Part(record, isFirst: isFirst),
+          'row' || 'good' => Fact(record[0], record[1]),
+          'care' || 'fail' => Fact(
+            record[0],
+            record[1],
+            color: _colorOf(context, record.kind),
+          ),
+          'meter' => _Meter(record),
+          'scale' => _Meter(record, isComparison: true),
+          'condition' => _Condition(record),
+          'entry' => _Entry(record),
+          'group' => _Group(record, isFirst: isFirst),
+          'hint' => Remark(record[0], top: 16),
+          _ => null,
+        },
+      ]);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
   }
-
-  Widget? _line(
-    BuildContext context,
-    RescueRecord record, {
-    required bool isFirst,
-  }) => switch (record.kind) {
-    'part' => _Part(record, isFirst: isFirst),
-    'row' || 'good' => Fact(record[0], record[1]),
-    'care' ||
-    'fail' => Fact(record[0], record[1], color: _colorOf(context, record.kind)),
-    'meter' => _Meter(record),
-    'scale' => _Meter(record, isComparison: true),
-    'condition' => _Condition(record),
-    'entry' => _Entry(record),
-    'group' => _Group(record, isFirst: isFirst),
-    'hint' => Remark(record[0], top: 16),
-    _ => null,
-  };
 }
 
 class _Part extends StatelessWidget {
@@ -561,57 +524,49 @@ class _Condition extends StatelessWidget {
       top: 6,
       bottom: 12,
       child: MergeSemantics(
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: 64,
-              child: CustomPaint(
-                painter: _RingPainter(
-                  [(1, part == null ? color : context.palette.chosen)],
-                  color.withValues(alpha: 0.13),
-                  line: 4,
-                ),
-                foregroundPainter: part == null || part == 0
-                    ? null
-                    : _RingPainter(
-                        [(part, color), (1 - part, Colors.transparent)],
-                        Colors.transparent,
-                        line: 4,
-                        gap: -4,
+        child: SignRow(
+          isCentered: true,
+          sign: SizedBox.square(
+            dimension: 64,
+            child: CustomPaint(
+              painter: _RingPainter(
+                [(1, part == null ? color : context.palette.chosen)],
+                color.withValues(alpha: 0.13),
+                line: 4,
+              ),
+              foregroundPainter: part == null || part == 0
+                  ? null
+                  : _RingPainter(
+                      [(part, color), (1 - part, Colors.transparent)],
+                      Colors.transparent,
+                      line: 4,
+                      gap: -4,
+                    ),
+              child: Center(
+                child: part == null
+                    ? Icon(
+                        _isBad(state)
+                            ? Lucide.circleAlert
+                            : state == 'good'
+                            ? Lucide.check
+                            : Lucide.circleDashed,
+                        size: 22,
+                        color: color,
+                      )
+                    : Text(
+                        record[0],
+                        textScaler: TextScaler.noScaling,
+                        semanticsLabel: '${record[0]} percent',
+                        style: context.text.titleMedium!.copyWith(color: color),
                       ),
-                child: Center(
-                  child: part == null
-                      ? Icon(
-                          _isBad(state)
-                              ? Lucide.circleAlert
-                              : state == 'good'
-                              ? Lucide.check
-                              : Lucide.circleDashed,
-                          size: 22,
-                          color: color,
-                        )
-                      : Text(
-                          record[0],
-                          textScaler: TextScaler.noScaling,
-                          semanticsLabel: '${record[0]} percent',
-                          style: context.text.titleMedium!.copyWith(
-                            color: color,
-                          ),
-                        ),
-                ),
               ),
             ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(record[2], style: context.text.titleMedium),
-                  if (record[3].isNotEmpty)
-                    Text(record[3], style: context.text.bodySmall),
-                ],
-              ),
-            ),
+          ),
+          gap: 18,
+          lines: [
+            Text(record[2], style: context.text.titleMedium),
+            if (record[3].isNotEmpty)
+              Text(record[3], style: context.text.bodySmall),
           ],
         ),
       ),
@@ -684,7 +639,6 @@ class _DiskMap extends StatelessWidget {
   }
 
   Widget _line(BuildContext context, RescueRecord piece) {
-    final small = context.text.bodySmall;
     final title = piece[5].isNotEmpty ? piece[5] : piece[0];
     final words = [
       if (title.isNotEmpty) piece[3],
@@ -693,37 +647,31 @@ class _DiskMap extends StatelessWidget {
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: SizedBox.square(
-                dimension: 12,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: _piece(
-                    context,
-                    RescueRecord('piece', ['', '', piece[2]]),
-                  ),
+        child: SignRow(
+          sign: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SizedBox.square(
+              dimension: 12,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: _piece(
+                  context,
+                  RescueRecord('piece', ['', '', piece[2]]),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title.isEmpty ? piece[3] : title,
-                    style: context.text.bodyMedium!.copyWith(
-                      color: title.isEmpty ? context.palette.mute : null,
-                    ),
-                  ),
-                  if (words.isNotEmpty) Text(words, style: small),
-                ],
+          ),
+          gap: 12,
+          lines: [
+            Text(
+              title.isEmpty ? piece[3] : title,
+              style: context.text.bodyMedium!.copyWith(
+                color: title.isEmpty ? context.palette.mute : null,
               ),
             ),
+            if (words.isNotEmpty) Text(words, style: context.text.bodySmall),
+          ],
+          end: [
             if (piece[4].isNotEmpty) ...[
               const SizedBox(width: 12),
               Text('${piece[4]}% used', style: context.text.bodyMedium),
@@ -915,46 +863,40 @@ class _Entry extends StatelessWidget {
       top: 7,
       bottom: 7,
       child: MergeSemantics(
-        child: Row(
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
+        child: SignRow(
+          isCentered: true,
+          sign: Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isFirst
+                  ? palette.good.withValues(alpha: 0.13)
+                  : palette.fill,
+            ),
+            child: Text(
+              record[0],
+              textScaler: TextScaler.noScaling,
+              style: context.text.bodySmall!.copyWith(
                 color: isFirst
-                    ? palette.good.withValues(alpha: 0.13)
-                    : palette.fill,
-              ),
-              child: Text(
-                record[0],
-                textScaler: TextScaler.noScaling,
-                style: context.text.bodySmall!.copyWith(
-                  color: isFirst
-                      ? palette.good
-                      : isOff
-                      ? palette.faint
-                      : palette.ink,
-                ),
+                    ? palette.good
+                    : isOff
+                    ? palette.faint
+                    : palette.ink,
               ),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    record[1],
-                    style: context.text.bodyMedium!.copyWith(
-                      color: isOff ? palette.faint : null,
-                    ),
-                  ),
-                  if (record[3].isNotEmpty)
-                    Text(record[3], style: context.text.bodySmall),
-                ],
+          ),
+          gap: 14,
+          lines: [
+            Text(
+              record[1],
+              style: context.text.bodyMedium!.copyWith(
+                color: isOff ? palette.faint : null,
               ),
             ),
+            if (record[3].isNotEmpty)
+              Text(record[3], style: context.text.bodySmall),
           ],
         ),
       ),
@@ -971,38 +913,28 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Inset(
     top: isFirst ? 0 : 20,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          _isBad(record[2]) ? Lucide.circleAlert : Lucide.circleCheck,
-          size: 19,
-          color: _colorOf(context, record[2]),
-          semanticLabel: _isBad(record[2]) ? _wordOf(record[2]) : 'harmless',
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    child: SignRow(
+      sign: Icon(
+        _isBad(record[2]) ? Lucide.circleAlert : Lucide.circleCheck,
+        size: 19,
+        color: _colorOf(context, record[2]),
+        semanticLabel: _isBad(record[2]) ? _wordOf(record[2]) : 'harmless',
+      ),
+      gap: 12,
+      lines: [
+        Text.rich(
+          TextSpan(
+            text: record[0],
             children: [
-              Text.rich(
-                TextSpan(
-                  text: record[0],
-                  children: [
-                    TextSpan(
-                      text: record[1] == '1'
-                          ? '  once'
-                          : '  ${record[1]} times',
-                      style: context.text.bodySmall,
-                    ),
-                  ],
-                ),
-                style: context.text.titleSmall,
+              TextSpan(
+                text: record[1] == '1' ? '  once' : '  ${record[1]} times',
+                style: context.text.bodySmall,
               ),
-              Text(record[3], style: context.quietMedium),
             ],
           ),
+          style: context.text.titleSmall,
         ),
+        Text(record[3], style: context.quietMedium),
       ],
     ),
   );
@@ -1088,37 +1020,37 @@ class _Progress extends StatelessWidget {
   );
 }
 
-class _More extends StatelessWidget {
-  const _More(
-    this.title,
-    this.values, {
-    required this.isOpen,
-    required this.onTap,
-  });
+class _More extends StatefulWidget {
+  const _More(this.title, this.values, {super.key});
 
   final String title;
   final List<RescueRecord> values;
-  final bool isOpen;
-  final VoidCallback onTap;
+
+  @override
+  State<_More> createState() => _MoreState();
+}
+
+class _MoreState extends State<_More> {
+  var _isOpen = false;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    expanded: isOpen,
+    expanded: _isOpen,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LineButton(
-          title: title,
+          title: widget.title,
           isMuted: true,
-          trailing: isOpen ? Lucide.chevronDown : Lucide.chevronRight,
-          onTap: onTap,
+          trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
+          onTap: () => setState(() => _isOpen = !_isOpen),
         ),
         Unfold(
-          isOpen: isOpen,
+          isOpen: _isOpen,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final value in values)
+              for (final value in widget.values)
                 value[1].isEmpty
                     ? ConsoleLine(value[0])
                     : Fact(value[0], value[1]),
