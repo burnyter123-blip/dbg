@@ -39,7 +39,6 @@ class CardManager extends ChangeNotifier {
 
   CardInfo? info;
   List<CardImage> found = const [];
-  List<String> others = const [];
   int? differing;
   int? releaseFiles;
   String? activity;
@@ -126,15 +125,9 @@ class CardManager extends ChangeNotifier {
     }
     if (info.isLocked || info.kind != CardKind.ready) {
       found = const [];
-      others = const [];
       return;
     }
     final top = await _session.list('');
-    others = [
-      for (final entry in top)
-        if (!const {'drive', 'images', 'layouts', 'tools'}.contains(entry.name))
-          entry.name,
-    ];
     found = top.any((entry) => entry.name == images && entry.isDirectory)
         ? _grouped(await _session.list(images))
         : const [];
