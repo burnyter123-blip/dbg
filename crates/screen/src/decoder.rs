@@ -49,8 +49,7 @@ impl Decoder {
         let side = TILE / level.scale;
         let (columns, rows) = packed(tiles.len());
         let width = columns * side;
-        let image =
-            jpeg::decode_bare(&part.data, width, rows * side, level.quality, level.halved_colour)?;
+        let image = jpeg::decode_bare(&part.data, width, rows * side, level)?;
         for (place, tile) in tiles.into_iter().enumerate() {
             let start = (place / columns * side * width + place % columns * side) * 3;
             self.enlarge(tile, level.scale, |x, y| {

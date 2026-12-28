@@ -122,13 +122,7 @@ impl Encoder {
                 image[at..at + 3].copy_from_slice(&colour);
             });
         }
-        let data = jpeg::encode_bare(
-            &image,
-            width,
-            rows * side,
-            settings.quality,
-            settings.halved_colour,
-        );
+        let data = jpeg::encode_bare(&image, width, rows * side, settings);
         for &tile in tiles {
             self.tiles[tile].sent = Some(level);
             self.tiles[tile].update = self.updates;

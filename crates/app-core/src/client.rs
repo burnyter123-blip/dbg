@@ -101,6 +101,16 @@ pub struct Client {
     next_view: AtomicU32,
 }
 
+macro_rules! answer {
+    ($response:expr, $wanted:pat => $value:expr) => {
+        match $response {
+            $wanted => Ok($value),
+            other => Err($crate::client::unexpected(other)),
+        }
+    };
+}
+pub(crate) use answer;
+
 pub fn unexpected(response: Response) -> String {
     format!("unexpected response from client: {response:?}")
 }
@@ -308,10 +318,8 @@ impl Client {
         };
         let (id, rx) = self.send_request(body, Some(show)).await?;
         let _guard = KillUnanswered(self, id);
-        match self.reply(rx, timeout + Duration::from_secs(60)).await? {
-            Response::ExecExit { code, timed_out } => Ok((code, timed_out)),
-            other => Err(unexpected(other)),
-        }
+        let ended = self.reply(rx, timeout + Duration::from_secs(60)).await?;
+        answer!(ended, Response::ExecExit { code, timed_out } => (code, timed_out))
     }
 
     pub async fn watch(
@@ -350,31 +358,22 @@ impl Client {
         area: Option<Area>,
         limit: Size,
     ) -> Result<(Picture, Vec<u8>), String> {
+        let taken = self.request(Request::Screenshot { screen, area, limit }).await?;
         let (picture, length) =
-            match self.request(Request::Screenshot { screen, area, limit }).await? {
-                Response::Screenshot { picture, length } => (picture, length as usize),
-                other => return Err(unexpected(other)),
-            };
+            answer!(taken, Response::Screenshot { picture, length } => (picture, length as usize))?;
         let mut jpeg = Vec::new();
         loop {
-            let request = Request::ScreenshotRead {
-                offset: jpeg.len() as u32,
-                len: FILE_CHUNK as u32,
-            };
-            match self.request(request).await? {
-                Response::Data { data, eof } => {
-                    jpeg.extend_from_slice(&data);
-                    if eof {
-                        break;
-                    }
-                    if data.is_empty() || jpeg.len() > length {
-                        return Err("the picture arrived damaged".to_string());
-                    }
-                }
-                other => return Err(unexpected(other)),
+            let request = Request::ScreenshotRead { offset: jpeg.len() as u32, len: FILE_CHUNK as u32 };
+            let (data, eof) =
+                answer!(self.request(request).await?, Response::Data { data, eof } => (data, eof))?;
+            jpeg.extend_from_slice(&data);
+            if eof {
+                return Ok((picture, jpeg));
+            }
+            if data.is_empty() || jpeg.len() > length {
+                return Err("the picture arrived damaged".to_string());
             }
         }
-        Ok((picture, jpeg))
     }
 
     pub async fn write_file(&self, path: &str, offset: Option<u64>, data: Vec<u8>) -> Result<(), String> {
@@ -382,10 +381,8 @@ impl Client {
     }
 
     pub async fn list_directory(&self, path: &str) -> Result<Vec<DirEntry>, String> {
-        match self.request(Request::FsList { path: path.to_string() }).await? {
-            Response::List(entries) => Ok(entries),
-            other => Err(unexpected(other)),
-        }
+        let listed = self.request(Request::FsList { path: path.to_string() }).await?;
+        answer!(listed, Response::List(entries) => entries)
     }
 
     pub async fn open_session(
@@ -397,15 +394,10 @@ impl Client {
         let (shell, cwd) = (shell.to_string(), cwd.map(str::to_string));
         let (cols, rows) = terminal.unwrap_or((200, 50));
         let request = Request::SessionOpen { shell, cwd, cols, rows, is_terminal: terminal.is_some() };
-        match self.request(request).await? {
-            Response::SessionOpened { session } => {
-                let mut sessions = self.sessions.lock().unwrap();
-                sessions.entry(session).or_default().screen =
-                    terminal.map(|(cols, rows)| vt100::Parser::new(at_least_one(rows), at_least_one(cols), 0));
-                Ok(session)
-            }
-            other => Err(unexpected(other)),
-        }
+        let session = answer!(self.request(request).await?, Response::SessionOpened { session } => session)?;
+        self.sessions.lock().unwrap().entry(session).or_default().screen =
+            terminal.map(|(cols, rows)| vt100::Parser::new(at_least_one(rows), at_least_one(cols), 0));
+        Ok(session)
     }
 
     pub async fn resize_session(&self, session: u32, cols: u16, rows: u16) -> Result<(), String> {

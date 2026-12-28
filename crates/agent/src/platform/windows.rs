@@ -2,13 +2,13 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Graphics::Gdi::{BITMAPINFO, BITMAPINFOHEADER};
+use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, Owned, w};
+use windows::core::{HSTRING, Owned, Result, w};
 
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -51,7 +51,7 @@ fn limit_job(flags: JOB_OBJECT_LIMIT) {
     };
 }
 
-pub fn top_down_bitmap(width: i32, height: i32) -> BITMAPINFO {
+fn top_down(width: i32, height: i32) -> BITMAPINFO {
     let header = BITMAPINFOHEADER {
         biSize: size_of::<BITMAPINFOHEADER>() as u32,
         biWidth: width,
@@ -61,6 +61,37 @@ pub fn top_down_bitmap(width: i32, height: i32) -> BITMAPINFO {
         ..Default::default()
     };
     BITMAPINFO { bmiHeader: header, ..Default::default() }
+}
+
+pub struct Bitmap {
+    pub context: HDC,
+    pub width: i32,
+    pub height: i32,
+    pub bytes: *mut u8,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+}
+
+impl Bitmap {
+    pub fn new(like: Option<HDC>, width: i32, height: i32) -> Result<Bitmap> {
+        let mut bytes = std::ptr::null_mut();
+        unsafe {
+            let bitmap = CreateDIBSection(like, &top_down(width, height), DIB_RGB_COLORS, &mut bytes, None, 0)?;
+            let context = CreateCompatibleDC(like);
+            let previous = SelectObject(context, bitmap.into());
+            Ok(Bitmap { context, width, height, bytes: bytes.cast(), bitmap, previous })
+        }
+    }
+}
+
+impl Drop for Bitmap {
+    fn drop(&mut self) {
+        unsafe {
+            SelectObject(self.context, self.previous);
+            let _ = DeleteDC(self.context);
+            let _ = DeleteObject(self.bitmap.into());
+        }
+    }
 }
 
 pub fn kill_children_on_exit() {

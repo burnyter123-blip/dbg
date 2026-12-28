@@ -55,51 +55,27 @@ impl Theme {
             return Self::high_contrast();
         }
         let dark = !registry_flag(w!("AppsUseLightTheme"), true);
-        let accent = accent(dark);
-        if dark {
-            Self {
-                dark,
-                high_contrast: false,
-                solid: rgba(0x202020ff),
-                text: rgba(0xffffffff),
-                text_secondary: rgba(0xffffffc5),
-                card: rgba(0xffffff0d),
-                card_stroke: rgba(0x00000019),
-                control: rgba(0xffffff0f),
-                control_hover: rgba(0xffffff15),
-                control_pressed: rgba(0xffffff08),
-                control_stroke: rgba(0xffffff12),
-                control_stroke_bottom: rgba(0xffffff18),
-                accent,
-                on_accent: rgba(0x000000ff),
-                subtle: rgba(0xffffff0f),
-                success: rgba(0x6ccb5fff),
-                caution: rgba(0xfce100ff),
-                caution_fill: rgba(0x433519ff),
-                critical: rgba(0xff99a4ff),
-            }
-        } else {
-            Self {
-                dark,
-                high_contrast: false,
-                solid: rgba(0xf3f3f3ff),
-                text: rgba(0x000000e4),
-                text_secondary: rgba(0x0000009e),
-                card: rgba(0xffffffb3),
-                card_stroke: rgba(0x0000000f),
-                control: rgba(0xffffffb3),
-                control_hover: rgba(0xf9f9f980),
-                control_pressed: rgba(0xf9f9f94d),
-                control_stroke: rgba(0x0000000f),
-                control_stroke_bottom: rgba(0x00000029),
-                accent,
-                on_accent: rgba(0xffffffff),
-                subtle: rgba(0x00000009),
-                success: rgba(0x0f7b0fff),
-                caution: rgba(0x9d5d00ff),
-                caution_fill: rgba(0xfff4ceff),
-                critical: rgba(0xc42b1cff),
-            }
+        let shade = |in_dark, in_light| rgba(if dark { in_dark } else { in_light });
+        Self {
+            dark,
+            high_contrast: false,
+            solid: shade(0x202020ff, 0xf3f3f3ff),
+            text: shade(0xffffffff, 0x000000e4),
+            text_secondary: shade(0xffffffc5, 0x0000009e),
+            card: shade(0xffffff0d, 0xffffffb3),
+            card_stroke: shade(0x00000019, 0x0000000f),
+            control: shade(0xffffff0f, 0xffffffb3),
+            control_hover: shade(0xffffff15, 0xf9f9f980),
+            control_pressed: shade(0xffffff08, 0xf9f9f94d),
+            control_stroke: shade(0xffffff12, 0x0000000f),
+            control_stroke_bottom: shade(0xffffff18, 0x00000029),
+            accent: accent(dark),
+            on_accent: shade(0x000000ff, 0xffffffff),
+            subtle: shade(0xffffff0f, 0x00000009),
+            success: shade(0x6ccb5fff, 0x0f7b0fff),
+            caution: shade(0xfce100ff, 0x9d5d00ff),
+            caution_fill: shade(0x433519ff, 0xfff4ceff),
+            critical: shade(0xff99a4ff, 0xc42b1cff),
         }
     }
 
@@ -267,17 +243,10 @@ impl Painter {
         if width <= 0 || height <= 0 {
             return Ok(());
         }
+        let bitmap = platform::Bitmap::new(Some(dc), width, height)?;
         unsafe {
-            let info = platform::top_down_bitmap(width, height);
-            let mut bits = std::ptr::null_mut();
-            let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
-            let memory = CreateCompatibleDC(Some(dc));
-            let before = SelectObject(memory, bitmap.into());
-            let result = self.draw(memory, width, height, (area.left + origin.0, area.top + origin.1), draw);
-            let _ = BitBlt(dc, area.left, area.top, width, height, Some(memory), 0, 0, SRCCOPY);
-            SelectObject(memory, before);
-            let _ = DeleteDC(memory);
-            let _ = DeleteObject(bitmap.into());
+            let result = self.draw(bitmap.context, width, height, (area.left + origin.0, area.top + origin.1), draw);
+            let _ = BitBlt(dc, area.left, area.top, width, height, Some(bitmap.context), 0, 0, SRCCOPY);
             result
         }
     }

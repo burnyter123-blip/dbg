@@ -73,6 +73,13 @@ impl Network {
         })
     }
 
+    fn enter(&mut self, state: &'static str, ssid: Option<String>) {
+        self.attempt += 1;
+        self.problem = None;
+        self.ssid = ssid;
+        self.state = state;
+    }
+
     pub fn set(&mut self, params: &Value) -> Result<(), String> {
         let (mut address_now, mut prefix, mut dns) = (self.address, self.prefix, self.dns.clone());
         if let Some(text) = params.get("address") {
@@ -94,25 +101,19 @@ impl Network {
         if host == 0 || host == u32::MAX >> prefix {
             return Err("address must be one that a device can have in this network".to_string());
         }
-        let dhcp = match params.get("dhcp") {
-            Some(on) => on.as_bool().ok_or("dhcp must be true or false")?,
-            None => self.dhcp,
+        let flag = |key: &str, now: bool| match params.get(key) {
+            Some(on) => on.as_bool().ok_or_else(|| format!("{key} must be true or false")),
+            None => Ok(now),
         };
-        let enabled = match params.get("enabled") {
-            Some(on) => on.as_bool().ok_or("enabled must be true or false")?,
-            None => self.enabled,
-        };
+        let (dhcp, enabled) = (flag("dhcp", self.dhcp)?, flag("enabled", self.enabled)?);
         (self.address, self.prefix, self.dns, self.dhcp) = (address_now, prefix, dns, dhcp);
         if enabled != self.enabled {
             self.enabled = enabled;
-            self.attempt += 1;
-            self.problem = None;
-            self.ssid = None;
-            self.state = if enabled { "idle" } else { "off" };
             let known = self.saved.iter().filter_map(|(ssid, _)| Some((in_air(ssid)?.0, ssid)));
-            if let (true, Some((_, ssid))) = (enabled, known.max()) {
-                self.ssid = Some(ssid.clone());
-                self.state = "joining";
+            match known.max().map(|(_, ssid)| ssid.clone()) {
+                _ if !enabled => self.enter("off", None),
+                None => self.enter("idle", None),
+                known => self.enter("joining", known),
             }
         }
         Ok(())
@@ -147,10 +148,7 @@ impl Network {
             self.saved.retain(|(saved, _)| *saved != ssid);
             self.saved.push((ssid.clone(), password));
         }
-        self.attempt += 1;
-        self.ssid = Some(ssid);
-        self.problem = None;
-        self.state = "joining";
+        self.enter("joining", Some(ssid));
         Ok(())
     }
 
@@ -189,10 +187,7 @@ impl Network {
             return Err("this Wi-Fi is not saved".to_string());
         }
         if self.ssid.as_deref() == Some(ssid) && self.enabled {
-            self.attempt += 1;
-            self.ssid = None;
-            self.problem = None;
-            self.state = "idle";
+            self.enter("idle", None);
         }
         Ok(())
     }
