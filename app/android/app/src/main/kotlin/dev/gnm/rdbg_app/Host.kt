@@ -89,14 +89,11 @@ object Host {
     }
 
     private fun wantsHighContrast(context: Context): Boolean {
-        val contrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            context.getSystemService(UiModeManager::class.java).contrast
-        } else {
-            0f
-        }
+        val hasContrast = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            context.getSystemService(UiModeManager::class.java).contrast >= 1f
         val hasOutlinedText = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
             context.getSystemService(AccessibilityManager::class.java).isHighContrastTextEnabled
-        return contrast >= 1f || hasOutlinedText
+        return hasContrast || hasOutlinedText
     }
 
     fun opened(intent: Intent?) {

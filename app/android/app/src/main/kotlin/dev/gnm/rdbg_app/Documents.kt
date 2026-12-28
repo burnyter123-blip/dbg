@@ -77,7 +77,7 @@ class Documents(private val context: Context) {
         Host.open(intent) { answer ->
             val uri = answer?.data ?: return@open result.success(null)
             inBackground(result) {
-                mapOf("uri" to uri.toString(), "path" to newCopy(safeName(name)).path)
+                mapOf("uri" to uri.toString(), "path" to newCopy(name).path)
             }
         }
     }
@@ -90,11 +90,11 @@ class Documents(private val context: Context) {
     private fun newCopy(name: String): File {
         val own = File(folder, UUID.randomUUID().toString())
         if (!own.mkdirs()) throw IOException("There is no room for a temporary copy.")
-        return File(own, name)
+        return File(own, safeName(name))
     }
 
     private fun copyIn(uri: Uri, name: String): String {
-        val copy = newCopy(safeName(name))
+        val copy = newCopy(name)
         try {
             val input = context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("The file is gone.")
             input.use { from -> copy.outputStream().use { from.copyTo(it) } }

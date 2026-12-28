@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.ServiceCompat
 
 class ConnectionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -25,12 +26,8 @@ class ConnectionService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val notification = notification(name)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        } else {
-            startForeground(NOTIFICATION, notification)
-        }
+        val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        ServiceCompat.startForeground(this, NOTIFICATION, notification(name), type)
         return START_NOT_STICKY
     }
 
