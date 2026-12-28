@@ -431,7 +431,7 @@ static const asset_image_t *const BIG_SIGNS[] = {
 static void draw_progress(const line_t *line, int percent)
 {
     int width = RIGHT - MARGIN;
-    int done = width * percent / 100;
+    int done = width * (percent > 100 ? 100 : percent) / 100;
     draw_pill(line, MARGIN, PROGRESS_TOP, width, PROGRESS_HEIGHT, TRACK);
     if (done >= PROGRESS_HEIGHT) {
         draw_pill(line, MARGIN, PROGRESS_TOP, done, PROGRESS_HEIGHT, YELLOW);
