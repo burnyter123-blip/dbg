@@ -11,35 +11,6 @@ import 'android_services.dart';
 import 'app_window.dart';
 import 'speech.dart';
 
-abstract interface class PlatformServices {
-  DeviceTransport createBluetooth();
-
-  AppWindow? get window;
-
-  SpeechInput? get speech;
-
-  bool get isPhone;
-
-  bool get offersMcpServer;
-
-  Future<PickedFile?> pickFile();
-
-  Future<Destination?> pickDestination(String name);
-
-  Future<String?> connectionStarted(String device);
-  Future<void> connectionEnded();
-
-  Stream<void> get disconnectRequests;
-
-  Future<void> openAppSettings();
-
-  Future<Directory> dataDirectory();
-
-  Future<void> setSecret(bool isSecret);
-
-  Future<void> openUrl(Uri url);
-}
-
 abstract interface class PickedFile {
   String get name;
 
@@ -65,52 +36,44 @@ PlatformServices platformServices() => switch (Platform.operatingSystem) {
   final other => throw UnsupportedError('No platform services for $other'),
 };
 
-abstract class _ComputerServices implements PlatformServices {
-  @override
+abstract class PlatformServices {
+  DeviceTransport createBluetooth();
+
   AppWindow? get window => null;
 
-  @override
   SpeechInput? get speech => null;
 
-  @override
   bool get isPhone => false;
 
-  @override
   bool get offersMcpServer => true;
 
-  @override
   Future<PickedFile?> pickFile() async {
     final file = await selector.openFile();
     if (file == null) return null;
     return _LocalFile(file.path, await File(file.path).length());
   }
 
-  @override
   Future<Destination?> pickDestination(String name) async {
     final location = await selector.getSaveLocation(suggestedName: name);
     return location == null ? null : _LocalDestination(location.path);
   }
 
-  @override
   Future<String?> connectionStarted(String device) async => null;
 
-  @override
   Future<void> connectionEnded() async {}
 
-  @override
   Stream<void> get disconnectRequests => const Stream.empty();
 
-  @override
   Future<void> openAppSettings() async {}
 
-  @override
   Future<Directory> dataDirectory() => getApplicationSupportDirectory();
 
-  @override
   Future<void> setSecret(bool isSecret) async {}
+
+  Future<void> openUrl(Uri url);
 }
 
-class LinuxServices extends _ComputerServices {
+class LinuxServices extends PlatformServices {
   @override
   final AppWindow window = LinuxWindow();
 
@@ -123,7 +86,7 @@ class LinuxServices extends _ComputerServices {
   }
 }
 
-class WindowsServices extends _ComputerServices {
+class WindowsServices extends PlatformServices {
   @override
   DeviceTransport createBluetooth() => WindowsTransport();
 
@@ -133,7 +96,7 @@ class WindowsServices extends _ComputerServices {
   }
 }
 
-class MacServices extends _ComputerServices {
+class MacServices extends PlatformServices {
   @override
   DeviceTransport createBluetooth() => const WindowsTransport(isApple: true);
 
@@ -143,7 +106,7 @@ class MacServices extends _ComputerServices {
   }
 }
 
-class IosServices extends _ComputerServices {
+class IosServices extends PlatformServices {
   static const _channel = MethodChannel('dev.gnm.rdbg/platform');
 
   @override

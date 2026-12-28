@@ -1,17 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../core/backend.dart';
 import '../link/android_link.dart';
 import '../link/device_link.dart';
-import 'app_window.dart';
 import 'platform_services.dart';
 import 'speech.dart';
 
-class AndroidServices implements PlatformServices {
+class AndroidServices extends PlatformServices {
   AndroidServices() {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'disconnect') _disconnects.add(null);
@@ -23,9 +20,6 @@ class AndroidServices implements PlatformServices {
 
   @override
   DeviceTransport createBluetooth() => AndroidTransport();
-
-  @override
-  AppWindow? get window => null;
 
   @override
   final SpeechInput speech = AndroidSpeech();
@@ -68,9 +62,6 @@ class AndroidServices implements PlatformServices {
 
   @override
   Future<void> openAppSettings() => _call('openAppSettings');
-
-  @override
-  Future<Directory> dataDirectory() => getApplicationSupportDirectory();
 
   @override
   Future<void> setSecret(bool isSecret) => _call('setSecret', isSecret);
