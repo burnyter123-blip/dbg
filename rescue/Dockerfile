@@ -5,7 +5,6 @@ RUN rustup target add x86_64-unknown-linux-musl i686-unknown-linux-musl \
     && apt-get update && apt-get install -y --no-install-recommends libjpeg-turbo-progs gcc-i686-linux-gnu libc6-dev-i386-cross
 COPY ui/ /source/rescue/ui/
 COPY boot/theme.txt /boot-files/
-COPY --from=brand logo/logo-paper.png /source/brand/logo/
 COPY --from=fonts Geist.ttf GeistMono.ttf /source/app/assets/fonts/
 RUN case "$TARGETARCH" in 386) target=i686-unknown-linux-musl ;; *) target=x86_64-unknown-linux-musl ;; esac \
     && cd /source/rescue/ui && cargo build --release --locked --target "$target" \

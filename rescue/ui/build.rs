@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-const LOGO: &str = "../../brand/logo/logo-paper.png";
+const LOGO: &str = "logo.png";
 const LOGO_WIDTHS: [u32; 2] = [230, 92];
 const SCALES: [u32; 2] = [1, 2];
 

@@ -91,7 +91,7 @@ def icon(code, size):
 
 
 def mark(size):
-    source = Image.open(REPO / "brand/logo/mark-paper.png").convert("RGBA").getchannel("A")
+    source = Image.open(HERE / "mark.png").convert("RGBA").getchannel("A")
     source = source.crop(source.getbbox())
     side = max(source.size)
     square = Image.new("L", (side, side), 0)
