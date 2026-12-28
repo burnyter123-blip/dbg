@@ -74,6 +74,7 @@ WORKDIR /src/app
 COPY Cargo.toml Cargo.lock /src/
 COPY crates/ /src/crates/
 COPY flasher/ /src/flasher/
+COPY rescue/rootfs/usr/local/share/rescue/modules /src/rescue/rootfs/usr/local/share/rescue/
 COPY app/ ./
 
 FROM apps-source AS build-android

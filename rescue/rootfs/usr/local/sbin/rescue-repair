@@ -13,8 +13,6 @@ rescue-repair run DEVICE     does it
 END
 }
 
-refuse() { tell refused "$1"; exit 1; }
-
 os_value() { sed -n "s/^$2=//p" "$1/usr/lib/os-release" | tr -d "\"'" | head -1; }
 
 family_of() {
@@ -100,7 +98,7 @@ inspect() {
     has etc/fstab || refuse "This Linux has no list of volumes (fstab). Nothing was changed."
     for part in $(disks); do lsblk -nro FSTYPE "$part"; done | grep -qx swsuspend &&
         refuse "A Linux on this PC is asleep (hibernated). A change now could damage its files. Nothing was changed."
-    needed=$(needed_volumes "$root") || { grep ^refused <<<"$needed"; exit 1; }
+    needed=$(needed_volumes "$root") || { grep ^error <<<"$needed"; exit 1; }
     if [ -d /sys/firmware/efi ]; then check_uefi; else check_bios; fi
     choose_tools
 }
@@ -174,7 +172,7 @@ inside() {
 }
 
 stop_with() {
-    tell failed "$1"
+    tell error "$1"
     grep -v '^#' $log | tail -6 | while IFS= read -r words; do tell line "$words"; done
     exit 1
 }

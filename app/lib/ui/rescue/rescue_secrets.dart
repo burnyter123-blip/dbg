@@ -5,49 +5,6 @@ import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-class SecretField extends StatelessWidget {
-  const SecretField(
-    this.controller,
-    this.hint, {
-    super.key,
-    this.isFirst = false,
-    this.isLast = false,
-    this.isHidden = true,
-    this.isEnabled = true,
-    this.keyboard,
-    this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final String hint;
-  final bool isFirst;
-  final bool isLast;
-  final bool isHidden;
-  final bool isEnabled;
-  final TextInputType? keyboard;
-  final ValueChanged<String>? onSubmitted;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: TextField(
-      controller: controller,
-      enabled: isEnabled,
-      autofocus: isFirst,
-      obscureText: isHidden,
-      autocorrect: false,
-      enableSuggestions: false,
-      enableIMEPersonalizedLearning: false,
-      autofillHints: null,
-      keyboardType: keyboard,
-      textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
-      style: context.text.bodyLarge,
-      decoration: InputDecoration(hintText: hint),
-      onSubmitted: onSubmitted,
-    ),
-  );
-}
-
 class SecretDialog extends StatefulWidget {
   const SecretDialog({
     super.key,
@@ -152,17 +109,5 @@ class _SecretDialogState extends State<SecretDialog> {
         child: _isBusy ? const Busy() : FitText(widget.action),
       ),
     ],
-  );
-}
-
-class SecretProblem extends StatelessWidget {
-  const SecretProblem(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: context.text.bodyMedium!.copyWith(color: context.palette.bad),
   );
 }

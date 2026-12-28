@@ -67,7 +67,6 @@ class _RescueRepairPageState extends RescueToolState<RescueRepairPage> {
   @override
   List<Widget> buildRun(RescueJob job) {
     final records = job.records;
-    final reason = records.newest('failed') ?? records.newest('refused');
     return buildSteps(
       job,
       intro: job.isRunning
@@ -76,7 +75,7 @@ class _RescueRepairPageState extends RescueToolState<RescueRepairPage> {
           ? ('Repaired', 'Restart the PC and see whether it starts.')
           : (
               'The repair did not work',
-              reason?[0] ?? 'It ended without a reason.',
+              failureOf(job, 'It ended without a reason.'),
             ),
       more: [
         if (records.newest('line') != null)

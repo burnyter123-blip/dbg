@@ -9,7 +9,6 @@ import '../frame.dart';
 import '../icons.dart';
 import '../navigation.dart';
 import '../scope.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
 class DesktopKeys extends StatelessWidget {
@@ -301,36 +300,30 @@ class _ConsolePageState extends State<ConsolePage> {
     ];
   }
 
-  Widget _field(
-    TextEditingController text,
-    String hint, {
-    bool isSecret = false,
-  }) => Inset(
-    child: TextField(
-      controller: text,
-      enabled: !_isBusy,
-      autofocus: !isSecret,
-      obscureText: isSecret,
-      autocorrect: false,
-      enableSuggestions: false,
-      enableIMEPersonalizedLearning: false,
-      autofillHints: null,
-      textInputAction: isSecret ? null : TextInputAction.next,
-      style: context.text.bodyLarge,
-      decoration: InputDecoration(hintText: hint),
-      onSubmitted: isSecret ? (_) => _signIn() : null,
-    ),
-  );
-
   List<Widget> _buildSignIn(BuildContext context) => [
     PageIntro(
       title: 'Sign in',
       text: 'Use root, or a user who may use sudo or doas.',
     ),
-    const SizedBox(height: 26),
-    _field(_userField, 'User name'),
-    const SizedBox(height: 10),
-    _field(_passwordField, 'Password', isSecret: true),
+    const SizedBox(height: 16),
+    Inset(
+      child: SecretField(
+        _userField,
+        'User name',
+        isFirst: true,
+        isHidden: false,
+        isEnabled: !_isBusy,
+      ),
+    ),
+    Inset(
+      child: SecretField(
+        _passwordField,
+        'Password',
+        isLast: true,
+        isEnabled: !_isBusy,
+        onSubmitted: (_) => _signIn(),
+      ),
+    ),
     Remark(
       'Keyboard layout: ${_state.keyboardName}. The password is not '
       'stored, and the assistant does not see it.',

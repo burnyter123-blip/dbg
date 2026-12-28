@@ -164,8 +164,8 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
       ...warningsOf(plan, top: 16),
       if (_isLinux) ...[
         const SizedBox(height: 20),
-        SecretField(_new, 'New password', isFirst: true),
-        SecretField(_repeat, 'Repeat the password', isLast: true),
+        Inset(child: SecretField(_new, 'New password', isFirst: true)),
+        Inset(child: SecretField(_repeat, 'Repeat the password', isLast: true)),
         const Remark('The assistant does not see the new password.', top: 10),
       ],
       if (_mistake case final mistake?)

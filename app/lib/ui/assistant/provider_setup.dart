@@ -214,20 +214,14 @@ class _SetupDialogState extends State<_SetupDialog> {
     String hint, {
     bool isSecret = false,
     required VoidCallback onSubmitted,
-  }) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: TextField(
-      controller: text,
-      enabled: !_isBusy,
-      obscureText: isSecret,
-      autocorrect: false,
-      enableSuggestions: false,
-      enableIMEPersonalizedLearning: false,
-      keyboardType: isSecret ? null : TextInputType.url,
-      style: context.text.bodyLarge,
-      decoration: InputDecoration(hintText: hint),
-      onSubmitted: (_) => onSubmitted(),
-    ),
+  }) => SecretField(
+    text,
+    hint,
+    isLast: true,
+    isHidden: isSecret,
+    isEnabled: !_isBusy,
+    keyboard: isSecret ? null : TextInputType.url,
+    onSubmitted: (_) => onSubmitted(),
   );
 
   List<Widget> _planFields() => [
@@ -319,15 +313,7 @@ class _SetupDialogState extends State<_SetupDialog> {
           if (_problem case final problem?)
             Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  problem,
-                  style: context.text.bodyMedium!.copyWith(
-                    color: context.palette.bad,
-                  ),
-                ),
-              ),
+              child: SecretProblem(problem),
             ),
         ],
       ),

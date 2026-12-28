@@ -192,7 +192,6 @@ mod simulated {
         let options = Options {
             payload,
             bytes_per_second: (bytes_per_second > 0).then_some(bytes_per_second),
-            sd_card: true,
         };
         let device = Simulator::new(
             Arc::new(move |from_device| match from_device {

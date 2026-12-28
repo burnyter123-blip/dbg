@@ -26,7 +26,6 @@ pub type DeviceSink = Arc<dyn Fn(FromDevice) + Send + Sync>;
 pub struct Options {
     pub payload: usize,
     pub bytes_per_second: Option<u32>,
-    pub sd_card: bool,
 }
 
 const RESET_BYTES: usize = 65537;
@@ -43,6 +42,7 @@ const JOINING_TIME: Duration = Duration::from_millis(900);
 const SCAN_TIME: Duration = Duration::from_millis(700);
 
 const RESCUE_TOOLS: &str = include_str!("simulator/rescue.sh");
+const RESCUE_MODULES: &str = include_str!("../../../rescue/rootfs/usr/local/share/rescue/modules");
 const RESCUE_NAMES: [&str; 14] = [
     "rescue", "rescue-job", "rescue-files", "rescue-copy", "rescue-share", "rescue-clone",
     "rescue-repair", "rescue-unlock", "rescue-passwd", "rescue-recover", "rescue-stress", "rescue-erase", "reboot", "poweroff",
@@ -57,6 +57,7 @@ impl RescuePc {
         let folder = std::env::temp_dir().join(format!("rdbg-rescue-{}-{number}", std::process::id()));
         std::fs::create_dir_all(folder.join("jobs"))?;
         let pc = RescuePc(folder);
+        std::fs::write(pc.0.join("modules"), RESCUE_MODULES)?;
         for name in RESCUE_NAMES {
             let file = pc.0.join(name);
             std::fs::write(&file, RESCUE_TOOLS)?;
@@ -113,8 +114,8 @@ impl Simulator {
                 "msc_image": "agent",
                 "msc_as": "disk",
                 "firmware": "simulator",
-                "sd_present": options.sd_card,
-                "layouts": if options.sd_card { catalog::keyboards() } else { Vec::new() },
+                "sd_present": true,
+                "layouts": catalog::keyboards(),
                 "network": network::Network::default().status(),
             })),
             subscribed: AtomicBool::new(false),
@@ -255,9 +256,6 @@ impl Simulator {
             }
             "set_layout" => {
                 let layout = text("layout")?;
-                if !self.options.sd_card {
-                    return Err("there is no SD card with keyboard layouts".to_string());
-                }
                 if !catalog::keyboards().contains(&layout) {
                     return Err("the SD card has no such keyboard layout".to_string());
                 }
@@ -321,9 +319,6 @@ impl Simulator {
                 self.network_changed();
             }
             "list_images" => {
-                if !self.options.sd_card {
-                    return Err("there is no SD card".to_string());
-                }
                 let images: Vec<Value> = IMAGES
                     .iter()
                     .map(|(name, size, is_disk)| json!({"name": name, "size": size, "disk": is_disk}))
@@ -392,9 +387,6 @@ impl Simulator {
     fn check_typing(&self) -> Result<(), String> {
         if self.caps_lock.load(Ordering::SeqCst) {
             return Err("Caps Lock is on at the PC; send the key capslock first".to_string());
-        }
-        if !self.options.sd_card {
-            return Err("there is no SD card with keyboard layouts".to_string());
         }
         Ok(())
     }

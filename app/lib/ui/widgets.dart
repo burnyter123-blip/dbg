@@ -1474,3 +1474,77 @@ class _TextDialogState extends State<_TextDialog> {
     actions: [const CancelButton(), MainButton(widget.action, _submit)],
   );
 }
+
+class SecretField extends StatelessWidget {
+  const SecretField(
+    this.controller,
+    this.hint, {
+    super.key,
+    this.isFirst = false,
+    this.isLast = false,
+    this.isHidden = true,
+    this.isEnabled = true,
+    this.keyboard,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final bool isFirst;
+  final bool isLast;
+  final bool isHidden;
+  final bool isEnabled;
+  final TextInputType? keyboard;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: TextField(
+      controller: controller,
+      enabled: isEnabled,
+      autofocus: isFirst,
+      obscureText: isHidden,
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      autofillHints: null,
+      keyboardType: keyboard,
+      textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
+      style: context.text.bodyLarge,
+      decoration: InputDecoration(hintText: hint),
+      onSubmitted: onSubmitted,
+    ),
+  );
+}
+
+class SecretProblem extends StatelessWidget {
+  const SecretProblem(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      text,
+      style: context.text.bodyMedium!.copyWith(color: context.palette.bad),
+    ),
+  );
+}
+
+class NothingFound extends StatelessWidget {
+  const NothingFound(this.hint, {super.key});
+
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 14,
+    bottom: 10,
+    child: Semantics(
+      liveRegion: true,
+      child: Text('Nothing found. $hint', style: context.quietLarge),
+    ),
+  );
+}

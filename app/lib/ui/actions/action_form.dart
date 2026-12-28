@@ -1195,7 +1195,6 @@ class _ListFieldState extends State<_ListField> {
 
 class DraftField extends StatefulWidget {
   DraftField({
-    Key? key,
     this.label,
     String? name,
     required this.value,
@@ -1207,7 +1206,7 @@ class DraftField extends StatefulWidget {
     this.offered = const [],
     this.wrap = _bare,
   }) : name = name ?? label!,
-       super(key: key ?? ValueKey(name ?? label));
+       super(key: ValueKey(name ?? label));
 
   final String? label;
   final String name;

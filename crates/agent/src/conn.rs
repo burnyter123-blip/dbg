@@ -90,7 +90,7 @@ where
                         port: port.clone(),
                     });
                 }
-                HubMsg::Ping(n) => conn.tx.send(AgentMsg::Pong(n)).await?,
+                HubMsg::Ping => conn.tx.send(AgentMsg::Pong).await?,
                 HubMsg::ScreenAck { view, seq } => conn.screen.confirmed(view, seq),
                 HubMsg::Req { id, body } => handle(&conn, id, body).await,
             }

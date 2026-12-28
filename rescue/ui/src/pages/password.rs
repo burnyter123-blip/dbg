@@ -253,7 +253,7 @@ impl ModulePage for Password {
 
     fn describe_run(&self, sheet: &mut Sheet, run: &Run) {
         let output = &run.output;
-        let reason = output.text("failed").or(output.text("error"));
+        let reason = output.text("error");
         let (heading, below) = match (run.running, output.text("ready")) {
             (true, _) => ("Resetting", "Do not switch off the PC now."),
             (false, Some(ready)) => ("Done", ready),

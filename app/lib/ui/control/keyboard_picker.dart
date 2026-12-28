@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../catalog.dart';
 import '../icons.dart';
 import '../scope.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
 Future<bool> chooseKeyboard(BuildContext context) async {
@@ -94,17 +93,7 @@ class _KeyboardPickerState extends State<_KeyboardPicker> {
         if (text.isNotEmpty) ...[
           for (final keyboard in found) line(keyboard),
           if (found.isEmpty)
-            Inset(
-              top: 14,
-              bottom: 10,
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  'Nothing found. Set the PC to another layout, for example US.',
-                  style: context.quietLarge,
-                ),
-              ),
-            ),
+            NothingFound('Set the PC to another layout, for example US.'),
         ] else ...[
           if (hasMany && recent.isNotEmpty) ...[
             const Heading('Last used', top: 14),

@@ -157,11 +157,9 @@ impl Client {
             std::future::pending().await
         };
         let ping = async {
-            let mut number = 0;
             loop {
                 tokio::time::sleep(Duration::from_secs(PING_INTERVAL_SECS)).await;
-                number += 1;
-                let _ = self.tx.send(HubMsg::Ping(number)).await;
+                let _ = self.tx.send(HubMsg::Ping).await;
             }
         };
         tokio::select! {
@@ -227,7 +225,7 @@ impl Client {
                         let _ = events.send(ViewEvent::Ended(reason));
                     }
                 }
-                AgentMsg::Hello(_) | AgentMsg::Pong(_) => {}
+                AgentMsg::Hello(_) | AgentMsg::Pong => {}
             }
         }
     }

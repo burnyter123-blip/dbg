@@ -43,8 +43,8 @@ impl Repair {
             sheet.heading(&self.name, "Looking at how it starts");
             return;
         }
-        if plan.has("refused") || plan.is_empty() {
-            let reason = plan.text("refused").unwrap_or("It could not be read.");
+        if plan.has("error") || plan.is_empty() {
+            let reason = plan.text("error").unwrap_or("It could not be read.");
             sheet.heading("This Linux cannot be repaired here", reason);
             return;
         }
@@ -106,7 +106,7 @@ impl ModulePage for Repair {
         } else if output.has("ready") {
             sheet.heading("Repaired", "Restart the PC to check.");
         } else {
-            let reason = output.text("failed").or(output.text("refused"));
+            let reason = output.text("error");
             sheet.heading("The repair did not work", reason.unwrap_or("It ended without a reason."));
         }
         sheet.run_steps(output);

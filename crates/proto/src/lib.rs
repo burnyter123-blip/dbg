@@ -33,7 +33,7 @@ pub enum Stream {
 pub enum HubMsg {
     Hello { hostname: String, version: u32 },
     Req { id: u64, body: Request },
-    Ping(u64),
+    Ping,
     ScreenAck { view: u32, seq: u32 },
 }
 
@@ -151,7 +151,7 @@ pub enum AgentMsg {
         data: Vec<u8>,
     },
     SessionExit { session: u32, code: Option<i32> },
-    Pong(u64),
+    Pong,
     Screen(ScreenUpdate),
     ScreenEnded { view: u32, reason: String },
 }

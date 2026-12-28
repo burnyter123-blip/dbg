@@ -154,17 +154,7 @@ class _SystemsPageState extends State<SystemsPage> {
           else if (isSearching) ...[
             for (final system in found) _buildLine(system),
             if (found.isEmpty) ...[
-              Inset(
-                top: 14,
-                bottom: 10,
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    'Nothing found. This one covers the rest:',
-                    style: context.quietLarge,
-                  ),
-                ),
-              ),
+              NothingFound('This one covers the rest:'),
               _buildLine(catalog.find('other-linux')!),
             ],
           ] else ...[

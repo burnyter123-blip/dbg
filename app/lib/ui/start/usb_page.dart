@@ -6,6 +6,7 @@ import '../../usb/flasher.dart';
 import '../frame.dart';
 import '../icons.dart';
 import '../navigation.dart';
+import '../rescue/rescue_parts.dart' show NumberedSteps;
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -191,25 +192,7 @@ class _UsbPageState extends State<UsbPage> {
         top: 18,
         child: PlugPicture(key: ValueKey(isPlugged), startsPlugged: isPlugged),
       ),
-      for (final (index, step) in steps.indexed)
-        Inset(
-          bottom: 10,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 28,
-                child: Text(
-                  '${index + 1}',
-                  style: context.text.titleMedium!.copyWith(
-                    color: context.palette.mute,
-                  ),
-                ),
-              ),
-              Expanded(child: Text(step, style: context.text.bodyLarge)),
-            ],
-          ),
-        ),
+      NumberedSteps(steps),
       if (context.isPhone)
         Remark(
           'A dongle with a large USB plug needs an adapter to USB-C.',

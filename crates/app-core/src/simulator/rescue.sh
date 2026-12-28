@@ -11,33 +11,7 @@ take_secret() {
 
 modules() {
     say version 1
-    say module score score "Health" "Health of this PC" heart-pulse ask "" "Looking at the results" "" ""
-    say module pc check "This PC" "This PC" monitor auto "Check again" "Checking" "" ""
-    say module hardware check "Hardware" "Hardware" cpu auto "Check again" "Checking" "" ""
-    say module health check "Disk health" "Disk health" heart-pulse auto "Check again" "Checking" "" ""
-    say module disks check "Disks" "Disks" hard-drive auto "Check again" "Checking" "" ""
-    say module network check "Network" "Network" network auto "Check again" "Checking" "" ""
-    say module speed check "Disk speed" "Disk speed" gauge ask "Measure" "Measuring" "Not measured" \
-        "Reads from each disk for a few seconds."
-    say module memory check "Memory" "Memory" memory-stick ask "Test" "Testing a part of the memory" "Not tested" \
-        "Tests up to 1 GB in some minutes. The full test is in the start menu of the dongle."
-    say module starts check "Start entries" "What this PC starts" list-ordered auto "Check again" "Checking" "" ""
-    say module messages check "Messages" "Messages of the hardware" message-square-warning auto "Check again" "Checking" "" ""
-    say module files files "Rescue files" "Rescue files" folder ask "Copy" "Copying" "" \
-        "Copies folders to a USB disk or a network share."
-    say module recover recover "Recover files" "Recover lost files" file-search ask "Save" "Recovering" "" \
-        "Finds deleted files and lost volumes."
-    say module clone clone "Clone disk" "Clone a disk" copy ask "Clone" "Cloning" "" \
-        "Copies a whole disk to another one or to an image file, and back."
-    say module crashes page "Windows crashes" "Why did Windows crash" grid2x2 open "Look again" "Reading the log of Windows" "" ""
-    say module repair repair "Repair Linux" "Repair a Linux that does not start" life-buoy ask "Repair" "Repairing" "" \
-        "Installs its boot loader again."
-    say module password password "Reset password" "Reset a Windows or Linux password" lock ask "Reset" "Resetting" "" \
-        "Sets a new password for an account on this PC. Open an encrypted disk with its key first. It writes to the disk, and it asks first."
-    say module stress stress "Stress test" "Stress test" flame ask "Start" "Testing" "" \
-        "For a PC that crashes at random."
-    say module erase erase "Erase disk" "Erase a disk for good" eraser ask "Erase" "Erasing" "" \
-        "Nobody can bring its files back."
+    while IFS= read -r module; do say module "$module"; done <"$here/modules"
 }
 
 check() {

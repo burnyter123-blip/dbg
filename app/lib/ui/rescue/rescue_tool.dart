@@ -74,7 +74,7 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     String? refusal;
     try {
       answer = (await rescue.run(command)).records;
-      refusal = (answer.newest('error') ?? answer.newest('refused'))?[0];
+      refusal = answer.newest('error')?[0];
     } on BackendException catch (exception) {
       refusal = exception.message;
     }
