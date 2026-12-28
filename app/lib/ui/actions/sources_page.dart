@@ -62,6 +62,41 @@ class OfficialActions extends StatelessWidget {
   }
 }
 
+const addingMark = SizedBox.square(
+  dimension: touchTarget,
+  child: Center(child: Busy()),
+);
+
+mixin AddsActions<T extends StatefulWidget> on State<T> {
+  static const adding = '';
+  String? busyWith;
+
+  bool get isBusy => busyWith != null;
+
+  Future<R?> busily<R>(
+    Future<R> Function() work, {
+    String name = adding,
+  }) async {
+    setState(() => busyWith = name);
+    try {
+      return await work();
+    } on ActionFormatException catch (problem) {
+      if (mounted) showMessage(context, problem.message);
+      return null;
+    } finally {
+      if (mounted) setState(() => busyWith = null);
+    }
+  }
+
+  Future<void> addOfficial() async {
+    final library = AppScope.read(context).actions;
+    final folder = await busily(() => library.lookAtSource(officialActions));
+    if (folder == null || !mounted) return;
+    if (!await confirmOfficialActions(context, folder) || !mounted) return;
+    await busily(() => addSource(context, folder));
+  }
+}
+
 class SourcesPage extends StatefulWidget {
   const SourcesPage({super.key});
 
@@ -69,22 +104,7 @@ class SourcesPage extends StatefulWidget {
   State<SourcesPage> createState() => _SourcesPageState();
 }
 
-class _SourcesPageState extends State<SourcesPage> {
-  static const _adding = '';
-  String? _busy;
-
-  Future<T?> _work<T>(String name, Future<T> Function() work) async {
-    setState(() => _busy = name);
-    try {
-      return await work();
-    } on ActionFormatException catch (problem) {
-      if (mounted) showMessage(context, problem.message);
-      return null;
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
+class _SourcesPageState extends State<SourcesPage> with AddsActions {
   Future<void> _add() async {
     final library = AppScope.read(context).actions;
     final link = await askText(
@@ -97,24 +117,13 @@ class _SourcesPageState extends State<SourcesPage> {
       keyboard: TextInputType.url,
     );
     if (link == null || !mounted) return;
-    await _work(_adding, () async {
+    await busily(() async {
       final folder = await library.lookAtSource(link);
       if (mounted) await addSource(context, folder);
     });
   }
 
-  Future<void> _addOfficial() async {
-    final library = AppScope.read(context).actions;
-    final folder = await _work(
-      _adding,
-      () => library.lookAtSource(officialActions),
-    );
-    if (folder == null || !mounted) return;
-    if (!await confirmOfficialActions(context, folder) || !mounted) return;
-    await _work(_adding, () => addSource(context, folder));
-  }
-
-  Future<void> _check(ActionSource source) => _work(source.id, () async {
+  Future<void> _check(ActionSource source) => busily(name: source.id, () async {
     final library = AppScope.read(context).actions;
     final changes = await library.checkSource(source);
     if (!mounted) return;
@@ -125,7 +134,7 @@ class _SourcesPageState extends State<SourcesPage> {
       context,
       title: 'Changes in ${source.name}',
       subtitle: 'Nothing is replaced before you agree.',
-      builder: (_) => _Changes(changes),
+      builder: (_) => [_Changes(changes)],
     );
     if (isWanted != true || !mounted) return;
     library.applyChanges(changes);
@@ -153,41 +162,31 @@ class _SourcesPageState extends State<SourcesPage> {
     final sources = library.sources;
     final official = library.hasOfficialActions
         ? null
-        : OfficialActions(onAdd: _busy == null ? _addOfficial : null);
-    final isAdding = _busy == _adding;
+        : OfficialActions(onAdd: isBusy ? null : addOfficial);
+    final isAdding = busyWith == AddsActions.adding;
     return PageFrame(
       page: AppPage.sources,
       action: isAdding
-          ? const SizedBox.square(
-              dimension: touchTarget,
-              child: Center(child: Busy()),
-            )
+          ? addingMark
           : RoundButton(
               icon: Lucide.plus,
               tooltip: 'Add a source',
-              onPressed: _busy == null ? _add : null,
+              onPressed: isBusy ? null : _add,
             ),
-      bar: [
-        IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Lucide.arrowLeft),
-          onPressed: () => context.pages.jump(AppPage.actions),
-        ),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(AppPage.sources.title, style: context.text.titleMedium),
+      bar: barWithBack(
+        AppPage.sources.title,
+        onBack: () => context.pages.jump(AppPage.actions),
+        end: [
+          if (isAdding) const Busy(),
+          Pill(
+            icon: Lucide.plus,
+            label: 'Add',
+            tooltip: 'Add a source',
+            isMain: true,
+            onPressed: isBusy ? null : _add,
           ),
-        ),
-        if (isAdding) const Busy(),
-        Pill(
-          icon: Lucide.plus,
-          label: 'Add',
-          tooltip: 'Add a source',
-          isMain: true,
-          onPressed: _busy == null ? _add : null,
-        ),
-      ],
+        ],
+      ),
       child: sources.isEmpty
           ? Missing(
               title: 'No sources yet',
@@ -202,9 +201,9 @@ class _SourcesPageState extends State<SourcesPage> {
                   _Source(
                     source: source,
                     isFirst: index == 0,
-                    isChecking: _busy == source.id,
-                    onCheck: _busy == null ? () => _check(source) : null,
-                    onRemove: _busy == null ? () => _remove(source) : null,
+                    isChecking: busyWith == source.id,
+                    onCheck: isBusy ? null : () => _check(source),
+                    onRemove: isBusy ? null : () => _remove(source),
                   ),
                 if (official != null) ...[const SizedBox(height: 36), official],
               ],
@@ -235,10 +234,7 @@ class _Source extends StatelessWidget {
       Inset(
         top: isFirst ? 0 : 36,
         bottom: 6,
-        child: Semantics(
-          header: true,
-          child: Text(source.name, style: context.text.titleLarge),
-        ),
+        child: HeaderText(source.name, style: context.text.titleLarge),
       ),
       if (source.url.isNotEmpty) Fact('Address', source.url),
       Fact('Actions', '${source.actions.length}'),
@@ -258,27 +254,11 @@ class _Source extends StatelessWidget {
       ],
       Inset(
         top: 16,
-        child: Row(
-          spacing: 10,
-          children: [
-            if (source.url.isNotEmpty)
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onCheck,
-                  child: FitText(isChecking ? 'Checking' : 'Check for changes'),
-                ),
-              ),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: onRemove,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.palette.bad,
-                ),
-                child: const FitText('Remove'),
-              ),
-            ),
-          ],
-        ),
+        child: ButtonRow([
+          if (source.url.isNotEmpty)
+            SideButton(isChecking ? 'Checking' : 'Check for changes', onCheck),
+          SideButton('Remove', onRemove, isDestructive: true),
+        ]),
       ),
     ],
   );
@@ -324,23 +304,10 @@ class _Changes extends StatelessWidget {
       ),
       Inset(
         top: 14,
-        child: Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const FitText('Leave as it is'),
-              ),
-            ),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const FitText('Replace'),
-              ),
-            ),
-          ],
-        ),
+        child: ButtonRow([
+          SideButton('Leave as it is', () => Navigator.pop(context, false)),
+          MainButton('Replace', () => Navigator.pop(context, true)),
+        ]),
       ),
     ],
   );

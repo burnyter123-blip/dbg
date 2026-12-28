@@ -162,17 +162,7 @@ class _AssistantPageState extends State<AssistantPage> {
         ],
       ),
       bar: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              canRenew ? conversation.title : AppPage.assistant.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.titleMedium,
-            ),
-          ),
-        ),
+        BarTitle(canRenew ? conversation.title : AppPage.assistant.title),
         IconButton(
           tooltip: AppPage.chats.title,
           icon: Icon(AppPage.chats.icon),
@@ -204,27 +194,21 @@ class _AssistantPageState extends State<AssistantPage> {
     void close() => setState(() => _showsChats = false);
     return PageFrame(
       page: AppPage.assistant,
-      bar: [
-        IconButton(
-          tooltip: 'Back to the chat',
-          icon: const Icon(Lucide.arrowLeft),
-          onPressed: close,
-        ),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(AppPage.chats.title, style: context.text.titleMedium),
+      bar: barWithBack(
+        AppPage.chats.title,
+        tooltip: 'Back to the chat',
+        onBack: close,
+        end: [
+          IconButton(
+            tooltip: 'New chat',
+            icon: const Icon(Lucide.squarePen),
+            onPressed: () async {
+              if (await startNewChat(context) && mounted) close();
+            },
           ),
-        ),
-        IconButton(
-          tooltip: 'New chat',
-          icon: const Icon(Lucide.squarePen),
-          onPressed: () async {
-            if (await startNewChat(context) && mounted) close();
-          },
-        ),
-        _closeButton(context),
-      ],
+          _closeButton(context),
+        ],
+      ),
       child: ChatList(onOpened: close),
     );
   }
@@ -381,10 +365,9 @@ class _Setup extends StatelessWidget {
           : 'Connect Claude, ChatGPT, another provider or your own '
                 'server. What the assistant reads on the PC is sent there.',
       actions: [
-        FilledButton(
-          onPressed: () =>
-              needsModel ? chooseModel(context) : addProvider(context),
-          child: FitText(needsModel ? 'Choose a model' : 'Add a provider'),
+        MainButton(
+          needsModel ? 'Choose a model' : 'Add a provider',
+          () => needsModel ? chooseModel(context) : addProvider(context),
         ),
       ],
     );
@@ -454,32 +437,22 @@ class _RecentChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(
-            minHeight: context.isTouch ? touchTarget : 34,
-          ),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: context.palette.line)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.bodyMedium,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(when, style: context.text.bodySmall),
-            ],
-          ),
+    child: Pressable(
+      radius: 8,
+      onTap: onTap,
+      child: Container(
+        constraints: BoxConstraints(
+          minHeight: context.isTouch ? touchTarget : 34,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.palette.line)),
+        ),
+        child: Row(
+          children: [
+            Expanded(child: OneLine(title, style: context.text.bodyMedium)),
+            const SizedBox(width: 12),
+            Text(when, style: context.text.bodySmall),
+          ],
         ),
       ),
     ),
@@ -497,12 +470,7 @@ class _Working extends StatelessWidget {
         Busy(size: context.isTouch ? 17 : 16),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(
-            'The assistant is working',
-            style: context.text.bodyMedium!.copyWith(
-              color: context.palette.mute,
-            ),
-          ),
+          child: Text('The assistant is working', style: context.quietMedium),
         ),
       ],
     ),
@@ -523,11 +491,7 @@ class _ItemView extends StatelessWidget {
         padding: context.isTouch
             ? const EdgeInsets.symmetric(horizontal: 16, vertical: 11)
             : const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: context.palette.fill,
-          borderRadius: BorderRadius.circular(20),
-          border: context.palette.outline,
-        ),
+        decoration: context.palette.flat(20),
         child: SelectableText(text, style: context.text.bodyLarge),
       ),
     ),
@@ -623,68 +587,65 @@ class _StepViewState extends State<_StepView> {
         Semantics(
           button: true,
           expanded: _isOpen,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _isOpen = !_isOpen),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: isTouch ? touchTarget : 32,
-                ),
-                child: Row(
-                  children: [
-                    switch (use.state) {
-                      ToolState.running => Busy(size: size),
-                      ToolState.failed => Icon(
-                        Lucide.circleX,
-                        size: size,
-                        color: color,
-                      ),
-                      ToolState.stopped => Icon(
-                        Lucide.circleStop,
-                        size: size,
-                        color: color,
-                      ),
-                      _ => Icon(_iconOf(use.name), size: size, color: color),
-                    },
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
+          child: Pressable(
+            radius: 8,
+            onTap: () => setState(() => _isOpen = !_isOpen),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: isTouch ? touchTarget : 32,
+              ),
+              child: Row(
+                children: [
+                  switch (use.state) {
+                    ToolState.running => Busy(size: size),
+                    ToolState.failed => Icon(
+                      Lucide.circleX,
+                      size: size,
+                      color: color,
+                    ),
+                    ToolState.stopped => Icon(
+                      Lucide.circleStop,
+                      size: size,
+                      color: color,
+                    ),
+                    _ => Icon(_iconOf(use.name), size: size, color: color),
+                  },
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: step.object.isEmpty
+                                ? step.words
+                                : '${step.words} ',
+                          ),
+                          if (step.object.isNotEmpty)
                             TextSpan(
-                              text: step.object.isEmpty
-                                  ? step.words
-                                  : '${step.words} ',
-                            ),
-                            if (step.object.isNotEmpty)
-                              TextSpan(
-                                text: step.object,
-                                style: monospace.copyWith(
-                                  fontSize: isTouch ? 13.5 : 13,
-                                  height: null,
-                                ),
+                              text: step.object,
+                              style: monospace.copyWith(
+                                fontSize: isTouch ? 13.5 : 13,
+                                height: null,
                               ),
-                            TextSpan(text: ending),
-                          ],
-                        ),
-                        maxLines: context.hasLargeText ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.bodyMedium!.copyWith(
-                          fontSize: isTouch ? 15 : 13.5,
-                          color: color,
-                        ),
+                            ),
+                          TextSpan(text: ending),
+                        ],
+                      ),
+                      maxLines: context.hasLargeText ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.bodyMedium!.copyWith(
+                        fontSize: isTouch ? 15 : 13.5,
+                        color: color,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
-                      size: isTouch ? 15 : 14,
-                      color: palette.mute,
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
+                    size: isTouch ? 15 : 14,
+                    color: palette.mute,
+                  ),
+                ],
               ),
             ),
           ),

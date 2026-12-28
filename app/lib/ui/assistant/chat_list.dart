@@ -146,9 +146,7 @@ class _ChatListState extends State<ChatList> {
                 padding: const EdgeInsets.only(top: 20),
                 child: Text(
                   'No chat with these words.',
-                  style: context.text.bodyMedium!.copyWith(
-                    color: context.palette.mute,
-                  ),
+                  style: context.quietMedium,
                 ),
               ),
           ],

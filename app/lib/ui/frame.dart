@@ -109,6 +109,39 @@ class PageFrame extends StatelessWidget {
   }
 }
 
+class BarTitle extends StatelessWidget {
+  const BarTitle(this.text, {super.key, this.hasBack = true});
+
+  final String text;
+  final bool hasBack;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Padding(
+      padding: EdgeInsets.only(left: hasBack ? 0 : 8),
+      child: Semantics(
+        header: true,
+        child: OneLine(text, style: context.text.titleMedium),
+      ),
+    ),
+  );
+}
+
+List<Widget> barWithBack(
+  String title, {
+  String tooltip = 'Back',
+  required VoidCallback onBack,
+  List<Widget> end = const [],
+}) => [
+  IconButton(
+    tooltip: tooltip,
+    icon: const Icon(Lucide.arrowLeft),
+    onPressed: onBack,
+  ),
+  BarTitle(title),
+  ...end,
+];
+
 class PageHeader extends StatelessWidget {
   const PageHeader({super.key, required this.page, this.action});
 
@@ -127,37 +160,34 @@ class PageHeader extends StatelessWidget {
       button: true,
       child: Tooltip(
         message: 'Go to another page',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => _choosePage(context, page),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: touchTarget),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          page.titleIn(AppScope.of(context)),
-                          maxLines: context.hasLargeText ? 3 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: context.text.titleMedium,
-                        ),
+        child: Pressable(
+          radius: 16,
+          onTap: () => _choosePage(context, page),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: touchTarget),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        page.titleIn(AppScope.of(context)),
+                        maxLines: context.hasLargeText ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: context.text.titleMedium,
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(Lucide.chevronDown, size: 15),
-                    ],
-                  ),
-                  const ConnectionLine(isCentered: true),
-                ],
-              ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Lucide.chevronDown, size: 15),
+                  ],
+                ),
+                const ConnectionLine(isCentered: true),
+              ],
             ),
           ),
         ),
@@ -199,37 +229,35 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
     context,
     builder: (context) {
       final state = AppScope.of(context);
-      return Column(
-        children: [
-          if (state.rescue.isReady)
-            for (final module in state.rescue.tools)
-              LineButton(
-                icon: rescueIcon(module),
-                title: module.name,
-                isSelected: module.isOpen(current, state.rescue),
-                trailing: module.isOpen(current, state.rescue)
-                    ? Lucide.check
-                    : null,
-                onTap: () {
-                  state.rescue.show(module);
-                  Navigator.pop(context, module.page);
-                },
-              ),
-          for (final page in AppPage.values)
-            if (!AppPage.inner.contains(page) &&
-                (page != AppPage.device ||
-                    state.device != null && state.status != null) &&
-                (page != AppPage.usb || state.dongleUpdate != null))
-              LineButton(
-                icon: page.icon,
-                title: page.titleIn(state),
-                isSelected: page == current,
-                isMuted: !page.isUsefulIn(state),
-                trailing: page == current ? Lucide.check : null,
-                onTap: () => Navigator.pop(context, page),
-              ),
-        ],
-      );
+      return [
+        if (state.rescue.isReady)
+          for (final module in state.rescue.tools)
+            LineButton(
+              icon: rescueIcon(module),
+              title: module.name,
+              isSelected: module.isOpen(current, state.rescue),
+              trailing: module.isOpen(current, state.rescue)
+                  ? Lucide.check
+                  : null,
+              onTap: () {
+                state.rescue.show(module);
+                Navigator.pop(context, module.page);
+              },
+            ),
+        for (final page in AppPage.values)
+          if (!AppPage.inner.contains(page) &&
+              (page != AppPage.device ||
+                  state.device != null && state.status != null) &&
+              (page != AppPage.usb || state.dongleUpdate != null))
+            LineButton(
+              icon: page.icon,
+              title: page.titleIn(state),
+              isSelected: page == current,
+              isMuted: !page.isUsefulIn(state),
+              trailing: page == current ? Lucide.check : null,
+              onTap: () => Navigator.pop(context, page),
+            ),
+      ];
     },
   );
   if (page == null ||
@@ -239,6 +267,31 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
   }
   context.tick();
   context.pages.jump(page);
+}
+
+class ActivityAndSettings extends StatelessWidget {
+  const ActivityAndSettings({super.key, this.hasActivity = true});
+
+  final bool hasActivity;
+
+  @override
+  Widget build(BuildContext context) => HeaderRow(
+    start: const SizedBox.shrink(),
+    end: Row(
+      spacing: 10,
+      children: [
+        for (final page in [
+          if (hasActivity) AppPage.activity,
+          AppPage.settings,
+        ])
+          RoundButton(
+            icon: page.icon,
+            tooltip: page.title,
+            onPressed: () => context.pages.open(page),
+          ),
+      ],
+    ),
+  );
 }
 
 class _WideBar extends StatelessWidget {
@@ -272,20 +325,7 @@ class _WideBar extends StatelessWidget {
           if (tools case final tools?)
             ...tools
           else
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    page.titleIn(AppScope.of(context)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleMedium,
-                  ),
-                ),
-              ),
-            ),
+            BarTitle(page.titleIn(AppScope.of(context)), hasBack: false),
           if (!pages.isAssistantOpen && !pages.isFullScreen)
             IconButton(
               tooltip: 'Open the assistant',
@@ -384,9 +424,7 @@ class Missing extends StatelessWidget {
                   Text(
                     text,
                     textAlign: TextAlign.center,
-                    style: context.text.bodyLarge!.copyWith(
-                      color: context.palette.mute,
-                    ),
+                    style: context.quietLarge,
                   ),
                   for (final (index, action) in actions.indexed)
                     Padding(
@@ -428,14 +466,14 @@ class NoAgent extends StatelessWidget {
                   ? '${page.title} needs the agent on the PC.'
                   : 'Plug the dongle into the PC and connect to it.',
               actions: [
-                FilledButton(
-                  onPressed: () => context.pages.jump(AppPage.first),
-                  child: FitText(AppPage.first.titleIn(state)),
+                MainButton(
+                  AppPage.first.titleIn(state),
+                  () => context.pages.jump(AppPage.first),
                 ),
                 if (isConnected)
-                  OutlinedButton(
-                    onPressed: () => context.pages.jump(AppPage.input),
-                    child: const FitText('Use keyboard and mouse'),
+                  SideButton(
+                    'Use keyboard and mouse',
+                    () => context.pages.jump(AppPage.input),
                   ),
               ],
             ),

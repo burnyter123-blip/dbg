@@ -108,9 +108,9 @@ class _StartPageState extends State<StartPage> {
           else if (imageIn != null)
             ...const <Widget>[]
           else if (state.agentIsConnecting)
-            const _Waiting('The agent is starting.')
+            const Waiting('The agent is starting.', top: 34)
           else if (status == null)
-            const _Waiting('Waiting for the dongle to answer.')
+            const Waiting('Waiting for the dongle to answer.', top: 34)
           else
             ..._buildChoices(context, state, status),
           if (widget.isFirst) ..._buildOthers(context, state),
@@ -136,24 +136,14 @@ class _StartPageState extends State<StartPage> {
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            state.device?.name ?? '',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.titleMedium,
-          ),
+          OneLine(state.device?.name ?? '', style: context.text.titleMedium),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Dot(context.palette.good),
               const SizedBox(width: 7),
               Flexible(
-                child: Text(
-                  'Connected',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.labelSmall,
-                ),
+                child: OneLine('Connected', style: context.text.labelSmall),
               ),
             ],
           ),
@@ -178,13 +168,13 @@ class _StartPageState extends State<StartPage> {
           onTap: () => context.pages.open(AppPage.systems),
         ),
         if (choice.system.note ?? choice.desktop?.note case final note?)
-          Inset(top: 4, child: Text(note, style: context.text.bodySmall)),
+          Remark(note, top: 4),
       ] else
         Inset(
           top: 4,
-          child: FilledButton(
-            onPressed: () => context.pages.open(AppPage.systems),
-            child: const FitText('Choose the system'),
+          child: MainButton(
+            'Choose the system',
+            () => context.pages.open(AppPage.systems),
           ),
         ),
       if (choice != null) ..._buildStart(context, state, status, choice),
@@ -206,7 +196,6 @@ class _StartPageState extends State<StartPage> {
     DeviceStatus status,
     PcChoice choice,
   ) {
-    final small = context.text.bodySmall!;
     const noCard = Inset(
       bottom: 14,
       child: Note('The dongle has no SD card, so there is no agent to start.'),
@@ -217,9 +206,9 @@ class _StartPageState extends State<StartPage> {
         if (!status.cardPresent) noCard,
         Inset(
           bottom: 14,
-          child: FilledButton(
-            onPressed: () => context.pages.open(AppPage.console),
-            child: const FitText('Sign in on a console'),
+          child: MainButton(
+            'Sign in on a console',
+            () => context.pages.open(AppPage.console),
           ),
         ),
         const DesktopKeys(),
@@ -228,35 +217,28 @@ class _StartPageState extends State<StartPage> {
     return [
       const Heading('Keyboard layout'),
       const KeyboardLine(),
-      Inset(
+      Remark(
+        'Must match the layout that is set on the PC.',
         top: 4,
         bottom: 26,
-        child: Text(
-          'Must match the layout that is set on the PC.',
-          style: small,
-        ),
       ),
       if (!status.cardPresent) noCard,
       for (final asAdmin in [true, false])
         Inset(
           top: asAdmin ? 0 : 10,
-          child: _StartButton(
-            name: asAdmin ? 'Start as administrator' : 'Start',
-            isMain: asAdmin,
+          child: (asAdmin ? MainButton.new : SideButton.new)(
+            asAdmin ? 'Start as administrator' : 'Start',
+            _firing == null ? () => _fire(choice, asAdmin) : null,
             isTyping: _firing == asAdmin,
-            onPressed: _firing == null ? () => _fire(choice, asAdmin) : null,
           ),
         ),
       if (_problem case final problem?)
         Inset(top: 14, child: Note('The dongle refused: $problem')),
-      Inset(
+      Remark(
+        'If the PC asks for administrator rights, someone there has to '
+        'confirm.',
         top: 18,
-        child: Text(
-          'If the PC asks for administrator rights, someone there has to '
-          'confirm.',
-          textAlign: TextAlign.center,
-          style: small,
-        ),
+        isCentered: true,
       ),
     ];
   }
@@ -265,73 +247,17 @@ class _StartPageState extends State<StartPage> {
     if (!context.isWide) ...[
       const Heading('Tools', top: 34),
       ...toolLines(context, state),
-      LineButton(
-        icon: AppPage.assistant.icon,
-        title: AppPage.assistant.title,
-        subtitle: 'Can start the agent and use the keyboard',
-        onTap: () => context.pages.open(AppPage.assistant),
-      ),
-      LineButton(
-        icon: AppPage.device.icon,
-        title: AppPage.device.titleIn(state),
-        subtitle: 'Dongle, drive and connection',
-        onTap: () => context.pages.open(AppPage.device),
-      ),
-      LineButton(
-        icon: AppPage.activity.icon,
-        title: AppPage.activity.title,
-        subtitle: 'What was done so far',
-        onTap: () => context.pages.open(AppPage.activity),
-      ),
+      for (final (page, subtitle) in const [
+        (AppPage.assistant, 'Can start the agent and use the keyboard'),
+        (AppPage.device, 'Dongle, drive and connection'),
+        (AppPage.activity, 'What was done so far'),
+      ])
+        LineButton(
+          icon: page.icon,
+          title: page.titleIn(state),
+          subtitle: subtitle,
+          onTap: () => context.pages.open(page),
+        ),
     ],
   ];
-}
-
-class _Waiting extends StatelessWidget {
-  const _Waiting(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: 34,
-    child: Row(
-      children: [
-        const Busy(),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: context.text.bodyLarge)),
-      ],
-    ),
-  );
-}
-
-class _StartButton extends StatelessWidget {
-  const _StartButton({
-    required this.name,
-    required this.isMain,
-    required this.isTyping,
-    required this.onPressed,
-  });
-
-  final String name;
-  final bool isMain;
-  final bool isTyping;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final content = isTyping
-        ? const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Busy(),
-              SizedBox(width: 10),
-              Flexible(child: FitText('Typing')),
-            ],
-          )
-        : FitText(name);
-    return isMain
-        ? FilledButton(onPressed: onPressed, child: content)
-        : OutlinedButton(onPressed: onPressed, child: content);
-  }
 }

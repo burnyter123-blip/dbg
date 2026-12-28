@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,40 @@ class FitText extends StatelessWidget {
     fit: BoxFit.scaleDown,
     child: Text(text, maxLines: 1, softWrap: false, style: style),
   );
+}
+
+class OneLine extends StatelessWidget {
+  const OneLine(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+}
+
+class HeaderText extends StatelessWidget {
+  const HeaderText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(header: true, child: Text(text, style: style));
+}
+
+class LabelText extends StatelessWidget {
+  const LabelText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => context.hasLargeText
+      ? FitText(text, style: style)
+      : OneLine(text, style: style);
 }
 
 class Dot extends StatelessWidget {
@@ -73,6 +108,114 @@ class _BusyState extends State<Busy> with SingleTickerProviderStateMixin {
   );
 }
 
+class MainButton extends StatelessWidget {
+  const MainButton(
+    this.label,
+    this.onPressed, {
+    super.key,
+    this.style,
+    this.isTyping = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final ButtonStyle? style;
+  final bool isTyping;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    style: style,
+    onPressed: onPressed,
+    child: _ButtonText(label, isTyping: isTyping),
+  );
+}
+
+class SideButton extends StatelessWidget {
+  const SideButton(
+    this.label,
+    this.onPressed, {
+    super.key,
+    this.isDestructive = false,
+    this.isTyping = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isDestructive;
+  final bool isTyping;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    style: isDestructive
+        ? OutlinedButton.styleFrom(foregroundColor: context.palette.bad)
+        : null,
+    onPressed: onPressed,
+    child: _ButtonText(label, isTyping: isTyping),
+  );
+}
+
+class _ButtonText extends StatelessWidget {
+  const _ButtonText(this.label, {required this.isTyping});
+
+  final String label;
+  final bool isTyping;
+
+  @override
+  Widget build(BuildContext context) => isTyping
+      ? const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Busy(),
+            SizedBox(width: 10),
+            Flexible(child: FitText('Typing')),
+          ],
+        )
+      : FitText(label);
+}
+
+class CancelButton extends StatelessWidget {
+  const CancelButton({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      SideButton('Cancel', () => Navigator.pop(context));
+}
+
+class ButtonRow extends StatelessWidget {
+  const ButtonRow(this.buttons, {super.key});
+
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 10,
+    children: [for (final button in buttons) Expanded(child: button)],
+  );
+}
+
+class Pressable extends StatelessWidget {
+  const Pressable({
+    super.key,
+    this.radius = 100,
+    required this.onTap,
+    required this.child,
+  });
+
+  final double radius;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(radius),
+      onTap: onTap,
+      child: child,
+    ),
+  );
+}
+
 class RoundButton extends StatelessWidget {
   const RoundButton({
     super.key,
@@ -106,20 +249,16 @@ class RoundButton extends StatelessWidget {
             boxShadow: palette.shadow,
             border: palette.outline,
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPressed,
-              child: Icon(
-                icon,
-                size: 20,
-                color: onPressed == null
-                    ? palette.faint.withValues(alpha: 0.6)
-                    : isSelected
-                    ? palette.onMain
-                    : color ?? palette.ink,
-              ),
+          child: Pressable(
+            onTap: onPressed,
+            child: Icon(
+              icon,
+              size: 20,
+              color: onPressed == null
+                  ? palette.faint.withValues(alpha: 0.6)
+                  : isSelected
+                  ? palette.onMain
+                  : color ?? palette.ink,
             ),
           ),
         ),
@@ -177,38 +316,23 @@ class Pill extends StatelessWidget {
         color: isDark ? palette.main : palette.fill,
         shape: StadiumBorder(side: palette.outlineSide),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onPressed,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.isTouch ? 15 : 11,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon case final icon?)
-                  Icon(icon, size: context.isTouch ? 18 : 15, color: ink),
-                if (icon != null && label != null) const SizedBox(width: 6),
-                if (label case final label?)
-                  Flexible(
-                    child: context.hasLargeText
-                        ? FitText(label, style: labelStyle)
-                        : Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: labelStyle,
-                          ),
-                  ),
-                if (trailing case final trailing?) ...[
-                  const SizedBox(width: 5),
-                  Icon(trailing, size: 14, color: ink),
-                ],
+      child: Pressable(
+        onTap: onPressed,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.isTouch ? 15 : 11),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon case final icon?)
+                Icon(icon, size: context.isTouch ? 18 : 15, color: ink),
+              if (icon != null && label != null) const SizedBox(width: 6),
+              if (label case final label?)
+                Flexible(child: LabelText(label, style: labelStyle)),
+              if (trailing case final trailing?) ...[
+                const SizedBox(width: 5),
+                Icon(trailing, size: 14, color: ink),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -341,10 +465,8 @@ class LineButton extends StatelessWidget {
                             style: context.text.bodySmall,
                           ),
                         if (note case final note? when isTouch)
-                          Text(
+                          OneLine(
                             note,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: context.text.bodySmall!.copyWith(
                               color: palette.faint,
                             ),
@@ -356,12 +478,7 @@ class LineButton extends StatelessWidget {
                     const SizedBox(width: 10),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 150),
-                      child: Text(
-                        note,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.bodySmall,
-                      ),
+                      child: OneLine(note, style: context.text.bodySmall),
                     ),
                   ],
                   if (end case final end?) ...[
@@ -386,16 +503,53 @@ class LineButton extends StatelessWidget {
 }
 
 class Inset extends StatelessWidget {
-  const Inset({super.key, this.top = 0, this.bottom = 0, required this.child});
+  const Inset({super.key, this.top = 0, this.bottom = 0, required this.child})
+    : _isAtStart = false;
+
+  const Inset.start({
+    super.key,
+    this.top = 0,
+    this.bottom = 0,
+    required this.child,
+  }) : _isAtStart = true;
 
   final double top;
   final double bottom;
   final Widget child;
+  final bool _isAtStart;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(context.gutter, top, context.gutter, bottom),
-    child: child,
+    child: _isAtStart
+        ? Align(alignment: Alignment.centerLeft, child: child)
+        : child,
+  );
+}
+
+class Remark extends StatelessWidget {
+  const Remark(
+    this.text, {
+    super.key,
+    this.top = 0,
+    this.bottom = 0,
+    this.isCentered = false,
+  });
+
+  final String text;
+  final double top;
+  final double bottom;
+  final bool isCentered;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: top,
+    bottom: bottom,
+    child: Text(
+      text,
+      textAlign: isCentered ? TextAlign.center : null,
+      style: context.text.bodySmall,
+    ),
   );
 }
 
@@ -410,18 +564,10 @@ class PageIntro extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(title, style: context.text.headlineLarge),
-        ),
+        HeaderText(title, style: context.text.headlineLarge),
         if (text case final text?) ...[
           const SizedBox(height: 10),
-          Text(
-            text,
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
-          ),
+          Text(text, style: context.quietLarge),
         ],
       ],
     ),
@@ -438,12 +584,9 @@ class Heading extends StatelessWidget {
   Widget build(BuildContext context) => Inset(
     top: top,
     bottom: 6,
-    child: Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: context.text.bodySmall!.copyWith(fontWeight: FontWeight.w500),
-      ),
+    child: HeaderText(
+      text,
+      style: context.text.bodySmall!.copyWith(fontWeight: FontWeight.w500),
     ),
   );
 }
@@ -459,10 +602,7 @@ class Fact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Text(
-      name,
-      style: context.text.bodyMedium!.copyWith(color: context.palette.mute),
-    );
+    final label = Text(name, style: context.quietMedium);
     final align = context.hasLargeText ? TextAlign.start : TextAlign.end;
     final style = context.text.bodyMedium!.copyWith(color: color);
     final text = context.isTouch
@@ -518,11 +658,7 @@ class Note extends StatelessWidget {
     child: Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: context.palette.fill,
-        borderRadius: BorderRadius.circular(16),
-        border: context.palette.outline,
-      ),
+      decoration: context.palette.flat(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -713,7 +849,7 @@ class MenuEntry {
     this.label,
     this.onChosen, {
     this.icon,
-    this.isChosen,
+    this.isChosen = false,
     this.isDestructive = false,
   });
 
@@ -721,7 +857,7 @@ class MenuEntry {
   final IconData? icon;
   final VoidCallback onChosen;
 
-  final bool? isChosen;
+  final bool isChosen;
   final bool isDestructive;
 }
 
@@ -737,27 +873,24 @@ Future<void> showMenuOf(
       context,
       title: title,
       subtitle: subtitle,
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final entry in entries)
-            LineButton(
-              icon: entry.icon,
-              title: entry.label,
-              wraps: true,
-              color: entry.isDestructive ? context.palette.bad : null,
-              isSelected: entry.isChosen ?? false,
-              trailing: null,
-              end: entry.isChosen ?? false
-                  ? const Padding(
-                      padding: EdgeInsets.only(right: 15),
-                      child: Icon(Lucide.check),
-                    )
-                  : null,
-              onTap: () => Navigator.pop(context, entry),
-            ),
-        ],
-      ),
+      builder: (context) => [
+        for (final entry in entries)
+          LineButton(
+            icon: entry.icon,
+            title: entry.label,
+            wraps: true,
+            color: entry.isDestructive ? context.palette.bad : null,
+            isSelected: entry.isChosen,
+            trailing: null,
+            end: entry.isChosen
+                ? const Padding(
+                    padding: EdgeInsets.only(right: 15),
+                    child: Icon(Lucide.check),
+                  )
+                : null,
+            onTap: () => Navigator.pop(context, entry),
+          ),
+      ],
     );
   } else {
     final button = context.findRenderObject()! as RenderBox;
@@ -798,7 +931,7 @@ Future<void> showMenuOf(
                         : null,
                   ),
                 ),
-                if (entry.isChosen ?? false) const Icon(Lucide.check, size: 15),
+                if (entry.isChosen) const Icon(Lucide.check, size: 15),
               ],
             ),
           ),
@@ -814,7 +947,7 @@ Future<T?> showSheet<T>(
   BuildContext context, {
   String? title,
   String? subtitle,
-  required WidgetBuilder builder,
+  required List<Widget> Function(BuildContext context) builder,
 }) {
   Widget body(BuildContext context) => SingleChildScrollView(
     padding: EdgeInsets.only(bottom: context.isTouch ? 12 : 20),
@@ -829,10 +962,7 @@ Future<T?> showSheet<T>(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(title, style: context.text.titleLarge),
-                ),
+                HeaderText(title, style: context.text.titleLarge),
                 if (subtitle != null && subtitle.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -841,7 +971,7 @@ Future<T?> showSheet<T>(
               ],
             ),
           ),
-        builder(context),
+        ...builder(context),
       ],
     ),
   );
@@ -999,12 +1129,7 @@ class Composer extends StatelessWidget {
     return Container(
       constraints: BoxConstraints(minHeight: isTouch ? 56 : 50),
       padding: EdgeInsets.fromLTRB(isTouch ? 20 : 16, 4, 4, 4),
-      decoration: BoxDecoration(
-        color: palette.card,
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: palette.shadow,
-        border: palette.outline,
-      ),
+      decoration: palette.raised(radius),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1038,14 +1163,21 @@ class Composer extends StatelessWidget {
 }
 
 class SearchField extends StatelessWidget {
-  const SearchField({super.key, required this.controller, required this.hint});
+  const SearchField({
+    super.key,
+    required this.hint,
+    this.controller,
+    this.onChanged,
+  });
 
-  final TextEditingController controller;
   final String hint;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
+    onChanged: onChanged,
     autocorrect: false,
     textInputAction: TextInputAction.search,
     style: context.text.bodyLarge,
@@ -1058,73 +1190,6 @@ class SearchField extends StatelessWidget {
       ),
     ),
   );
-}
-
-class KeyCap extends StatelessWidget {
-  const KeyCap({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.isHeld,
-  });
-
-  final String label;
-
-  final IconData? icon;
-  final VoidCallback onPressed;
-
-  final bool? isHeld;
-
-  static const _padding = 6.0;
-  static double sideOf(BuildContext context) => context.isTouch ? 50 : 38;
-
-  static TextStyle _style(BuildContext context) => context.text.bodyMedium!
-      .copyWith(fontWeight: FontWeight.w500, height: 1.2);
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final isDown = isHeld ?? false;
-    final color = isDown ? palette.onMain : palette.ink;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(context.isTouch ? 13 : 9),
-      side: BorderSide(color: isDown ? palette.main : palette.line),
-    );
-    return Semantics(
-      button: true,
-      toggled: isHeld,
-      label: icon == null ? null : label,
-      child: Material(
-        color: isDown ? palette.main : palette.card,
-        shape: shape,
-        child: InkWell(
-          customBorder: shape,
-          onTap: () {
-            context.tick();
-            onPressed();
-          },
-          child: Container(
-            constraints: BoxConstraints(
-              minWidth: sideOf(context),
-              minHeight: sideOf(context),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: _padding),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: icon == null
-                  ? FitText(
-                      label,
-                      style: _style(context).copyWith(color: color),
-                    )
-                  : Icon(icon, size: context.isTouch ? 18 : 16, color: color),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class Unfold extends StatelessWidget {
@@ -1148,16 +1213,129 @@ class Unfold extends StatelessWidget {
   }
 }
 
+class UnfoldLine extends StatefulWidget {
+  const UnfoldLine({
+    super.key,
+    this.icon,
+    this.leading,
+    required this.title,
+    this.subtitle,
+    this.wraps = false,
+    required this.child,
+  });
+
+  final IconData? icon;
+  final Widget? leading;
+  final String title;
+  final String? subtitle;
+  final bool wraps;
+  final Widget child;
+
+  @override
+  State<UnfoldLine> createState() => _UnfoldLineState();
+}
+
+class _UnfoldLineState extends State<UnfoldLine> {
+  bool _isOpen = false;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    expanded: _isOpen,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LineButton(
+          icon: widget.icon,
+          leading: widget.leading,
+          title: widget.title,
+          subtitle: widget.subtitle,
+          wraps: widget.wraps,
+          trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
+          onTap: () => setState(() => _isOpen = !_isOpen),
+        ),
+        Unfold(isOpen: _isOpen, child: widget.child),
+      ],
+    ),
+  );
+}
+
+class CodeBox extends StatelessWidget {
+  const CodeBox({super.key, required this.maxHeight, required this.child});
+
+  final double maxHeight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    constraints: BoxConstraints(maxHeight: maxHeight),
+    clipBehavior: Clip.antiAlias,
+    decoration: context.palette.flat(14),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: child,
+    ),
+  );
+}
+
+class Ticking extends StatefulWidget {
+  const Ticking({super.key, required this.every, required this.builder});
+
+  final Duration every;
+  final WidgetBuilder builder;
+
+  @override
+  State<Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<Ticking> {
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(widget.every, (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
+class Waiting extends StatelessWidget {
+  const Waiting(this.text, {super.key, required this.top});
+
+  final String text;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: top,
+    child: Row(
+      children: [
+        const Busy(),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: context.text.bodyLarge)),
+      ],
+    ),
+  );
+}
+
 class AppDialog extends StatelessWidget {
   const AppDialog({
     super.key,
-    this.title,
+    required this.title,
     required this.content,
     required this.actions,
     this.hasLongActions = false,
   });
 
-  final String? title;
+  final String title;
   final Widget content;
   final List<Widget> actions;
 
@@ -1173,13 +1351,8 @@ class AppDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (title case final title?) ...[
-              Semantics(
-                header: true,
-                child: Text(title, style: context.text.titleLarge),
-              ),
-              const SizedBox(height: 8),
-            ],
+            HeaderText(title, style: context.text.titleLarge),
+            const SizedBox(height: 8),
             content,
             const SizedBox(height: 24),
             if (context.hasLargeText || hasLongActions && context.isPhone)
@@ -1189,12 +1362,7 @@ class AppDialog extends StatelessWidget {
                 children: actions.reversed.toList(),
               )
             else
-              Row(
-                spacing: 10,
-                children: [
-                  for (final action in actions) Expanded(child: action),
-                ],
-              ),
+              ButtonRow(actions),
           ],
         ),
       ),
@@ -1213,24 +1381,18 @@ Future<bool> confirm(
       context: context,
       builder: (context) => AppDialog(
         title: title,
-        content: Text(
-          text,
-          style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
-        ),
+        content: Text(text, style: context.quietLarge),
         actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const FitText('Cancel'),
-          ),
-          FilledButton(
+          const CancelButton(),
+          MainButton(
+            action,
+            () => Navigator.pop(context, true),
             style: isDestructive
                 ? FilledButton.styleFrom(
                     backgroundColor: context.palette.bad,
                     foregroundColor: context.colors.onError,
                   )
                 : null,
-            onPressed: () => Navigator.pop(context, true),
-            child: FitText(action),
           ),
         ],
       ),
@@ -1287,13 +1449,7 @@ class _TextDialogState extends State<_TextDialog> {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.note case final note?)
-          Text(
-            note,
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
-          ),
+        if (widget.note case final note?) Text(note, style: context.quietLarge),
         const SizedBox(height: 16),
         TextField(
           controller: _text,
@@ -1304,12 +1460,6 @@ class _TextDialogState extends State<_TextDialog> {
         ),
       ],
     ),
-    actions: [
-      OutlinedButton(
-        onPressed: () => Navigator.pop(context),
-        child: const FitText('Cancel'),
-      ),
-      FilledButton(onPressed: _submit, child: FitText(widget.action)),
-    ],
+    actions: [const CancelButton(), MainButton(widget.action, _submit)],
   );
 }

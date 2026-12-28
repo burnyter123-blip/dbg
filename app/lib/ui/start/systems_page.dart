@@ -46,20 +46,6 @@ class SystemLogo extends StatelessWidget {
   }
 }
 
-List<Widget> barWithBack(BuildContext context, AppPage page) => [
-  IconButton(
-    tooltip: 'Back',
-    icon: const Icon(Lucide.arrowLeft),
-    onPressed: context.pages.back,
-  ),
-  Expanded(
-    child: Semantics(
-      header: true,
-      child: Text(page.title, style: context.text.titleMedium),
-    ),
-  ),
-];
-
 class SystemsPage extends StatefulWidget {
   const SystemsPage({super.key});
 
@@ -93,54 +79,48 @@ class _SystemsPageState extends State<SystemsPage> {
     context,
     title: 'Which desktop?',
     subtitle: system.name,
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final desktop in system.desktops)
-          LineButton(
-            title: desktop.name,
-            subtitle: desktop.note,
-            wraps: true,
-            trailing: null,
-            onTap: () => Navigator.pop(context, desktop),
-          ),
-      ],
-    ),
+    builder: (context) => [
+      for (final desktop in system.desktops)
+        LineButton(
+          title: desktop.name,
+          subtitle: desktop.note,
+          wraps: true,
+          trailing: null,
+          onTap: () => Navigator.pop(context, desktop),
+        ),
+    ],
   );
 
   Future<void> _help() async {
     final id = await showSheet<String>(
       context,
       title: 'What does the PC show?',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (title, text, id) in const [
-            (
-              'A button with four squares in the bar at the bottom',
-              'This is Windows.',
-              'windows',
-            ),
-            (
-              'Only text, and no mouse pointer',
-              'Choose Bare Linux. You sign in there with a user name.',
-              'bare-linux',
-            ),
-            (
-              'Something else',
-              'Look in its settings under “About” or “Info”. If it is not '
-                  'in the list, choose Other Linux and the desktop.',
-              'other-linux',
-            ),
-          ])
-            LineButton(
-              title: title,
-              subtitle: text,
-              wraps: true,
-              onTap: () => Navigator.pop(context, id),
-            ),
-        ],
-      ),
+      builder: (context) => [
+        for (final (title, text, id) in const [
+          (
+            'A button with four squares in the bar at the bottom',
+            'This is Windows.',
+            'windows',
+          ),
+          (
+            'Only text, and no mouse pointer',
+            'Choose Bare Linux. You sign in there with a user name.',
+            'bare-linux',
+          ),
+          (
+            'Something else',
+            'Look in its settings under “About” or “Info”. If it is not '
+                'in the list, choose Other Linux and the desktop.',
+            'other-linux',
+          ),
+        ])
+          LineButton(
+            title: title,
+            subtitle: text,
+            wraps: true,
+            onTap: () => Navigator.pop(context, id),
+          ),
+      ],
     );
     if (id == null || !mounted) return;
     await _choose(AppScope.read(context).catalog!.find(id)!);
@@ -154,7 +134,7 @@ class _SystemsPageState extends State<SystemsPage> {
     final isSearching = _search.text.trim().isNotEmpty;
     return PageFrame(
       page: AppPage.systems,
-      bar: barWithBack(context, AppPage.systems),
+      bar: barWithBack(AppPage.systems.title, onBack: context.pages.back),
       child: PageScroll(
         children: [
           Inset(
@@ -191,9 +171,7 @@ class _SystemsPageState extends State<SystemsPage> {
                   liveRegion: true,
                   child: Text(
                     'Nothing found. This one covers the rest:',
-                    style: context.text.bodyLarge!.copyWith(
-                      color: context.palette.mute,
-                    ),
+                    style: context.quietLarge,
                   ),
                 ),
               ),

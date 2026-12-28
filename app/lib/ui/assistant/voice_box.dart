@@ -64,25 +64,23 @@ class VoiceFooter extends StatelessWidget {
     final chosen = await showSheet<(String?,)>(
       context,
       title: 'Language you speak',
-      builder: (context) => Column(
-        children: [
+      builder: (context) => [
+        LineButton(
+          icon: Lucide.languages,
+          title: 'Automatic',
+          subtitle: own.isEmpty ? null : 'The languages of this phone: $own',
+          isSelected: current == null,
+          trailing: current == null ? Lucide.check : null,
+          onTap: () => Navigator.pop(context, (null,)),
+        ),
+        for (final language in languages.all)
           LineButton(
-            icon: Lucide.languages,
-            title: 'Automatic',
-            subtitle: own.isEmpty ? null : 'The languages of this phone: $own',
-            isSelected: current == null,
-            trailing: current == null ? Lucide.check : null,
-            onTap: () => Navigator.pop(context, (null,)),
+            title: language.name,
+            isSelected: current == language.tag,
+            trailing: current == language.tag ? Lucide.check : null,
+            onTap: () => Navigator.pop(context, (language.tag,)),
           ),
-          for (final language in languages.all)
-            LineButton(
-              title: language.name,
-              isSelected: current == language.tag,
-              trailing: current == language.tag ? Lucide.check : null,
-              onTap: () => Navigator.pop(context, (language.tag,)),
-            ),
-        ],
-      ),
+      ],
     );
     if (chosen != null) onLanguage(chosen.$1);
   }
@@ -96,10 +94,8 @@ class VoiceFooter extends StatelessWidget {
         const SizedBox(width: 8),
         if (isSending)
           Expanded(
-            child: Text(
+            child: OneLine(
               'Sending. Tap the text to change it.',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: context.text.bodySmall,
             ),
           )

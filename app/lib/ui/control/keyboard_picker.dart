@@ -11,7 +11,7 @@ Future<KeyboardLayout?> _askForKeyboard(BuildContext context) =>
       context,
       title: 'Keyboard layout',
       subtitle: 'The one that is set on the PC',
-      builder: (_) => const _KeyboardPicker(),
+      builder: (_) => [const _KeyboardPicker()],
     );
 
 Future<bool> chooseKeyboard(BuildContext context) async {
@@ -56,27 +56,15 @@ class _KeyboardPicker extends StatefulWidget {
 }
 
 class _KeyboardPickerState extends State<_KeyboardPicker> {
-  final _search = TextEditingController();
+  String _search = '';
 
   static const _searchFrom = 9;
-
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final all = state.keyboards;
-    final text = _search.text.trim();
+    final text = _search.trim();
     final recent = state.recentKeyboards;
     final found = [
       for (final keyboard in all)
@@ -104,7 +92,7 @@ class _KeyboardPickerState extends State<_KeyboardPicker> {
             top: 4,
             bottom: 4,
             child: SearchField(
-              controller: _search,
+              onChanged: (text) => setState(() => _search = text),
               hint: 'Search language or country',
             ),
           ),
@@ -118,9 +106,7 @@ class _KeyboardPickerState extends State<_KeyboardPicker> {
                 liveRegion: true,
                 child: Text(
                   'Nothing found. Set the PC to another layout, for example US.',
-                  style: context.text.bodyLarge!.copyWith(
-                    color: context.palette.mute,
-                  ),
+                  style: context.quietLarge,
                 ),
               ),
             ),
@@ -134,16 +120,13 @@ class _KeyboardPickerState extends State<_KeyboardPicker> {
             if (all.length < _searchFrom || !recent.contains(keyboard))
               line(keyboard),
           if (all.length < _searchFrom)
-            Inset(
-              top: 12,
-              child: Text(switch (state.status) {
-                final status? when !status.cardPresent =>
-                  'More layouts are on the SD card, which is missing.',
-                _ =>
-                  'For more layouts, update the dongle under “Firmware over '
-                      'USB”.',
-              }, style: context.text.bodySmall),
-            ),
+            Remark(switch (state.status) {
+              final status? when !status.cardPresent =>
+                'More layouts are on the SD card, which is missing.',
+              _ =>
+                'For more layouts, update the dongle under “Firmware over '
+                    'USB”.',
+            }, top: 12),
         ],
       ],
     );

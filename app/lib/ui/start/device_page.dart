@@ -75,49 +75,35 @@ class DevicePage extends StatelessWidget {
           if (agent != null && status != null && status.cardPresent)
             Inset(
               bottom: 10,
-              child: OutlinedButton(
-                onPressed: () async {
-                  final started = await startRescueMode(context);
-                  if (started && context.mounted) {
-                    context.pages.open(AppPage.first);
-                  }
-                },
-                child: const FitText('Rescue mode'),
-              ),
+              child: SideButton('Rescue mode', () async {
+                final started = await startRescueMode(context);
+                if (started && context.mounted) {
+                  context.pages.open(AppPage.first);
+                }
+              }),
             ),
           if (agent != null)
             Inset(
               bottom: 10,
-              child: OutlinedButton(
-                onPressed: () => context.pages.open(AppPage.start),
-                child: const FitText('Start the agent again'),
+              child: SideButton(
+                'Start the agent again',
+                () => context.pages.open(AppPage.start),
               ),
             ),
           if (context.isWide)
-            Inset(
-              bottom: 10,
-              child: OutlinedButton(
-                onPressed: refresh,
-                child: const FitText('Refresh'),
-              ),
-            ),
+            Inset(bottom: 10, child: SideButton('Refresh', refresh)),
           Inset(
-            child: OutlinedButton(
-              onPressed: state.disconnect,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.palette.bad,
-              ),
-              child: const FitText('Disconnect'),
+            child: SideButton(
+              'Disconnect',
+              state.disconnect,
+              isDestructive: true,
             ),
           ),
-          Inset(
+          Remark(
+            'To forget all paired devices, for example after losing a '
+            'phone, hold the button on the dongle for 10 seconds.',
             top: 18,
-            child: Text(
-              'To forget all paired devices, for example after losing a '
-              'phone, hold the button on the dongle for 10 seconds.',
-              textAlign: TextAlign.center,
-              style: context.text.bodySmall,
-            ),
+            isCentered: true,
           ),
         ],
       ),

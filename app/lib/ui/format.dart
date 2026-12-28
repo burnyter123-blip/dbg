@@ -1,19 +1,13 @@
-String formatDiskSize(int bytes) {
-  if (bytes < 1000) return '$bytes B';
-  var value = bytes / 1000;
-  for (final unit in ['KB', 'MB', 'GB']) {
-    if (value < 999.5) return '${_short(value)} $unit';
-    value /= 1000;
-  }
-  return '${_short(value)} TB';
-}
+String formatDiskSize(int bytes) => _size(bytes, step: 1000, limit: 999.5);
 
-String formatSize(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  var value = bytes / 1024;
+String formatSize(int bytes) => _size(bytes, step: 1024, limit: 1024);
+
+String _size(int bytes, {required int step, required double limit}) {
+  if (bytes < step) return '$bytes B';
+  var value = bytes / step;
   for (final unit in ['KB', 'MB', 'GB']) {
-    if (value < 1024) return '${_short(value)} $unit';
-    value /= 1024;
+    if (value < limit) return '${_short(value)} $unit';
+    value /= step;
   }
   return '${_short(value)} TB';
 }

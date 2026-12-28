@@ -96,38 +96,26 @@ class _UsbPageState extends State<UsbPage> {
           child: Note('The files on the SD card were not updated. $note'),
         ),
       if (update.cardNote != null && update.canOpenCard)
-        Inset(
+        Inset.start(
           top: 12,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              label: 'Open the SD card',
-              icon: Lucide.hardDrive,
-              isMain: true,
-              onPressed: () {
-                update.again();
-                update.openCard();
-              },
-            ),
+          child: Pill(
+            label: 'Open the SD card',
+            icon: Lucide.hardDrive,
+            isMain: true,
+            onPressed: () {
+              update.again();
+              update.openCard();
+            },
           ),
         ),
-      Inset(
+      Inset.start(
         top: 18,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Pill(label: 'Update another dongle', onPressed: update.again),
-        ),
+        child: Pill(label: 'Update another dongle', onPressed: update.again),
       ),
     ],
     UpdateStage.failed => [
       PageIntro(title: update.problem!.title, text: update.problem!.message),
-      Inset(
-        top: 18,
-        child: FilledButton(
-          onPressed: update.again,
-          child: const FitText('Try again'),
-        ),
-      ),
+      Inset(top: 18, child: MainButton('Try again', update.again)),
     ],
   };
 
@@ -138,33 +126,14 @@ class _UsbPageState extends State<UsbPage> {
         title: 'Updating the SD card',
         text: 'Leave the dongle plugged in until this is done.',
       ),
-      if (card == null) ...[
-        const Inset(top: 18, child: LinearProgressIndicator()),
-        Inset(
-          top: 10,
-          child: Text('Waiting for the dongle', style: context.text.bodyMedium),
-        ),
-      ] else
+      if (card == null)
+        const Progress('Waiting for the dongle')
+      else
         ListenableBuilder(
           listenable: card,
-          builder: (context, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Inset(
-                top: 18,
-                child: LinearProgressIndicator(value: card.progress),
-              ),
-              Inset(
-                top: 10,
-                child: Text(
-                  card.progress == null
-                      ? card.activity ?? 'Comparing the files'
-                      : '${card.activity}, '
-                            '${(card.progress! * 100).floor()} %',
-                  style: context.text.bodyMedium,
-                ),
-              ),
-            ],
+          builder: (context, _) => Progress(
+            card.activity ?? 'Comparing the files',
+            value: card.progress,
           ),
         ),
     ];
@@ -242,12 +211,9 @@ class _UsbPageState extends State<UsbPage> {
           ),
         ),
       if (context.isPhone)
-        Inset(
+        Remark(
+          'A dongle with a large USB plug needs an adapter to USB-C.',
           top: 18,
-          child: Text(
-            'A dongle with a large USB plug needs an adapter to USB-C.',
-            style: context.text.bodySmall,
-          ),
         ),
     ];
   }
@@ -307,46 +273,32 @@ class _UsbPageState extends State<UsbPage> {
             )
         else
           const Inset(child: Text('This release has no list of boards.')),
-        Inset(
+        Remark(
+          'A board that is not listed, or one you wired yourself, is '
+          'set up on the website.',
           top: 14,
-          child: Text(
-            'A board that is not listed, or one you wired yourself, is '
-            'set up on the website.',
-            style: context.text.bodySmall,
-          ),
         ),
-        Inset(
+        Inset.start(
           top: 12,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              label: 'Open the website',
-              onPressed: () =>
-                  AppScope.read(context).platform.openUrl(Uri.parse(flashPage)),
-            ),
+          child: Pill(
+            label: 'Open the website',
+            onPressed: () =>
+                AppScope.read(context).platform.openUrl(Uri.parse(flashPage)),
           ),
         ),
       ] else ...[
         Inset(
           top: 18,
-          child: FilledButton(
-            onPressed: release == null ? null : update.write,
-            child: FitText(
-              release == null
-                  ? 'Write the firmware'
-                  : isSame
-                  ? 'Write ${release.version} again'
-                  : 'Write firmware ${release.version}',
-            ),
+          child: MainButton(
+            release == null
+                ? 'Write the firmware'
+                : isSame
+                ? 'Write ${release.version} again'
+                : 'Write firmware ${release.version}',
+            release == null ? null : update.write,
           ),
         ),
-        Inset(
-          top: 18,
-          child: Text(
-            'The pairing, saved Wi-Fi networks and settings stay.',
-            style: context.text.bodySmall,
-          ),
-        ),
+        Remark('The pairing, saved Wi-Fi networks and settings stay.', top: 18),
       ],
     ];
   }

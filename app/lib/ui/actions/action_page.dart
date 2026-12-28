@@ -38,25 +38,11 @@ List<Widget> _bar(
   BuildContext context,
   PcAction action, {
   List<Widget> end = const [],
-}) => [
-  IconButton(
-    tooltip: 'Back',
-    icon: const Icon(Lucide.arrowLeft),
-    onPressed: () => context.pages.jump(AppPage.actions),
-  ),
-  Expanded(
-    child: Semantics(
-      header: true,
-      child: Text(
-        action.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: context.text.titleMedium,
-      ),
-    ),
-  ),
-  ...end,
-];
+}) => barWithBack(
+  action.name,
+  onBack: () => context.pages.jump(AppPage.actions),
+  end: end,
+);
 
 class _Buttons extends StatelessWidget {
   const _Buttons(this.children);
@@ -68,12 +54,7 @@ class _Buttons extends StatelessWidget {
     heightFactor: 1,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
-      child: Inset(
-        child: Row(
-          spacing: 10,
-          children: [for (final child in children) Expanded(child: child)],
-        ),
-      ),
+      child: Inset(child: ButtonRow(children)),
     ),
   );
 }
@@ -152,10 +133,8 @@ class _PreparationState extends State<_Preparation> {
 
   (String, Widget?)? _obstacle(AppState state) {
     final action = widget.action;
-    Widget go(String label, AppPage page) => OutlinedButton(
-      onPressed: () => context.pages.open(page),
-      child: FitText(label),
-    );
+    Widget go(String label, AppPage page) =>
+        SideButton(label, () => context.pages.open(page));
     if (state.run?.isRunning ?? false) {
       return ('"${state.run!.action.name}" is still running.', null);
     }
@@ -182,10 +161,9 @@ class _PreparationState extends State<_Preparation> {
         needsModel
             ? 'A step asks the assistant, and no model is chosen for it.'
             : 'A step asks the assistant, and no provider is set up for it.',
-        OutlinedButton(
-          onPressed: () =>
-              needsModel ? chooseModel(context) : addProvider(context),
-          child: FitText(needsModel ? 'Choose a model' : 'Add a provider'),
+        SideButton(
+          needsModel ? 'Choose a model' : 'Add a provider',
+          () => needsModel ? chooseModel(context) : addProvider(context),
         ),
       );
     }
@@ -231,12 +209,7 @@ class _PreparationState extends State<_Preparation> {
       page: AppPage.action,
       action: more,
       bar: _bar(context, action, end: [more]),
-      bottom: _Buttons([
-        FilledButton(
-          onPressed: obstacle == null ? _run : null,
-          child: const FitText('Run'),
-        ),
-      ]),
+      bottom: _Buttons([MainButton('Run', obstacle == null ? _run : null)]),
       child: PageScroll(
         children: [
           Inset(
@@ -246,11 +219,7 @@ class _PreparationState extends State<_Preparation> {
                 Container(
                   width: 44,
                   height: 44,
-                  decoration: BoxDecoration(
-                    color: context.palette.fill,
-                    borderRadius: BorderRadius.circular(12),
-                    border: context.palette.outline,
-                  ),
+                  decoration: context.palette.flat(12),
                   child: Icon(iconOfAction(action), size: 22),
                 ),
                 const SizedBox(width: 14),
@@ -259,12 +228,7 @@ class _PreparationState extends State<_Preparation> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (action.description.isNotEmpty)
-                        Text(
-                          action.description,
-                          style: context.text.bodyLarge!.copyWith(
-                            color: context.palette.mute,
-                          ),
-                        ),
+                        Text(action.description, style: context.quietLarge),
                       if (facts.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -380,54 +344,30 @@ IconData _iconOf(ActionStep step) => switch (step) {
   },
 };
 
-class _Explained extends StatefulWidget {
+class _Explained extends StatelessWidget {
   const _Explained(this.step, {required this.usesAnswer});
 
   final ActionStep step;
   final bool usesAnswer;
 
   @override
-  State<_Explained> createState() => _ExplainedState();
-}
-
-class _ExplainedState extends State<_Explained> {
-  bool _isOpen = false;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    expanded: _isOpen,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LineButton(
-          icon: _iconOf(widget.step),
-          title: widget.step.name,
-          subtitle: [
-            ...switch (widget.step) {
-              RunStep(each: final each?) => ['Runs once for each of $each'],
-              RunStep() => const <String>[],
-              TypeStep() => const ['Types on the PC'],
-              AskStep() => const ['Asks you'],
-              PauseStep() => const ['Waits for you'],
-              AssistantStep() => const ['Asks the assistant'],
-              ShowStep() => const ['Shows a result'],
-            },
-            if (widget.usesAnswer) 'Uses what the assistant answered',
-          ].join('. ').nullIfEmpty,
-          wraps: true,
-          trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
-          onTap: () => setState(() => _isOpen = !_isOpen),
-        ),
-        Unfold(
-          isOpen: _isOpen,
-          child: Inset(
-            top: 2,
-            bottom: 12,
-            child: _Code(_contentOf(widget.step)),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => UnfoldLine(
+    icon: _iconOf(step),
+    title: step.name,
+    subtitle: [
+      ...switch (step) {
+        RunStep(each: final each?) => ['Runs once for each of $each'],
+        RunStep() => const <String>[],
+        TypeStep() => const ['Types on the PC'],
+        AskStep() => const ['Asks you'],
+        PauseStep() => const ['Waits for you'],
+        AssistantStep() => const ['Asks the assistant'],
+        ShowStep() => const ['Shows a result'],
+      },
+      if (usesAnswer) 'Uses what the assistant answered',
+    ].join('. ').nullIfEmpty,
+    wraps: true,
+    child: Inset(top: 2, bottom: 12, child: _Code(_contentOf(step))),
   );
 }
 
@@ -437,22 +377,9 @@ class _Code extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    constraints: const BoxConstraints(maxHeight: 280),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: context.palette.fill,
-      borderRadius: BorderRadius.circular(14),
-      border: context.palette.outline,
-    ),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: SelectableText(
-        text,
-        style: monospace.copyWith(fontSize: 12.5, color: context.palette.ink),
-      ),
-    ),
+  Widget build(BuildContext context) => CodeBox(
+    maxHeight: 280,
+    child: SelectableText(text, style: context.code(12.5)),
   );
 }
 
@@ -512,19 +439,13 @@ class _RunViewState extends State<_RunView> {
       bar: _bar(context, run.action),
       bottom: _Buttons([
         if (run.isRunning)
-          OutlinedButton(onPressed: run.stop, child: const FitText('Stop'))
+          SideButton('Stop', run.stop)
         else ...[
-          OutlinedButton(
-            onPressed: state.closeRun,
-            child: const FitText('Run again'),
-          ),
-          FilledButton(
-            onPressed: () {
-              state.closeRun();
-              context.pages.jump(AppPage.actions);
-            },
-            child: const FitText('Close'),
-          ),
+          SideButton('Run again', state.closeRun),
+          MainButton('Close', () {
+            state.closeRun();
+            context.pages.jump(AppPage.actions);
+          }),
         ],
       ]),
       child: PageScroll(
@@ -542,9 +463,7 @@ class _RunViewState extends State<_RunView> {
                 const SizedBox(height: 4),
                 Text(
                   '${run.finished} of ${run.steps.length} steps',
-                  style: context.text.bodyMedium!.copyWith(
-                    color: context.palette.mute,
-                  ),
+                  style: context.quietMedium,
                 ),
               ],
             ),
@@ -697,7 +616,10 @@ class _StepContent extends StatelessWidget {
           if (progress.parts > 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: _Bar(progress.part / progress.parts),
+              child: LinearProgressIndicator(
+                value: progress.part / progress.parts,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
         ],
       ),
@@ -732,54 +654,16 @@ class _StepContent extends StatelessWidget {
             _Code(output),
             if (run.current == progress) ...[
               const SizedBox(height: 12),
-              Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: run.skip,
-                      child: const FitText('Skip'),
-                    ),
-                  ),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: run.retry,
-                      child: const FitText('Try again'),
-                    ),
-                  ),
-                ],
-              ),
+              ButtonRow([
+                SideButton('Skip', run.skip),
+                MainButton('Try again', run.retry),
+              ]),
             ],
           ],
         ),
       ),
     };
   }
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar(this.share);
-
-  final double share;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    value: '${(share * 100).round()} %',
-    child: Container(
-      height: 4,
-      alignment: Alignment.centerLeft,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: context.palette.line,
-        borderRadius: BorderRadius.circular(2),
-      ),
-      child: FractionallySizedBox(
-        widthFactor: share.clamp(0, 1),
-        heightFactor: 1,
-        child: ColoredBox(color: context.palette.ink),
-      ),
-    ),
-  );
 }
 
 class _Result extends StatelessWidget {
@@ -790,10 +674,7 @@ class _Result extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final nothing = Text(
-      nothingFound,
-      style: context.text.bodyMedium!.copyWith(color: context.palette.mute),
-    );
+    final nothing = Text(nothingFound, style: context.quietMedium);
     return switch (result) {
       final String text => SelectableText(text, style: context.text.bodyLarge),
       final List<Record> records =>
@@ -836,41 +717,23 @@ class _Result extends StatelessWidget {
   }
 }
 
-class _Elapsed extends StatefulWidget {
+class _Elapsed extends StatelessWidget {
   const _Elapsed(this.since, {required this.doing});
 
   final DateTime since;
   final String doing;
 
   @override
-  State<_Elapsed> createState() => _ElapsedState();
-}
-
-class _ElapsedState extends State<_Elapsed> {
-  late final Timer _clock;
-
-  @override
-  void initState() {
-    super.initState();
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _clock.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final time = DateTime.now().difference(widget.since);
-    return Text(
-      time.inSeconds < 2
-          ? widget.doing
-          : '${widget.doing}, ${formatDuration(time)}',
-      style: context.text.bodySmall,
-    );
-  }
+  Widget build(BuildContext context) => Ticking(
+    every: const Duration(seconds: 1),
+    builder: (context) {
+      final time = DateTime.now().difference(since);
+      return Text(
+        time.inSeconds < 2 ? doing : '$doing, ${formatDuration(time)}',
+        style: context.text.bodySmall,
+      );
+    },
+  );
 }
 
 class _Output extends StatefulWidget {
@@ -940,28 +803,22 @@ class _QuestionState extends State<_Question> {
   @override
   Widget build(BuildContext context) {
     final step = widget.progress.step;
-    final text = step is AskStep
-        ? step.text == null
-              ? null
-              : fillIn(step.text!, widget.run.values)
-        : widget.progress.request;
+    final text = switch (step) {
+      AskStep(:final text?) => fillIn(text, widget.run.values),
+      AskStep() => null,
+      _ => widget.progress.request,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (text != null)
-          Text(
-            text,
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
-          ),
+        if (text != null) Text(text, style: context.quietLarge),
         if (_answers.inputs.isNotEmpty)
           Transform.translate(
             offset: Offset(-context.gutter, 0),
             child: ActionInputs(answers: _answers),
           ),
         const SizedBox(height: 14),
-        FilledButton(onPressed: _continue, child: const FitText('Continue')),
+        MainButton('Continue', _continue),
       ],
     );
   }

@@ -9,7 +9,6 @@ import '../frame.dart';
 import '../icons.dart';
 import '../navigation.dart';
 import '../scope.dart';
-import '../start/systems_page.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -39,13 +38,7 @@ class DesktopKeys extends StatelessWidget {
           ],
         ),
       ),
-      Inset(
-        top: 8,
-        child: Text(
-          'It is behind one of these.',
-          style: context.text.bodySmall,
-        ),
-      ),
+      Remark('It is behind one of these.', top: 8),
     ],
   );
 }
@@ -190,7 +183,7 @@ class _ConsolePageState extends State<ConsolePage> {
     final status = state.status;
     final frame = PageFrame(
       page: AppPage.console,
-      bar: barWithBack(context, AppPage.console),
+      bar: barWithBack(AppPage.console.title, onBack: context.pages.back),
       child: PageScroll(
         key: ValueKey((_step, state.agent == null)),
         maxWidth: 460,
@@ -224,19 +217,8 @@ class _ConsolePageState extends State<ConsolePage> {
     _Step.open || _Step.wait => null,
   };
 
-  Widget _button(String label, VoidCallback onPressed) => FilledButton(
-    onPressed: _isBusy ? null : onPressed,
-    child: _isBusy
-        ? const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Busy(),
-              SizedBox(width: 10),
-              Flexible(child: FitText('Typing')),
-            ],
-          )
-        : FitText(label),
-  );
+  Widget _button(String label, VoidCallback onPressed) =>
+      MainButton(label, _isBusy ? null : onPressed, isTyping: _isBusy);
 
   List<Widget> _buildOpen(BuildContext context) => [
     const PageIntro(
@@ -248,19 +230,16 @@ class _ConsolePageState extends State<ConsolePage> {
     const Heading('Keyboard layout', top: 30),
     const KeyboardLine(),
     const Heading('Console'),
-    Inset(
+    Inset.start(
       bottom: 26,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Choice(
-          tooltip: 'Console',
-          value: _console,
-          options: {
-            for (final number in const [6, 5, 4, 3, 2, 1])
-              number: 'Console $number, Ctrl+Alt+F$number',
-          },
-          onChanged: (console) => setState(() => _console = console),
-        ),
+      child: Choice(
+        tooltip: 'Console',
+        value: _console,
+        options: {
+          for (final number in const [6, 5, 4, 3, 2, 1])
+            number: 'Console $number, Ctrl+Alt+F$number',
+        },
+        onChanged: (console) => setState(() => _console = console),
       ),
     ),
     Inset(child: _button('Open console $_console', () => _open(_console))),
@@ -357,14 +336,11 @@ class _ConsolePageState extends State<ConsolePage> {
         onSubmitted: (_) => _signIn(),
       ),
     ),
-    Inset(
+    Remark(
+      'Keyboard layout: ${_state.keyboardName}. The password is not '
+      'stored, and the assistant does not see it.',
       top: 10,
       bottom: 22,
-      child: Text(
-        'Keyboard layout: ${_state.keyboardName}. The password is not '
-        'stored, and the assistant does not see it.',
-        style: context.text.bodySmall,
-      ),
     ),
     Inset(child: _button('Sign in and start the agent', _signIn)),
   ];
@@ -389,22 +365,11 @@ class _ConsolePageState extends State<ConsolePage> {
               }, _Step.wait),
             ),
     ),
-    Inset(
+    Waiting(
+      state.agentIsConnecting
+          ? 'The agent is starting.'
+          : 'Waiting for the agent.',
       top: 18,
-      child: Row(
-        children: [
-          const Busy(),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              state.agentIsConnecting
-                  ? 'The agent is starting.'
-                  : 'Waiting for the agent.',
-              style: context.text.bodyLarge,
-            ),
-          ),
-        ],
-      ),
     ),
     const Heading('Does the PC show something else?', top: 34),
     for (final (title, text) in const [
@@ -438,12 +403,7 @@ class _ConsolePageState extends State<ConsolePage> {
       text: 'To end it, press Ctrl+C on the console or unplug the dongle.',
     ),
     const SizedBox(height: 26),
-    Inset(
-      child: FilledButton(
-        onPressed: () => context.pages.jump(AppPage.first),
-        child: const FitText('Go on'),
-      ),
-    ),
+    Inset(child: MainButton('Go on', () => context.pages.jump(AppPage.first))),
     const DesktopKeys(),
   ];
 }

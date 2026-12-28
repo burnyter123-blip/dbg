@@ -152,15 +152,12 @@ class _MediaPageState extends State<MediaPage> {
                 ),
           ],
           if (context.isWide)
-            Inset(
+            Inset.start(
               top: 12,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Pill(
-                  label: 'Read the card again',
-                  icon: Lucide.refreshCw,
-                  onPressed: _isLoading ? null : _load,
-                ),
+              child: Pill(
+                label: 'Read the card again',
+                icon: Lucide.refreshCw,
+                onPressed: _isLoading ? null : _load,
               ),
             ),
           Inset(
@@ -224,12 +221,9 @@ class _Inserted extends StatelessWidget {
             ],
           ),
         ),
-        Inset(
+        Remark(
+          'About 1 MB per second: a Windows setup takes over an hour.',
           top: 14,
-          child: Text(
-            'About 1 MB per second: a Windows setup takes over an hour.',
-            style: context.text.bodySmall,
-          ),
         ),
       ],
     );
@@ -242,56 +236,50 @@ Future<bool?> _askHow(BuildContext context, StartImage image) {
     context,
     title: image.name,
     subtitle: formatSize(image.size),
-    builder: (context) => StatefulBuilder(
-      builder: (context, rebuild) {
-        Widget way({
-          required bool asDisc,
-          required IconData icon,
-
-          String? obstacle,
-        }) => LineButton(
-          icon: icon,
-          title: mediumName(isDisc: asDisc),
-          subtitle: obstacle,
-          note: obstacle == null && asDisc == image.isDiscByItself
-              ? 'Fits this image'
-              : null,
-          wraps: true,
-          isMuted: obstacle != null,
-          isSelected: isDisc == asDisc,
-          trailing: isDisc == asDisc ? Lucide.check : null,
-          onTap: obstacle != null
-              ? null
-              : () {
-                  context.tick();
-                  rebuild(() => isDisc = asDisc);
-                },
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            way(
-              asDisc: true,
-              icon: Lucide.disc,
-
-              obstacle: image.isIso ? null : 'Only for an ISO',
-            ),
-            way(
-              asDisc: false,
-              icon: Lucide.usb,
-
-              obstacle: image.fitsDisk ? null : 'Not possible with this ISO',
-            ),
-            Inset(
-              top: 14,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, isDisc),
-                child: const FitText('Put it in'),
+    builder: (context) => [
+      StatefulBuilder(
+        builder: (context, rebuild) {
+          Widget way({required bool asDisc, required String? obstacle}) =>
+              LineButton(
+                icon: asDisc ? Lucide.disc : Lucide.usb,
+                title: mediumName(isDisc: asDisc),
+                subtitle: obstacle,
+                note: obstacle == null && asDisc == image.isDiscByItself
+                    ? 'Fits this image'
+                    : null,
+                wraps: true,
+                isMuted: obstacle != null,
+                isSelected: isDisc == asDisc,
+                trailing: isDisc == asDisc ? Lucide.check : null,
+                onTap: obstacle != null
+                    ? null
+                    : () {
+                        context.tick();
+                        rebuild(() => isDisc = asDisc);
+                      },
+              );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              way(
+                asDisc: true,
+                obstacle: image.isIso ? null : 'Only for an ISO',
               ),
-            ),
-          ],
-        );
-      },
-    ),
+              way(
+                asDisc: false,
+                obstacle: image.fitsDisk ? null : 'Not possible with this ISO',
+              ),
+              Inset(
+                top: 14,
+                child: MainButton(
+                  'Put it in',
+                  () => Navigator.pop(context, isDisc),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ],
   );
 }

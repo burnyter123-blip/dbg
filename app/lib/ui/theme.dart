@@ -78,6 +78,19 @@ class Palette extends ThemeExtension<Palette> {
   BorderSide get outlineSide =>
       hasOutlines ? BorderSide(color: line) : BorderSide.none;
 
+  BoxDecoration flat(double radius) => BoxDecoration(
+    color: fill,
+    borderRadius: BorderRadius.circular(radius),
+    border: outline,
+  );
+
+  BoxDecoration raised(double radius) => BoxDecoration(
+    color: card,
+    borderRadius: BorderRadius.circular(radius),
+    boxShadow: shadow,
+    border: outline,
+  );
+
   Palette get _contrasting => Palette(
     page: page,
     card: card,
@@ -428,6 +441,12 @@ extension ThemeLookup on BuildContext {
   TextTheme get text => Theme.of(this).textTheme;
   ColorScheme get colors => Theme.of(this).colorScheme;
   Palette get palette => Theme.of(this).extension<Palette>()!;
+
+  TextStyle get quietLarge => text.bodyLarge!.copyWith(color: palette.mute);
+  TextStyle get quietMedium => text.bodyMedium!.copyWith(color: palette.mute);
+
+  TextStyle code([double size = 13.5]) =>
+      monospace.copyWith(fontSize: size, color: palette.ink);
 
   double get _width => MediaQuery.sizeOf(this).width;
 

@@ -125,13 +125,10 @@ class _ScreenPageState extends State<ScreenPage> {
             'things move.',
       ].join('\n\n'),
       actions: [
-        FilledButton(
-          onPressed: () {
-            context.tick();
-            _screen.start();
-          },
-          child: const FitText('Show the screen'),
-        ),
+        MainButton('Show the screen', () {
+          context.tick();
+          _screen.start();
+        }),
       ],
     ),
   );
@@ -291,10 +288,8 @@ class _ScreenPageState extends State<ScreenPage> {
               padding: const EdgeInsets.only(left: 4),
               child: Tooltip(
                 message: _facts,
-                child: Text(
+                child: OneLine(
                   _speed,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: context.text.bodySmall!.copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -394,6 +389,7 @@ class _ScreenPageState extends State<ScreenPage> {
 
   Widget _buildSurface(BuildContext context, AgentInfo agent) {
     final isFullScreen = context.isPhone && Pages.of(context).isFullScreen;
+    final hasHints = !context.isWide || isFullScreen;
     final isZoomed = _screen.view?.isZoomed ?? false;
     return Stack(
       fit: StackFit.expand,
@@ -408,27 +404,25 @@ class _ScreenPageState extends State<ScreenPage> {
             onMouseDown: _captureFocus.requestFocus,
           ),
         ),
-        if (!context.isWide || isFullScreen) ...[
-          if (!isZoomed || !context.hasLargeText)
-            Positioned(
-              left: 8,
-              bottom: 8,
-              child: IgnorePointer(child: _OnPicture(child: Text(_speed))),
-            ),
+        if (hasHints && !(isZoomed && context.hasLargeText))
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: IgnorePointer(child: _OnPicture(child: Text(_speed))),
+          ),
+        if (hasHints || isZoomed)
           Positioned(
             right: 8,
             bottom: 8,
             child: isZoomed
-                ? _WholeScreenButton(onPressed: _screen.showAll)
+                ? Pill(
+                    icon: Lucide.zoomOut,
+                    label: 'Whole screen',
+                    onPressed: _screen.showAll,
+                  )
                 : const IgnorePointer(
                     child: _OnPicture(child: Text('Pinch to zoom')),
                   ),
-          ),
-        ] else if (isZoomed)
-          Positioned(
-            right: 8,
-            bottom: 8,
-            child: _WholeScreenButton(onPressed: _screen.showAll),
           ),
         if (isFullScreen)
           const Positioned(
@@ -456,7 +450,7 @@ class _ScreenPageState extends State<ScreenPage> {
           )
         else if (_screen.picture == null)
           const _Overlay('Waiting for the first picture.'),
-        if (!context.isWide || isFullScreen)
+        if (hasHints)
           const Positioned(
             top: 10,
             left: 16,
@@ -487,58 +481,59 @@ class _ScreenPageState extends State<ScreenPage> {
   Future<void> _openOptions() => showSheet<void>(
     context,
     title: 'Picture and touch',
-    builder: (context) => ListenableBuilder(
-      listenable: _screen,
-      builder: (context, _) => StatefulBuilder(
-        builder: (context, rebuild) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Heading('Picture', top: 10),
-            Inset(
-              child: Segments(
-                options: {
-                  for (final quality in ScreenQuality.values)
-                    quality: quality.title,
-                },
-                selected: AppScope.of(context).settings.screenQuality,
-                onSelected: (quality) => _screen.quality = quality,
-              ),
-            ),
-            Inset(top: 8, child: Text(_facts, style: context.text.bodySmall)),
-            const Heading('One finger'),
-            Inset(
-              child: Segments(
-                options: const {true: 'Drags', false: 'Moves the pointer'},
-                selected: _holdsWhileDragging,
-                onSelected: (holds) {
-                  setState(() => _holdsWhileDragging = holds);
-                  rebuild(() {});
-                },
-              ),
-            ),
-
-            const Heading('How to use the picture'),
-            for (final MapEntry(key: gesture, value: effect)
-                in _gestures.entries)
+    builder: (context) => [
+      ListenableBuilder(
+        listenable: _screen,
+        builder: (context, _) => StatefulBuilder(
+          builder: (context, rebuild) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Heading('Picture', top: 10),
               Inset(
-                bottom: 8,
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '$gesture: ',
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      TextSpan(text: effect),
-                    ],
-                  ),
-                  style: context.text.bodyMedium,
+                child: Segments(
+                  options: {
+                    for (final quality in ScreenQuality.values)
+                      quality: quality.title,
+                  },
+                  selected: AppScope.of(context).settings.screenQuality,
+                  onSelected: (quality) => _screen.quality = quality,
                 ),
               ),
-          ],
+              Remark(_facts, top: 8),
+              const Heading('One finger'),
+              Inset(
+                child: Segments(
+                  options: const {true: 'Drags', false: 'Moves the pointer'},
+                  selected: _holdsWhileDragging,
+                  onSelected: (holds) {
+                    setState(() => _holdsWhileDragging = holds);
+                    rebuild(() {});
+                  },
+                ),
+              ),
+              const Heading('How to use the picture'),
+              for (final MapEntry(key: gesture, value: effect)
+                  in _gestures.entries)
+                Inset(
+                  bottom: 8,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$gesture: ',
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        TextSpan(text: effect),
+                      ],
+                    ),
+                    style: context.text.bodyMedium,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
+    ],
   );
 }
 
@@ -562,16 +557,6 @@ class _OnPicture extends StatelessWidget {
       child: child,
     ),
   );
-}
-
-class _WholeScreenButton extends StatelessWidget {
-  const _WholeScreenButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) =>
-      Pill(icon: Lucide.zoomOut, label: 'Whole screen', onPressed: onPressed);
 }
 
 class _Overlay extends StatelessWidget {
