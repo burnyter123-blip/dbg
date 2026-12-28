@@ -186,7 +186,7 @@ class _SystemsPageState extends State<SystemsPage> {
                   title: choice.system.name,
                   subtitle: choice.detail,
                   isSelected: index == 0,
-                  trailing: index == 0 ? Lucide.check : null,
+                  trailing: null,
                   onTap: () => _choose(choice.system, desktop: choice.desktop),
                 ),
             ],

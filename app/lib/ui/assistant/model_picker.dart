@@ -89,7 +89,7 @@ class _ModelPickerState extends State<_ModelPicker> {
             ),
           ),
         for (final (index, provider) in connected.indexed)
-          ..._group(settings.modelsOf(provider), provider, isFirst: index == 0),
+          ..._group(provider, isFirst: index == 0),
         const SizedBox(height: 10),
         LineButton(
           icon: Lucide.plus,
@@ -104,12 +104,9 @@ class _ModelPickerState extends State<_ModelPicker> {
     );
   }
 
-  Iterable<Widget> _group(
-    List<ModelInfo> models,
-    Provider provider, {
-    required bool isFirst,
-  }) sync* {
+  Iterable<Widget> _group(Provider provider, {required bool isFirst}) sync* {
     final settings = AppScope.of(context).settings;
+    final models = settings.modelsOf(provider);
     final chosen = settings.provider == provider
         ? settings.modelOf(provider)
         : null;
@@ -139,12 +136,11 @@ class _ModelPickerState extends State<_ModelPicker> {
       yield Inset(bottom: 8, child: Note(problem));
     }
     for (final model in shown) {
-      final isChosen = model.id == chosen?.id;
       yield LineButton(
         title: model.name,
         subtitle: model.name == model.id ? null : model.id,
-        isSelected: isChosen,
-        trailing: isChosen ? Lucide.check : null,
+        isSelected: model.id == chosen?.id,
+        trailing: null,
         onTap: () => _choose(provider, model.id),
       );
     }

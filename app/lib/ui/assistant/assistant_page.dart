@@ -69,7 +69,6 @@ class _AssistantPageState extends State<AssistantPage> {
   }
 
   VoiceInput? _voice;
-  SpeechInput? _speech;
   bool _canSpeak = false;
 
   @override
@@ -77,7 +76,6 @@ class _AssistantPageState extends State<AssistantPage> {
     super.didChangeDependencies();
     final speech = AppScope.read(context).platform.speech;
     if (speech == null || _voice != null) return;
-    _speech = speech;
     _voice = VoiceInput(speech, onSay: _say, onEdit: _edit)
       ..addListener(_onVoice);
     unawaited(_findSpeech(speech));
@@ -242,12 +240,7 @@ class _AssistantPageState extends State<AssistantPage> {
         instead: VoiceText(voice),
         action: isSending ? 'Send now' : 'Done',
         icon: isSending ? Lucide.arrowUp : Lucide.check,
-        footer: VoiceFooter(
-          voice: voice,
-          speech: _speech!,
-          settings: AppScope.read(context).settings,
-          onLanguage: _setLanguage,
-        ),
+        footer: VoiceFooter(voice: voice, onLanguage: _setLanguage),
         onSubmit: voice.sayNow,
       );
     }
@@ -291,7 +284,8 @@ class _AssistantPageState extends State<AssistantPage> {
           ToolUse(state: ToolState.running) => false,
           _ => true,
         };
-    final canRetry = conversation.canRetry && _canSend(context);
+    final canRetry =
+        conversation.canRetry && AppScope.of(context).settings.isAssistantReady;
     final extra = showsWork || canRetry ? 1 : 0;
     final side = context.isWide ? 18.0 : 20.0;
     return Align(
@@ -320,9 +314,6 @@ class _AssistantPageState extends State<AssistantPage> {
       ),
     );
   }
-
-  static bool _canSend(BuildContext context) =>
-      AppScope.of(context).settings.isAssistantReady;
 
   static double _gap(ChatItem before, ChatItem item) =>
       switch ((before, item)) {
@@ -488,9 +479,10 @@ class _ItemView extends StatelessWidget {
       alignment: Alignment.centerRight,
       child: Container(
         constraints: BoxConstraints(maxWidth: context.isTouch ? 300 : 290),
-        padding: context.isTouch
-            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 11)
-            : const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: context.isTouch ? 11 : 10,
+        ),
         decoration: context.palette.flat(20),
         child: SelectableText(text, style: context.text.bodyLarge),
       ),
@@ -556,9 +548,12 @@ class _StepViewState extends State<_StepView> {
     'inject_hid' => Lucide.keyboard,
     'upload' => Lucide.upload,
     'download' => Lucide.download,
-    'fire_payload' || 'get_status' || 'list_payloads' => Lucide.plug,
     'list_images' => Lucide.disc,
-    'set_layout' || 'set_msc_image' => Lucide.plug,
+    'fire_payload' ||
+    'get_status' ||
+    'list_payloads' ||
+    'set_layout' ||
+    'set_msc_image' => Lucide.plug,
     _ when tool.startsWith('file_') => Lucide.file,
     _ => Lucide.squareTerminal,
   };
@@ -596,20 +591,18 @@ class _StepViewState extends State<_StepView> {
               ),
               child: Row(
                 children: [
-                  switch (use.state) {
-                    ToolState.running => Busy(size: size),
-                    ToolState.failed => Icon(
-                      Lucide.circleX,
+                  if (use.state == ToolState.running)
+                    Busy(size: size)
+                  else
+                    Icon(
+                      switch (use.state) {
+                        ToolState.failed => Lucide.circleX,
+                        ToolState.stopped => Lucide.circleStop,
+                        _ => _iconOf(use.name),
+                      },
                       size: size,
                       color: color,
                     ),
-                    ToolState.stopped => Icon(
-                      Lucide.circleStop,
-                      size: size,
-                      color: color,
-                    ),
-                    _ => Icon(_iconOf(use.name), size: size, color: color),
-                  },
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text.rich(

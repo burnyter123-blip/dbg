@@ -45,7 +45,7 @@ class _TerminalPageState extends State<TerminalPage> {
     _agentSession = agent.session;
     _session?.dispose();
     _session = _ShellSession(AppScope.read(context).backend)
-      ..addListener(_onChange);
+      ..addListener(() => setState(() {}));
     _runs.clear();
   }
 
@@ -62,8 +62,6 @@ class _TerminalPageState extends State<TerminalPage> {
     final shells = AppScope.read(context).agent!.shells;
     return shells.contains(_chosenShell) ? _chosenShell! : shells.first;
   }
-
-  void _onChange() => setState(() {});
 
   Future<void> _open(String shell) async {
     context.tick();
@@ -185,7 +183,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 LineButton(
                   title: shellName(name),
                   isSelected: name == chosen,
-                  trailing: name == chosen ? Lucide.check : null,
+                  trailing: null,
                   onTap: () {
                     context.tick();
                     setState(() => _chosenShell = name);
@@ -219,15 +217,6 @@ class _TerminalPageState extends State<TerminalPage> {
     _ShellSession session,
     String shell,
   ) {
-    final start = Missing(
-      title: shellName(shell),
-      text: _shellNote,
-      actions: [
-        MainButton('Open ${shellName(shell)}', () => _open(shell)),
-        if (!context.isWide)
-          SideButton('Run single commands', () => _setMode(false)),
-      ],
-    );
     final palette = context.palette;
     final view = TerminalView(
       session.terminal,
@@ -253,15 +242,22 @@ class _TerminalPageState extends State<TerminalPage> {
             PasteTextIntent(SelectionChangedCause.keyboard),
       },
     );
-    return session.isOpen || session.hasOutput
-        ? view
-        : Stack(
-            fit: StackFit.expand,
-            children: [
-              Offstage(child: view),
-              start,
-            ],
-          );
+    if (session.isOpen || session.hasOutput) return view;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(child: view),
+        Missing(
+          title: shellName(shell),
+          text: _shellNote,
+          actions: [
+            MainButton('Open ${shellName(shell)}', () => _open(shell)),
+            if (!context.isWide)
+              SideButton('Run single commands', () => _setMode(false)),
+          ],
+        ),
+      ],
+    );
   }
 
   static TerminalTheme _terminalTheme(Palette palette, Brightness brightness) {
@@ -411,14 +407,13 @@ class _ShellSession extends ChangeNotifier {
   final terminal = Terminal(maxLines: 5000);
   int? _id;
   bool _isDisposed = false;
-  bool _hasOutput = false;
+  bool hasOutput = false;
   String shell = '';
 
   String? held;
   Future<void> _sending = Future.value();
 
   bool get isOpen => _id != null;
-  bool get hasOutput => _hasOutput;
 
   Future<void> open(String shell) async {
     final id =
@@ -431,8 +426,8 @@ class _ShellSession extends ChangeNotifier {
     if (_isDisposed) return _closeAtClient(id);
     _id = id;
     this.shell = shell;
-    if (_hasOutput) terminal.write('\r\n');
-    _hasOutput = true;
+    if (hasOutput) terminal.write('\r\n');
+    hasOutput = true;
     notifyListeners();
     unawaited(_read(id));
   }
