@@ -166,12 +166,9 @@ struct flasher {
     uint32_t done;
     uint32_t total;
 
-    uint32_t read_address;
+    uint32_t address;
+    uint32_t length;
     uint8_t *read_into;
-    uint32_t read_length;
-
-    uint32_t erase_address;
-    uint32_t erase_length;
 
     uint8_t out[OUT_LENGTH];
     uint32_t out_length;
@@ -360,8 +357,8 @@ static void enter(flasher_t *f)
         finish(f);
         break;
     case STEP_READ: {
-        uint32_t left = f->read_length - f->done;
-        const uint32_t words[] = {f->read_address + f->done, left < READ_LENGTH ? left : READ_LENGTH};
+        uint32_t left = f->length - f->done;
+        const uint32_t words[] = {f->address + f->done, left < READ_LENGTH ? left : READ_LENGTH};
         ask(f, OP_READ_FLASH, words, 2, READ_LENGTH, SHORT_TIME);
         break;
     }
@@ -378,7 +375,7 @@ static void enter(flasher_t *f)
         break;
     }
     case STEP_ERASE:
-        begin(f, f->erase_address, f->erase_length);
+        begin(f, f->address, f->length);
         break;
     case STEP_RESTART_FLAG:
         write_bits(f, FORCE_DOWNLOAD, 0, FORCE_DOWNLOAD_BIT);
@@ -463,11 +460,11 @@ static void answered(flasher_t *f, uint32_t value, const uint8_t *data)
         break;
     }
     case STEP_READ: {
-        uint32_t left = f->read_length - f->done;
+        uint32_t left = f->length - f->done;
         uint32_t count = left < READ_LENGTH ? left : READ_LENGTH;
         for (uint32_t i = 0; i < count; i++) f->read_into[f->done + i] = data[i];
         f->done += count;
-        if (f->done == f->read_length) return finish(f);
+        if (f->done == f->length) return finish(f);
         return go(f, STEP_READ);
     }
     case STEP_BEGIN:
@@ -603,9 +600,9 @@ void flasher_read(flasher_t *f, uint32_t address, uint8_t *into, uint32_t length
 {
     if (!start(f)) return;
     f->part_count = 0;
-    f->read_address = address;
+    f->address = address;
     f->read_into = into;
-    f->read_length = length;
+    f->length = length;
     f->total = length;
     if (!length) return finish(f);
     go(f, STEP_READ);
@@ -631,8 +628,8 @@ void flasher_erase(flasher_t *f, uint32_t address, uint32_t length)
 {
     if (!start(f)) return;
     f->part_count = 0;
-    f->erase_address = address;
-    f->erase_length = length;
+    f->address = address;
+    f->length = length;
     go(f, STEP_ERASE);
 }
 
@@ -670,7 +667,6 @@ int flasher_phase(const flasher_t *f)
         return f->step >= STEP_RESTART_FLAG ? FLASHER_RESTARTING : FLASHER_CONNECTING;
     }
 }
-
 
 #define IMAGE_MAGIC 0xe9
 #define IMAGE_HEADER 24
