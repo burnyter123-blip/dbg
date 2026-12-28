@@ -118,6 +118,8 @@ class _SetupDialogState extends State<_SetupDialog> {
   String? _problem;
 
   Provider get _provider => widget.provider;
+  Uri? get _ownAddress =>
+      _provider.hasOwnAddress ? completeAddress(_address.text) : null;
 
   @override
   void initState() {
@@ -154,9 +156,7 @@ class _SetupDialogState extends State<_SetupDialog> {
 
   Future<void> _useKey() async {
     final key = _key.text.trim();
-    final address = _provider.hasOwnAddress
-        ? completeAddress(_address.text)
-        : null;
+    final address = _ownAddress;
     if (_provider.hasOwnAddress && address == null) {
       return setState(
         () => _problem = 'Write the address as http://computer:1234/v1.',
@@ -250,9 +250,7 @@ class _SetupDialogState extends State<_SetupDialog> {
   ];
 
   List<Widget> _keyFields() {
-    final address = _provider.hasOwnAddress
-        ? completeAddress(_address.text)
-        : null;
+    final address = _ownAddress;
     final isOpen =
         address != null &&
         address.scheme == 'http' &&

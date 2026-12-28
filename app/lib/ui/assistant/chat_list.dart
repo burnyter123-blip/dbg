@@ -120,8 +120,8 @@ class _ChatListState extends State<ChatList> {
         if (index == 0) return _buildSearch(context, state, chats.isEmpty);
         return switch (rows[index - 1]) {
           final String group => Heading(group, top: index == 1 ? 14 : 22),
-          final Object row => _ChatLine(
-            key: ValueKey((row as ChatSummary).id),
+          final row as ChatSummary => _ChatLine(
+            key: ValueKey(row.id),
             chat: row,
             onOpened: widget.onOpened,
           ),

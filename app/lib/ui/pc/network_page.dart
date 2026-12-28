@@ -187,9 +187,18 @@ class _NetworkPageState extends State<NetworkPage> {
         children: network == null
             ? const []
             : [
-                _Switch(
-                  isOn: network.isEnabled,
-                  onChanged: _isChanging ? null : _turn,
+                MergeSemantics(
+                  child: LineButton(
+                    icon: network.isEnabled ? Lucide.wifi : Lucide.wifiOff,
+                    title: 'Give the PC a network',
+                    subtitle: 'Through a Wi-Fi that the dongle joins',
+                    wraps: true,
+                    onTap: _isChanging ? null : () => _turn(!network.isEnabled),
+                    end: Switch(
+                      value: network.isEnabled,
+                      onChanged: _isChanging ? null : _turn,
+                    ),
+                  ),
                 ),
                 if (network.isEnabled) ...[
                   _Connection(
@@ -241,35 +250,14 @@ class _NetworkPageState extends State<NetworkPage> {
   }
 }
 
-class _Switch extends StatelessWidget {
-  const _Switch({required this.isOn, required this.onChanged});
-
-  final bool isOn;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: LineButton(
-      icon: isOn ? Lucide.wifi : Lucide.wifiOff,
-      title: 'Give the PC a network',
-      subtitle: 'Through a Wi-Fi that the dongle joins',
-      wraps: true,
-      onTap: onChanged == null ? null : () => onChanged!(!isOn),
-      end: Switch(value: isOn, onChanged: onChanged),
-    ),
-  );
-}
-
 class SignalBars extends StatelessWidget {
-  const SignalBars(this.signal, {super.key, this.color});
+  const SignalBars(this.signal, {super.key});
 
   final int signal;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final bars = signalBars(signal);
-    final ink = color ?? context.palette.ink;
     return Semantics(
       label: '${signalWords(signal)} signal',
       child: SizedBox(
@@ -284,7 +272,9 @@ class SignalBars extends StatelessWidget {
                 child: Container(
                   height: 4.0 * bar,
                   decoration: BoxDecoration(
-                    color: bar <= bars ? ink : context.palette.line,
+                    color: bar <= bars
+                        ? context.palette.ink
+                        : context.palette.line,
                     borderRadius: BorderRadius.circular(1),
                   ),
                 ),
@@ -378,10 +368,12 @@ class _Networks extends StatelessWidget {
   final VoidCallback onOther;
   final VoidCallback onSearch;
 
+  bool _isCurrent(WifiNetwork wifi, NetworkState state) =>
+      wifi.ssid == network.ssid && network.state == state;
+
   String? _words(WifiNetwork wifi) {
-    final isCurrent = wifi.ssid == network.ssid;
-    if (isCurrent && network.state == NetworkState.online) return 'Connected';
-    if (isCurrent && network.state == NetworkState.joining) return 'Joining';
+    if (_isCurrent(wifi, NetworkState.online)) return 'Connected';
+    if (_isCurrent(wifi, NetworkState.joining)) return 'Joining';
     if (wifi.isSaved) return 'Saved';
     return wifi.isSecured ? null : 'Open, without password';
   }
@@ -447,15 +439,12 @@ class _Networks extends StatelessWidget {
             leading: SignalBars(wifi.signal),
             title: wifi.ssid,
             subtitle: _words(wifi),
-            isSelected:
-                wifi.ssid == network.ssid &&
-                network.state == NetworkState.online,
+            isSelected: _isCurrent(wifi, NetworkState.online),
             end: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 10,
               children: [
-                if (wifi.ssid == network.ssid &&
-                    network.state == NetworkState.online)
+                if (_isCurrent(wifi, NetworkState.online))
                   Icon(Lucide.check, size: 18, color: context.palette.good),
                 if (wifi.isSecured)
                   Semantics(
@@ -625,9 +614,10 @@ class _AddressDialogState extends State<_AddressDialog> {
   }
 
   String? get _prefixProblem => checkPrefix(_prefix.text.trim());
-  String? get _addressProblem => _prefixProblem == null
-      ? checkAddress(_address.text.trim(), int.parse(_prefix.text.trim()))
-      : checkAddress(_address.text.trim(), 24);
+  String? get _addressProblem => checkAddress(
+    _address.text.trim(),
+    _prefixProblem == null ? int.parse(_prefix.text.trim()) : 24,
+  );
   String? get _dnsProblem => checkDns(_dns.text.trim());
 
   bool get _isValid =>

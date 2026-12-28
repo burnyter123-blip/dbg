@@ -9,6 +9,7 @@ final _keyNames = <LogicalKeyboardKey, String>{
   LogicalKeyboardKey.numpadEnter: 'enter',
   LogicalKeyboardKey.escape: 'esc',
   LogicalKeyboardKey.backspace: 'backspace',
+  LogicalKeyboardKey.space: 'space',
   LogicalKeyboardKey.tab: 'tab',
   LogicalKeyboardKey.delete: 'delete',
   LogicalKeyboardKey.insert: 'insert',
@@ -41,7 +42,6 @@ final _letterOrDigit = RegExp(r'^[a-z0-9]$');
 
 String? keyName(LogicalKeyboardKey key) {
   if (_keyNames[key] case final name?) return name;
-  if (key == LogicalKeyboardKey.space) return 'space';
   final label = key.keyLabel.toLowerCase();
   return _letterOrDigit.hasMatch(label) ? label : null;
 }

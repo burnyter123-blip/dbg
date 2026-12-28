@@ -116,9 +116,9 @@ class _HomePageState extends State<HomePage> {
             const RescueChecks(),
             if (!context.isWide) const Heading('Tools'),
           ],
-          if (!context.isWide) ...[
-            ...toolLines(context, state),
-          ] else if (!isRescue) ...[
+          if (!context.isWide)
+            ...toolLines(context, state)
+          else if (!isRescue) ...[
             Fact('System', '${agent.osVersion}, ${agent.arch}'),
             Fact('User', agent.user),
             Fact('Shells', agent.shells.map(shellName).join(', ')),
