@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'conversation.dart';
 
 class ChatSummary {
-  const ChatSummary({
+  ChatSummary({
     required this.id,
     required this.title,
     required this.updated,
@@ -25,7 +25,7 @@ class ChatSummary {
   );
 
   final String id;
-  final String title;
+  String title;
   final DateTime updated;
 
   final String? client;
@@ -143,15 +143,9 @@ class ChatStore extends ChangeNotifier {
   }
 
   void rename(String id, String title) {
-    final old = _chats[id];
-    if (old == null) return;
-    final summary = _chats[id] = ChatSummary(
-      id: id,
-      title: title,
-      updated: old.updated,
-      client: old.client,
-      questions: old.questions,
-    );
+    final summary = _chats[id];
+    if (summary == null) return;
+    summary.title = title;
     notifyListeners();
     _enqueue(() => _writeSummary(summary));
   }
