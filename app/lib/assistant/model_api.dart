@@ -200,8 +200,6 @@ Map<String, Object?> readArguments(String text) {
   return {};
 }
 
-String writeArguments(Object? arguments) => jsonEncode(arguments);
-
 List<Map<String, Object?>> partsOf(Map<String, Object?> message) =>
     switch (message['content']) {
       final String text => [

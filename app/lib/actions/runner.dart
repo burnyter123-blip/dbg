@@ -80,12 +80,7 @@ class ActionRun extends ChangeNotifier {
   static const hidden = '••••••';
 
   bool get needsOperator => _reply != null;
-  bool get isDone =>
-      !isRunning &&
-      steps.every(
-        (step) =>
-            step.phase == StepPhase.done || step.phase == StepPhase.skipped,
-      );
+  bool get isDone => !isRunning && finished == steps.length;
 
   int get finished => steps
       .where(

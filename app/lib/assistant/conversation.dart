@@ -409,24 +409,23 @@ class Conversation extends ChangeNotifier implements ReplyListener {
     notifyListeners();
     final results = <Map<String, Object?>>[];
     for (final (index, use) in uses.indexed) {
-      if (!run) {
-        use
-          ..state = ToolState.failed
-          ..result = _notRunResult;
-      } else if (!hasTool(use.name)) {
-        use
-          ..state = ToolState.failed
-          ..result = _unknownToolResult;
-      } else if (!_mayUse(use.name)) {
-        use
-          ..state = ToolState.failed
-          ..result = _notAllowedResult;
-      } else if (stop.isCompleted) {
-        use
-          ..state = ToolState.stopped
-          ..result = _stoppedResult;
-      } else {
+      final refusal = !run
+          ? _notRunResult
+          : !hasTool(use.name)
+          ? _unknownToolResult
+          : !_mayUse(use.name)
+          ? _notAllowedResult
+          : stop.isCompleted
+          ? _stoppedResult
+          : null;
+      if (refusal == null) {
         await _runTool(use, stop);
+      } else {
+        use
+          ..state = refusal == _stoppedResult
+              ? ToolState.stopped
+              : ToolState.failed
+          ..result = refusal;
       }
       notifyListeners();
       results.add({

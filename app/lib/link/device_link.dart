@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import '../core/problem.dart';
@@ -63,4 +64,31 @@ abstract interface class DeviceLink {
   Future<void> get closed;
 
   Future<void> close();
+}
+
+abstract class StreamedLink implements DeviceLink {
+  static const ended = LinkException('The connection is closed.');
+
+  final controlInput = StreamController<Uint8List>();
+  final dataInput = StreamController<Uint8List>();
+  final _closed = Completer<void>();
+
+  bool get isClosed => _closed.isCompleted;
+
+  @override
+  Stream<Uint8List> get control => controlInput.stream;
+  @override
+  Stream<Uint8List> get data => dataInput.stream;
+  @override
+  Future<void> get closed => _closed.future;
+
+  void end() {
+    if (isClosed) return;
+    _closed.complete();
+    release();
+    unawaited(controlInput.close());
+    unawaited(dataInput.close());
+  }
+
+  void release() {}
 }

@@ -56,22 +56,17 @@ class ClaudeLogin implements PlanLogin {
     Map<String, Object?> body,
     String failure, {
     String? refresh,
-  }) async {
-    final http.Response response;
-    try {
-      response = await _client.post(
-        _tokenUrl,
-        headers: const {'content-type': 'application/json'},
-        body: jsonEncode(body),
-      );
-    } on http.ClientException catch (error) {
-      throw AssistantException('Cannot reach Claude sign-in: ${error.message}');
-    }
-    if (response.statusCode != 200) throw AssistantException(failure);
-    final json = jsonDecode(response.body) as Map<String, Object?>;
-    if (json['access_token'] == null) throw AssistantException(failure);
-    return PlanTokens.fromResponse(json, refresh: refresh);
-  }
+  }) async => PlanTokens.fromResponse(
+    await requestTokens(
+      _client,
+      _tokenUrl,
+      jsonEncode(body),
+      headers: const {'content-type': 'application/json'},
+      server: 'Claude sign-in',
+      failure: failure,
+    ),
+    refresh: refresh,
+  );
 }
 
 class _ClaudeSignIn implements SignIn {

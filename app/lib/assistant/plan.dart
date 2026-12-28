@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+
+import 'model_api.dart';
 
 class PlanTokens {
   const PlanTokens({
@@ -63,6 +66,27 @@ abstract interface class PlanLogin {
   Future<PlanTokens> refresh(PlanTokens tokens);
 
   Future<void> revoke(PlanTokens tokens);
+}
+
+Future<Map<String, Object?>> requestTokens(
+  http.Client client,
+  Uri url,
+  Object body, {
+  Map<String, String>? headers,
+  required String server,
+  required String failure,
+}) async {
+  final http.Response response;
+  try {
+    response = await client.post(url, headers: headers, body: body);
+  } on http.ClientException catch (error) {
+    throw AssistantException('Cannot reach $server: ${error.message}');
+  }
+  if (response.statusCode == 200) {
+    final json = jsonDecode(response.body) as Map<String, Object?>;
+    if (json['access_token'] != null) return json;
+  }
+  throw AssistantException(failure);
 }
 
 final _random = Random.secure();

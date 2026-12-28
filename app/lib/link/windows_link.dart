@@ -167,24 +167,14 @@ Future<void> _guarded(String what, Future<void> Function() action) async {
   }
 }
 
-class _WindowsLink implements DeviceLink {
+class _WindowsLink extends StreamedLink {
   _WindowsLink(this._id, this.payload);
 
   final String _id;
-  final _control = StreamController<Uint8List>();
-  final _data = StreamController<Uint8List>();
-  final _closed = Completer<void>();
   final _listeners = <StreamSubscription<Object>>[];
 
   @override
   final int payload;
-
-  @override
-  Stream<Uint8List> get control => _control.stream;
-  @override
-  Stream<Uint8List> get data => _data.stream;
-  @override
-  Future<void> get closed => _closed.future;
 
   Stream<Uint8List> _values(String characteristic) =>
       UniversalBle.characteristicValueStream(
@@ -195,11 +185,11 @@ class _WindowsLink implements DeviceLink {
 
   Future<void> _open() async {
     _listeners
-      ..add(_values(DeviceUuid.control).listen(_control.add))
-      ..add(_values(DeviceUuid.dataOut).listen(_data.add))
+      ..add(_values(DeviceUuid.control).listen(controlInput.add))
+      ..add(_values(DeviceUuid.dataOut).listen(dataInput.add))
       ..add(
         UniversalBle.connectionStream(_id).listen((isConnected) {
-          if (!isConnected) _end();
+          if (!isConnected) end();
         }),
       );
     try {
@@ -209,7 +199,7 @@ class _WindowsLink implements DeviceLink {
         DeviceUuid.control,
       );
     } on Exception {
-      _end();
+      end();
       rethrow;
     }
   }
@@ -219,9 +209,7 @@ class _WindowsLink implements DeviceLink {
     Uint8List bytes, {
     required bool withoutResponse,
   }) async {
-    if (_closed.isCompleted) {
-      throw const LinkException('The connection is closed.');
-    }
+    if (isClosed) throw StreamedLink.ended;
     await _guarded(
       'Cannot write to the device',
       () => UniversalBle.write(
@@ -243,9 +231,7 @@ class _WindowsLink implements DeviceLink {
 
   @override
   Future<void> startData() async {
-    if (_closed.isCompleted) {
-      throw const LinkException('The connection is closed.');
-    }
+    if (isClosed) throw StreamedLink.ended;
     await _guarded(
       'Cannot unsubscribe from the agent',
       () =>
@@ -261,20 +247,17 @@ class _WindowsLink implements DeviceLink {
     );
   }
 
-  void _end() {
-    if (_closed.isCompleted) return;
-    _closed.complete();
+  @override
+  void release() {
     for (final listener in _listeners) {
       unawaited(listener.cancel());
     }
-    unawaited(_control.close());
-    unawaited(_data.close());
   }
 
   @override
   Future<void> close() async {
-    if (_closed.isCompleted) return;
-    _end();
+    if (isClosed) return;
+    end();
     await _hangUp(_id);
   }
 }

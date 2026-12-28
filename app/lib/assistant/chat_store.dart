@@ -21,7 +21,7 @@ class ChatSummary {
     title: json['title']! as String,
     updated: DateTime.fromMillisecondsSinceEpoch(json['updated']! as int),
     client: json['client'] as String?,
-    questions: json['questions'] as String? ?? '',
+    questions: json['questions']! as String,
   );
 
   final String id;
