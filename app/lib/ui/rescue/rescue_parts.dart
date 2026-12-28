@@ -313,21 +313,14 @@ class RescueMark extends StatelessWidget {
     final size = context.isTouch ? 22.0 : 17.0;
     final summary = rescue.summary(module);
     if (rescue.isRunning(module)) return Busy(size: size);
+    final (icon, color) = switch (summary) {
+      null => (Lucide.circle, palette.faint),
+      RescueSummary(isBad: true) => (Lucide.circleAlert, palette.bad),
+      RescueSummary(isWarning: true) => (Lucide.circleAlert, palette.warn),
+      _ => (Lucide.circleCheck, palette.mute),
+    };
     return ExcludeSemantics(
-      child: switch (summary) {
-        null => Icon(Lucide.circle, size: size, color: palette.faint),
-        RescueSummary(isBad: true) => Icon(
-          Lucide.circleAlert,
-          size: size,
-          color: palette.bad,
-        ),
-        RescueSummary(isWarning: true) => Icon(
-          Lucide.circleAlert,
-          size: size,
-          color: palette.warn,
-        ),
-        _ => Icon(Lucide.circleCheck, size: size, color: palette.mute),
-      },
+      child: Icon(icon, size: size, color: color),
     );
   }
 }

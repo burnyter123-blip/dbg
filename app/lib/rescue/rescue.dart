@@ -344,7 +344,7 @@ class Rescue extends ChangeNotifier {
   void show(RescueModule module) {
     open = module;
     if (module.startsWhenOpened && _jobs[module.id] == null) {
-      unawaited(start(module).then((_) {}, onError: (_) {}));
+      start(module).ignore();
     }
     notifyListeners();
   }
@@ -459,7 +459,7 @@ class Rescue extends ChangeNotifier {
   void _startFirstChecks() {
     for (final module in checks) {
       if (module.startsAlone && _jobs[module.id] == null) {
-        unawaited(start(module).then((_) {}, onError: (_) {}));
+        start(module).ignore();
       }
     }
   }

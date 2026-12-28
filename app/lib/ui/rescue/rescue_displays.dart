@@ -484,7 +484,6 @@ class _Meter extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final state = record[3];
-    final meaning = isComparison ? '' : record[4];
     final value = Text(record[1], style: context.text.bodyMedium);
     final name = Text(
       record[0],
@@ -532,10 +531,10 @@ class _Meter extends StatelessWidget {
                       : _colorOf(context, state),
                 ),
               ),
-            if (meaning.isNotEmpty)
+            if (record[4].isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 5),
-                child: Text(meaning, style: context.text.bodySmall),
+                child: Text(record[4], style: context.text.bodySmall),
               ),
           ],
         ),
@@ -644,7 +643,7 @@ class _DiskMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sum = pieces.fold(0.0, (sum, piece) => sum + _bytes(piece));
+    final sum = pieces.fold(0, (sum, piece) => sum + piece.number(1));
     return Inset(
       top: 4,
       child: Column(
@@ -662,7 +661,7 @@ class _DiskMap extends StatelessWidget {
                       for (final piece in pieces)
                         Expanded(
                           flex: max(
-                            _bytes(piece) / sum * 1000,
+                            piece.number(1) / sum * 1000,
                             6000 / room.maxWidth,
                           ).round(),
                           child: _piece(context, piece),
@@ -679,8 +678,6 @@ class _DiskMap extends StatelessWidget {
       ),
     );
   }
-
-  static double _bytes(RescueRecord piece) => double.tryParse(piece[1]) ?? 0;
 
   Widget _line(BuildContext context, RescueRecord piece) {
     final small = context.text.bodySmall;

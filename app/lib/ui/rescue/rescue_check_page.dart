@@ -82,22 +82,15 @@ class RescueCheckPage extends StatelessWidget {
           else if (isRunning)
             RescueReport(job!.records)
           else ...[
-            if (module.about.isNotEmpty)
-              Inset(
-                child: Text(
-                  module.about,
-                  style: context.text.bodyLarge!.copyWith(
-                    color: context.palette.mute,
-                  ),
+            Inset(
+              child: Text(
+                module.about,
+                style: context.text.bodyLarge!.copyWith(
+                  color: context.palette.mute,
                 ),
               ),
-            Inset(
-              top: 24,
-              child: FilledButton(
-                onPressed: start,
-                child: FitText(module.button),
-              ),
             ),
+            MainButton(module.button, start, top: 24),
           ],
         ],
       ),
