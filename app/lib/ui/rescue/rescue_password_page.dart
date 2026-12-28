@@ -202,7 +202,7 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
       PageIntro(title: title, text: text),
       NumberedSteps.of(job),
       if (job.isRunning && records.newest('step') == null)
-        BusyLine(module.busy),
+        Waiting(module.busy, top: 20),
       if (!job.isRunning) buildDone(),
     ];
   }

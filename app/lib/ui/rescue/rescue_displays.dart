@@ -75,7 +75,7 @@ class _RingPainter extends CustomPainter {
 }
 
 class ScoreRing extends StatelessWidget {
-  const ScoreRing(this.score, {super.key, this.isWaiting = false});
+  const ScoreRing(this.score, {super.key, required this.isWaiting});
 
   final RescueScore score;
 
@@ -229,10 +229,8 @@ class _AreaName extends StatelessWidget {
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: Text(
+                child: OneLine(
                   area.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: context.text.bodyMedium!.copyWith(
                     color: area.isKnown ? null : context.palette.faint,
                   ),
@@ -277,9 +275,7 @@ class ScoreDetails extends StatelessWidget {
                     child: Text(
                       text,
                       textAlign: TextAlign.center,
-                      style: context.text.bodyMedium!.copyWith(
-                        color: context.palette.mute,
-                      ),
+                      style: context.quietMedium,
                     ),
                   ),
             ],
@@ -429,10 +425,7 @@ class _Part extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                header: true,
-                child: Text(record[0], style: context.text.titleSmall),
-              ),
+              HeaderText(record[0], style: context.text.titleSmall),
               if (record[1].isNotEmpty)
                 Text(record[1], style: context.text.bodySmall),
             ],
@@ -992,12 +985,7 @@ class _Group extends StatelessWidget {
                 ),
                 style: context.text.titleSmall,
               ),
-              Text(
-                record[3],
-                style: context.text.bodyMedium!.copyWith(
-                  color: context.palette.mute,
-                ),
-              ),
+              Text(record[3], style: context.quietMedium),
             ],
           ),
         ),
@@ -1053,12 +1041,7 @@ class _Event extends StatelessWidget {
                       if (record[4].isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            record[4],
-                            style: context.text.bodyMedium!.copyWith(
-                              color: context.palette.mute,
-                            ),
-                          ),
+                          child: Text(record[4], style: context.quietMedium),
                         ),
                     ],
                   ),

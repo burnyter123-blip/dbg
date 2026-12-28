@@ -64,7 +64,7 @@ mixin RescueFolders<T extends StatefulWidget> on RescueToolState<T> {
       if (problem case final problem?)
         Inset(top: 12, child: Note(problem))
       else if (isAsking)
-        BusyLine(busy)
+        Waiting(busy, top: 20)
       else if (entries.isEmpty)
         QuietLine(none),
       for (final entry in entries)

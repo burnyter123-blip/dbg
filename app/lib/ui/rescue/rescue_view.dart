@@ -84,12 +84,12 @@ class RescueView extends StatelessWidget {
         ),
         Inset(
           top: 30,
-          child: OutlinedButton(
-            onPressed: () => guarded(
+          child: SideButton(
+            'End rescue mode',
+            () => guarded(
               context,
               backend.operate('set_msc_image', {'image': 'agent'}),
             ),
-            child: const FitText('End rescue mode'),
           ),
         ),
       ],
@@ -111,15 +111,7 @@ class GuideStep extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 28,
-          child: Text(
-            '$number',
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
-          ),
-        ),
+        SizedBox(width: 28, child: Text('$number', style: context.quietLarge)),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

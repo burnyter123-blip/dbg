@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../rescue/rescue.dart';
@@ -41,20 +39,7 @@ class RescueCheckPage extends StatelessWidget {
             )
           : null,
       bar: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                module.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.titleMedium,
-              ),
-            ),
-          ),
-        ),
+        BarTitle(module.title, left: 8),
         if (canRepeat)
           Pill(icon: Lucide.refreshCw, label: module.button, onPressed: start),
       ],
@@ -82,14 +67,7 @@ class RescueCheckPage extends StatelessWidget {
           else if (isRunning)
             RescueReport(job!.records)
           else ...[
-            Inset(
-              child: Text(
-                module.about,
-                style: context.text.bodyLarge!.copyWith(
-                  color: context.palette.mute,
-                ),
-              ),
-            ),
+            Inset(child: Text(module.about, style: context.quietLarge)),
             StepButton(module.button, start, top: 24),
           ],
         ],
@@ -98,33 +76,11 @@ class RescueCheckPage extends StatelessWidget {
   }
 }
 
-class _Running extends StatefulWidget {
+class _Running extends StatelessWidget {
   const _Running(this.module, this.job);
 
   final RescueModule module;
   final RescueJob job;
-
-  @override
-  State<_Running> createState() => _RunningState();
-}
-
-class _RunningState extends State<_Running> {
-  late final _clock = Timer.periodic(
-    const Duration(seconds: 1),
-    (_) => setState(() {}),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _clock;
-  }
-
-  @override
-  void dispose() {
-    _clock.cancel();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -136,15 +92,18 @@ class _RunningState extends State<_Running> {
           const Busy(),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              '${widget.module.busy}, ${formatSeconds(widget.job.elapsed)}',
-              style: context.text.bodyLarge,
+            child: Ticking(
+              every: const Duration(seconds: 1),
+              builder: (context) => Text(
+                '${module.busy}, ${formatSeconds(job.elapsed)}',
+                style: context.text.bodyLarge,
+              ),
             ),
           ),
           const SizedBox(width: 10),
           Pill(
             label: 'Stop',
-            onPressed: () => onPc(context, rescue.stop(widget.module)),
+            onPressed: () => onPc(context, rescue.stop(module)),
           ),
         ],
       ),

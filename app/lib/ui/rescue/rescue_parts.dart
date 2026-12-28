@@ -159,24 +159,6 @@ String _timeLeft(num seconds) => seconds < 60
     ? 'about ${(seconds / 60).round()} min left'
     : 'about ${(seconds / 3600).toStringAsFixed(1)} hours left';
 
-class BusyLine extends StatelessWidget {
-  const BusyLine(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: 20,
-    child: Row(
-      children: [
-        const Busy(),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: context.text.bodyLarge)),
-      ],
-    ),
-  );
-}
-
 class QuietLine extends StatelessWidget {
   const QuietLine(this.text, {super.key});
 
@@ -464,12 +446,7 @@ class NumberedSteps extends StatelessWidget {
                 SizedBox(
                   width: 30 * MediaQuery.textScalerOf(context).scale(1),
                   child: job == null
-                      ? Text(
-                          '${index + 1}',
-                          style: context.text.bodyLarge!.copyWith(
-                            color: context.palette.mute,
-                          ),
-                        )
+                      ? Text('${index + 1}', style: context.quietLarge)
                       : Align(
                           alignment: Alignment.centerLeft,
                           child: index < done

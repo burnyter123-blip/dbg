@@ -111,17 +111,16 @@ class RescueEnd extends StatelessWidget {
     await onPc(context, state.leaveRescue(restart: restart));
   }
 
-  static String? _busyWith(AppState state) {
-    return switch (state.rescue.writing?.kind) {
-      RescueKind.files => 'Not during a copy',
-      RescueKind.clone => 'Not while a disk is cloned',
-      RescueKind.recover => 'Not during a recovery',
-      RescueKind.repair => 'Not during a repair',
-      RescueKind.stress => 'Not during the stress test',
-      RescueKind.erase => 'Not while a disk is erased',
-      _ => null,
-    };
-  }
+  static String? _busyWith(AppState state) =>
+      switch (state.rescue.writing?.kind) {
+        RescueKind.files => 'Not during a copy',
+        RescueKind.clone => 'Not while a disk is cloned',
+        RescueKind.recover => 'Not during a recovery',
+        RescueKind.repair => 'Not during a repair',
+        RescueKind.stress => 'Not during the stress test',
+        RescueKind.erase => 'Not while a disk is erased',
+        _ => null,
+      };
 
   @override
   Widget build(BuildContext context) {

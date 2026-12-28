@@ -500,7 +500,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     'back' || 'undo' => _tableRun(job),
     _ when job.isRunning => [
       const PageIntro(title: 'Starting'),
-      const BusyLine('Preparing the tools'),
+      const Waiting('Preparing the tools', top: 20),
     ],
     _ => [PageIntro(title: 'It did not start', text: _errorOf(job)), _done],
   };
@@ -525,7 +525,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
           title: 'Looking for deleted files',
           text: 'On ${records.newest('mode')![2]}. This takes some minutes.',
         ),
-        BusyLine(found ?? 'Preparing the tools'),
+        Waiting(found ?? 'Preparing the tools', top: 20),
         ..._whileRunning(
           'Stop searching?',
           'The search starts from the beginning next time.',
@@ -677,11 +677,8 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     }
     final stopped = records.newest('stopped');
     final end = records.newest('finished') ?? stopped;
-    final (title, text) = switch (end?.number(0)) {
-      _ when records.newest('error') != null => (
-        'The search did not finish',
-        _errorOf(job),
-      ),
+    final saved = records.newest('error') == null ? end?.number(0) : null;
+    final (title, text) = switch (saved) {
       null => ('The search did not finish', _errorOf(job)),
       0 => (
         'Nothing was found',
