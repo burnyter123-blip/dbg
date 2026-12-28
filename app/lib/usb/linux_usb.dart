@@ -5,13 +5,13 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../core/native.dart';
 import 'flasher_native.dart';
 import 'usb.dart';
 
 class LinuxDongles implements UsbDongles {
   LinuxDongles(this._native, {this.devices = '/sys/bus/usb/devices'});
 
-  static const _period = Duration(seconds: 1);
   static const _denied = 13;
   static const _inUse = 16;
 
@@ -22,20 +22,7 @@ class LinuxDongles implements UsbDongles {
   Stream<void> get requests => const Stream.empty();
 
   @override
-  Stream<List<UsbDongle>> watch() async* {
-    List<UsbDongle>? last;
-    for (;;) {
-      final found = await find();
-      if (last == null || !_same(last, found)) yield last = found;
-      await Future<void>.delayed(_period);
-    }
-  }
-
-  static bool _same(List<UsbDongle> a, List<UsbDongle> b) =>
-      a.length == b.length &&
-      [
-        for (final (index, dongle) in a.indexed) dongle == b[index],
-      ].every((same) => same);
+  Stream<List<UsbDongle>> watch() => watchDongles(find);
 
   Future<List<UsbDongle>> find() async {
     final found = <UsbDongle>[];
@@ -84,9 +71,9 @@ class LinuxDongles implements UsbDongles {
         'Unplug it and plug it in again.',
       );
     }
-    final name = path.toNativeUtf8();
-    final port = _native.serialOpen(name.cast());
-    malloc.free(name);
+    final port = using(
+      (arena) => _native.serialOpen(path.toNativeUtf8(allocator: arena).cast()),
+    );
     if (port >= 0) return _SerialPort(_native, port);
     throw switch (-port) {
       _denied => UsbProblem(
@@ -143,14 +130,12 @@ class _SerialPort implements UsbPort {
   @override
   Future<void> write(Uint8List bytes) async {
     if (_isClosed) throw const UsbProblem('The port is closed', '');
-    final copy = malloc<Uint8>(bytes.length);
-    try {
-      copy.asTypedList(bytes.length).setAll(0, bytes);
-      if (_native.serialWrite(_port, copy, bytes.length) != bytes.length) {
-        throw const UsbProblem('The dongle is gone', '');
-      }
-    } finally {
-      malloc.free(copy);
+    final written = withNativeBytes(
+      bytes,
+      (copy, length) => _native.serialWrite(_port, copy, length),
+    );
+    if (written != bytes.length) {
+      throw const UsbProblem('The dongle is gone', '');
     }
     _read();
   }

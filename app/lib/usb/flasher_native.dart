@@ -1,38 +1,10 @@
 import 'dart:ffi';
 
-class FlasherNative {
-  FlasherNative(this.library);
+import '../core/native.dart';
+import 'usb_session.dart';
 
-  final DynamicLibrary library;
-
-  late final create = library
-      .lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>(
-        'rdbg_flasher_new',
-      );
-
-  late final free = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_flasher_free');
-
-  late final tick = library
-      .lookupFunction<
-        Void Function(Pointer<Void>, Uint32),
-        void Function(Pointer<Void>, int)
-      >('rdbg_flasher_tick');
-
-  late final receive = library
-      .lookupFunction<
-        Void Function(Pointer<Void>, Pointer<Uint8>, Uint32),
-        void Function(Pointer<Void>, Pointer<Uint8>, int)
-      >('rdbg_flasher_receive');
-
-  late final send = library
-      .lookupFunction<
-        Uint32 Function(Pointer<Void>, Pointer<Uint8>, Uint32),
-        int Function(Pointer<Void>, Pointer<Uint8>, int)
-      >('rdbg_flasher_send');
+class FlasherNative extends UsbCore {
+  FlasherNative(DynamicLibrary library) : super(library, 'rdbg_flasher');
 
   late final connect = library
       .lookupFunction<
@@ -52,66 +24,6 @@ class FlasherNative {
         bool Function(Pointer<Void>, int, Pointer<Uint8>, int)
       >('rdbg_flasher_add');
 
-  late final write = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_flasher_write');
-
-  late final restart = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_flasher_restart');
-
-  late final state = library
-      .lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_state');
-
-  late final error = library
-      .lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_error');
-
-  late final detail = library
-      .lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_detail');
-
-  late final phase = library
-      .lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_phase');
-
-  late final done = library
-      .lookupFunction<
-        Uint32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_done');
-
-  late final total = library
-      .lookupFunction<
-        Uint32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_total');
-
-  late final part = library
-      .lookupFunction<
-        Uint32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_part');
-
-  late final flashSize = library
-      .lookupFunction<
-        Uint32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('rdbg_flasher_flash_size');
-
   late final fitBootloader = library
       .lookupFunction<
         Bool Function(Pointer<Uint8>, Uint32, Uint32),
@@ -123,6 +35,14 @@ class FlasherNative {
         Bool Function(Pointer<Uint8>, Uint32, Pointer<Uint32>, Pointer<Uint32>),
         bool Function(Pointer<Uint8>, int, Pointer<Uint32>, Pointer<Uint32>)
       >('rdbg_flasher_find_board');
+
+  late final write = library.action('rdbg_flasher_write');
+  late final restart = library.action('rdbg_flasher_restart');
+  late final detail = library.int32('rdbg_flasher_detail');
+  late final phase = library.int32('rdbg_flasher_phase');
+  late final done = library.uint32('rdbg_flasher_done');
+  late final total = library.uint32('rdbg_flasher_total');
+  late final flashSize = library.uint32('rdbg_flasher_flash_size');
 
   late final serialOpen = library
       .lookupFunction<

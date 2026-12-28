@@ -14,6 +14,14 @@ class FirmwareProblem extends Problem {
   const FirmwareProblem(super.message);
 }
 
+Object? _decode(String text, FirmwareProblem damaged) {
+  try {
+    return jsonDecode(text);
+  } on FormatException {
+    throw damaged;
+  }
+}
+
 class FirmwareFile {
   const FirmwareFile(this.name, this.offset, this.size, this.sha256);
 
@@ -34,12 +42,7 @@ class BoardPreset {
 
   static List<BoardPreset> parse(String text) {
     const damaged = FirmwareProblem('The list of the boards is damaged.');
-    final Object? json;
-    try {
-      json = jsonDecode(text);
-    } on FormatException {
-      throw damaged;
-    }
+    final json = _decode(text, damaged);
     if (json case {
       'boards': final List<Object?> boards,
     } when boards.isNotEmpty) {
@@ -66,17 +69,13 @@ class BoardPreset {
 }
 
 class FirmwareRelease {
-  const FirmwareRelease(
-    this.version,
-    this.files, {
-    this.boardOffset,
-    this.boardSize,
-  });
+  const FirmwareRelease(this.version, this.files, {required this.boardOffset});
 
   final String version;
   final List<FirmwareFile> files;
-  final int? boardOffset;
-  final int? boardSize;
+  final int boardOffset;
+
+  static const boardSize = 4096;
 
   int get size => files.fold(0, (sum, file) => sum + file.size);
 
@@ -87,17 +86,18 @@ class FirmwareRelease {
 
   static FirmwareRelease parse(String text) {
     const damaged = FirmwareProblem('The list of the release is damaged.');
-    final Object? json;
-    try {
-      json = jsonDecode(text);
-    } on FormatException {
-      throw damaged;
-    }
-    if (json case {
-      'version': final String version,
-      'chip': _chip,
-      'parts': final List<Object?> parts,
-    } when parts.isNotEmpty && _name.hasMatch(version)) {
+    final json = _decode(text, damaged);
+    if (json
+        case {
+          'version': final String version,
+          'chip': _chip,
+          'parts': final List<Object?> parts,
+          'board': {'offset': final int boardOffset, 'size': boardSize},
+        }
+        when parts.isNotEmpty &&
+            _name.hasMatch(version) &&
+            boardOffset > 0 &&
+            boardOffset % 4096 == 0) {
       final files = <FirmwareFile>[];
       for (final part in parts) {
         if (part
@@ -118,18 +118,7 @@ class FirmwareRelease {
           throw damaged;
         }
       }
-      final place = switch (json) {
-        {'board': {'offset': final int offset, 'size': final int size}}
-            when offset > 0 && offset % 4096 == 0 && size == 4096 =>
-          (offset, size),
-        _ => null,
-      };
-      return FirmwareRelease(
-        version,
-        files,
-        boardOffset: place?.$1,
-        boardSize: place?.$2,
-      );
+      return FirmwareRelease(version, files, boardOffset: boardOffset);
     }
     throw damaged;
   }
@@ -152,12 +141,7 @@ class ReleaseCardFile {
     const damaged = FirmwareProblem(
       'The list of the files for the SD card is damaged.',
     );
-    final Object? json;
-    try {
-      json = jsonDecode(text);
-    } on FormatException {
-      throw damaged;
-    }
+    final json = _decode(text, damaged);
     if (json case {'files': final List<Object?> files} when files.isNotEmpty) {
       return [
         for (final entry in files)
@@ -197,10 +181,9 @@ class FirmwareSource {
 
   static String _of(String version) => 'download/v$version';
 
-  Future<Uint8List> _get(String release, String name, int limit) async {
-    final http.StreamedResponse response;
+  Future<http.StreamedResponse> _ask(String release, String name) async {
     try {
-      response = await _client
+      return await _client
           .send(http.Request('GET', Uri.parse('$base/$release/$name')))
           .timeout(_time);
     } on Exception {
@@ -208,6 +191,10 @@ class FirmwareSource {
         'The release cannot be reached. Check the internet connection.',
       );
     }
+  }
+
+  Future<Uint8List> _get(String release, String name, int limit) async {
+    final response = await _ask(release, name);
     if (response.statusCode == 404) {
       throw const FirmwareProblem('There is no release with firmware yet.');
     }
@@ -234,33 +221,20 @@ class FirmwareSource {
     return bytes.takeBytes();
   }
 
-  Future<List<BoardPreset>> boards(String version) async => BoardPreset.parse(
-    utf8.decode(
-      await _get(_of(version), 'boards.json', _listLimit),
-      allowMalformed: true,
-    ),
-  );
+  Future<String> _list(String release, String name) async =>
+      utf8.decode(await _get(release, name, _listLimit), allowMalformed: true);
+
+  Future<FirmwareRelease> latest() async =>
+      FirmwareRelease.parse(await _list(_newest, 'firmware.json'));
+
+  Future<List<BoardPreset>> boards(String version) async =>
+      BoardPreset.parse(await _list(_of(version), 'boards.json'));
 
   Future<List<ReleaseCardFile>> cardFiles(String version) async =>
-      ReleaseCardFile.parse(
-        utf8.decode(
-          await _get(_of(version), 'card.json', _listLimit),
-          allowMalformed: true,
-        ),
-      );
+      ReleaseCardFile.parse(await _list(_of(version), 'card.json'));
 
   Future<Stream<List<int>>> open(String version, String name) async {
-    final release = _of(version);
-    final http.StreamedResponse response;
-    try {
-      response = await _client
-          .send(http.Request('GET', Uri.parse('$base/$release/$name')))
-          .timeout(_time);
-    } on Exception {
-      throw const FirmwareProblem(
-        'The release cannot be reached. Check the internet connection.',
-      );
-    }
+    final response = await _ask(_of(version), name);
     if (response.statusCode != 200) {
       throw FirmwareProblem(
         '$name could not be loaded from the release '
@@ -269,13 +243,6 @@ class FirmwareSource {
     }
     return response.stream.timeout(_time);
   }
-
-  Future<FirmwareRelease> latest() async => FirmwareRelease.parse(
-    utf8.decode(
-      await _get(_newest, 'firmware.json', _listLimit),
-      allowMalformed: true,
-    ),
-  );
 
   Future<Uint8List> load(String version, FirmwareFile file) async {
     final data = await _get(_of(version), file.name, file.size);

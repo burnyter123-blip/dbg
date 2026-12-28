@@ -4,8 +4,9 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../core/native.dart';
 import 'flasher_native.dart';
-import 'usb.dart';
+import 'usb_session.dart';
 
 enum FlasherPhase {
   resting,
@@ -38,180 +39,75 @@ class FlasherProblem implements Exception {
 }
 
 class FlashPart {
-  const FlashPart(this.name, this.address, this.data);
+  const FlashPart(this.address, this.data);
 
-  final String name;
   final int address;
   final Uint8List data;
 }
 
-typedef FlashProgress =
-    void Function(FlasherPhase phase, int part, int done, int total);
+typedef FlashProgress = void Function(FlasherPhase phase, int done, int total);
 
-class Flasher {
-  Flasher(this._native, this._port, {this.period = _period}) {
-    _input = _port.input.listen(
-      _receive,
-      onDone: _lose,
-      onError: (_) => _lose(),
-    );
-    _timer = Timer.periodic(period, (_) => _step());
-    _clock.start();
-  }
-
-  static const _period = Duration(milliseconds: 8);
-  static const _busy = 1;
-  static const _failed = 3;
-  static const _room = 4096;
+class Flasher extends UsbSession {
+  Flasher(this._native, super.port, {super.period})
+    : super(
+        core: _native,
+        room: 4096,
+        lost: const FlasherProblem(FlasherError.lost),
+        misused: const FlasherProblem(FlasherError.misused),
+      );
 
   final FlasherNative _native;
-  final UsbPort _port;
-  final Duration period;
 
-  late final Pointer<Void> _flasher = _native.create();
-  late final Pointer<Uint8> _out = malloc<Uint8>(_room);
-  final _clock = Stopwatch();
-  final _kept = <Pointer<Uint8>>[];
-  late final StreamSubscription<Uint8List> _input;
-  late final Timer _timer;
+  int get flashSize => _native.flashSize(object);
 
-  Completer<void>? _job;
-  FlashProgress? _onProgress;
-  Future<void> _sending = Future.value();
-  bool _isLost = false;
-  bool _isClosed = false;
+  @override
+  FlasherProblem get failure => FlasherProblem(
+    FlasherError.values[_native.error(object) - 1],
+    _native.detail(object),
+  );
 
-  int get flashSize => _native.flashSize(_flasher);
+  Future<void> connect() => run(() => _native.connect(object, 0));
 
-  void _receive(Uint8List bytes) {
-    if (_isClosed) return;
-    final copy = malloc<Uint8>(bytes.length);
-    copy.asTypedList(bytes.length).setAll(0, bytes);
-    _native.receive(_flasher, copy, bytes.length);
-    malloc.free(copy);
-    _step();
-  }
+  Future<Uint8List> read(int address, int length) => using((arena) async {
+    final into = arena<Uint8>(length);
+    await run(() => _native.read(object, address, into, length));
+    return Uint8List.fromList(into.asTypedList(length));
+  });
 
-  void _lose() {
-    _isLost = true;
-    _end(const FlasherProblem(FlasherError.lost));
-  }
+  Future<void> write(List<FlashPart> parts, {FlashProgress? onProgress}) =>
+      using(
+        (arena) => run(
+          () {
+            for (final FlashPart(:address, :data) in parts) {
+              final copy = arena<Uint8>(data.length);
+              copy.asTypedList(data.length).setAll(0, data);
+              _native.add(object, address, copy, data.length);
+            }
+            _native.write(object);
+          },
+          onProgress: () => onProgress?.call(
+            FlasherPhase.values[_native.phase(object)],
+            _native.done(object),
+            _native.total(object),
+          ),
+        ),
+      );
 
-  void _step() {
-    final job = _job;
-    if (job == null || _isClosed) return;
-    _native.tick(_flasher, _clock.elapsedMilliseconds & 0xffffffff);
-    for (;;) {
-      final count = _native.send(_flasher, _out, _room);
-      if (count == 0) break;
-      final bytes = Uint8List.fromList(_out.asTypedList(count));
-      _sending = _sending.then((_) => _port.write(bytes)).catchError((_) {
-        _lose();
-      });
-    }
-    final state = _native.state(_flasher);
-    _onProgress?.call(
-      FlasherPhase.values[_native.phase(_flasher)],
-      _native.part(_flasher),
-      _native.done(_flasher),
-      _native.total(_flasher),
+  Future<void> restart() => run(() => _native.restart(object));
+
+  Uint8List? fitBootloader(Uint8List image) => withNativeBytes(
+    image,
+    (copy, length) => _native.fitBootloader(copy, length, flashSize)
+        ? Uint8List.fromList(copy.asTypedList(length))
+        : null,
+  );
+
+  ({int offset, int size})? findBoard(Uint8List table) => using((arena) {
+    final place = arena<Uint32>(2);
+    final isFound = withNativeBytes(
+      table,
+      (copy, length) => _native.findBoard(copy, length, place, place + 1),
     );
-    if (state == _busy) return;
-    _end(
-      state == _failed
-          ? FlasherProblem(
-              FlasherError.values[_native.error(_flasher) - 1],
-              _native.detail(_flasher),
-            )
-          : null,
-    );
-  }
-
-  void _end(FlasherProblem? problem) {
-    final job = _job;
-    if (job == null) return;
-    _job = null;
-    _onProgress = null;
-    problem == null ? job.complete() : job.completeError(problem);
-  }
-
-  Future<void> _run(void Function() start, {FlashProgress? onProgress}) {
-    if (_isLost) throw const FlasherProblem(FlasherError.lost);
-    if (_job != null) throw const FlasherProblem(FlasherError.misused);
-    final job = _job = Completer<void>();
-    _onProgress = onProgress;
-    start();
-    _step();
-    return job.future;
-  }
-
-  Future<void> connect() => _run(() => _native.connect(_flasher, 0));
-
-  Future<Uint8List> read(int address, int length) async {
-    final into = malloc<Uint8>(length == 0 ? 1 : length);
-    try {
-      await _run(() => _native.read(_flasher, address, into, length));
-      return Uint8List.fromList(into.asTypedList(length));
-    } finally {
-      malloc.free(into);
-    }
-  }
-
-  Future<void> write(List<FlashPart> parts, {FlashProgress? onProgress}) async {
-    for (final part in parts) {
-      final copy = malloc<Uint8>(part.data.isEmpty ? 1 : part.data.length);
-      copy.asTypedList(part.data.length).setAll(0, part.data);
-      _kept.add(copy);
-    }
-    try {
-      await _run(() {
-        for (final (index, part) in parts.indexed) {
-          _native.add(_flasher, part.address, _kept[index], part.data.length);
-        }
-        _native.write(_flasher);
-      }, onProgress: onProgress);
-    } finally {
-      _kept
-        ..forEach(malloc.free)
-        ..clear();
-    }
-  }
-
-  Future<void> restart() => _run(() => _native.restart(_flasher));
-
-  Uint8List? fitBootloader(Uint8List image) {
-    final copy = malloc<Uint8>(image.length);
-    try {
-      copy.asTypedList(image.length).setAll(0, image);
-      if (!_native.fitBootloader(copy, image.length, flashSize)) return null;
-      return Uint8List.fromList(copy.asTypedList(image.length));
-    } finally {
-      malloc.free(copy);
-    }
-  }
-
-  ({int offset, int size})? findBoard(Uint8List table) {
-    final copy = malloc<Uint8>(table.isEmpty ? 1 : table.length);
-    final place = malloc<Uint32>(2);
-    try {
-      copy.asTypedList(table.length).setAll(0, table);
-      if (!_native.findBoard(copy, table.length, place, place + 1)) return null;
-      return (offset: place[0], size: place[1]);
-    } finally {
-      malloc.free(copy);
-      malloc.free(place);
-    }
-  }
-
-  Future<void> close() async {
-    if (_isClosed) return;
-    _end(const FlasherProblem(FlasherError.lost));
-    _isClosed = true;
-    _timer.cancel();
-    await _input.cancel();
-    await _sending;
-    await _port.close();
-    _native.free(_flasher);
-    malloc.free(_out);
-  }
+    return isFound ? (offset: place[0], size: place[1]) : null;
+  });
 }
