@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'model_api.dart';
 
 class ResponsesApi extends ModelApi {
@@ -79,7 +81,7 @@ class ResponsesApi extends ModelApi {
             'type': 'function_call',
             'call_id': part['id'],
             'name': part['name'],
-            'arguments': writeArguments(part['input']),
+            'arguments': jsonEncode(part['input']),
           };
         case 'tool_result':
           yield {

@@ -37,11 +37,11 @@ class AndroidTransport implements DeviceTransport {
     if (link == null || link.id != arguments['link']) return;
     switch (call.method) {
       case 'control':
-        link._control.add(arguments['bytes'] as Uint8List);
+        link.controlInput.add(arguments['bytes'] as Uint8List);
       case 'data':
-        link._data.add(arguments['bytes'] as Uint8List);
+        link.dataInput.add(arguments['bytes'] as Uint8List);
       case 'closed':
-        link._end();
+        link.end();
     }
   }
 
@@ -93,23 +93,13 @@ Future<T> _call<T>(String method, [Object? arguments]) async {
   }
 }
 
-class _AndroidLink implements DeviceLink {
+class _AndroidLink extends StreamedLink {
   _AndroidLink(this.id);
 
   final int id;
-  final _control = StreamController<Uint8List>();
-  final _data = StreamController<Uint8List>();
-  final _closed = Completer<void>();
 
   @override
   late final int payload;
-
-  @override
-  Stream<Uint8List> get control => _control.stream;
-  @override
-  Stream<Uint8List> get data => _data.stream;
-  @override
-  Future<void> get closed => _closed.future;
 
   @override
   Future<void> writeControl(Uint8List bytes) =>
@@ -120,16 +110,9 @@ class _AndroidLink implements DeviceLink {
   @override
   Future<void> startData() => _call('startData', {'link': id});
 
-  void _end() {
-    if (_closed.isCompleted) return;
-    _closed.complete();
-    unawaited(_control.close());
-    unawaited(_data.close());
-  }
-
   @override
   Future<void> close() async {
-    if (_closed.isCompleted) return;
+    if (isClosed) return;
     await _call<void>('disconnect', {'link': id});
     await closed;
   }

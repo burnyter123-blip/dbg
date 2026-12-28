@@ -1,10 +1,8 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
-# `flutter run` reads BINARY_NAME from the CMakeLists.txt above.
 add_executable(${BINARY_NAME}
   "main.cc"
-  "my_application.cc"
   "window_frame.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )

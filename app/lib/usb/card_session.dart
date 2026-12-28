@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:ffi';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
 import 'card_native.dart';
-import 'usb.dart';
+import 'usb_session.dart';
 
 enum CardError { silent, refused, garbled, misused, lost }
 
@@ -28,9 +29,6 @@ class CardInfo {
     required this.free,
     required this.protocol,
     required this.isLocked,
-    required this.firmware,
-    required this.board,
-    required this.boardProblem,
   });
 
   final CardKind kind;
@@ -38,9 +36,6 @@ class CardInfo {
   final int free;
   final int protocol;
   final bool isLocked;
-  final String firmware;
-  final String board;
-  final String boardProblem;
 
   bool get canList => protocol >= 2;
 }
@@ -60,133 +55,49 @@ class CardFile {
   final String sha256;
 }
 
-class CardSession {
-  CardSession(this._native, this._port, {this.period = _period}) {
-    _input = _port.input.listen(
-      _receive,
-      onDone: _lose,
-      onError: (_) => _lose(),
-    );
-    _timer = Timer.periodic(period, (_) => _step());
-    _clock.start();
-  }
+class CardSession extends UsbSession {
+  CardSession(this._native, super.port, {super.period})
+    : super(
+        core: _native,
+        room: 16 * 1024,
+        lost: const CardProblem(CardError.lost),
+        misused: const CardProblem(CardError.misused),
+      );
 
-  static const _period = Duration(milliseconds: 8);
-  static const _busy = 1;
-  static const _failed = 3;
-  static const _room = 16 * 1024;
   static const _noNext = 0xffffffff;
 
   final CardNative _native;
-  final UsbPort _port;
-  final Duration period;
-
-  late final Pointer<Void> _card = _native.create();
-  late final Pointer<Uint8> _buffer = malloc<Uint8>(_room);
-  final _clock = Stopwatch();
-  late final StreamSubscription<Uint8List> _input;
-  late final Timer _timer;
-
-  Completer<void>? _job;
-  void Function(int bytes)? _onProgress;
-  void Function()? _feed;
-  Future<void> _sending = Future.value();
-  int _unsent = 0;
-  bool _isLost = false;
-  bool _isClosed = false;
 
   bool get isOutOfStep => _isOutOfStep;
   bool _isOutOfStep = false;
 
-  void _receive(Uint8List bytes) {
-    if (_isClosed) return;
-    for (var at = 0; at < bytes.length; at += _room) {
-      final count = bytes.length - at < _room ? bytes.length - at : _room;
-      _buffer.asTypedList(count).setRange(0, count, bytes, at);
-      _native.receive(_card, _buffer, count);
-    }
-    _step();
-  }
-
-  void _lose() {
-    _isLost = true;
-    _end(const CardProblem(CardError.lost));
-  }
-
-  void _step() {
-    if (_job == null || _isClosed) return;
-    _native.tick(_card, _clock.elapsedMilliseconds & 0xffffffff);
-    if (_unsent < 2 * _room) _feed?.call();
-    for (;;) {
-      final count = _native.send(_card, _buffer, _room);
-      if (count == 0) break;
-      final bytes = Uint8List.fromList(_buffer.asTypedList(count));
-      _unsent += count;
-      _sending = _sending
-          .then((_) => _port.write(bytes))
-          .then(
-            (_) {
-              _unsent -= count;
-            },
-            onError: (_) {
-              _lose();
-            },
-          );
-    }
-    _onProgress?.call(_native.progress(_card));
-    final state = _native.state(_card);
-    if (state == _busy) return;
-    _end(
-      state == _failed
-          ? CardProblem(
-              CardError.values[_native.error(_card) - 1],
-              _native.problem(_card).toDartString(),
-            )
-          : null,
-    );
-  }
-
-  void _end(CardProblem? problem) {
-    final job = _job;
-    if (job == null) return;
-    _job = null;
-    _onProgress = null;
-    _feed = null;
-    problem == null ? job.complete() : job.completeError(problem);
-  }
-
-  Future<void> _run(void Function() start) {
-    if (_isLost) throw const CardProblem(CardError.lost);
-    if (_job != null) throw const CardProblem(CardError.misused);
-    final job = _job = Completer<void>();
-    start();
-    _step();
-    return job.future;
-  }
+  @override
+  CardProblem get failure => CardProblem(
+    CardError.values[_native.error(object) - 1],
+    _native.problem(object).toDartString(),
+  );
 
   Future<void> _withPath(
     String path,
-    void Function(Pointer<Utf8> path) start,
-  ) async {
-    final text = path.toNativeUtf8();
-    try {
-      await _run(() => start(text));
-    } finally {
-      malloc.free(text);
-    }
-  }
+    void Function(Pointer<Utf8> path) start, {
+    void Function(int bytes)? onProgress,
+    void Function()? feed,
+  }) => using(
+    (arena) => run(
+      () => start(path.toNativeUtf8(allocator: arena)),
+      onProgress: () => onProgress?.call(_native.progress(object)),
+      feed: feed,
+    ),
+  );
 
   Future<CardInfo> info() async {
-    await _run(() => _native.info(_card));
+    await run(() => _native.info(object));
     return CardInfo(
-      kind: CardKind.values[_native.kind(_card)],
-      bytes: _native.bytes(_card),
-      free: _native.freeBytes(_card),
-      protocol: _native.protocol(_card),
-      isLocked: _native.isLocked(_card),
-      firmware: _native.firmware(_card).toDartString(),
-      board: _native.board(_card).toDartString(),
-      boardProblem: _native.boardProblem(_card).toDartString(),
+      kind: CardKind.values[_native.kind(object)],
+      bytes: _native.bytes(object),
+      free: _native.freeBytes(object),
+      protocol: _native.protocol(object),
+      isLocked: _native.isLocked(object),
     );
   }
 
@@ -194,17 +105,17 @@ class CardSession {
     final entries = <CardEntry>[];
     var from = 0;
     while (from != _noNext) {
-      await _withPath(path, (text) => _native.list(_card, text, from));
-      for (var index = 0; index < _native.entryCount(_card); index++) {
+      await _withPath(path, (text) => _native.list(object, text, from));
+      for (var index = 0; index < _native.entryCount(object); index++) {
         entries.add(
           CardEntry(
-            _native.entryName(_card, index).toDartString(),
-            _native.entrySize(_card, index),
-            isDirectory: _native.entryIsDirectory(_card, index),
+            _native.entryName(object, index).toDartString(),
+            _native.entrySize(object, index),
+            isDirectory: _native.entryIsDirectory(object, index),
           ),
         );
       }
-      from = _native.next(_card);
+      from = _native.next(object);
     }
     return entries;
   }
@@ -214,12 +125,15 @@ class CardSession {
     int size, {
     void Function(int bytes)? onProgress,
   }) async {
-    _onProgress = onProgress;
-    await _withPath(path, (text) => _native.hash(_card, text, size));
-    if (!_native.found(_card)) return null;
+    await _withPath(
+      path,
+      (text) => _native.hash(object, text, size),
+      onProgress: onProgress,
+    );
+    if (!_native.found(object)) return null;
     return CardFile(
-      _native.fileSize(_card),
-      _native.fileHash(_card).toDartString(),
+      _native.fileSize(object),
+      _native.fileHash(object).toDartString(),
     );
   }
 
@@ -239,11 +153,11 @@ class CardSession {
       (chunk) {
         pending.add(chunk is Uint8List ? chunk : Uint8List.fromList(chunk));
         if (pending.length > 4) reading.pause();
-        _step();
+        step();
       },
       onError: (Object error) {
         failure = error;
-        _end(const CardProblem(CardError.misused));
+        end(const CardProblem(CardError.misused));
       },
       onDone: () {
         if (given +
@@ -254,21 +168,18 @@ class CardSession {
             CardError.misused,
             'The file is shorter than it should be.',
           );
-          _end(failure! as CardProblem);
+          end(failure! as CardProblem);
         }
       },
     );
     void feed() {
       while (pending.isNotEmpty) {
-        final room = _native.room(_card);
+        final room = _native.room(object);
         if (room == 0) break;
         final chunk = pending.first;
-        final wanted = chunk.length - offset < room
-            ? chunk.length - offset
-            : room;
-        final count = wanted < _room ? wanted : _room;
-        _buffer.asTypedList(count).setRange(0, count, chunk, offset);
-        final taken = _native.give(_card, _buffer, count);
+        final count = min(chunk.length - offset, min(room, this.room));
+        buffer.asTypedList(count).setRange(0, count, chunk, offset);
+        final taken = _native.give(object, buffer, count);
         given += taken;
         offset += taken;
         if (offset == chunk.length) {
@@ -282,11 +193,12 @@ class CardSession {
 
     final hashText = sha256.toNativeUtf8();
     try {
-      _onProgress = onProgress;
-      await _withPath(path, (text) {
-        _native.write(_card, text, size, hashText);
-        _feed = feed;
-      });
+      await _withPath(
+        path,
+        (text) => _native.write(object, text, size, hashText),
+        onProgress: onProgress,
+        feed: feed,
+      );
     } on CardProblem {
       _isOutOfStep = given > 0 && given < size;
       if (failure case final Object other?) throw other;
@@ -298,21 +210,9 @@ class CardSession {
   }
 
   Future<void> remove(String path) =>
-      _withPath(path, (text) => _native.remove(_card, text));
+      _withPath(path, (text) => _native.remove(object, text));
 
-  Future<void> format() => _run(() => _native.format(_card));
+  Future<void> format() => run(() => _native.format(object));
 
-  Future<void> finish() => _run(() => _native.finish(_card));
-
-  Future<void> close() async {
-    if (_isClosed) return;
-    _end(const CardProblem(CardError.lost));
-    _isClosed = true;
-    _timer.cancel();
-    await _input.cancel();
-    await _sending;
-    await _port.close();
-    _native.free(_card);
-    malloc.free(_buffer);
-  }
+  Future<void> finish() => run(() => _native.finish(object));
 }

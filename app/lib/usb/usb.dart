@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 
 enum UsbMode { running, network, image, flashing }
 
@@ -50,4 +50,15 @@ abstract interface class UsbDongles {
   Stream<List<UsbDongle>> watch();
 
   Future<UsbPort> open(UsbDongle dongle);
+}
+
+Stream<List<UsbDongle>> watchDongles(
+  Future<List<UsbDongle>> Function() find,
+) async* {
+  List<UsbDongle>? last;
+  for (;;) {
+    final found = await find();
+    if (!listEquals(last, found)) yield last = found;
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
 }

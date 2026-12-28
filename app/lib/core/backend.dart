@@ -1,14 +1,10 @@
 import 'dart:typed_data';
 
 import '../link/device_link.dart';
+import 'problem.dart';
 
-class BackendException implements Exception {
-  const BackendException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+class BackendException extends Problem {
+  const BackendException(super.message);
 }
 
 class PendingCall {

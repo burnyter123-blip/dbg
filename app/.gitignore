@@ -1,17 +1,6 @@
-*.log
-*.pyc
-*.swp
-.DS_Store
-
-*.iml
-*.ipr
-*.iws
 .idea/
+*.iml
 
 .dart_tool/
 .flutter-plugins-dependencies
 /build/
-/coverage/
-
-app.*.symbols
-app.*.map.json

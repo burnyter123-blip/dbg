@@ -26,12 +26,8 @@ class Catalog {
   final Map<String, String> families;
   final List<PcSystem> systems;
 
-  PcSystem? find(String id) {
-    for (final system in systems) {
-      if (system.id == id) return system;
-    }
-    return null;
-  }
+  PcSystem? find(String id) =>
+      systems.where((system) => system.id == id).firstOrNull;
 
   List<PcSystem> search(String text) {
     final words = text.toLowerCase().split(RegExp(r'\s+'))

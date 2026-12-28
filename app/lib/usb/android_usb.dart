@@ -27,7 +27,6 @@ class AndroidDongles implements UsbDongles {
   }
 
   static const _channel = MethodChannel('dev.gnm.rdbg/usb');
-  static const _period = Duration(seconds: 1);
 
   _AndroidPort? _port;
   int _session = 0;
@@ -47,18 +46,7 @@ class AndroidDongles implements UsbDongles {
   }
 
   @override
-  Stream<List<UsbDongle>> watch() async* {
-    String? last;
-    for (;;) {
-      final found = await _find();
-      final key = found.map((dongle) => '${dongle.id} ${dongle.mode}').join();
-      if (key != last) {
-        last = key;
-        yield found;
-      }
-      await Future<void>.delayed(_period);
-    }
-  }
+  Stream<List<UsbDongle>> watch() => watchDongles(_find);
 
   Future<List<UsbDongle>> _find() async {
     final List<Map<Object?, Object?>>? devices;

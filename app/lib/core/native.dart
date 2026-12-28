@@ -22,6 +22,24 @@ typedef NativeCallback =
     Void Function(Uint32 kind, Uint64 id, Pointer<Uint8> bytes, Size length);
 typedef MessageHandler = void Function(int kind, int id, Uint8List bytes);
 
+typedef NativeCall<T extends NativeType> = T Function(Pointer<Void>);
+typedef DartCall<T> = T Function(Pointer<Void>);
+
+extension ObjectCalls on DynamicLibrary {
+  DartCall<void> action(String name) =>
+      lookupFunction<NativeCall<Void>, DartCall<void>>(name);
+  DartCall<bool> flag(String name) =>
+      lookupFunction<NativeCall<Bool>, DartCall<bool>>(name);
+  DartCall<int> int32(String name) =>
+      lookupFunction<NativeCall<Int32>, DartCall<int>>(name);
+  DartCall<int> uint32(String name) =>
+      lookupFunction<NativeCall<Uint32>, DartCall<int>>(name);
+  DartCall<int> uint64(String name) =>
+      lookupFunction<NativeCall<Uint64>, DartCall<int>>(name);
+  DartCall<Pointer<Utf8>> text(String name) =>
+      lookupFunction<NativeCall<Pointer<Utf8>>, DartCall<Pointer<Utf8>>>(name);
+}
+
 class NativeLibrary {
   NativeLibrary(this.library);
 
@@ -52,26 +70,14 @@ class NativeLibrary {
         Pointer<Void> Function(Pointer<NativeFunction<NativeCallback>>),
         Pointer<Void> Function(Pointer<NativeFunction<NativeCallback>>)
       >('rdbg_core_new');
-  late final coreFree = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_core_free');
+  late final coreFree = library.action('rdbg_core_free');
   late final linkUp = library
       .lookupFunction<
         Void Function(Pointer<Void>, Size),
         void Function(Pointer<Void>, int)
       >('rdbg_link_up');
-  late final linkDown = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_link_down');
-  late final dataStarted = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_data_started');
+  late final linkDown = library.action('rdbg_link_down');
+  late final dataStarted = library.action('rdbg_data_started');
   late final written = library
       .lookupFunction<
         Void Function(Pointer<Void>, Uint64, Bool),
@@ -111,11 +117,7 @@ class NativeLibrary {
           int,
         )
       >('rdbg_simulator_new');
-  late final simulatorFree = library
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('rdbg_simulator_free');
+  late final simulatorFree = library.action('rdbg_simulator_free');
   late final simulatorSubscribeData = library
       .lookupFunction<
         Void Function(Pointer<Void>, Bool),
@@ -140,14 +142,14 @@ class NativeLibrary {
       });
 }
 
-void withNativeBytes(
+T withNativeBytes<T>(
   Uint8List bytes,
-  void Function(Pointer<Uint8> pointer, int length) use,
+  T Function(Pointer<Uint8> pointer, int length) use,
 ) {
   final pointer = malloc<Uint8>(bytes.isEmpty ? 1 : bytes.length);
   try {
     pointer.asTypedList(bytes.length).setAll(0, bytes);
-    use(pointer, bytes.length);
+    return use(pointer, bytes.length);
   } finally {
     malloc.free(pointer);
   }

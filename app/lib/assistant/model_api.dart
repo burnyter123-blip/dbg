@@ -4,13 +4,10 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-class AssistantException implements Exception {
-  const AssistantException(this.message);
+import '../core/problem.dart';
 
-  final String message;
-
-  @override
-  String toString() => message;
+class AssistantException extends Problem {
+  const AssistantException(super.message);
 }
 
 class AssistantStopped implements Exception {
@@ -202,8 +199,6 @@ Map<String, Object?> readArguments(String text) {
   } on FormatException catch (_) {}
   return {};
 }
-
-String writeArguments(Object? arguments) => jsonEncode(arguments);
 
 List<Map<String, Object?>> partsOf(Map<String, Object?> message) =>
     switch (message['content']) {

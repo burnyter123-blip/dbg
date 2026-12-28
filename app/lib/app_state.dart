@@ -40,16 +40,13 @@ class DeviceStatus {
   factory DeviceStatus.fromJson(Map<String, Object?> json) => DeviceStatus(
     os: json['os'] as String,
     layout: json['layout'] as String,
-    layouts: (json['layouts'] as List?)?.cast<String>() ?? const ['de', 'us'],
+    layouts: (json['layouts'] as List).cast<String>(),
     agentConnected: json['agent_connected'] as bool,
     image: json['msc_image'] as String,
     imageIsDisc: json['msc_as'] == 'disc',
     firmware: json['firmware'] as String,
     cardPresent: json['sd_present'] as bool,
-    network: switch (json['network']) {
-      final Map<String, Object?> network => NetworkStatus.fromJson(network),
-      _ => null,
-    },
+    network: NetworkStatus.fromJson(json['network'] as Map<String, Object?>),
   );
 
   final String os;
@@ -61,7 +58,7 @@ class DeviceStatus {
   final String firmware;
   final bool cardPresent;
 
-  final NetworkStatus? network;
+  final NetworkStatus network;
 
   bool get isBootDrive =>
       image != 'agent' && image != 'tools' && image != 'none';

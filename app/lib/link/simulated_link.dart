@@ -29,7 +29,7 @@ class SimulatedTransport implements DeviceTransport {
   Future<void> forget(FoundDevice device) async {}
 }
 
-class _SimulatedLink implements DeviceLink {
+class _SimulatedLink extends StreamedLink {
   _SimulatedLink(this._native, int speed, this._onLog) {
     _callback = _native.callback(_handle);
     _device = _native.simulatorNew(_callback.nativeFunction, payload, speed);
@@ -39,29 +39,19 @@ class _SimulatedLink implements DeviceLink {
   final void Function(String line) _onLog;
   late final NativeCallable<NativeCallback> _callback;
   late final Pointer<Void> _device;
-  final _control = StreamController<Uint8List>();
-  final _data = StreamController<Uint8List>();
-  final _closed = Completer<void>();
   final _writes = <int, Completer<void>>{};
   int _nextWrite = 1;
 
   @override
   int get payload => 244;
 
-  @override
-  Stream<Uint8List> get control => _control.stream;
-  @override
-  Stream<Uint8List> get data => _data.stream;
-  @override
-  Future<void> get closed => _closed.future;
-
   void _handle(int kind, int id, Uint8List bytes) {
-    if (_closed.isCompleted) return;
+    if (isClosed) return;
     switch (kind) {
       case Kind.simulatedControl:
-        _control.add(bytes);
+        controlInput.add(bytes);
       case Kind.simulatedData:
-        _data.add(bytes);
+        dataInput.add(bytes);
       case Kind.simulatedWritten:
         _writes.remove(id)!.complete();
       case Kind.simulatedLog:
@@ -72,8 +62,8 @@ class _SimulatedLink implements DeviceLink {
   }
 
   Future<void> _write(bool data, Uint8List bytes) {
-    if (_closed.isCompleted) {
-      return Future.error(const LinkException('The connection is closed.'));
+    if (isClosed) {
+      return Future.error(StreamedLink.ended);
     }
     final id = _nextWrite++;
     final done = _writes[id] = Completer<void>();
@@ -92,21 +82,20 @@ class _SimulatedLink implements DeviceLink {
 
   @override
   Future<void> startData() async {
-    if (_closed.isCompleted) return;
+    if (isClosed) return;
     _native.simulatorSubscribeData(_device, false);
     _native.simulatorSubscribeData(_device, true);
   }
 
   @override
-  Future<void> close() async {
-    if (_closed.isCompleted) return;
-    _closed.complete();
+  Future<void> close() async => end();
+
+  @override
+  void release() {
     for (final write in _writes.values) {
-      write.completeError(const LinkException('The connection is closed.'));
+      write.completeError(StreamedLink.ended);
     }
     _native.simulatorFree(_device);
     _callback.close();
-    unawaited(_control.close());
-    unawaited(_data.close());
   }
 }

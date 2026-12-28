@@ -93,22 +93,13 @@ class ChatGptLogin implements PlanLogin {
   Future<Map<String, Object?>> _post(
     Map<String, String> body,
     String failure,
-  ) async {
-    final http.Response response;
-    try {
-      response = await _client.post(
-        _server.replace(path: '/api/accounts/oauth/token'),
-        body: body,
-      );
-    } on http.ClientException catch (error) {
-      throw AssistantException('Cannot reach OpenAI: ${error.message}');
-    }
-    if (response.statusCode == 200) {
-      final json = jsonDecode(response.body) as Map<String, Object?>;
-      if (json['access_token'] != null) return json;
-    }
-    throw AssistantException(failure);
-  }
+  ) => requestTokens(
+    _client,
+    _server.replace(path: '/api/accounts/oauth/token'),
+    body,
+    server: 'OpenAI',
+    failure: failure,
+  );
 }
 
 class _ChatGptSignIn implements SignIn {

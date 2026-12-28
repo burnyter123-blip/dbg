@@ -44,12 +44,8 @@ class Settings extends ChangeNotifier {
   static const _mcpTokenName = 'mcp_token';
   static const defaultMcpPort = 47610;
 
-  static String _keyName(Provider provider) => provider == Provider.claude
-      ? 'anthropic_api_key'
-      : '${provider.name}_key';
-  static String _planName(Provider provider) => provider == Provider.claude
-      ? 'claude_subscription'
-      : '${provider.name}_plan';
+  static String _keyName(Provider provider) => '${provider.name}_key';
+  static String _planName(Provider provider) => '${provider.name}_plan';
 
   static Future<Settings> load(SecretStore secrets) async {
     final settings = Settings._(await SharedPreferences.getInstance(), secrets);
@@ -94,13 +90,12 @@ class Settings extends ChangeNotifier {
   String? keyOf(Provider provider) => _keys[provider];
   PlanTokens? planOf(Provider provider) => _plans[provider];
 
-  SignInMethod methodOf(Provider provider) => provider.plan == null
+  SignInMethod methodOf(Provider provider) =>
+      provider.plan == null ||
+          _preferences.getString('${provider.name}_auth') ==
+              SignInMethod.key.name
       ? SignInMethod.key
-      : switch (_preferences.getString('${provider.name}_auth')) {
-          'apiKey' => SignInMethod.key,
-          'subscription' => SignInMethod.plan,
-          _ => SignInMethod.plan,
-        };
+      : SignInMethod.plan;
 
   String? addressOf(Provider provider) =>
       _preferences.getString('${provider.name}_address');
@@ -127,7 +122,7 @@ class Settings extends ChangeNotifier {
       isConnected(provider) && modelOf(provider) != null;
 
   Future<void> setKey(Provider provider, String? key, {String? address}) async {
-    _preferences.setString('${provider.name}_auth', 'apiKey');
+    _preferences.setString('${provider.name}_auth', SignInMethod.key.name);
     if (address != null) {
       _preferences.setString('${provider.name}_address', address);
     }
@@ -136,7 +131,7 @@ class Settings extends ChangeNotifier {
   }
 
   Future<void> setPlan(Provider provider, PlanTokens tokens) async {
-    _preferences.setString('${provider.name}_auth', 'subscription');
+    _preferences.setString('${provider.name}_auth', SignInMethod.plan.name);
     _plans[provider] = tokens;
     await _writeSecret(_planName(provider), tokens.toJson());
   }

@@ -67,6 +67,9 @@ PlatformServices platformServices() => switch (Platform.operatingSystem) {
 
 abstract class _ComputerServices implements PlatformServices {
   @override
+  AppWindow? get window => null;
+
+  @override
   SpeechInput? get speech => null;
 
   @override
@@ -122,9 +125,6 @@ class LinuxServices extends _ComputerServices {
 
 class WindowsServices extends _ComputerServices {
   @override
-  AppWindow? get window => null;
-
-  @override
   DeviceTransport createBluetooth() => WindowsTransport();
 
   @override
@@ -134,9 +134,6 @@ class WindowsServices extends _ComputerServices {
 }
 
 class MacServices extends _ComputerServices {
-  @override
-  AppWindow? get window => null;
-
   @override
   DeviceTransport createBluetooth() => const WindowsTransport(isApple: true);
 
@@ -148,9 +145,6 @@ class MacServices extends _ComputerServices {
 
 class IosServices extends _ComputerServices {
   static const _channel = MethodChannel('dev.gnm.rdbg/platform');
-
-  @override
-  AppWindow? get window => null;
 
   @override
   bool get isPhone => true;

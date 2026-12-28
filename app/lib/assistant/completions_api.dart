@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'model_api.dart';
 
 class CompletionsApi extends ModelApi {
@@ -94,7 +96,7 @@ class CompletionsApi extends ModelApi {
             'type': 'function',
             'function': {
               'name': part['name'],
-              'arguments': writeArguments(part['input']),
+              'arguments': jsonEncode(part['input']),
             },
           },
     ];
@@ -262,7 +264,7 @@ class _CompletionsReader implements ReplyReader {
       call.arguments.write(switch (function['arguments']) {
         null => '',
         final String text => text,
-        final Object arguments => writeArguments(arguments),
+        final Object arguments => jsonEncode(arguments),
       });
     }
     for (final MapEntry(:key, :value) in piece.entries) {
@@ -329,7 +331,7 @@ class _CompletionsReader implements ReplyReader {
                 'type': 'function',
                 'function': {
                   'name': call.name,
-                  'arguments': writeArguments(
+                  'arguments': jsonEncode(
                     readArguments(call.arguments.toString()),
                   ),
                 },

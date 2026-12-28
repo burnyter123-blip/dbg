@@ -36,13 +36,6 @@ class DongleFacts {
   final String? board;
 }
 
-class UpdateProblem implements Exception {
-  const UpdateProblem(this.title, this.message);
-
-  final String title;
-  final String message;
-}
-
 typedef MakeFlasher = Flasher Function(UsbPort port);
 typedef MakeCard = CardSession Function(UsbPort port);
 
@@ -51,7 +44,7 @@ class DongleUpdate extends ChangeNotifier {
     this._usb,
     this._source,
     this._makeFlasher, {
-    this.makeCard,
+    required this.makeCard,
     this.settle = const Duration(milliseconds: 1500),
     this.comeback = const Duration(seconds: 40),
     this.lockPeriod = const Duration(seconds: 1),
@@ -61,7 +54,7 @@ class DongleUpdate extends ChangeNotifier {
 
   final int pieceSize;
 
-  final MakeCard? makeCard;
+  final MakeCard makeCard;
 
   final Duration settle;
 
@@ -88,7 +81,7 @@ class DongleUpdate extends ChangeNotifier {
   FirmwareRelease? release;
   String? releaseProblem;
   List<BoardPreset>? boards;
-  UpdateProblem? problem;
+  UsbProblem? problem;
   FlasherPhase phase = FlasherPhase.resting;
   double progress = 0;
   String? written;
@@ -119,7 +112,7 @@ class DongleUpdate extends ChangeNotifier {
       stage == UpdateStage.writing ||
       stage == UpdateStage.finishing;
 
-  bool get canOpenCard => makeCard != null && _first(UsbMode.running) != null;
+  bool get canOpenCard => _first(UsbMode.running) != null;
 
   bool get hasNetworkOn =>
       _first(UsbMode.running) == null && _first(UsbMode.network) != null;
@@ -190,9 +183,7 @@ class DongleUpdate extends ChangeNotifier {
       _dongles.where((dongle) => dongle.mode == mode).firstOrNull;
 
   UpdateStage get _idle =>
-      _first(UsbMode.running) != null ||
-          _first(UsbMode.network) != null ||
-          _first(UsbMode.image) != null
+      _dongles.any((dongle) => dongle.mode != UsbMode.flashing)
       ? UpdateStage.running
       : UpdateStage.looking;
 
@@ -255,7 +246,7 @@ class DongleUpdate extends ChangeNotifier {
     cardProblem = null;
     _changed();
     try {
-      final session = _cardSession = makeCard!(await _usb.open(dongle));
+      final session = _cardSession = makeCard(await _usb.open(dongle));
       final manager = card = CardManager(
         session,
         _source,
@@ -266,7 +257,7 @@ class DongleUpdate extends ChangeNotifier {
       await manager.refresh();
       return manager;
     } on UsbProblem catch (found) {
-      cardProblem = '${found.title}. ${found.message}';
+      cardProblem = '$found';
       return null;
     } finally {
       _isOpeningCard = false;
@@ -301,7 +292,7 @@ class DongleUpdate extends ChangeNotifier {
 
   Future<void> openCard() async {
     final dongle = _first(UsbMode.running);
-    if (dongle == null || makeCard == null || isBusy || _isOpeningCard) return;
+    if (dongle == null || isBusy || _isOpeningCard) return;
     if (stage != UpdateStage.running || _cardSession != null) return;
     stage = UpdateStage.card;
     _changed();
@@ -373,7 +364,7 @@ class DongleUpdate extends ChangeNotifier {
     await flasher?.close();
   }
 
-  void _fail(UpdateProblem found) {
+  void _fail(UsbProblem found) {
     problem = found;
     stage = UpdateStage.failed;
     _changed();
@@ -390,7 +381,7 @@ class DongleUpdate extends ChangeNotifier {
       _open = dongle;
       await flasher.connect();
       if (flasher.flashSize < flashMinimum) {
-        throw const UpdateProblem(
+        throw const UsbProblem(
           'The flash memory is too small',
           'The firmware needs an ESP32-S3 with at least 4 MB of flash. '
               'Nothing was written.',
@@ -416,15 +407,13 @@ class DongleUpdate extends ChangeNotifier {
       _refreshRelease();
       _changed();
     } on UsbProblem catch (found) {
-      await _refuse(dongle, UpdateProblem(found.title, found.message));
-    } on UpdateProblem catch (found) {
       await _refuse(dongle, found);
     } on FlasherProblem catch (found) {
       await _refuse(dongle, _describe(found, isWriting: false));
     }
   }
 
-  Future<void> _refuse(UsbDongle dongle, UpdateProblem found) async {
+  Future<void> _refuse(UsbDongle dongle, UsbProblem found) async {
     await _close();
     await Future<void>.delayed(settle);
     if (_isDisposed) return;
@@ -464,39 +453,39 @@ class DongleUpdate extends ChangeNotifier {
     return null;
   }
 
-  static UpdateProblem _describe(
+  static UsbProblem _describe(
     FlasherProblem found, {
     required bool isWriting,
   }) => switch (found.error) {
-    FlasherError.wrongChip => const UpdateProblem(
+    FlasherError.wrongChip => const UsbProblem(
       'This is not an ESP32-S3',
       'The firmware only runs on the ESP32-S3. Nothing was written.',
     ),
-    FlasherError.locked => const UpdateProblem(
+    FlasherError.locked => const UsbProblem(
       'This chip is locked',
       'Its maker has turned on secure download mode, so other firmware '
           'cannot be written.',
     ),
-    FlasherError.mismatch => const UpdateProblem(
+    FlasherError.mismatch => const UsbProblem(
       'The written data is not correct',
       'What was read back differs from the file. Try another USB port or '
           'cable, then repeat.',
     ),
-    FlasherError.lost when isWriting => const UpdateProblem(
+    FlasherError.lost when isWriting => const UsbProblem(
       'The connection was lost while writing',
       'The dongle does not start in this state, but it is not damaged. '
           'Bring it into flashing mode again and repeat.',
     ),
-    FlasherError.lost => const UpdateProblem(
+    FlasherError.lost => const UsbProblem(
       'The dongle was unplugged',
       'Plug it in again while you hold its button.',
     ),
-    _ when isWriting => UpdateProblem(
+    _ when isWriting => UsbProblem(
       'Writing failed',
       'Bring the dongle into flashing mode again and repeat. '
           '(${found.error.name} ${found.detail})',
     ),
-    _ => const UpdateProblem(
+    _ => const UsbProblem(
       'The dongle does not answer',
       'Unplug it, hold its button, plug it in again, then release the '
           'button.',
@@ -509,8 +498,8 @@ class DongleUpdate extends ChangeNotifier {
     if (stage != UpdateStage.ready || flasher == null || release == null) {
       return;
     }
-    final hasSettings = facts?.hasSettings ?? false;
-    if (!hasSettings && (board == null || release.boardOffset == null)) return;
+    final (place, own) = (_board, _settings);
+    if (board == null && own == null) return;
     stage = UpdateStage.loading;
     progress = 0;
     phase = FlasherPhase.resting;
@@ -529,29 +518,30 @@ class DongleUpdate extends ChangeNotifier {
           }
           data = fitted;
         }
-        parts.add(FlashPart(file.name, file.offset, data));
+        parts.add(FlashPart(file.offset, data));
         loaded += file.size;
         progress = loaded / release.size;
         _changed();
       }
-      final request = ascii.encode(_cardRequest.text);
-      if (board != null && release.boardOffset != null) {
-        final settings = Uint8List(release.boardSize!)
-          ..fillRange(0, release.boardSize!, _erased)
-          ..setAll(0, utf8.encode(board.settings));
-        if (makeCard != null) settings.setAll(_cardRequest.offset, request);
-        parts.add(FlashPart('board settings', release.boardOffset!, settings));
-      } else if (makeCard != null && _settings != null && _board != null) {
-        final settings = Uint8List.fromList(_settings!)
-          ..setAll(_cardRequest.offset, request);
-        parts.add(FlashPart('board settings', _board!.offset, settings));
-      }
+      final settings = switch (board) {
+        null => Uint8List.fromList(own!),
+        final board =>
+          Uint8List(FirmwareRelease.boardSize)
+            ..fillRange(0, FirmwareRelease.boardSize, _erased)
+            ..setAll(0, utf8.encode(board.settings)),
+      }..setAll(_cardRequest.offset, ascii.encode(_cardRequest.text));
+      parts.add(
+        FlashPart(
+          board == null ? place!.offset : release.boardOffset,
+          settings,
+        ),
+      );
       stage = UpdateStage.writing;
       progress = 0;
       _changed();
       await flasher.write(
         parts,
-        onProgress: (phase, part, done, total) {
+        onProgress: (phase, done, total) {
           final share = total == 0 ? 0.0 : done / total;
           if (phase == this.phase && (share - progress).abs() < 0.005) return;
           this.phase = phase;
@@ -571,10 +561,6 @@ class DongleUpdate extends ChangeNotifier {
       written = release.version;
       cardNote = null;
       cardWasChecked = false;
-      if (makeCard == null) {
-        stage = UpdateStage.done;
-        return _changed();
-      }
       stage = UpdateStage.finishing;
       _changed();
       _comebackTimer = Timer(

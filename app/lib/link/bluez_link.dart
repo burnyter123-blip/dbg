@@ -191,7 +191,7 @@ class _PairingAgent extends BlueZAgent {
       : BlueZAgentResponse.rejected();
 }
 
-class _BluezLink implements DeviceLink {
+class _BluezLink extends StreamedLink {
   _BluezLink._(
     this._device,
     this._controlCharacteristic,
@@ -226,27 +226,17 @@ class _BluezLink implements DeviceLink {
   final BlueZGattCharacteristic _controlCharacteristic;
   final BlueZGattCharacteristic _dataIn;
   final BlueZGattCharacteristic _dataOut;
-  final _control = StreamController<Uint8List>();
-  final _data = StreamController<Uint8List>();
-  final _closed = Completer<void>();
   RawSocket? _controlSocket;
   RawSocket? _dataSocket;
 
   @override
   late final int payload;
 
-  @override
-  Stream<Uint8List> get control => _control.stream;
-  @override
-  Stream<Uint8List> get data => _data.stream;
-  @override
-  Future<void> get closed => _closed.future;
-
   Future<void> _open() async {
     final notify = await _controlCharacteristic.acquireNotify();
     payload = min(notify.mtu - 3, maxWriteLength);
     _controlSocket = notify.socket;
-    _forward(notify.socket, _control, onClosed: _end);
+    _forward(notify.socket, controlInput, onClosed: end);
   }
 
   void _forward(
@@ -275,9 +265,7 @@ class _BluezLink implements DeviceLink {
     Uint8List bytes,
     BlueZGattCharacteristicWriteType type,
   ) async {
-    if (_closed.isCompleted) {
-      throw const LinkException('The connection is closed.');
-    }
+    if (isClosed) throw StreamedLink.ended;
     try {
       await characteristic.writeValue(bytes, type: type);
     } on DBusMethodResponseException catch (error) {
@@ -301,13 +289,11 @@ class _BluezLink implements DeviceLink {
     _dataSocket = null;
     final deadline = DateTime.now().add(const Duration(seconds: 5));
     while (true) {
-      if (_closed.isCompleted) {
-        throw const LinkException('The connection is closed.');
-      }
+      if (isClosed) throw StreamedLink.ended;
       try {
         final notify = await _dataOut.acquireNotify();
         _dataSocket = notify.socket;
-        _forward(notify.socket, _data);
+        _forward(notify.socket, dataInput);
         return;
       } on DBusMethodResponseException catch (error) {
         if (DateTime.now().isAfter(deadline)) {
@@ -318,19 +304,16 @@ class _BluezLink implements DeviceLink {
     }
   }
 
-  void _end() {
-    if (_closed.isCompleted) return;
-    _closed.complete();
+  @override
+  void release() {
     _controlSocket?.close();
     _dataSocket?.close();
-    unawaited(_control.close());
-    unawaited(_data.close());
   }
 
   @override
   Future<void> close() async {
-    if (_closed.isCompleted) return;
-    _end();
+    if (isClosed) return;
+    end();
     await _hangUp(_device);
   }
 }

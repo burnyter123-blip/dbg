@@ -33,8 +33,6 @@ class Win32Window {
 
   void SetChildContent(HWND content);
 
-  HWND GetHandle();
-
   void SetQuitOnClose(bool quit_on_close);
 
   RECT GetClientArea();

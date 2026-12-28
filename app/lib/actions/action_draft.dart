@@ -1,34 +1,9 @@
 import 'action.dart';
 import 'keys.dart';
 
-enum StepKind {
-  run('run: x'),
-  type('type: [{keys: a}]'),
-  ask('ask: []'),
-  show('show: x'),
-  assistant('ai: x'),
-  pause('pause: x');
-
-  const StepKind(this._smallest);
-
-  final String _smallest;
-
-  static final _defaultNames = {
-    for (final kind in values)
-      kind: PcAction.parse(
-        'name: x\nsteps:\n  - ${kind._smallest}\n',
-        id: '',
-      ).steps.single.name,
-  };
-
-  String get defaultName => _defaultNames[this]!;
-}
-
 enum ShowKind { text, list, table }
 
 enum StrokeKind { keys, text, delay }
-
-enum SavedKind { text, flag, list, records, json, secret }
 
 class OptionDraft {
   OptionDraft({this.value = '', this.label = ''});
@@ -39,6 +14,15 @@ class OptionDraft {
 
 class StrokeDraft {
   StrokeDraft(this.kind, {this.value = ''});
+
+  factory StrokeDraft.of(Stroke stroke) => switch (stroke) {
+    TextStroke(:final text) => StrokeDraft(StrokeKind.text, value: text),
+    DelayStroke(:final milliseconds) => StrokeDraft(
+      StrokeKind.delay,
+      value: '$milliseconds',
+    ),
+    KeyStroke() => StrokeDraft(StrokeKind.keys, value: '$stroke'),
+  };
 
   StrokeKind kind;
   String value;
@@ -73,10 +57,6 @@ class InputDraft {
     ..isRequired = input.isRequired
     ..condition = conditionText(input.condition);
 
-  static const _plain = ActionInput(id: '', label: '', type: InputType.text);
-  static final defaultYes = _plain.yes;
-  static final defaultNo = _plain.no;
-
   String id = '';
   String label = '';
   InputType type = InputType.text;
@@ -88,24 +68,14 @@ class InputDraft {
   String valueField = '';
   String labelField = '';
   List<String> columns = [];
-  String yes = defaultYes;
-  String no = defaultNo;
+  String yes = ActionInput.defaultYes;
+  String no = ActionInput.defaultNo;
 
   Object? initial;
   bool isRequired = true;
   String condition = '';
 
-  bool get hasOptions =>
-      type == InputType.select ||
-      type == InputType.multiselect ||
-      type == InputType.table;
-
-  SavedKind get saves => switch (type) {
-    InputType.checkbox || InputType.confirm => SavedKind.flag,
-    InputType.multiselect || InputType.table => SavedKind.list,
-    InputType.password => SavedKind.secret,
-    _ => SavedKind.text,
-  };
+  bool get hasOptions => type.hasOptions;
 
   InputDraft copy() => InputDraft()
     ..id = id
@@ -147,22 +117,9 @@ class StepDraft {
               ? ''
               : '${step.timeout.inMinutes}'
           ..mayFail = step.mayFail,
-      TypeStep() =>
-        StepDraft(StepKind.type)
-          ..strokes = [
-            for (final stroke in step.strokes)
-              switch (stroke) {
-                TextStroke(:final text) => StrokeDraft(
-                  StrokeKind.text,
-                  value: text,
-                ),
-                DelayStroke(:final milliseconds) => StrokeDraft(
-                  StrokeKind.delay,
-                  value: '$milliseconds',
-                ),
-                KeyStroke() => StrokeDraft(StrokeKind.keys, value: '$stroke'),
-              },
-          ],
+      TypeStep() => StepDraft(
+        StepKind.type,
+      )..strokes = [...step.strokes.map(StrokeDraft.of)],
       AskStep() =>
         StepDraft(StepKind.ask)
           ..intro = step.text ?? ''
@@ -192,9 +149,8 @@ class StepDraft {
       ..condition = conditionText(step.condition);
   }
 
-  static final defaultTimeout = const RunStep('', null, script: '').timeout;
-
-  static const shells = ['powershell', 'cmd', 'pwsh', 'bash', 'sh'];
+  static const defaultTimeout = RunStep.defaultTimeout;
+  static const shells = RunStep.shells;
 
   final StepKind kind;
   String name = '';
@@ -224,12 +180,7 @@ class StepDraft {
     if (saveAs.isEmpty) return null;
     if (kind != StepKind.run && kind != StepKind.assistant) return null;
     if (kind == StepKind.run && each.isNotEmpty) return SavedKind.list;
-    return switch (format) {
-      OutputFormat.text => SavedKind.text,
-      OutputFormat.lines => SavedKind.list,
-      OutputFormat.json => SavedKind.json,
-      OutputFormat.table => SavedKind.records,
-    };
+    return format.saves;
   }
 
   StepDraft copy() => StepDraft(kind)
@@ -285,7 +236,7 @@ class ActionDraft {
     final saved = <String, SavedKind>{};
     void add(Iterable<InputDraft> inputs) {
       for (final input in inputs) {
-        if (input.id.isNotEmpty) saved[input.id] = input.saves;
+        if (input.id.isNotEmpty) saved[input.id] = input.type.saves;
       }
     }
 
