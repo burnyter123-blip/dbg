@@ -6,7 +6,7 @@ gigahertz() { awk -v khz="$1" 'BEGIN {printf "%.1f GHz", khz / 1000000}'; }
 
 show_processor() {
     local info=/proc/cpuinfo top
-    emit part Processor "$(awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); print $2; exit}' $info)" cpu
+    emit part Processor "$(processor_name)" cpu
     cores=$(awk -F': ' '/^physical id/ {chip = $2} /^core id/ {seen[chip, $2] = 1} END {for (i in seen) n++; print n + 0}' $info)
     [ "$cores" -gt 0 ] || cores=$(nproc)
     row Cores "$cores, with $(nproc) threads"
@@ -102,7 +102,7 @@ show_devices() {
     pci | awk -F'\t' '{print "raw\t" $1 "\t" $2}' | emit_all
 }
 
-show_hardware() {
+check_hardware() {
     title Hardware
     show_processor
     show_memory
@@ -110,5 +110,5 @@ show_hardware() {
     show_battery
     show_cards
     show_devices
-    summary row "$(awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); sub(/ @.*/, "", $2); print $2; exit}' /proc/cpuinfo), $(awk '/MemTotal/ {printf "%.0f GB", $2 / 1048576}' /proc/meminfo)"
+    summary row "$(processor_name | sed 's/ @.*//'), $(awk '/MemTotal/ {printf "%.0f GB", $2 / 1048576}' /proc/meminfo)"
 }

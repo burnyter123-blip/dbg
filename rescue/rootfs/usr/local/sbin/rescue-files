@@ -13,46 +13,19 @@ rescue-files copy DEVICE TARGET PATH...
 END
 }
 
-show_volumes() {
-    show_volume_groups
-    volumes | while IFS=$'\t' read -r device number size system label state; do
-        case $system in swap | LVM2_member | linux_raid_member) continue ;; esac
-        tell_volume "$device" "$number" "$size" "$system" "$label" "$state"
-    done
-}
-
-new_folder() {
-    number=1 folder="$1/Rescued files"
-    while ! mkdir "$folder" 2>/dev/null; do
-        [ -e "$folder" ] || return 1
-        number=$((number + 1))
-        folder="$1/Rescued files $number"
-    done
-}
-
 copy() {
-    source=$1 to=$2 place=$target
-    shift 2
     trap : TERM INT PIPE
-    if [ -b "$to" ]; then
-        take_target "$to" "$source"
-        trap 'umount $target 2>/dev/null' EXIT
-    else
-        case $to in /dev/*) refuse "The disk is gone. Plug it in again." ;; esac
-        place=$(share_place "$to") || refuse "This share is not open. Open it first."
-    fi
-    new_folder "$place" || refuse "The target cannot be written. Is it write-protected?"
-    tell folder "${folder##*/}" "$to"
+    open_target "$1" "$2" "Rescued files"
+    shift 2
     rescue-copy "$folder" "$@"
     status=$?
     rmdir "$folder" 2>/dev/null
     tell writing
-    [ ! -b "$to" ] || umount $target || refuse "The target is still busy. Wait a minute before you unplug it."
+    close_target
     [ "$status" = 0 ] && tell ready
     exit $status
 }
 
-mkdir -p /run/rescue
 case ${1-} in
     volumes) show_volumes ;;
     open)

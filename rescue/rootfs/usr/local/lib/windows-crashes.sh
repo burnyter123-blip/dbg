@@ -1,5 +1,3 @@
-known=$shared
-
 log_events() {
     evtxexport -f xml "$1" 2>/dev/null | awk '
         function value(line) {sub(/^[^>]*>/, "", line); sub(/<.*/, "", line); return line}
@@ -30,7 +28,7 @@ dump_event() {
 }
 
 group_events() {
-    sort -n | awk -F'\t' -v known="$known/windows-events" '
+    sort -n | awk -F'\t' -v known="$shared/windows-events" '
         function hex(text,   sum, i) {
             if (text !~ /^0[xX]/) return text + 0
             text = tolower(substr(text, 3)); sub(/[^0-9a-f].*/, "", text)
@@ -78,14 +76,14 @@ tell_events() {
         level=fail
         case $kind in
             crash)
-                IFS=$'\t' read -r _ name words < <(grep "^$first"$'\t' "$known/stop-codes")
+                IFS=$'\t' read -r _ name words < <(grep "^$first"$'\t' "$shared/stop-codes")
                 title="Crash 0x$first${name:+ $name}"
                 words=${words:-Search the web for \"stop code 0x$first\".} ;;
             power)
                 level=care title="Switched off without warning"
                 words="The PC lost its power, or it hung and was switched off by hand." ;;
             error)
-                IFS=$'\t' read -r _ _ level words < <(grep "^$first"$'\t'"$second"$'\t' "$known/windows-events")
+                IFS=$'\t' read -r _ _ level words < <(grep "^$first"$'\t'"$second"$'\t' "$shared/windows-events")
                 case $first in *WHEA*) title="Fault of the hardware" ;; *) title="Problem with a disk" ;; esac
                 title+=" (${first#Microsoft-Windows-} $second)" ;;
         esac
@@ -102,7 +100,7 @@ show_windows() {
     } | group_events)
     crashes=$(awk '/^crash/ {sum += $2} END {print sum + 0}' <<<"$events")
     if [ -z "$events" ]; then
-        okay Result "Windows wrote down no crashes and no errors"
+        emit good Result "Windows wrote down no crashes and no errors"
         summary good "No crashes found"
     else
         tell_events "$events"
@@ -111,7 +109,7 @@ show_windows() {
     fi
 }
 
-show_crashes() {
+check_crashes() {
     title "Why Windows crashed"
     windows=0 locked=0
     while IFS=$'\t' read -r device number size system label state; do

@@ -11,10 +11,6 @@ rescue-unlock close DEVICE
 END
 }
 
-name_of() {
-    label=$(lsblk -dno LABEL "$1" 2>/dev/null | tr -d '[:cntrl:]')
-    echo "${label:-${1##*/}}"
-}
 mapper_of() { echo "rescue-${1##*/}"; }
 
 kind_of() {
@@ -30,8 +26,9 @@ kind_of() {
 }
 
 opened_system() {
-    sys=$(lsblk -dno FSTYPE "$1" 2>/dev/null)
-    echo "$(system_name "${sys:--}")"
+    local system
+    system=$(value_of "$1" FSTYPE)
+    system_name "${system:--}"
 }
 
 list_locked() {
@@ -39,9 +36,9 @@ list_locked() {
         [ "$state" = locked ] || continue
         mapper=/dev/mapper/$(mapper_of "$device")
         if [ -b "$mapper" ]; then
-            tell open "$device" "$mapper" "$(name_of "$device")" "$(opened_system "$mapper"), disk $number, $size"
+            tell open "$device" "$mapper" "$(volume_name "$device")" "$(opened_system "$mapper"), disk $number, $size"
         else
-            tell locked "$device" "$(name_of "$device")" "$(system_name "$system")" "disk $number, $size"
+            tell locked "$device" "$(volume_name "$device")" "$(system_name "$system")" "disk $number, $size"
         fi
     done
 }
@@ -59,10 +56,11 @@ open_locked() {
     device=$1 pipe=$2
     [ -b "$device" ] || refuse "The volume is gone. Plug it in and look again."
     mapper=$(mapper_of "$device")
-    if [ -b "/dev/mapper/$mapper" ]; then
-        tell open "$device" "/dev/mapper/$mapper" "$(name_of "$device")" "$(opened_system "/dev/mapper/$mapper")"
-        return
-    fi
+    [ -b "/dev/mapper/$mapper" ] || unlock
+    tell open "$device" "/dev/mapper/$mapper" "$(volume_name "$device")" "$(opened_system "/dev/mapper/$mapper")"
+}
+
+unlock() {
     kind=$(kind_of "$device")
     [ -n "$kind" ] || refuse "This volume is not encrypted with BitLocker, LUKS or FileVault, or it is already open."
     read_secret key "$pipe" || refuse "The key did not arrive. Try it again."
@@ -70,7 +68,6 @@ open_locked() {
     printf '%s' "$key" | cryptsetup "${kind}Open" --key-file=- "$device" "$mapper" 2>/run/rescue/unlock-error ||
         refuse "$(unlock_error)"
     udevadm settle -t 10
-    tell open "$device" "/dev/mapper/$mapper" "$(name_of "$device")" "$(opened_system "/dev/mapper/$mapper")"
 }
 
 close_locked() {
@@ -80,7 +77,6 @@ close_locked() {
     cryptsetup close "$mapper" 2>/dev/null || refuse "The volume could not be closed. It is still in use."
 }
 
-mkdir -p /run/rescue
 case ${1-} in
     list) list_locked ;;
     open) shift; [ $# -ge 2 ] || { usage; exit 1; }; open_locked "$1" "$2" ;;
