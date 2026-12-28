@@ -5,7 +5,7 @@ After=release-dongle.service
 [Service]
 Environment=HOME=/root TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/media/dongle
 WorkingDirectory=/root
-ExecStart=/usr/local/bin/rdbg --serial
+ExecStart=/usr/local/bin/rdbg
 Restart=always
 RestartSec=2
 StandardOutput=append:/run/rdbg.log

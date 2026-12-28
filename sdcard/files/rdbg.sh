@@ -86,7 +86,7 @@ run_agent() {
     fi
     if [ "$1" = --admin ]; then
         [ "$(id -u)" = 0 ] || echo "The agent will run as root. Please confirm with your password."
-        set -- --serial
+        set --
         [ -z "$DISPLAY" ] || set -- "$@" --display "$DISPLAY"
         [ -z "$XAUTHORITY" ] || set -- "$@" --xauthority "$XAUTHORITY"
         as_root "$agent" "$@"
@@ -102,7 +102,7 @@ run_agent() {
         echo "This ends when the dongle is unplugged."
         as_root chown "$(id -un)" "$port" || return
     fi
-    "$agent" --serial
+    "$agent"
 }
 
 main() {

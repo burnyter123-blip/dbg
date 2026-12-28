@@ -1,6 +1,6 @@
 {
   "commands": {
-    "windows": "cmd /q /c (for %d in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do vol %d: 2>nul|find \"RDBG\">nul&&if exist %d:\\rdbg.cmd (call %d:\\rdbg.cmd --serial{admin}&exit))&echo No drive RDBG with rdbg.cmd&pause",
+    "windows": "cmd /q /c (for %d in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do vol %d: 2>nul|find \"RDBG\">nul&&if exist %d:\\rdbg.cmd (call %d:\\rdbg.cmd{admin}&exit))&echo No drive RDBG with rdbg.cmd&pause",
     "run": "sh -c 'D=$(readlink -f /dev/disk/by-label/RDBG);udisksctl mount -b ${D};sh $(grep \"^${D} \" /proc/mounts|cut -d\" \" -f2|head -n1)/rdbg.sh{admin}'",
     "terminal": "sh -c 'D=$(readlink -f /dev/disk/by-label/RDBG);udisksctl mount -b ${D};sh $(grep \"^${D} \" /proc/mounts|cut -d\" \" -f2|head -n1)/rdbg.sh --here{admin}'",
     "console": "exec sh -c 'D=/run/rdbg;C=\"trap : 1 2;mkdir -p $D;mount -t vfat -o ro LABEL=RDBG $D&&sh $D/rdbg.sh --here --admin||sleep 20;umount $D;rmdir $D\";trap : 1 2;[ $(id -u) = 0 ]&&exec sh -c \"$C\";for s in sudo doas run0;do command -v $s>/dev/null&&{ $s sh -c \"$C\"||sleep 20;exit;};done;su -c \"$C\"||sleep 20'"

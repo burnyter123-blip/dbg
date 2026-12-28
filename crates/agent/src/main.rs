@@ -15,12 +15,12 @@ struct Args {
 
 fn parse_args() -> Args {
     let mut args = Args::default();
-    let mut it = std::env::args().skip(1).peekable();
+    let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
             #[cfg(windows)]
             "--admin" => args.admin = true,
-            "--serial" => args.serial = it.next_if(|next| !next.starts_with('-')),
+            "--serial" => args.serial = it.next(),
             #[cfg(unix)]
             "--display" | "--xauthority" => {
                 let name = if arg == "--display" { "DISPLAY" } else { "XAUTHORITY" };
@@ -31,7 +31,7 @@ fn parse_args() -> Args {
             "-h" | "--help" => {
                 println!(
                     "rdbg {} - remote debug agent\n\n\
-                     Usage: rdbg [--serial [PATH]]\n\n\
+                     Usage: rdbg [--serial PATH]\n\n\
                      Connects through the plugged-in USB device, which is found by its USB\n\
                      id. --serial PATH (such as /dev/ttyACM0 or COM3) names its port.\n\
                      rdbg quits when the device is unplugged.\n\n\
