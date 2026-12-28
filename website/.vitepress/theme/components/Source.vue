@@ -5,5 +5,5 @@ defineProps({ path: { type: String, required: true } })
 </script>
 
 <template>
-  <a :href="repository.fileUrl(path)"><code>{{ path }}</code></a>
+  <a :href="`${repository.url}/blob/main/${path}`"><code>{{ path }}</code></a>
 </template>

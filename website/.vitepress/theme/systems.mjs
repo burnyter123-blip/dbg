@@ -1,4 +1,3 @@
-
 const KEYS = { alt: 'Alt', ctrl: 'Ctrl', super: 'Super', win: 'Windows', enter: 'Enter' }
 const STARTS = {
   windows: 'opens the Run window',
@@ -35,11 +34,11 @@ export function describeCatalog({ families, desktops, systems }) {
       return {
         id,
         name,
+        note,
+        read,
         keys: keys?.map(keyName).join('+') ?? null,
         start: STARTS[command],
-        note: note ?? null,
         tested: [...new Set(allTests.filter((test) => test.desktop === id).map(({ version }) => version))],
-        read,
       }
     }),
     families: families
@@ -51,9 +50,9 @@ export function describeCatalog({ families, desktops, systems }) {
             id,
             name,
             desktops: ids.map(nameOf).filter((desktop) => desktop !== name),
-            note: note ?? null,
-            tested: describeTests(tested, nameOf),
+            note,
             read,
+            tested: describeTests(tested, nameOf),
             words: [id, name, family.name, ...search, ...ids, ...ids.map(nameOf)].join(' ').toLowerCase(),
           })),
       }))
