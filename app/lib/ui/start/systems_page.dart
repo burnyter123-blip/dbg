@@ -139,20 +139,10 @@ class _SystemsPageState extends State<SystemsPage> {
         children: [
           Inset(
             bottom: 6,
-            child: TextField(
+            child: SearchField(
               controller: _search,
+              hint: 'Search',
               autofocus: context.isWide,
-              autocorrect: false,
-              textInputAction: TextInputAction.search,
-              style: context.text.bodyLarge,
-              decoration: InputDecoration(
-                hintText: 'Search',
-                prefixIcon: Icon(
-                  Lucide.search,
-                  size: context.isTouch ? 20 : 16,
-                  color: context.palette.mute,
-                ),
-              ),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) {
                 if (found.isNotEmpty) _choose(found.first);

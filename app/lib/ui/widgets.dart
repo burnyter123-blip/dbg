@@ -1169,17 +1169,23 @@ class SearchField extends StatelessWidget {
     super.key,
     required this.hint,
     this.controller,
+    this.autofocus = false,
     this.onChanged,
+    this.onSubmitted,
   });
 
   final String hint;
   final TextEditingController? controller;
+  final bool autofocus;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
+    autofocus: autofocus,
     onChanged: onChanged,
+    onSubmitted: onSubmitted,
     autocorrect: false,
     textInputAction: TextInputAction.search,
     style: context.text.bodyLarge,
