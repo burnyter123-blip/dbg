@@ -21,8 +21,8 @@ const LIVE_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 pub struct ExecResult {
     pub code: Option<i32>,
     pub timed_out: bool,
-    pub stdout: Capture,
-    pub stderr: Capture,
+    pub stdout: String,
+    pub stderr: String,
 }
 
 pub struct Ended(pub Option<i32>);
@@ -36,28 +36,22 @@ impl Display for Ended {
     }
 }
 
-type Show = Box<dyn FnMut(&[u8]) + Send>;
-
-enum Output {
-    Capture { stdout: Capture, stderr: Capture },
-    Live(Show),
-}
-
-type Reply = (Result<Response, String>, Option<Output>);
+type Reply = Result<Response, String>;
+type Show = Box<dyn FnMut(Stream, &[u8]) + Send>;
 
 struct Pending {
     done: oneshot::Sender<Reply>,
-    output: Option<Output>,
+    show: Option<Show>,
 }
 
-struct KillOnDrop<'a>(&'a Client, Option<u64>);
+struct KillUnanswered<'a>(&'a Client, u64);
 
-impl Drop for KillOnDrop<'_> {
+impl Drop for KillUnanswered<'_> {
     fn drop(&mut self) {
-        if let Some(target) = self.1 {
-            self.0.pending.lock().unwrap().remove(&target);
-            let id = self.0.next_id.fetch_add(1, Ordering::Relaxed);
-            let _ = self.0.tx.try_send(HubMsg::Req { id, body: Request::Kill { target } });
+        let KillUnanswered(client, target) = *self;
+        if client.pending.lock().unwrap().remove(&target).is_some() {
+            let id = client.next_id.fetch_add(1, Ordering::Relaxed);
+            let _ = client.tx.try_send(HubMsg::Req { id, body: Request::Kill { target } });
         }
     }
 }
@@ -181,16 +175,13 @@ impl Client {
             match msg {
                 AgentMsg::Resp { id, body } => {
                     if let Some(p) = self.pending.lock().unwrap().remove(&id) {
-                        let _ = p.done.send((body, p.output));
+                        let _ = p.done.send(body);
                     }
                 }
                 AgentMsg::ExecOutput { id, stream, data } => {
                     let mut pending = self.pending.lock().unwrap();
-                    match (pending.get_mut(&id).and_then(|p| p.output.as_mut()), stream) {
-                        (Some(Output::Capture { stdout, .. }), Stream::Stdout) => stdout.push(&data),
-                        (Some(Output::Capture { stderr, .. }), Stream::Stderr) => stderr.push(&data),
-                        (Some(Output::Live(show)), Stream::Stdout) => show(&data),
-                        (Some(Output::Live(_)), Stream::Stderr) | (None, _) => {}
+                    if let Some(show) = pending.get_mut(&id).and_then(|p| p.show.as_mut()) {
+                        show(stream, &data);
                     }
                 }
                 AgentMsg::SessionOutput { session, .. } | AgentMsg::SessionExit { session, .. }
@@ -238,11 +229,11 @@ impl Client {
     async fn send_request(
         &self,
         body: Request,
-        output: Option<Output>,
+        show: Option<Show>,
     ) -> Result<(u64, oneshot::Receiver<Reply>), String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (done, rx) = oneshot::channel();
-        self.pending.lock().unwrap().insert(id, Pending { done, output });
+        self.pending.lock().unwrap().insert(id, Pending { done, show });
         if self.tx.send(HubMsg::Req { id, body }).await.is_err() {
             self.pending.lock().unwrap().remove(&id);
             return Err(self.disconnected());
@@ -250,16 +241,19 @@ impl Client {
         Ok((id, rx))
     }
 
-    pub async fn request(&self, body: Request) -> Result<Response, String> {
-        let (id, rx) = self.send_request(body, None).await?;
-        match tokio::time::timeout(Duration::from_secs(300), rx).await {
-            Ok(Ok((result, _))) => result,
+    async fn reply(&self, rx: oneshot::Receiver<Reply>, limit: Duration) -> Reply {
+        match tokio::time::timeout(limit, rx).await {
+            Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(self.disconnected()),
-            Err(_) => {
-                self.pending.lock().unwrap().remove(&id);
-                Err(format!("client '{}' did not answer in time", self.info.hostname))
-            }
+            Err(_) => Err(format!("client '{}' did not answer in time", self.info.hostname)),
         }
+    }
+
+    pub async fn request(&self, body: Request) -> Reply {
+        let (id, rx) = self.send_request(body, None).await?;
+        let reply = self.reply(rx, Duration::from_secs(300)).await;
+        self.pending.lock().unwrap().remove(&id);
+        reply
     }
 
     pub async fn exec(
@@ -269,20 +263,32 @@ impl Client {
         cwd: Option<&str>,
         timeout: Duration,
     ) -> Result<ExecResult, String> {
-        let capture = Output::Capture { stdout: Capture::new(OUTPUT_LIMIT), stderr: Capture::new(OUTPUT_LIMIT) };
-        let (code, timed_out, output) = self.exec_into(shell, command, cwd, timeout, capture).await?;
-        let Output::Capture { stdout, stderr } = output else { unreachable!("it was passed in") };
-        Ok(ExecResult { code, timed_out, stdout, stderr })
+        let captured = Arc::new(Mutex::new((Capture::new(OUTPUT_LIMIT), Capture::new(OUTPUT_LIMIT))));
+        let into = captured.clone();
+        let show = move |stream, data: &[u8]| {
+            let (stdout, stderr) = &mut *into.lock().unwrap();
+            match stream {
+                Stream::Stdout => stdout.push(data),
+                Stream::Stderr => stderr.push(data),
+            }
+        };
+        let (code, timed_out) = self.exec_into(shell, command, cwd, timeout, Box::new(show)).await?;
+        let (stdout, stderr) = &*captured.lock().unwrap();
+        Ok(ExecResult { code, timed_out, stdout: stdout.render(), stderr: stderr.render() })
     }
 
     pub async fn exec_live(
         &self,
         shell: &str,
         command: &str,
-        show: impl FnMut(&[u8]) + Send + 'static,
+        mut show: impl FnMut(&[u8]) + Send + 'static,
     ) -> Result<Ended, String> {
-        let output = Output::Live(Box::new(show));
-        let (code, ..) = self.exec_into(shell, command, None, LIVE_LIMIT, output).await?;
+        let show = move |stream, data: &[u8]| {
+            if stream == Stream::Stdout {
+                show(data);
+            }
+        };
+        let (code, _) = self.exec_into(shell, command, None, LIVE_LIMIT, Box::new(show)).await?;
         Ok(Ended(code))
     }
 
@@ -292,32 +298,19 @@ impl Client {
         command: &str,
         cwd: Option<&str>,
         timeout: Duration,
-        output: Output,
-    ) -> Result<(Option<i32>, bool, Output), String> {
+        show: Show,
+    ) -> Result<(Option<i32>, bool), String> {
         let body = Request::Exec {
             shell: shell.to_string(),
             command: command.to_string(),
             cwd: cwd.map(str::to_string),
             timeout_ms: timeout.as_millis() as u64,
         };
-        let (id, rx) = self.send_request(body, Some(output)).await?;
-        let mut guard = KillOnDrop(self, Some(id));
-        let reply = tokio::time::timeout(timeout + Duration::from_secs(60), rx).await;
-        match reply {
-            Ok(Ok((result, output))) => {
-                guard.1 = None;
-                match result? {
-                    Response::ExecExit { code, timed_out } => {
-                        Ok((code, timed_out, output.expect("where the output goes")))
-                    }
-                    other => Err(unexpected(other)),
-                }
-            }
-            Ok(Err(_)) => {
-                guard.1 = None;
-                Err(self.disconnected())
-            }
-            Err(_) => Err(format!("client '{}' did not answer in time", self.info.hostname)),
+        let (id, rx) = self.send_request(body, Some(show)).await?;
+        let _guard = KillUnanswered(self, id);
+        match self.reply(rx, timeout + Duration::from_secs(60)).await? {
+            Response::ExecExit { code, timed_out } => Ok((code, timed_out)),
+            other => Err(unexpected(other)),
         }
     }
 

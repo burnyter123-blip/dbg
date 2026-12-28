@@ -21,28 +21,20 @@ struct Entry<'a> {
     activity: &'a Activity,
     id: u64,
     started: Instant,
-    ended: bool,
-}
-
-impl Entry<'_> {
-    fn end(&mut self, state: &str, result: &str) {
-        self.ended = true;
-        self.activity.running.lock().unwrap().remove(&self.id);
-        (self.activity.sink)(Outgoing::Event(json!({
-            "event": "activity",
-            "id": self.id,
-            "state": state,
-            "result": shorten(result),
-            "milliseconds": self.started.elapsed().as_millis() as u64,
-        })));
-    }
+    state: &'static str,
+    result: String,
 }
 
 impl Drop for Entry<'_> {
     fn drop(&mut self) {
-        if !self.ended {
-            self.end("stopped", "");
-        }
+        self.activity.running.lock().unwrap().remove(&self.id);
+        (self.activity.sink)(Outgoing::Event(json!({
+            "event": "activity",
+            "id": self.id,
+            "state": self.state,
+            "result": shorten(&self.result),
+            "milliseconds": self.started.elapsed().as_millis() as u64,
+        })));
     }
 }
 
@@ -97,18 +89,16 @@ impl Activity {
             "tool": tool,
             "arguments": shorten_values(arguments),
         })));
-        let mut entry = Entry { activity: self, id, started: Instant::now(), ended: false };
+        let started = Instant::now();
+        let mut entry = Entry { activity: self, id, started, state: "stopped", result: String::new() };
         let result = tokio::select! {
             result = work => result,
-            _ = stopped => {
-                entry.end("stopped", "");
-                return Err("Stopped by the operator.".to_string());
-            }
+            _ = stopped => return Err("Stopped by the operator.".to_string()),
         };
-        match &result {
-            Ok(done) => entry.end("done", &done.to_string()),
-            Err(problem) => entry.end("failed", problem),
-        }
+        (entry.state, entry.result) = match &result {
+            Ok(done) => ("done", done.to_string()),
+            Err(problem) => ("failed", problem.clone()),
+        };
         result
     }
 }

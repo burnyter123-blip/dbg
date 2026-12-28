@@ -10,6 +10,7 @@ use std::time::Duration;
 
 const SCREEN_SIZE: (u16, u16) = (100, 30);
 const OUTPUT_PAUSE: Duration = Duration::from_millis(700);
+const LARGEST_EDIT: usize = 16 * 1024 * 1024;
 
 pub fn definitions() -> Vec<Value> {
     let path = |what: &str| json!({"type": "string", "description": what});
@@ -326,12 +327,12 @@ async fn run_command(client: &Client, args: &Value) -> Result<String, String> {
             None => "Killed by a signal.\n".to_string(),
         }
     };
-    let errors = readable_errors(&result.stderr.render());
+    let errors = readable_errors(&result.stderr);
     if result.stdout.is_empty() && errors.is_empty() {
         out.push_str("(no output)\n");
     }
     if !result.stdout.is_empty() {
-        out.push_str(&result.stdout.render());
+        out.push_str(&result.stdout);
         if !out.ends_with('\n') {
             out.push('\n');
         }
@@ -396,10 +397,7 @@ async fn read_chunk(client: &Client, path: &str, offset: u64, len: usize) -> Res
     }
 }
 
-async fn file_read(client: &Client, args: &Value) -> Result<String, String> {
-    let path = str_arg(args, "path")?;
-    let offset = opt_u64(args, "offset").unwrap_or(0);
-    let len = opt_u64(args, "max_bytes").unwrap_or(200_000).clamp(1, 1_000_000) as usize;
+async fn read(client: &Client, path: &str, offset: u64, len: usize) -> Result<(Vec<u8>, bool), String> {
     let mut data = Vec::new();
     let mut eof = false;
     while !eof && data.len() < len {
@@ -408,6 +406,14 @@ async fn file_read(client: &Client, args: &Value) -> Result<String, String> {
         eof = end || chunk.is_empty();
         data.extend_from_slice(&chunk);
     }
+    Ok((data, eof))
+}
+
+async fn file_read(client: &Client, args: &Value) -> Result<String, String> {
+    let path = str_arg(args, "path")?;
+    let offset = opt_u64(args, "offset").unwrap_or(0);
+    let len = opt_u64(args, "max_bytes").unwrap_or(200_000).clamp(1, 1_000_000) as usize;
+    let (data, eof) = read(client, path, offset, len).await?;
     if data.is_empty() {
         return Ok(if offset == 0 { "(empty file)" } else { "(end of file)" }.to_string());
     }
@@ -448,21 +454,6 @@ async fn file_write(client: &Client, args: &Value) -> Result<String, String> {
     ))
 }
 
-async fn read_all(client: &Client, path: &str, max: usize) -> Result<Vec<u8>, String> {
-    let mut data = Vec::new();
-    loop {
-        let offset = data.len() as u64;
-        let (chunk, eof) = read_chunk(client, path, offset, FILE_CHUNK).await?;
-        data.extend_from_slice(&chunk);
-        if eof || chunk.is_empty() {
-            return Ok(data);
-        }
-        if data.len() > max {
-            return Err(format!("{path} is too large for this operation"));
-        }
-    }
-}
-
 async fn file_edit(client: &Client, args: &Value) -> Result<String, String> {
     let path = str_arg(args, "path")?;
     let mut old = str_arg(args, "old_string")?.to_string();
@@ -471,7 +462,10 @@ async fn file_edit(client: &Client, args: &Value) -> Result<String, String> {
     if old.is_empty() {
         return Err("old_string must not be empty".to_string());
     }
-    let bytes = read_all(client, path, 16 * 1024 * 1024).await?;
+    let (bytes, eof) = read(client, path, 0, LARGEST_EDIT).await?;
+    if !eof {
+        return Err(format!("{path} is too large for this operation"));
+    }
     let text = String::from_utf8(bytes).map_err(|_| {
         format!(
             "{path} is not UTF-8 text (maybe UTF-16); edit it with a command instead, \

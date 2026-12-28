@@ -67,46 +67,49 @@ async fn run(
     let mut quiet_since = Instant::now();
     let mut restart_at: Option<Instant> = None;
     loop {
-        enum Next {
-            Event(PipeEvent),
-            SessionFailed,
-            Restart,
-        }
         let watching = state == State::Started && agent && session.is_none();
-        let next = tokio::select! {
+        let silent_at = watching.then(|| quiet_since + SILENCE);
+        let start_at = silent_at.into_iter().chain(restart_at).min();
+        let event = tokio::select! {
             biased;
             event = events.recv() => match event {
-                Some(event) => Next::Event(event),
+                Some(event) => event,
                 None => return,
             },
             _ = async { (&mut session.as_mut().unwrap().task).await }, if session.is_some() => {
-                Next::SessionFailed
+                session = None;
+                if state == State::Started && agent {
+                    restart_at = Some(Instant::now() + RESTART_PAUSE);
+                }
+                continue;
             }
-            _ = tokio::time::sleep_until(quiet_since + SILENCE), if watching => Next::Restart,
-            _ = async { tokio::time::sleep_until(restart_at.unwrap()).await }, if restart_at.is_some() => {
-                Next::Restart
+            _ = async { tokio::time::sleep_until(start_at.unwrap()).await }, if start_at.is_some() => {
+                restart_at = None;
+                state = State::Starting;
+                sink(Outgoing::StartData);
+                continue;
             }
         };
-        match next {
-            Next::Event(PipeEvent::Up) => {
+        match event {
+            PipeEvent::Up => {
                 agent = false;
                 restart_at = None;
                 state = State::Starting;
                 sink(Outgoing::StartData);
             }
-            Next::Event(PipeEvent::Down) => {
+            PipeEvent::Down => {
                 state = State::Down;
                 restart_at = None;
                 end(&mut session).await;
             }
-            Next::Event(PipeEvent::Started) => {
+            PipeEvent::Started => {
                 if state == State::Starting {
                     state = State::Started;
                     quiet_since = Instant::now();
                 }
             }
-            Next::Event(PipeEvent::Opened) => end(&mut session).await,
-            Next::Event(PipeEvent::Agent(connected)) => {
+            PipeEvent::Opened => end(&mut session).await,
+            PipeEvent::Agent(connected) => {
                 agent = connected;
                 quiet_since = Instant::now();
                 restart_at = None;
@@ -114,23 +117,12 @@ async fn run(
                     end(&mut session).await;
                 }
             }
-            Next::Event(PipeEvent::Bytes(bytes)) => {
+            PipeEvent::Bytes(bytes) => {
                 if state == State::Started {
                     let session = session
                         .get_or_insert_with(|| start_session(&hub, &writer, &sink));
                     let _ = session.from_agent.send(bytes);
                 }
-            }
-            Next::SessionFailed => {
-                session = None;
-                if state == State::Started && agent {
-                    restart_at = Some(Instant::now() + RESTART_PAUSE);
-                }
-            }
-            Next::Restart => {
-                restart_at = None;
-                state = State::Starting;
-                sink(Outgoing::StartData);
             }
         }
     }

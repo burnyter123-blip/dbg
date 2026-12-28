@@ -6,19 +6,13 @@ use std::sync::atomic::Ordering;
 #[derive(Debug)]
 pub struct Output {
     pub text: String,
-    pub images: Vec<Image>,
+    pub jpeg: Option<String>,
 }
 
 impl std::fmt::Display for Output {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.text)
     }
-}
-
-#[derive(Debug)]
-pub struct Image {
-    pub media_type: &'static str,
-    pub base64: String,
 }
 
 const TEXT_PIECE: usize = 500;
@@ -264,7 +258,7 @@ impl Core {
                 return self.screenshot(source, arguments).await;
             }
             let text = self.run_tool(source, name, arguments).await?;
-            Ok(Output { text, images: Vec::new() })
+            Ok(Output { text, jpeg: None })
         };
         self.activity.run(source, name, arguments, work).await
     }
@@ -279,7 +273,7 @@ impl Core {
             "pointer" => self.pointer(source, arguments).await,
             "get_status" => {
                 let status = self.refresh_status().await?;
-                Ok(serde_json::to_string_pretty(&status).expect("JSON value"))
+                Ok(format!("{status:#}"))
             }
             "list_payloads" => Ok(self.list_payloads(arguments)),
             "fire_payload" => self.fire_payload(arguments).await,
@@ -290,7 +284,7 @@ impl Core {
             "set_msc_image" => self.set_image(arguments).await,
             "list_images" => {
                 let images = self.list_images().await?;
-                Ok(serde_json::to_string_pretty(&images).expect("JSON value"))
+                Ok(format!("{images:#}"))
             }
             "inject_hid" => self.inject_hid(arguments).await,
             _ => agent_tools::call(&self.hub, name, arguments).await,

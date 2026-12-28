@@ -42,18 +42,6 @@ const RESCUE_TIME: Duration = Duration::from_secs(5);
 const JOINING_TIME: Duration = Duration::from_millis(900);
 const SCAN_TIME: Duration = Duration::from_millis(700);
 
-fn is_key(name: &str) -> bool {
-    const NAMES: &[&str] = &[
-        "ctrl", "shift", "alt", "gui", "win", "super", "rctrl", "rshift", "altgr", "ralt", "rgui",
-        "enter", "esc", "escape", "backspace", "tab", "space", "capslock", "printscreen",
-        "scrolllock", "pause", "insert", "home", "pageup", "delete", "end", "pagedown", "right",
-        "left", "down", "up", "numlock", "menu",
-    ];
-    NAMES.contains(&name)
-        || matches!(name.as_bytes(), [b'a'..=b'z' | b'0'..=b'9'])
-        || name.strip_prefix('f').and_then(|n| n.parse().ok()).is_some_and(|n| (1..=12).contains(&n))
-}
-
 const RESCUE_TOOLS: &str = include_str!("simulator/rescue.sh");
 const RESCUE_NAMES: [&str; 14] = [
     "rescue", "rescue-job", "rescue-files", "rescue-copy", "rescue-share", "rescue-clone",
@@ -241,10 +229,6 @@ impl Simulator {
                     Ok(None) => break,
                     Err(problem) => return self.close(&problem),
                 };
-                if !request["id"].as_i64().is_some_and(|id| (0..=i32::MAX.into()).contains(&id)) {
-                    self.notify(&json!({"id": null, "error": "id must be a non-negative integer"}));
-                    continue;
-                }
                 let result = self
                     .handle(request["method"].as_str().unwrap_or(""), &request["params"])
                     .await;
@@ -258,10 +242,7 @@ impl Simulator {
 
     async fn handle(self: &Arc<Self>, method: &str, params: &Value) -> Result<Value, String> {
         let log = |line: String| (self.sink)(FromDevice::Log(line));
-        let choice = |key: &str, allowed: &[&str]| match params[key].as_str() {
-            Some(value) if allowed.is_empty() || allowed.contains(&value) => Ok(value.to_string()),
-            _ => Err(format!("bad {key}")),
-        };
+        let text = |key: &str| params[key].as_str().ok_or_else(|| format!("bad {key}"));
         let mode_changed = || {
             let status = self.status.lock().unwrap().clone();
             self.notify(&json!({"event": "mode_changed", "os": status["os"], "layout": status["layout"]}));
@@ -269,29 +250,28 @@ impl Simulator {
         match method {
             "get_status" => return Ok(self.status.lock().unwrap().clone()),
             "set_mode" => {
-                let os = choice("os", &["windows", "linux"])?;
-                self.status.lock().unwrap()["os"] = json!(os);
+                self.status.lock().unwrap()["os"] = json!(text("os")?);
                 mode_changed();
             }
             "set_layout" => {
-                let layout = choice("layout", &[])?;
+                let layout = text("layout")?;
                 if !self.options.sd_card {
                     return Err("there is no SD card with keyboard layouts".to_string());
                 }
-                if !catalog::keyboards().contains(&layout.as_str()) {
+                if !catalog::keyboards().contains(&layout) {
                     return Err("the SD card has no such keyboard layout".to_string());
                 }
                 self.status.lock().unwrap()["layout"] = json!(layout);
                 mode_changed();
             }
             "set_msc_image" => {
-                let image = choice("image", &[])?;
+                let image = text("image")?;
                 let wanted = params.get("as").map_or(Some("auto"), Value::as_str);
                 let Some(wanted @ ("auto" | "disk" | "disc")) = wanted else {
                     return Err("as must be \"auto\", \"disk\" or \"disc\"".to_string());
                 };
                 let found = IMAGES.iter().find(|(name, ..)| *name == image);
-                if found.is_none() && !["agent", "none", RESCUE_IMAGE].contains(&image.as_str()) {
+                if found.is_none() && !["agent", "none", RESCUE_IMAGE].contains(&image) {
                     return Err("there is no such image on the SD card, or its pieces do not fit together".to_string());
                 }
                 if found.is_some() && self.network.lock().unwrap().is_enabled() {
@@ -318,20 +298,17 @@ impl Simulator {
                 }
             }
             "fire_payload" => {
-                self.check_caps_lock()?;
+                self.check_typing()?;
                 let steps = params["steps"].as_array().filter(|steps| (1..=32).contains(&steps.len()));
                 let steps = steps.ok_or("steps must be a list of 1 to 32 steps")?;
-                let texts: Vec<&str> = steps.iter().filter_map(|step| step["text"].as_str()).collect();
-                if !texts.is_empty() && !self.options.sd_card {
-                    return Err("there is no SD card with keyboard layouts".to_string());
-                }
                 for step in steps {
                     let delay = step["delay"].as_u64().unwrap_or(0);
                     tokio::time::sleep(Duration::from_millis(delay.min(400))).await;
                 }
                 log(format!("typed {}", params["steps"]));
                 let has_port = !self.network.lock().unwrap().is_enabled();
-                if has_port && texts.iter().any(|text| text.contains("rdbg.")) {
+                let mut texts = steps.iter().filter_map(|step| step["text"].as_str());
+                if has_port && texts.any(|text| text.contains("rdbg.")) {
                     self.start_agent();
                 }
             }
@@ -347,10 +324,8 @@ impl Simulator {
                 if !self.options.sd_card {
                     return Err("there is no SD card".to_string());
                 }
-                let from = params["from"].as_u64().unwrap_or(0) as usize;
                 let images: Vec<Value> = IMAGES
                     .iter()
-                    .skip(from)
                     .map(|(name, size, is_disk)| json!({"name": name, "size": size, "disk": is_disk}))
                     .collect();
                 return Ok(json!({"images": images, "next": null}));
@@ -370,9 +345,6 @@ impl Simulator {
             }
             "inject_hid" => match params.as_object().and_then(|input| input.iter().next()) {
                 Some((kind, Value::Array(keys))) if kind == "keys" => {
-                    if !keys.iter().all(|key| key.as_str().is_some_and(is_key)) {
-                        return Err("unknown key name".to_string());
-                    }
                     if keys.iter().any(|key| key == "capslock") {
                         self.caps_lock.fetch_xor(true, Ordering::SeqCst);
                     }
@@ -380,10 +352,7 @@ impl Simulator {
                 }
                 Some((kind, value)) if ["text", "mouse", "pointer"].contains(&kind.as_str()) => {
                     if let (true, Some(text)) = (kind == "text", value.as_str()) {
-                        self.check_caps_lock()?;
-                        if !self.options.sd_card {
-                            return Err("there is no SD card with keyboard layouts".to_string());
-                        }
+                        self.check_typing()?;
                         (self.sink)(FromDevice::Typed(text.to_string()));
                     } else {
                         log(format!("{kind} {value}"));
@@ -420,9 +389,12 @@ impl Simulator {
         });
     }
 
-    fn check_caps_lock(&self) -> Result<(), String> {
+    fn check_typing(&self) -> Result<(), String> {
         if self.caps_lock.load(Ordering::SeqCst) {
             return Err("Caps Lock is on at the PC; send the key capslock first".to_string());
+        }
+        if !self.options.sd_card {
+            return Err("there is no SD card with keyboard layouts".to_string());
         }
         Ok(())
     }

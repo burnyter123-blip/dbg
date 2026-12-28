@@ -36,7 +36,9 @@ trait Capture {
     }
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String>;
     fn grab(&mut self, screen: &ScreenInfo, area: Area, fresh: bool) -> Result<Grab, String>;
-    fn pointer(&mut self, screen: &ScreenInfo) -> Option<(u32, u32)>;
+    fn pointer(&mut self, _screen: &ScreenInfo) -> Option<(u32, u32)> {
+        None
+    }
     fn move_pointer(&mut self, screen: &ScreenInfo, x: u32, y: u32) -> Result<Response, String>;
 }
 

@@ -1,4 +1,4 @@
-use crate::Core;
+use crate::{Core, text_field};
 use crate::agent_tools::str_arg;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
@@ -115,12 +115,11 @@ fn list(search: &str, chosen: &Value) -> Value {
 impl Core {
     pub(crate) fn list_payloads(&self, arguments: &Value) -> String {
         let chosen = self.chosen_system.lock().unwrap().clone();
-        let found = list(arguments["search"].as_str().unwrap_or(""), &chosen);
-        serde_json::to_string_pretty(&found).expect("JSON value")
+        format!("{:#}", list(arguments["search"].as_str().unwrap_or(""), &chosen))
     }
 
     pub(crate) async fn choose_system(&self, params: &Value) -> Result<(), String> {
-        let system = params["system"].as_str().ok_or("missing `system`")?;
+        let system = text_field(params, "system")?;
         let desktop = params["desktop"].as_str();
         let start = start(system, desktop, true)?;
         *self.chosen_system.lock().unwrap() = json!({"system": system, "desktop": desktop});
