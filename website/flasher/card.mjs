@@ -108,8 +108,13 @@ export async function openCard(port, { core } = {}) {
   const info = () => call(() => session.info())
 
   async function unlock({ onLocked, every = UNLOCK_POLL }) {
+    let present = await info()
+    if (!present.locked) return present
+    await session.askForButton().catch((error) => {
+      if (!(error instanceof CardCoreError) || error.code !== 'refused') throw describe(error, refusedCall)
+    })
     for (;;) {
-      const present = await info()
+      present = await info()
       if (!present.locked) return present
       onLocked(present)
       await new Promise((resolve) => setTimeout(resolve, every))
