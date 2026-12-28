@@ -2,16 +2,17 @@ mod activity;
 mod check;
 mod clone;
 mod displays;
+mod erase;
 mod files;
 mod password;
-mod stress;
-mod erase;
-pub mod places;
+mod places;
 mod recover;
 mod repair;
 mod score;
 pub mod shared;
+mod sheet;
 mod start;
+mod stress;
 
 pub use displays::stripes;
 pub use score::arc;
@@ -20,39 +21,33 @@ use crate::agent_log::AgentLog;
 use crate::jobs::Job;
 use crate::modules::{Module, Tools};
 use crate::platform::console::Console;
-use crate::platform::keys::Key;
-use crate::{InterfaceWindow, PageKind, Shell, SideEntry, Zone};
+use crate::{InterfaceWindow, Shell, SideEntry, Zone};
 use shared::{ModulePage, Shared, update};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use sheet::Sheet;
+use slint::ComponentHandle;
 use std::os::fd::RawFd;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Start,
-    Check(usize),
     Activity,
-    Files,
-    Clone,
-    Recover,
-    Repair,
-    Password,
-    Stress,
-    Erase,
+    Module(usize),
 }
 
 #[derive(Clone, Copy)]
 pub enum Action {
     Open(Page),
-    OpenCheck(usize),
-    RunCheck(usize),
-    StopCheck(usize),
+    GoBack,
+    RunCheck,
+    Stop,
     ToggleMore(u32),
     ShowCommandLine,
     AskToLeave { restart: bool },
     Leave { restart: bool },
     CloseDialog,
     OpenShare,
+    LookAtLostFiles,
     Files(files::Action),
     Clone(clone::Action),
     Recover(recover::Action),
@@ -62,13 +57,46 @@ pub enum Action {
     Erase(erase::Action),
 }
 
-struct Lists {
-    places: Rc<VecModel<SideEntry>>,
-    start: start::Lists,
-    check: check::Lists,
-    score: score::Lists,
-    activity: Rc<VecModel<SharedString>>,
+struct ModulePages {
+    files: files::Files,
+    clone: clone::Clone,
+    recover: recover::Recover,
+    repair: repair::Repair,
+    password: password::Password,
+    stress: stress::Stress,
+    erase: erase::Erase,
 }
+
+impl ModulePages {
+    fn all(&mut self) -> [(&'static str, &mut dyn ModulePage); 7] {
+        [
+            ("files", &mut self.files),
+            ("clone", &mut self.clone),
+            ("recover", &mut self.recover),
+            ("repair", &mut self.repair),
+            ("password", &mut self.password),
+            ("stress", &mut self.stress),
+            ("erase", &mut self.erase),
+        ]
+    }
+
+    fn of(&mut self, module: &Module) -> Option<&mut dyn ModulePage> {
+        let mut pages = self.all().into_iter();
+        pages.find(|(kind, _)| *kind == module.kind).map(|(_, page)| page)
+    }
+}
+
+const STOPPABLE: &str = "Wait for its end, or stop it there.";
+const NOT_STOPPABLE: &str = "Wait for its end.";
+const BUSY_WITH: [(&str, &str, &str); 7] = [
+    ("password", "A password is being reset", STOPPABLE),
+    ("repair", "Linux is being repaired", NOT_STOPPABLE),
+    ("files", "Files are being copied", STOPPABLE),
+    ("clone", "A disk is being cloned", STOPPABLE),
+    ("recover", "Lost files are being recovered", STOPPABLE),
+    ("erase", "A disk is being erased", NOT_STOPPABLE),
+    ("stress", "The stress test is running", STOPPABLE),
+];
 
 pub struct Pages {
     pub shared: Shared,
@@ -79,27 +107,7 @@ pub struct Pages {
     log_end: f32,
     arrival: score::Arrival,
     opened: u32,
-    lists: Lists,
-    files: files::Files,
-    clone: clone::Clone,
-    recover: recover::Recover,
-    repair: repair::Repair,
-    password: password::Password,
-    stress: stress::Stress,
-    erase: erase::Erase,
-}
-
-fn page_of(module: &Module) -> Option<Page> {
-    match module.kind.as_str() {
-        "files" => Some(Page::Files),
-        "clone" => Some(Page::Clone),
-        "recover" => Some(Page::Recover),
-        "repair" => Some(Page::Repair),
-        "password" => Some(Page::Password),
-        "stress" => Some(Page::Stress),
-        "erase" => Some(Page::Erase),
-        _ => None,
-    }
+    pages: ModulePages,
 }
 
 fn left_to_load(tools: &Tools) -> String {
@@ -113,15 +121,7 @@ fn left_to_load(tools: &Tools) -> String {
 }
 
 impl Pages {
-    pub fn new(shared: Shared, log: AgentLog, console: Rc<Console>, window: &InterfaceWindow) -> Pages {
-        let lists = Lists {
-            places: Rc::default(),
-            start: start::Lists::new(window),
-            check: check::Lists::new(window),
-            score: score::Lists::new(window),
-            activity: activity::list(window),
-        };
-        window.global::<Shell>().set_places(ModelRc::from(lists.places.clone()));
+    pub fn new(shared: Shared, log: AgentLog, console: Rc<Console>) -> Pages {
         Pages {
             shared,
             log,
@@ -131,14 +131,15 @@ impl Pages {
             log_end: 0.0,
             arrival: score::Arrival::default(),
             opened: 0,
-            lists,
-            files: ModulePage::new(window),
-            clone: ModulePage::new(window),
-            recover: ModulePage::new(window),
-            repair: ModulePage::new(window),
-            password: ModulePage::new(window),
-            stress: ModulePage::new(window),
-            erase: ModulePage::new(window),
+            pages: ModulePages {
+                files: files::Files::default(),
+                clone: clone::Clone::new(),
+                recover: recover::Recover::new(),
+                repair: repair::Repair::default(),
+                password: password::Password::new(),
+                stress: stress::Stress::default(),
+                erase: erase::Erase::new(),
+            },
         }
     }
 
@@ -149,56 +150,8 @@ impl Pages {
         if self.leaving.is_some() {
             return;
         }
-        self.describe_side();
-        match (self.shared.now, self.running_instead()) {
-            (Page::Start, _) => {
-                self.shared.describe_header(window, "", None, None);
-                start::describe(self, window);
-                window.set_page(PageKind::Start);
-            }
-            (Page::Check(number), _) => {
-                check::describe(self, window, number);
-                window.set_page(PageKind::Check);
-            }
-            (Page::Activity, _) => {
-                self.shared.describe_header(window, "Activity", None, None);
-                activity::describe(self);
-                window.set_page(PageKind::Activity);
-            }
-            (_, Some(other)) => {
-                shell.set_running_instead(other.into());
-                self.shared.describe_header(window, "", None, None);
-                window.set_page(PageKind::NotNow);
-            }
-            (Page::Files, None) => {
-                self.files.describe(&mut self.shared, window);
-                window.set_page(PageKind::Files);
-            }
-            (Page::Clone, None) => {
-                self.clone.describe(&mut self.shared, window);
-                window.set_page(PageKind::Clone);
-            }
-            (Page::Recover, None) => {
-                self.recover.describe(&mut self.shared, window);
-                window.set_page(PageKind::Recover);
-            }
-            (Page::Repair, None) => {
-                self.repair.describe(&mut self.shared, window);
-                window.set_page(PageKind::Repair);
-            }
-            (Page::Password, None) => {
-                self.password.describe(&mut self.shared, window);
-                window.set_page(PageKind::Password);
-            }
-            (Page::Stress, None) => {
-                self.stress.describe(&mut self.shared, window);
-                window.set_page(PageKind::Stress);
-            }
-            (Page::Erase, None) => {
-                self.erase.describe(&mut self.shared, window);
-                window.set_page(PageKind::Erase);
-            }
-        }
+        self.describe_side(&shell);
+        self.describe_page(window);
         shell.set_action(self.log.last_action().unwrap_or("").into());
         shell.set_link(self.log.link);
         let tools = self.shared.modules.loading.as_ref();
@@ -213,85 +166,107 @@ impl Pages {
         window.global::<crate::Choices>().set_chosen(choices.chosen() as i32);
     }
 
-    fn running_instead(&self) -> Option<String> {
-        let writes_too = |module: &&Module| page_of(module).is_some_and(|page| page != self.shared.now);
-        let other = self
-            .shared
-            .modules
-            .list
-            .iter()
-            .filter(writes_too)
-            .find(|module| module.now.running)?;
-        Some(other.words.clone())
+    fn describe_page(&mut self, window: &InterfaceWindow) {
+        let now = self.shared.now;
+        window.set_shows_activity(now == Page::Activity);
+        if now == Page::Activity {
+            activity::describe(self, window);
+        }
+        self.arrival.moving = false;
+        let Shared {
+            modules,
+            shares,
+            choices,
+            ..
+        } = &mut self.shared;
+        let mut sheet = Sheet::new(window, modules, shares, choices);
+        match now {
+            Page::Start => start::describe(&mut sheet, &mut self.arrival, &mut self.before_checks),
+            Page::Activity => sheet.title = "Activity".to_string(),
+            Page::Module(number) => {
+                let module = &modules.list[number];
+                let mut others = modules.list.iter().filter(|other| !std::ptr::eq(*other, module));
+                let running = others.find(|other| !other.is_check() && other.now.running);
+                match (self.pages.of(module), running) {
+                    (None, _) => check::describe(&mut sheet, module, self.opened, &mut self.arrival),
+                    (Some(_), Some(other)) => {
+                        sheet.heading("Not now", format!("{} is running. Wait for its end.", other.words));
+                    }
+                    (Some(page), None) => {
+                        sheet.title = module.words.clone();
+                        if let Some(run) = page.shown_run(module) {
+                            page.describe_run(&mut sheet, run);
+                        } else {
+                            sheet.back = true;
+                            page.describe(&mut sheet, module);
+                        }
+                    }
+                }
+            }
+        }
+        sheet.show();
     }
 
-    fn describe_side(&mut self) {
+    fn describe_side(&mut self, shell: &Shell) {
         let Shared {
             modules, choices, now, ..
         } = &mut self.shared;
+        let is_listed = |module: &Module| module.kind != "check" && module.kind != "score";
         let here_is_start = match *now {
             Page::Start => true,
-            Page::Check(number) => modules.list[number].kind != "page",
-            _ => false,
+            Page::Activity => false,
+            Page::Module(number) => !is_listed(&modules.list[number]),
         };
         let mut places = vec![place("house", "Start", "", here_is_start)];
-        choices.add(Zone::Side, Some(Action::Open(Page::Start)));
-        for (number, module) in modules.list.iter().enumerate() {
-            if module.kind == "check" || module.kind == "score" {
-                continue;
-            }
-            let (here, action) = match page_of(module) {
-                Some(page) => (*now == page, Action::Open(page)),
-                None => (*now == Page::Check(number), Action::OpenCheck(number)),
-            };
-            places.push(place(&module.icon, &module.words, &progress_of(module), here));
-            choices.add(Zone::Side, Some(action));
+        choices.add(Zone::Side, Action::Open(Page::Start));
+        for (number, module) in modules.list.iter().enumerate().filter(|(_, module)| is_listed(module)) {
+            let page = Page::Module(number);
+            places.push(place(&module.icon, &module.words, &progress_of(module), *now == page));
+            choices.add(Zone::Side, Action::Open(page));
         }
         places.push(place("history", "Activity", "", *now == Page::Activity));
-        choices.add(Zone::Side, Some(Action::Open(Page::Activity)));
-        update(&self.lists.places, places);
-        choices.add(Zone::Side, Some(Action::ShowCommandLine));
-        choices.add(Zone::Side, Some(Action::AskToLeave { restart: true }));
-        choices.add(Zone::Side, Some(Action::AskToLeave { restart: false }));
+        update(shell.get_places(), places, |places| shell.set_places(places));
+        choices.add(Zone::Side, Action::Open(Page::Activity));
+        choices.add(Zone::Side, Action::ShowCommandLine);
+        choices.add(Zone::Side, Action::AskToLeave { restart: true });
+        choices.add(Zone::Side, Action::AskToLeave { restart: false });
     }
 
     pub fn act(&mut self, action: Action) {
         let shared = &mut self.shared;
         match action {
             Action::Open(page) => self.open(page),
-            Action::OpenCheck(number) => self.open_check(number),
-            Action::RunCheck(number) => shared.modules.start(number, &[]),
-            Action::StopCheck(number) => shared.modules.stop(number),
+            Action::GoBack => self.go_back(),
+            Action::RunCheck => shared.start(&[]),
+            Action::Stop => shared.stop(),
             Action::ToggleMore(number) => self.opened ^= 1 << number,
             Action::ShowCommandLine => self.console.activate(3),
             Action::AskToLeave { restart } => self.ask_to_leave(restart),
             Action::Leave { restart } => self.leave(restart),
             Action::CloseDialog => shared.close_dialog(),
             Action::OpenShare => shared.shares.open(),
-            Action::Files(action) => self.files.act(shared, action),
-            Action::Clone(action) => self.clone.act(shared, action),
-            Action::Recover(action) => {
-                self.recover.act(shared, action);
-                if let Some(volume) = self.recover.wanted_volume.take() {
-                    self.open(Page::Files);
-                    self.files.show_volume(&mut self.shared, volume);
+            Action::LookAtLostFiles => {
+                if let (Some(volume), Some(files)) = (self.pages.recover.lost_volume(), shared.modules.of_kind("files")) {
+                    self.open(Page::Module(files));
+                    self.pages.files.show_volume(&mut self.shared, volume);
                 }
             }
-            Action::Repair(action) => self.repair.act(shared, action),
-            Action::Password(action) => self.password.act(shared, action),
-            Action::Stress(action) => self.stress.act(shared, action),
-            Action::Erase(action) => self.erase.act(shared, action),
+            Action::Files(action) => self.pages.files.act(shared, action),
+            Action::Clone(action) => self.pages.clone.act(shared, action),
+            Action::Recover(action) => self.pages.recover.act(shared, action),
+            Action::Repair(action) => self.pages.repair.act(shared, action),
+            Action::Password(action) => self.pages.password.act(shared, action),
+            Action::Stress(action) => self.pages.stress.act(shared, action),
+            Action::Erase(action) => self.pages.erase.act(shared, action),
         }
     }
 
     pub fn open(&mut self, next: Page) {
         let shared = &mut self.shared;
+        let list = &shared.modules.list;
         let line = match (next, shared.now) {
-            (Page::Start, Page::Check(number)) if shared.modules.list[number].kind == "check" => {
-                let lines_before = shared.modules.list[..number]
-                    .iter()
-                    .filter(|module| module.kind == "check")
-                    .count();
+            (Page::Start, Page::Module(number)) if list[number].kind == "check" => {
+                let lines_before = list[..number].iter().filter(|module| module.kind == "check").count();
                 self.before_checks + lines_before
             }
             (Page::Start, _) => self.before_checks,
@@ -301,24 +276,22 @@ impl Pages {
         self.opened = 0;
         self.arrival.moving = false;
         self.log_end = 0.0;
-        shared.choices.view.scroll = 0.0;
-        shared.choices.zone = Zone::Page;
+        shared.choices.to_top();
         shared.choices.focus[Zone::Page as usize] = line;
         shared.choices.focus[Zone::Header as usize] = 0;
-        match next {
-            Page::Files => self.files.open(shared),
-            Page::Clone => self.clone.open(shared),
-            Page::Recover => self.recover.open(shared),
-            Page::Repair => self.repair.open(shared),
-            Page::Password => self.password.open(shared),
-            Page::Stress => self.stress.open(shared),
-            Page::Erase => self.erase.open(shared),
-            Page::Start | Page::Check(_) | Page::Activity => {}
+        if let Page::Module(number) = next {
+            let module = &shared.modules.list[number];
+            match self.pages.of(module) {
+                Some(page) => {
+                    let shows_run = module.unseen_run().is_some();
+                    page.open(shared, shows_run);
+                }
+                None => self.open_check(number),
+            }
         }
     }
 
     fn open_check(&mut self, number: usize) {
-        self.open(Page::Check(number));
         let Shared { modules, choices, .. } = &mut self.shared;
         let module = &modules.list[number];
         if module.starts_by("open") && module.run == 0 {
@@ -335,47 +308,23 @@ impl Pages {
             shared.close_dialog();
             return;
         }
-        let went_back_on_the_page = match shared.now {
-            Page::Files => self.files.go_back(shared),
-            Page::Clone => self.clone.go_back(shared),
-            Page::Recover => self.recover.go_back(shared),
-            Page::Repair => self.repair.go_back(shared),
-            Page::Password => self.password.go_back(shared),
-            Page::Stress => self.stress.go_back(shared),
-            Page::Erase => self.erase.go_back(shared),
-            Page::Start | Page::Check(_) | Page::Activity => false,
-        };
-        if !went_back_on_the_page && self.shared.now != Page::Start {
+        if let Page::Module(number) = shared.now {
+            let module = &shared.modules.list[number];
+            if let Some(page) = self.pages.of(module)
+                && page.shown_run(module).is_none()
+                && page.go_back(shared)
+            {
+                return;
+            }
+        }
+        if shared.now != Page::Start {
             self.open(Page::Start);
         }
     }
 
-    pub fn take_key(&mut self, key: Key) -> bool {
-        let shared = &mut self.shared;
-        if shared.asks() {
-            return false;
-        }
-        match shared.now {
-            Page::Files => self.files.take_key(shared, key),
-            Page::Clone => self.clone.take_key(shared, key),
-            Page::Recover => self.recover.take_key(shared, key),
-            Page::Repair => self.repair.take_key(shared, key),
-            Page::Password => self.password.take_key(shared, key),
-            Page::Stress => self.stress.take_key(shared, key),
-            Page::Erase => self.erase.take_key(shared, key),
-            Page::Start | Page::Check(_) | Page::Activity => false,
-        }
-    }
-
-    pub fn jobs(&mut self) -> Vec<&mut Job> {
+    fn jobs(&mut self) -> Vec<&mut Job> {
         let mut jobs = self.shared.shares.jobs();
-        jobs.extend(self.files.jobs());
-        jobs.extend(self.clone.jobs());
-        jobs.extend(self.recover.jobs());
-        jobs.extend(self.repair.jobs());
-        jobs.extend(self.password.jobs());
-        jobs.extend(self.stress.jobs());
-        jobs.extend(self.erase.jobs());
+        jobs.extend(self.pages.all().into_iter().flat_map(|(_, page)| page.jobs()));
         jobs
     }
 
@@ -392,13 +341,11 @@ impl Pages {
         }
         if changed {
             self.tell_start_error();
-            self.files.jobs_ended(&mut self.shared);
-            self.clone.jobs_ended(&mut self.shared);
-            self.recover.jobs_ended(&mut self.shared);
-            self.repair.jobs_ended(&mut self.shared);
-            self.password.jobs_ended(&mut self.shared);
-            self.stress.jobs_ended(&mut self.shared);
-            self.erase.jobs_ended(&mut self.shared);
+            self.shared.close_late_stop_question();
+            for (kind, page) in self.pages.all() {
+                let appears = self.shared.run_appears(kind);
+                page.jobs_ended(&mut self.shared, appears);
+            }
         }
         changed
     }
@@ -410,37 +357,11 @@ impl Pages {
         }
     }
 
-    fn busy_with(&self) -> Option<(&'static str, &'static str)> {
-        let runs = |kind: &str| {
-            self.shared
-                .modules
-                .list
-                .iter()
-                .any(|module| module.kind == kind && module.now.running)
-        };
-        let stoppable = "Wait for its end, or stop it there.";
-        if runs("password") {
-            Some(("A password is being reset", stoppable))
-        } else if runs("repair") {
-            Some(("Linux is being repaired", "Wait for its end."))
-        } else if runs("files") {
-            Some(("Files are being copied", stoppable))
-        } else if runs("clone") {
-            Some(("A disk is being cloned", stoppable))
-        } else if runs("recover") {
-            Some(("Lost files are being recovered", stoppable))
-        } else if runs("erase") {
-            Some(("A disk is being erased", "Wait for its end."))
-        } else if runs("stress") {
-            Some(("The stress test is running", stoppable))
-        } else {
-            None
-        }
-    }
-
     fn tell_busy(&mut self) -> bool {
-        let busy = self.busy_with();
-        if let Some((question, details)) = busy {
+        let list = &self.shared.modules.list;
+        let runs = |kind| list.iter().any(|module| module.kind == kind && module.now.running);
+        let busy = BUSY_WITH.into_iter().find(|(kind, ..)| runs(*kind));
+        if let Some((_, question, details)) = busy {
             self.shared.ask(question, details, None);
         }
         busy.is_some()
@@ -468,26 +389,30 @@ impl Pages {
         }
     }
 
-    pub fn disks_changed(&mut self) {
-        for name in ["health", "disks"] {
-            if let Some(number) = self.shared.modules.named(name) {
-                self.shared.modules.restart(number);
-            }
-        }
-        self.files.disks_changed(&mut self.shared);
-        self.clone.disks_changed(&mut self.shared);
-        self.recover.disks_changed(&mut self.shared);
-        self.erase.disks_changed(&mut self.shared);
-    }
-
-    pub fn network_changed(&mut self) {
-        if let Some(number) = self.shared.modules.named("network") {
+    fn restart_check(&mut self, name: &str) {
+        if let Some(number) = self.shared.modules.named(name) {
             self.shared.modules.restart(number);
         }
     }
 
+    pub fn disks_changed(&mut self) {
+        self.restart_check("health");
+        self.restart_check("disks");
+        for (kind, page) in self.pages.all() {
+            let module = self.shared.modules.of_kind(kind).map(|number| &self.shared.modules.list[number]);
+            if module.is_some_and(|module| module.unseen_run().is_none()) {
+                page.disks_changed(&mut self.shared);
+            }
+        }
+    }
+
+    pub fn network_changed(&mut self) {
+        self.restart_check("network");
+    }
+
     pub fn shows_time(&self) -> bool {
-        matches!(self.shared.now, Page::Check(number) if self.shared.modules.list[number].now.running)
+        matches!(self.shared.now, Page::Module(number)
+            if self.shared.modules.list[number].is_check() && self.shared.modules.list[number].now.running)
     }
 
     pub fn moves(&self) -> bool {
@@ -508,40 +433,19 @@ fn progress_of(module: &Module) -> String {
     if !module.now.running {
         return String::new();
     }
-    if let Some(progress) = module.now.output.find("progress").filter(|_| match module.kind.as_str() {
-        "recover" => true,
-        "erase" => module.now.output.find("total").is_none(),
-        _ => false,
-    }) {
-        let percent = progress.field(1).parse::<f64>();
-        return percent.map_or("Runs".to_string(), |percent| format!("{percent:.0}%"));
-    }
-    if let Some((now, mode)) = module.now.output.find("now").zip(module.now.output.find("mode")) {
-        let seconds = |record: &crate::jobs::Record| record.field(1).parse::<f64>().unwrap_or(0.0);
-        return format!("{:.0}%", (100.0 * seconds(now) / seconds(mode).max(1.0)).min(100.0));
-    }
-    if module.kind != "files" && module.kind != "clone" && module.now.output.find("total").is_none() {
-        return "Runs".to_string();
-    }
-    let bytes = |kind| {
-        module
-            .now
-            .output
-            .find(kind)
-            .and_then(|record| record.field(1).parse::<f64>().ok())
+    let (output, kind) = (&module.now.output, module.kind.as_str());
+    let number = |kind| output.text(kind).and_then(|text| text.parse::<f64>().ok());
+    let all = number("total");
+    let told = number("progress").filter(|_| kind == "recover" || (kind == "erase" && all.is_none()));
+    let tested = number("now").zip(number("mode")).map(|(now, length)| (100.0 * now / length.max(1.0)).min(100.0));
+    let copied = match (all, number("done")) {
+        (Some(all), Some(done)) if all > 0.0 => Some(100.0 * done / all),
+        (None, _) if kind != "files" && kind != "clone" => None,
+        _ => Some(0.0),
     };
-    match (bytes("total"), bytes("done")) {
-        (Some(total), Some(done)) if total > 0.0 => {
-            let percent = 100.0 * done / total;
-            format!(
-                "{:.0}%",
-                if module.kind == "clone" {
-                    percent.min(100.0)
-                } else {
-                    percent
-                }
-            )
-        }
-        _ => "0%".to_string(),
+    match told.or(tested).or(copied) {
+        Some(percent) if kind == "clone" => format!("{:.0}%", percent.min(100.0)),
+        Some(percent) => format!("{percent:.0}%"),
+        None => "Runs".to_string(),
     }
 }

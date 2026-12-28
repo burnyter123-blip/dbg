@@ -22,6 +22,7 @@ const MOVE: Duration = Duration::from_millis(450);
 const ALIVE: Duration = Duration::from_secs(4);
 const WATCHDOG_EVERY: Duration = Duration::from_secs(2);
 const SETTLE: Duration = Duration::from_secs(1);
+
 struct Interface {
     window: Window,
     layout: InterfaceWindow,
@@ -72,11 +73,12 @@ pub fn run() -> ExitCode {
 
     let mut log = AgentLog::open();
     log.read();
-    let mut pages = Pages::new(Shared::new(modules), log, console.clone(), &layout);
+    let mut pages = Pages::new(Shared::new(modules), log, console.clone());
     pages.shared.choices.view.top = layout.get_view_top();
     pages.shared.choices.view.bottom = layout.get_view_top() + layout.get_view_height();
     pages.shared.choices.view.columns = layout.get_columns();
     pages.shared.choices.view.pixels = scale as f32;
+    pages.shared.choices.view.low = layout.get_low();
     let places = pages.shared.choices.places.clone();
     layout
         .global::<Choices>()
@@ -178,7 +180,6 @@ impl Interface {
             Outcome::Back => self.pages.go_back(),
             Outcome::Changed | Outcome::Nothing => {}
         }
-        self.pages.shared.choices.clicked_at = None;
     }
 
     fn take_keys(&mut self) -> bool {
@@ -190,10 +191,7 @@ impl Interface {
             if let Some(key) = key {
                 self.pointer.visible = false;
                 let typed = String::from_utf8_lossy(&typed[at..at + size]);
-                let outcome = match self.pages.take_key(key) {
-                    true => Outcome::Changed,
-                    false => self.pages.shared.choices.press_key(key, &typed),
-                };
+                let outcome = self.pages.shared.choices.press_key(key, &typed);
                 self.follow(outcome);
                 changed = true;
             }

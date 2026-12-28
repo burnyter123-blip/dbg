@@ -1,9 +1,11 @@
 use super::Action;
 use super::shared::state_of;
-use crate::choices::{Choices, View};
+use super::sheet::Sheet;
+use crate::choices::View;
 use crate::jobs::{Output, Record};
-use crate::{Display, DisplayKind, Hop, Piece, PieceKind, Zone};
-use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use crate::platform::picture::white_where;
+use crate::{Display, DisplayKind, Hop, Piece, PieceKind, Tone, Zone};
+use slint::{Image, ModelRc, VecModel};
 
 const STRIPE_EVERY: u32 = 8;
 const STRIPE_WIDTH: u32 = 3;
@@ -11,18 +13,9 @@ const MAP_GAP: f32 = 2.0;
 const MAP_SMALLEST: f32 = 6.0;
 
 pub fn stripes() -> Image {
-    let mut tile = SharedPixelBuffer::<Rgba8Pixel>::new(STRIPE_EVERY, STRIPE_EVERY);
-    for (place, pixel) in tile.make_mut_slice().iter_mut().enumerate() {
-        let (column, row) = (place as u32 % STRIPE_EVERY, place as u32 / STRIPE_EVERY);
-        let striped = (column + row) % STRIPE_EVERY < STRIPE_WIDTH;
-        *pixel = Rgba8Pixel {
-            r: 255,
-            g: 255,
-            b: 255,
-            a: if striped { 255 } else { 0 },
-        };
-    }
-    Image::from_rgba8(tile)
+    let places = 0..STRIPE_EVERY * STRIPE_EVERY;
+    let striped = places.map(|place| (place % STRIPE_EVERY + place / STRIPE_EVERY) % STRIPE_EVERY < STRIPE_WIDTH);
+    white_where(STRIPE_EVERY, STRIPE_EVERY, striped.map(|striped| if striped { 255 } else { 0 }))
 }
 
 fn percent(text: &str) -> f32 {
@@ -157,79 +150,84 @@ fn event(record: &Record, follows: bool) -> Display {
     }
 }
 
-fn plain(record: &Record) -> Option<Display> {
-    let (name, value) = (record.field(1), record.field(2));
-    Some(match record.kind() {
-        "part" => Display {
-            icon: record.field(3).into(),
-            ..display(DisplayKind::Part, name, value)
-        },
-        "line" => display(DisplayKind::Line, name, ""),
-        "hint" => display(DisplayKind::Hint, name, ""),
-        "row" | "good" => display(DisplayKind::Fact, name, value),
-        "care" | "fail" => Display {
-            state: state_of(record.kind()),
-            ..display(DisplayKind::Fact, name, value)
-        },
-        "meter" | "scale" => meter(record),
-        "condition" => condition(record),
-        "entry" => Display {
-            state: state_of(record.field(3)),
-            meaning: record.field(4).into(),
-            ..display(DisplayKind::Entry, value, name)
-        },
-        "group" => group(record),
-        _ => return None,
-    })
+fn entry(record: &Record) -> Display {
+    Display {
+        state: state_of(record.field(3)),
+        meaning: record.field(4).into(),
+        ..display(DisplayKind::Entry, record.field(2), record.field(1))
+    }
 }
 
-pub fn of(output: &Output, running: bool, opened: u32, choices: &mut Choices) -> Vec<Display> {
+fn part(record: &Record) -> Display {
+    Display {
+        icon: record.field(3).into(),
+        ..display(DisplayKind::Part, record.field(1), record.field(2))
+    }
+}
+
+pub fn describe(sheet: &mut Sheet, output: &Output, running: bool, opened: u32) {
     let records = &output.records;
-    let mut displays = Vec::new();
     let mut hidden = 0;
     let mut shown = true;
     let mut at = 0;
     while at < records.len() {
         let record = &records[at];
-        let first = at <= 1;
+        let (first, name, value) = (at <= 1, record.field(1), record.field(2));
         at += 1;
         match record.kind() {
+            "part" => {
+                sheet.space(if first { 0.0 } else { 24.0 });
+                sheet.add(part(record));
+            }
+            "line" if name.is_empty() => sheet.space(8.0),
+            "line" => {
+                sheet.mono(name);
+                sheet.space(3.0);
+            }
+            "hint" => {
+                sheet.space(14.0);
+                sheet.small(name);
+            }
+            "row" | "good" => sheet.fact(name, value, Tone::Ink),
+            "care" => sheet.fact(name, value, Tone::Warn),
+            "fail" => sheet.fact(name, value, Tone::Bad),
+            "meter" | "scale" => sheet.add(meter(record)),
+            "condition" => sheet.add(condition(record)),
+            "entry" => sheet.add(entry(record)),
+            "group" => {
+                sheet.space(if first { 0.0 } else { 16.0 });
+                sheet.add(group(record));
+            }
+            "event" => sheet.add(event(record, records.get(at).is_some_and(|next| next.is("event")))),
             "map" => {
                 let pieces = run_of(&records[at..], "piece");
-                displays.push(map(pieces, &choices.view));
+                sheet.add(map(pieces, &sheet.choices.view));
                 at += pieces.len();
             }
             "hop" => {
                 let hops = run_of(&records[at - 1..], "hop");
-                displays.push(way(hops));
+                sheet.add(way(hops));
                 at += hops.len() - 1;
             }
             "more" => {
                 shown = opened >> hidden & 1 == 1;
-                let index = choices.add(Zone::Page, Some(Action::ToggleMore(hidden)));
-                displays.push(Display {
-                    open: shown,
+                let index = sheet.choices.add(Zone::Page, Action::ToggleMore(hidden));
+                sheet.add(Display {
+                    on: shown,
                     index,
-                    ..display(DisplayKind::More, record.field(1), "")
+                    ..display(DisplayKind::More, name, "")
                 });
                 hidden = (hidden + 1).min(31);
             }
-            "raw" if shown => displays.push(display(DisplayKind::Raw, record.field(1), record.field(2))),
-            "event" => displays.push(event(record, records.get(at).is_some_and(|next| next.is("event")))),
-            "progress" => {
-                let newest = output
-                    .find("progress")
-                    .is_some_and(|newest| std::ptr::eq(newest, record));
-                if running && newest {
-                    let part = percent(record.field(1));
-                    displays.push(Display {
-                        part,
-                        ..display(DisplayKind::Progress, record.field(2), "")
-                    });
-                }
+            "raw" if shown => sheet.add(display(DisplayKind::Raw, name, value)),
+            "progress" if running => {
+                sheet.space(8.0);
+                sheet.bar(percent(name).into());
+                sheet.space(10.0);
+                sheet.text(value, Tone::Mute);
+                sheet.space(8.0);
             }
-            _ => displays.extend(plain(record).map(|display| Display { first, ..display })),
+            _ => {}
         }
     }
-    displays
 }

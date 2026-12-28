@@ -1,4 +1,4 @@
-import { Theme, Faces, Face, Words, Paragraph, State, Tone, Tones } from "theme.slint";
+import { Theme, Faces, Words, Paragraph, State, Tones } from "theme.slint";
 import { IconSet, Icon } from "@lucide";
 
 export enum Zone { side, header, page, dialog }
@@ -13,8 +13,6 @@ export struct Place {
 }
 
 export struct ListPlace {
-    zone: Zone,
-    first: int,
     x: length,
     y: length,
     width: length,
@@ -97,7 +95,7 @@ export component Row {
     in property <string> name;
     in property <string> value;
     in property <color> value-color: Theme.mute;
-    in property <length> least: 150px;
+    in property <length> least;
     property <length> long-name: name-words.text-width + 16px;
     property <length> first: long-name < least ? least : Math.min(long-name, Theme.floored(self.width * 0.6));
     height: 40px;
@@ -156,12 +154,14 @@ export component Fact {
 export component Button inherits Choice {
     in property <string> text;
     in property <bool> main;
-    in property <bool> off;
-    width: Theme.rounded(words.text-width) + 32px;
-    height: 34px;
+    in property <length> size: 34px;
+    property <bool> off: root.index < 0;
+    property <length> side: size - 18px;
+    width: Theme.rounded(words.text-width) + 2 * side;
+    height: size;
     Rectangle {
         background: main && !off ? Theme.ink : Theme.chosen;
-        border-radius: 17px;
+        border-radius: size / 2;
     }
 
     if root.chosen: Rectangle {
@@ -169,12 +169,12 @@ export component Button inherits Choice {
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        border-radius: 20px;
+        border-radius: size / 2 + 3px;
         border-width: 1.5px;
         border-color: main ? Theme.ink : Theme.faint;
     }
     words := Words {
-        x: 16px;
+        x: side;
         y: Theme.centered(parent.height, self.height);
         text: root.text;
         color: off ? Theme.faint : main ? Theme.page : Theme.ink;
@@ -217,25 +217,6 @@ export component Progress inherits Rectangle {
     }
 }
 
-export struct Line {
-    name: string,
-    value: string,
-    tone: Tone,
-    index: int,
-}
-
-export component Lines inherits VerticalLayout {
-    in property <[Line]> lines;
-    in property <length> least: 150px;
-    for line in lines: Row {
-        least: root.least;
-        index: line.index;
-        name: line.name;
-        value: line.value;
-        value-color: Tones.of(line.tone);
-    }
-}
-
 export enum Tick { none, off, on, on-above }
 
 export component TickBox {
@@ -261,46 +242,15 @@ export component TickBox {
     }
 }
 
-export struct Step {
-    number: string,
-    done: bool,
-    text: string,
-}
-
-export component StepList inherits VerticalLayout {
-    in property <[Step]> steps;
-    for step in steps: Rectangle {
-        height: words.height + 8px;
-        if step.done: Picture {
-            x: 0;
-            y: 2px;
-            icon: IconSet.CircleCheck;
-            stroke: Theme.good;
-        }
-        if !step.done: Words {
-            x: 4px;
-            y: 0;
-            text: step.number;
-            color: Theme.faint;
-        }
-        words := Paragraph {
-            x: 32px;
-            y: 0;
-            width: parent.width - 32px;
-            text: step.text;
-        }
-    }
-}
-
 export component Field {
     in property <int> index;
     in property <string> name;
     in property <string> text;
     property <length> first: 110px;
-    height: 48px;
+    height: 38px;
     Words {
         x: 0;
-        y: Theme.centered(38px, self.height);
+        y: Theme.centered(parent.height, self.height);
         text: name;
         color: Theme.faint;
     }
@@ -309,7 +259,7 @@ export component Field {
         x: first;
         y: 0;
         width: parent.width - first;
-        height: 38px;
+        height: parent.height;
         index: root.index;
         Rectangle {
             background: Theme.chosen;
@@ -334,40 +284,61 @@ export component Field {
     }
 }
 
-export struct OptionEntry {
-    index: int,
-    on: bool,
-    words: string,
-    more: string,
-}
-
 export component OptionLine {
-    in property <OptionEntry> option;
+    in property <int> index;
+    in property <bool> on;
+    in property <string> name;
+    in property <string> more;
     height: 34px;
     Highlight {
         x: -12px;
         width: parent.width + 24px;
         height: parent.height;
-        index: option.index;
+        index: root.index;
     }
 
     TickBox {
         x: 0;
         y: Theme.centered(parent.height, self.height);
-        tick: option.on ? Tick.on : Tick.off;
+        tick: on ? Tick.on : Tick.off;
     }
 
     words := Words {
         x: 30px;
         y: Theme.centered(parent.height, self.height);
-        text: option.words;
+        text: name;
     }
 
     Words {
         x: words.x + Theme.rounded(words.width) + 12px;
         y: Theme.centered(parent.height, self.height);
         width: Math.min(self.text-width, parent.width - self.x);
-        text: option.more;
+        text: more;
         color: Theme.faint;
+    }
+}
+
+export component StepLine {
+    in property <bool> done;
+    in property <string> number;
+    in property <string> text;
+    height: words.height + 8px;
+    if done: Picture {
+        x: 0;
+        y: 2px;
+        icon: IconSet.CircleCheck;
+        stroke: Theme.good;
+    }
+    if !done: Words {
+        x: 4px;
+        y: 0;
+        text: number;
+        color: Theme.faint;
+    }
+    words := Paragraph {
+        x: 32px;
+        y: 0;
+        width: parent.width - 32px;
+        text: root.text;
     }
 }

@@ -1,23 +1,36 @@
-use super::files::{bytes_of, run_of, skipped_of, time_left};
-use super::places::{Deleted, Folder, Ticks, line, printable, size_words, steps};
+use super::Action as AnyAction;
+use super::files::{describe_saving, skipped_of, time_left, where_it_is};
+use super::places::{Deleted, Folder, files_words, printable};
 use super::shared::{ModulePage, Shared, update};
-use super::{Action as AnyAction, Page};
+use super::sheet::Sheet;
 use crate::jobs::{Job, Output, Record};
 use crate::modules::{Module, Run};
-use crate::platform::keys::Key;
-use crate::{InterfaceWindow, Line, OptionEntry, RecoverButton, RecoverCount, RecoverKind, SkippedFile, Tone, Zone};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::rc::Rc;
+use crate::{DisplayKind, Listing, Tone};
+use slint::{ComponentHandle, SharedString};
 
-const TICK_BOX_REACH: f32 = 44.0;
+const KIND: &str = "recover";
 const EVERY_KIND: &str = "all";
 const TICKED_AT_FIRST: [&str; 3] = ["pictures", "documents", "videos"];
+const LEAST_NAME: f32 = 180.0;
+const ENDED_IN_THE_MIDDLE: &str = "It ended early. Try it again.";
+const DONE: (&str, Action) = ("Done", Action::StartAgain);
+const BY_CONTENT: (&str, Action) = ("Search by content", Action::SearchByContent);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Way {
     Deleted,
     Lost,
     Content,
+}
+
+impl Way {
+    fn word(self) -> &'static str {
+        match self {
+            Way::Deleted => "deleted",
+            Way::Lost => "lost",
+            Way::Content => "content",
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -33,18 +46,15 @@ pub enum Action {
     OpenShareForm,
     Save,
     AskToStop,
-    Stop,
     SearchByContent,
     SearchDeeper,
     ShowLost(usize),
-    LookAtFiles,
     ShowPlan,
     PutBack,
     Undo,
     BackToTheList,
     ChooseOtherTarget,
     StartAgain,
-    GoBack,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,69 +69,7 @@ enum Stage {
     Plan,
 }
 
-#[derive(Default)]
-struct Sheet {
-    heading: String,
-    below: String,
-    problem: String,
-    lines: Vec<Line>,
-    note: String,
-    part: Option<f64>,
-    file: String,
-    counts: Vec<RecoverCount>,
-    options: Vec<OptionEntry>,
-    steps: Vec<crate::Step>,
-    notes: Vec<SharedString>,
-    buttons: Vec<(&'static str, Action)>,
-    skipped: Vec<SkippedFile>,
-}
-
-impl Sheet {
-    fn headed(heading: impl Into<String>, below: impl Into<String>) -> Sheet {
-        Sheet {
-            heading: heading.into(),
-            below: below.into(),
-            ..Sheet::default()
-        }
-    }
-
-    fn with_buttons(self, buttons: &[(&'static str, Action)]) -> Sheet {
-        Sheet {
-            buttons: buttons.to_vec(),
-            ..self
-        }
-    }
-}
-
-struct LostVolume {
-    device: String,
-    name: String,
-    detail: String,
-    state: String,
-    disk: String,
-    start: String,
-    size: String,
-    cannot_return: String,
-}
-
-impl LostVolume {
-    fn new(record: &Record) -> LostVolume {
-        let field = |number| record.field(number).to_string();
-        LostVolume {
-            device: field(1),
-            name: field(2),
-            detail: field(3),
-            state: field(4),
-            disk: field(5),
-            start: field(6),
-            size: field(7),
-            cannot_return: field(8),
-        }
-    }
-}
-
 pub struct Recover {
-    pub wanted_volume: Option<(String, String)>,
     stage: Stage,
     way: Way,
     kinds: Job,
@@ -129,669 +77,479 @@ pub struct Recover {
     targets: Job,
     planning: Job,
     folder: Folder,
-    ticked: Ticks,
     filter: usize,
     chosen_kinds: Vec<String>,
     source: String,
     source_name: String,
     target: String,
-    lost: Option<LostVolume>,
-    asks_to_stop: bool,
-    seen_run: u32,
-    showed_run: bool,
-    filters: Rc<VecModel<RecoverKind>>,
-    lines: Rc<VecModel<Line>>,
-    counts: Rc<VecModel<RecoverCount>>,
-    options: Rc<VecModel<OptionEntry>>,
-    steps: Rc<VecModel<crate::Step>>,
-    notes: Rc<VecModel<SharedString>>,
-    buttons: Rc<VecModel<RecoverButton>>,
-    skipped: Rc<VecModel<SkippedFile>>,
-}
-
-fn module(shared: &Shared) -> Option<&Module> {
-    shared
-        .module_of(Recover::KIND)
-        .map(|number| &shared.modules.list[number])
+    lost: Option<Record>,
+    was_running: bool,
 }
 
 fn mode_of(output: &Output) -> &str {
-    output.find("mode").map_or("", |mode| mode.field(1))
-}
-
-fn files_in_words(count: &str) -> String {
-    match count {
-        "1" => "1 file".to_string(),
-        count => format!("{count} files"),
-    }
+    output.text("mode").unwrap_or("")
 }
 
 fn percent_of(output: &Output) -> Option<f64> {
-    output.find("progress")?.field(1).parse().ok()
+    output.text("progress")?.parse().ok()
 }
 
-fn texts(output: &Output, kind: &str) -> Vec<SharedString> {
-    let records = output.records.iter().filter(|record| record.is(kind));
-    records.map(|record| record.field(1).into()).collect()
+fn describe_buttons(sheet: &mut Sheet, first_is_main: bool, first: (&str, Action), second: (&str, Action)) {
+    sheet.space(20.0);
+    sheet.buttons(first_is_main, first, second);
 }
 
-fn where_it_is(output: &Output) -> String {
-    let place = output.find("folder");
-    let on_a_share = place.is_some_and(|place| !place.field(2).starts_with("/dev/"));
-    format!(
-        "in the folder \u{201c}{}\u{201d}{}",
-        place.map_or("", |place| place.field(1)),
-        if on_a_share {
-            " on the share."
-        } else {
-            ". You can unplug the disk now."
-        }
-    )
+fn describe_button(sheet: &mut Sheet, main: bool, (words, action): (&str, Action)) {
+    sheet.space(20.0);
+    sheet.button(words, main, action);
 }
 
-fn error_of(output: &Output) -> Option<&str> {
-    output.find("error").map(|error| error.field(1))
+fn describe_stop(sheet: &mut Sheet) {
+    describe_button(sheet, false, ("Stop", Action::AskToStop));
 }
 
-const ENDED_IN_THE_MIDDLE: &str = "It ended early. Try it again.";
+fn describe_part(sheet: &mut Sheet, part: f64) {
+    sheet.bar(part);
+    sheet.space(18.0);
+}
 
-fn deleted_sheet(run: &Run) -> Sheet {
+fn describe_problem(sheet: &mut Sheet, problem: Option<&str>) {
+    if let Some(problem) = problem {
+        sheet.text(problem, Tone::Warn);
+        sheet.space(12.0);
+    }
+}
+
+fn describe_waiting(sheet: &mut Sheet, waiting: &str) {
+    if !waiting.is_empty() {
+        sheet.space(4.0);
+        sheet.text(waiting, Tone::Faint);
+    }
+}
+
+fn describe_failure(sheet: &mut Sheet, heading: &str, output: &Output) {
+    sheet.heading(heading, output.text("error").unwrap_or(ENDED_IN_THE_MIDDLE));
+}
+
+fn describe_deleted(sheet: &mut Sheet, run: &Run) {
     let output = &run.output;
-    let name = output.find("mode").map_or("", |mode| mode.field(3));
     if run.running {
-        let found = output.find("progress").map_or("", |progress| progress.field(2));
-        return Sheet {
-            note: found.to_string(),
-            ..Sheet::headed("Looking for deleted files", format!("On {name}. This takes some minutes."))
-        }
-        .with_buttons(&[("Stop", Action::AskToStop)]);
-    }
-    let by_content = [("Search by content", Action::SearchByContent), ("Done", Action::StartAgain)];
-    if let Some(unnamed) = output.find("unnamed") {
-        return Sheet::headed("The names are gone", unnamed.field(1)).with_buttons(&by_content);
-    }
-    if let Some(found) = output.find("found") {
+        let name = output.find("mode").map_or("", |mode| mode.field(3));
+        sheet.heading("Looking for deleted files", format!("On {name}. This takes some minutes."));
+        describe_waiting(sheet, output.find("progress").map_or("", |progress| progress.field(2)));
+        describe_stop(sheet);
+    } else if let Some(unnamed) = output.text("unnamed") {
+        sheet.heading("The names are gone", unnamed);
+        describe_buttons(sheet, true, BY_CONTENT, DONE);
+    } else if let Some(found) = output.find("found") {
         let below = match found.field(2) {
             "0" => "A search by content may still find some.".to_string(),
             gone => format!(
                 "The content of {} is overwritten or erased. A search by content may still find others.",
-                files_in_words(gone)
+                files_words(gone)
             ),
         };
-        return Sheet::headed("Nothing to recover here", below).with_buttons(&by_content);
+        sheet.heading("Nothing to recover here", below);
+        describe_buttons(sheet, true, BY_CONTENT, DONE);
+    } else {
+        if output.has("stopped") {
+            sheet.heading("The search was stopped", "Nothing was changed.");
+        } else {
+            describe_failure(sheet, "The search did not finish", output);
+        }
+        describe_button(sheet, true, DONE);
     }
-    if output.find("stopped").is_some() {
-        return Sheet::headed("The search was stopped", "Nothing was changed.")
-            .with_buttons(&[("Done", Action::StartAgain)]);
-    }
-    let reason = error_of(output).unwrap_or(ENDED_IN_THE_MIDDLE);
-    Sheet::headed("The search did not finish", reason).with_buttons(&[("Done", Action::StartAgain)])
 }
 
-fn save_sheet(run: &Run) -> Sheet {
-    let output = &run.output;
-    let done = output.find("done");
-    let skipped = skipped_of(output);
-    if run.running {
-        let (all, now) = (bytes_of(output.find("total")), bytes_of(done));
-        let part = if all > 0.0 { now / all } else { 0.0 };
-        let is_ending = output.find("writing").is_some();
-        let below = if is_ending {
-            "Keep the target plugged in.".to_string()
-        } else {
-            let (now, end) = (size_words(now, 1000.0), size_words(all, 1000.0));
-            format!("{now} of {end}{}", time_left(run, part))
-        };
-        return Sheet {
-            part: Some(if is_ending { 1.0 } else { part }),
-            file: printable(done.map_or("", |done| done.field(3))),
-            skipped,
-            ..Sheet::headed("Saving", below)
+fn describe_saved(sheet: &mut Sheet, output: &Output) {
+    let stopped = if output.has("stopped") { "It was stopped. " } else { "" };
+    let count = output.text("finished").or(output.text("stopped"));
+    match (output.text("error"), count) {
+        (Some(_), _) | (None, None) => describe_failure(sheet, "The files were not all saved", output),
+        (None, Some("0")) => sheet.heading("Nothing was saved", "None of the files could be read."),
+        (None, Some(count)) => {
+            let below = format!("{stopped}Look {}", where_it_is(output));
+            sheet.heading(format!("{} saved", files_words(count)), below);
         }
-        .with_buttons(&[("Stop", Action::AskToStop)]);
     }
-    let stopped = output.find("stopped");
-    let end = output.find("finished").or(stopped);
-    let sheet = match (error_of(output), end) {
-        (Some(error), _) => Sheet::headed("The files were not all saved", error).with_buttons(&[
-            ("Other target", Action::ChooseOtherTarget),
-            ("Done", Action::StartAgain),
-        ]),
-        (None, None) => Sheet::headed("The files were not all saved", ENDED_IN_THE_MIDDLE)
-            .with_buttons(&[("Done", Action::StartAgain)]),
-        (None, Some(end)) => {
-            let heading = match end.field(1) {
-                "0" => "Nothing was saved".to_string(),
-                count => format!("{} saved", files_in_words(count)),
-            };
-            let below = match end.field(1) {
-                "0" => "None of the files could be read.".to_string(),
-                _ => format!(
-                    "{}Look {}",
-                    if stopped.is_some() { "It was stopped. " } else { "" },
-                    where_it_is(output)
-                ),
-            };
-            Sheet::headed(heading, below)
-                .with_buttons(&[("Done", Action::StartAgain), ("Back to the list", Action::BackToTheList)])
+    let partly = output.text("partly").map(files_words);
+    let partly = partly.map(|files| format!("{files} had been partly overwritten and may not open."));
+    describe_problem(sheet, partly.as_deref());
+    if output.has("error") {
+        describe_buttons(sheet, true, ("Other target", Action::ChooseOtherTarget), DONE);
+    } else if count.is_some() {
+        describe_buttons(sheet, true, DONE, ("Back to the list", Action::BackToTheList));
+    } else {
+        describe_button(sheet, true, DONE);
+    }
+}
+
+fn describe_save(sheet: &mut Sheet, run: &Run) {
+    let output = &run.output;
+    if run.running {
+        describe_saving(sheet, run, "Saving");
+        sheet.space(18.0);
+        let file = output.find("done").map_or("", |done| done.field(3));
+        if !file.is_empty() {
+            sheet.file(printable(file));
+            sheet.space(4.0);
         }
+        describe_stop(sheet);
+    } else {
+        describe_saved(sheet, output);
+    }
+    sheet.left_out(skipped_of(output));
+}
+
+fn describe_table(sheet: &mut Sheet, run: &Run) {
+    let output = &run.output;
+    let undoes = mode_of(output) == "undo";
+    let ready = output.text("ready");
+    match (run.running, ready, undoes) {
+        (true, _, false) => sheet.heading("Putting it back", "Do not switch off the PC now."),
+        (true, _, true) => sheet.heading("Undoing it", "Do not switch off the PC now."),
+        (false, Some(_), true) => sheet.heading("Undone", ""),
+        (false, Some(name), false) => {
+            let below = "If something is wrong with it, undo it before you restart.";
+            sheet.heading(format!("\u{201c}{name}\u{201d} is back"), below);
+        }
+        (false, None, _) => describe_failure(sheet, "It did not work", output),
+    }
+    sheet.run_steps(output);
+    if !run.running && ready.is_some() && !undoes {
+        describe_buttons(sheet, true, DONE, ("Undo", Action::Undo));
+    } else if !run.running {
+        describe_button(sheet, true, DONE);
+    }
+}
+
+fn describe_lost(sheet: &mut Sheet, run: &Run) {
+    let output = &run.output;
+    let (disk, depth) = output.find("mode").map_or(("", ""), |mode| (mode.field(3), mode.field(4)));
+    if run.running {
+        let part = percent_of(output).unwrap_or(0.0) / 100.0;
+        sheet.heading("Looking for lost volumes", format!("On {disk}{}", time_left(run, part)));
+        describe_part(sheet, part);
+        describe_stop(sheet);
+        return;
+    }
+    let count = output.all("lost").count();
+    let is_deep = depth == "deep";
+    let heading = match (output.has("error"), count) {
+        (true, _) => "The search did not finish".to_string(),
+        (false, 0) => "No lost volume was found".to_string(),
+        (false, 1) => "1 lost volume found".to_string(),
+        (false, count) => format!("{count} lost volumes found"),
     };
-    let partly = output.find("partly").map(|partly| {
-        let words = files_in_words(partly.field(1));
-        format!("{words} had been partly overwritten and may not open.")
-    });
-    Sheet {
-        problem: partly.unwrap_or_default(),
-        skipped,
-        ..sheet
+    let below = match output.text("error") {
+        Some(error) => error.to_string(),
+        None if output.has("stopped") => "The search was stopped early.".to_string(),
+        None if count > 0 => format!("{disk} does not list them any more."),
+        None if is_deep => "Search the disk by content to find single files.".to_string(),
+        None => "A thorough search can take hours.".to_string(),
+    };
+    sheet.heading(heading, below);
+    sheet.lines(output.numbered("lost"), Action::ShowLost);
+    if output.has("unlisted") {
+        sheet.space(10.0);
+        sheet.small("This disk has no partition table.");
+    }
+    let deeper = ("Search more thoroughly", Action::SearchDeeper);
+    match (is_deep, count) {
+        (true, _) => describe_button(sheet, true, DONE),
+        (false, 0) => describe_buttons(sheet, true, deeper, DONE),
+        (false, _) => describe_buttons(sheet, false, DONE, deeper),
     }
 }
 
 impl Recover {
-    fn counts_of(&self, output: &Output) -> Vec<RecoverCount> {
-        let Some(counts) = output.find("counts") else {
-            return Vec::new();
-        };
-        let name_of = |kind: &str| {
-            let known = self.kinds.output.records.iter().find(|known| known.field(1) == kind);
-            known.map_or("Other files", |known| known.field(2)).to_string()
-        };
-        (2..14)
-            .step_by(2)
-            .map(|number| (counts.field(number), counts.field(number + 1)))
-            .filter(|(kind, count)| !kind.is_empty() && *count != "0")
-            .map(|(kind, count)| RecoverCount {
-                name: name_of(kind).into(),
-                value: count.into(),
-            })
-            .collect()
+    pub fn new() -> Recover {
+        Recover {
+            stage: Stage::Ways,
+            way: Way::Deleted,
+            kinds: Job::default(),
+            sources: Job::default(),
+            targets: Job::default(),
+            planning: Job::default(),
+            folder: Folder::default(),
+            filter: 0,
+            chosen_kinds: TICKED_AT_FIRST.map(String::from).to_vec(),
+            source: String::new(),
+            source_name: String::new(),
+            target: String::new(),
+            lost: None,
+            was_running: false,
+        }
     }
 
-    fn content_sheet(&self, run: &Run) -> Sheet {
+    pub fn lost_volume(&self) -> Option<(String, String)> {
+        let lost = self.lost.as_ref()?;
+        Some((lost.field(1).to_string(), lost.field(2).to_string()))
+    }
+
+    fn describe_counts(&self, sheet: &mut Sheet, counts: &Record) {
+        for number in (2..14).step_by(2) {
+            let (kind, count) = (counts.field(number), counts.field(number + 1));
+            if !kind.is_empty() && count != "0" {
+                let known = self.kinds.output.records.iter().find(|known| known.field(1) == kind);
+                sheet.fact(known.map_or("Other files", |known| known.field(2)), count, Tone::Ink);
+            }
+        }
+    }
+
+    fn describe_content(&self, sheet: &mut Sheet, run: &Run) {
         let output = &run.output;
-        let found = output.find("counts").map_or("0", |counts| counts.field(1));
-        let sheet = Sheet {
-            counts: self.counts_of(output),
-            notes: texts(output, "note"),
-            problem: output
-                .find("warning")
-                .map_or(String::new(), |warning| warning.field(1).to_string()),
-            ..Sheet::default()
-        };
+        let is_ending = output.has("writing");
+        let stopped = output.has("stopped");
+        let percent = percent_of(output);
+        let part = if is_ending { 1.0 } else { percent.unwrap_or(0.0) / 100.0 };
+        let count = output.text("finished").or(output.text("stopped"));
         if run.running {
-            let percent = percent_of(output);
-            let part = percent.unwrap_or(0.0) / 100.0;
-            let is_ending = output.find("writing").is_some();
-            return Sheet {
-                heading: match found {
-                    "0" => "Searching".to_string(),
-                    found => format!("{} found so far", files_in_words(found)),
-                },
-                below: if is_ending {
-                    "Sorting them. Keep the target plugged in.".to_string()
-                } else {
-                    percent.map_or("Preparing the search".to_string(), |percent| {
-                        format!("{percent:.0}% searched{}", time_left(run, part))
-                    })
-                },
-                part: Some(if is_ending { 1.0 } else { part }),
-                buttons: if is_ending {
-                    Vec::new()
-                } else {
-                    vec![("Stop", Action::AskToStop)]
-                },
-                ..sheet
+            let heading = match output.text("counts") {
+                None | Some("0") => "Searching".to_string(),
+                Some(found) => format!("{} found so far", files_words(found)),
             };
+            let below = match percent {
+                _ if is_ending => "Sorting them. Keep the target plugged in.".to_string(),
+                Some(percent) => format!("{percent:.0}% searched{}", time_left(run, part)),
+                None => "Preparing the search".to_string(),
+            };
+            sheet.heading(heading, below);
+        } else if let (None, Some(count)) = (output.text("error"), count) {
+            if count == "0" {
+                sheet.heading("Nothing was found", if stopped { "The search was stopped early." } else { "" });
+            } else {
+                let stopped = if stopped { "The search was stopped. " } else { "" };
+                let below = format!("{stopped}They are sorted by kind, {}", where_it_is(output));
+                sheet.heading(format!("{} saved", files_words(count)), below);
+            }
+        } else {
+            describe_failure(sheet, "The search did not finish", output);
         }
-        let stopped = output.find("stopped");
-        let (heading, below) = match (error_of(output), output.find("finished").or(stopped)) {
-            (Some(error), _) => ("The search did not finish".to_string(), error.to_string()),
-            (None, None) => ("The search did not finish".to_string(), ENDED_IN_THE_MIDDLE.to_string()),
-            (None, Some(end)) if end.field(1) == "0" => (
-                "Nothing was found".to_string(),
-                if stopped.is_some() {
-                    "The search was stopped early."
-                } else {
-                    ""
-                }
-                .to_string(),
-            ),
-            (None, Some(end)) => (
-                format!("{} saved", files_in_words(end.field(1))),
-                format!(
-                    "{}They are sorted by kind, {}",
-                    if stopped.is_some() { "The search was stopped. " } else { "" },
-                    where_it_is(output)
-                ),
-            ),
-        };
-        Sheet { heading, below, ..sheet }.with_buttons(&[("Done", Action::StartAgain)])
-    }
-
-    fn lost_sheet(&self, shared: &mut Shared) -> Sheet {
-        let Some(number) = shared.module_of(Self::KIND) else {
-            return Sheet::default();
-        };
-        let Shared { modules, choices, .. } = shared;
-        let run = run_of(&modules.list[number]);
-        let output = &run.output;
-        let mode = output.find("mode");
-        let is_deep = mode.is_some_and(|mode| mode.field(4) == "deep");
-        let disk = mode.map_or("", |mode| mode.field(3));
+        describe_problem(sheet, output.text("warning"));
         if run.running {
-            let part = percent_of(output).unwrap_or(0.0) / 100.0;
-            return Sheet {
-                part: Some(part),
-                ..Sheet::headed("Looking for lost volumes", format!("On {disk}{}", time_left(run, part)))
-            }
-            .with_buttons(&[("Stop", Action::AskToStop)]);
+            describe_part(sheet, part);
         }
-        let mut lines = Vec::new();
-        for (number, lost) in output.records.iter().enumerate().filter(|(_, record)| record.is("lost")) {
-            let show = AnyAction::Recover(Action::ShowLost(number));
-            lines.push(line(choices, lost.field(2), lost.field(3), Tone::Mute, show));
+        if let Some(counts) = output.find("counts") {
+            self.describe_counts(sheet, counts);
         }
-        let deeper = ("Search more thoroughly", Action::SearchDeeper);
-        let done = ("Done", Action::StartAgain);
-        let buttons = match (is_deep, lines.is_empty()) {
-            (true, _) => vec![done],
-            (false, true) => vec![deeper, done],
-            (false, false) => vec![done, deeper],
-        };
-        let heading = match (error_of(output), lines.len()) {
-            (Some(_), _) => "The search did not finish".to_string(),
-            (None, 0) => "No lost volume was found".to_string(),
-            (None, 1) => "1 lost volume found".to_string(),
-            (None, count) => format!("{count} lost volumes found"),
-        };
-        let below = match error_of(output) {
-            Some(error) => error.to_string(),
-            None if output.find("stopped").is_some() => "The search was stopped early.".to_string(),
-            None if !lines.is_empty() => format!("{disk} does not list them any more."),
-            None if is_deep => "Search the disk by content to find single files.".to_string(),
-            None => "A thorough search can take hours.".to_string(),
-        };
-        let note = output.find("unlisted").map(|_| "This disk has no partition table.".into());
-        Sheet {
-            lines,
-            notes: note.into_iter().collect(),
-            ..Sheet::headed(heading, below)
-        }
-        .with_buttons(&buttons)
-    }
-
-    fn table_sheet(run: &Run) -> Sheet {
-        let output = &run.output;
-        let undoes = mode_of(output) == "undo";
-        let ready = output.find("ready");
-        let sheet = match (run.running, ready, undoes) {
-            (true, _, false) => Sheet::headed("Putting it back", "Do not switch off the PC now."),
-            (true, _, true) => Sheet::headed("Undoing it", "Do not switch off the PC now."),
-            (false, Some(_), true) => Sheet::headed("Undone", "")
-                .with_buttons(&[("Done", Action::StartAgain)]),
-            (false, Some(ready), false) => Sheet::headed(
-                format!("\u{201c}{}\u{201d} is back", ready.field(1)),
-                "If something is wrong with it, undo it before you restart.",
-            )
-            .with_buttons(&[("Done", Action::StartAgain), ("Undo", Action::Undo)]),
-            (false, None, _) => {
-                let reason = error_of(output).unwrap_or(ENDED_IN_THE_MIDDLE);
-                Sheet::headed("It did not work", reason).with_buttons(&[("Done", Action::StartAgain)])
-            }
-        };
-        Sheet {
-            steps: steps(output, "step", false),
-            ..sheet
+        sheet.small_notes(output, 10.0);
+        if !run.running {
+            describe_button(sheet, true, DONE);
+        } else if !is_ending {
+            describe_stop(sheet);
         }
     }
 
-    fn run_sheet(&self, shared: &mut Shared) -> Sheet {
-        let Some(module) = module(shared) else {
-            return Sheet::default();
-        };
-        let run = run_of(module);
-        match mode_of(&run.output) {
-            "deleted" => deleted_sheet(run),
-            "save" => save_sheet(run),
-            "content" => self.content_sheet(run),
-            "lost" => self.lost_sheet(shared),
-            "back" | "undo" => Self::table_sheet(run),
-            _ if run.running => Sheet::headed("Starting", ""),
-            _ => Sheet::headed("It did not start", error_of(&run.output).unwrap_or(ENDED_IN_THE_MIDDLE))
-                .with_buttons(&[("Done", Action::StartAgain)]),
-        }
-    }
-
-    fn ways_sheet(&self, shared: &mut Shared) -> Sheet {
-        let (heading, below) = module(shared).map_or(Default::default(), |module| {
-            (module.title.clone(), module.about.clone())
-        });
-        let ways = [
+    fn describe_ways(&self, sheet: &mut Sheet, module: &Module) {
+        sheet.first_step(&module.title, format!("{} What happened?", module.about));
+        for (way, name, value) in [
             (Way::Deleted, "Files were deleted", "with their names and folders"),
             (Way::Lost, "A volume is missing", "or a disk seems to be empty"),
             (Way::Content, "Nothing else helped", "searches by content, without names"),
-        ];
-        let lines = ways
-            .into_iter()
-            .map(|(way, name, value)| {
-                let choose = AnyAction::Recover(Action::ChooseWay(way));
-                line(&mut shared.choices, name, value, Tone::Mute, choose)
-            })
-            .collect();
-        Sheet {
-            lines,
-            notes: vec!["Do not use the disk until its files are saved, or they can be overwritten.".into()],
-            ..Sheet::headed(heading, format!("{below} What happened?"))
+        ] {
+            sheet.line(name, value, Tone::Mute, Action::ChooseWay(way));
         }
+        sheet.space(10.0);
+        sheet.small("Do not use the disk until its files are saved, or they can be overwritten.");
     }
 
-    fn sources_sheet(&self, shared: &mut Shared) -> Sheet {
+    fn describe_sources(&self, sheet: &mut Sheet) {
         let output = &self.sources.output;
-        let mut lines = Vec::new();
-        let mut notes = Vec::new();
-        for (number, source) in output
-            .records
-            .iter()
-            .enumerate()
-            .filter(|(_, record)| record.is("volume") || record.is("disk"))
-        {
-            let locked = source.field(4) == "locked" && self.way == Way::Deleted;
-            let is_disk = source.is("disk") && self.way == Way::Content;
-            let name = if is_disk { format!("All of {}", source.field(2)) } else { source.field(2).to_string() };
-            if !locked {
-                let choose = AnyAction::Recover(Action::ChooseSource(number));
-                lines.push(line(&mut shared.choices, &name, source.field(3), Tone::Mute, choose));
-            } else {
-                notes.push(format!("{name} is locked. Open it with its key under “Reset password” first.").into());
-            }
-        }
         let (heading, below) = match self.way {
             Way::Deleted => ("Where were they?", ""),
             Way::Lost => ("Which disk?", "A search takes minutes to an hour."),
-            Way::Content => (
-                "Where to search?",
-                "A whole disk can take many hours.",
-            ),
+            Way::Content => ("Where to search?", "A whole disk can take many hours."),
         };
-        let note = match (self.sources.running, lines.is_empty()) {
-            (true, true) => "Looking for disks",
-            (false, true) => "There is nothing to search.",
-            _ => "",
-        };
-        Sheet {
-            lines,
-            note: note.to_string(),
-            notes: notes.into_iter().chain(texts(output, "note")).collect(),
-            ..Sheet::headed(heading, below)
+        sheet.heading(heading, below);
+        let sources = output.records.iter().enumerate();
+        let sources = sources.filter(|(_, source)| source.is("volume") || source.is("disk"));
+        let (locked, open): (Vec<_>, Vec<_>) =
+            sources.partition(|(_, source)| source.field(4) == "locked" && self.way == Way::Deleted);
+        for (number, source) in &open {
+            let all_of = if source.is("disk") && self.way == Way::Content { "All of " } else { "" };
+            let name = format!("{all_of}{}", source.field(2));
+            sheet.line(&name, source.field(3), Tone::Mute, Action::ChooseSource(*number));
+        }
+        if open.is_empty() {
+            let nothing = "There is nothing to search.";
+            describe_waiting(sheet, if self.sources.running { "Looking for disks" } else { nothing });
+        }
+        for (_, source) in locked {
+            let name = source.field(2);
+            sheet.space(10.0);
+            sheet.small(format!("{name} is locked. Open it with its key under “Reset password” first."));
+        }
+        sheet.small_notes(output, 10.0);
+    }
+
+    fn describe_kinds(&self, sheet: &mut Sheet) {
+        sheet.heading("What are you looking for?", "The files come back without their names.");
+        let everything = [(EVERY_KIND, "Everything", "also rare kinds")];
+        let known = self.kinds.output.all("kind");
+        let known = known.map(|kind| (kind.field(1), kind.field(2), kind.field(3)));
+        for (number, (kind, words, more)) in known.chain(everything).enumerate() {
+            let on = self.chosen_kinds.iter().any(|chosen| chosen == kind);
+            sheet.option(on, words, more, Action::ToggleKind(number));
+        }
+        if !self.chosen_kinds.is_empty() {
+            describe_button(sheet, true, ("Continue", Action::ShowTargets));
         }
     }
 
-    fn kinds_sheet(&self, shared: &mut Shared) -> Sheet {
-        let known = self.kinds.output.records.iter().filter(|record| record.is("kind"));
-        let mut options: Vec<(String, String, String)> = known
-            .map(|kind| (kind.field(1).into(), kind.field(2).into(), kind.field(3).into()))
-            .collect();
-        options.push((EVERY_KIND.into(), "Everything".into(), "also rare kinds".into()));
-        let options = options.into_iter().enumerate().map(|(number, (kind, words, more))| OptionEntry {
-            index: shared
-                .choices
-                .add(Zone::Page, Some(AnyAction::Recover(Action::ToggleKind(number)))),
-            on: self.chosen_kinds.contains(&kind),
-            words: words.into(),
-            more: more.into(),
-        });
-        let below = "The files come back without their names.";
-        let sheet = Sheet {
-            options: options.collect(),
-            ..Sheet::headed("What are you looking for?", below)
-        };
-        if self.chosen_kinds.is_empty() {
-            sheet
-        } else {
-            sheet.with_buttons(&[("Continue", Action::ShowTargets)])
+    fn describe_volume(&self, sheet: &mut Sheet, lost: &Record) {
+        let (state, cannot_return) = (lost.field(4), lost.field(8));
+        sheet.heading(lost.field(2), lost.field(3));
+        if state == "readable" {
+            sheet.line("Look at its files", "and copy them to another disk", Tone::Mute, AnyAction::LookAtLostFiles);
+        } else if state == "damaged" {
+            sheet.line("Search it by content", "its folders cannot be read", Tone::Mute, Action::SearchByContent);
+        }
+        if cannot_return.is_empty() {
+            sheet.line("Put it back", "so that the PC lists it again", Tone::Mute, Action::ShowPlan);
+        }
+        if state == "locked" {
+            sheet.space(10.0);
+            sheet.small("Encrypted. Put it back, then open it with its key.");
+        }
+        if !cannot_return.is_empty() {
+            sheet.space(10.0);
+            sheet.small(cannot_return);
         }
     }
 
-    fn targets_sheet(&self, shared: &mut Shared) -> Sheet {
-        let mut lines = Vec::new();
-        for (number, target) in self.targets.output.records.iter().enumerate().filter(|(_, record)| record.is("volume")) {
-            let choose = AnyAction::Recover(Action::ChooseTarget(number));
-            lines.push(line(&mut shared.choices, target.field(2), target.field(3), Tone::Mute, choose));
-        }
-        let Shared { shares, choices, .. } = shared;
-        let choose_share = |number| AnyAction::Recover(Action::ChooseShare(number));
-        lines.extend(shares.lines(choices, choose_share, AnyAction::Recover(Action::OpenShareForm)));
-        Sheet {
-            lines,
-            ..Sheet::headed(
-                "Where to save them?",
-                "Plug in a USB disk or open a network share.",
-            )
-        }
-    }
-
-    fn volume_sheet(&self, shared: &mut Shared) -> Sheet {
-        let Some(lost) = &self.lost else {
-            return Sheet::default();
-        };
-        let mut lines = Vec::new();
-        let mut add = |name: &str, value: &str, action: Action| {
-            lines.push(line(&mut shared.choices, name, value, Tone::Mute, AnyAction::Recover(action)));
-        };
-        if lost.state == "readable" {
-            add("Look at its files", "and copy them to another disk", Action::LookAtFiles);
-        } else if lost.state == "damaged" {
-            add("Search it by content", "its folders cannot be read", Action::SearchByContent);
-        }
-        if lost.cannot_return.is_empty() {
-            add("Put it back", "so that the PC lists it again", Action::ShowPlan);
-        }
-        let locked = (lost.state == "locked").then(|| "Encrypted. Put it back, then open it with its key.".into());
-        let reason = Some(lost.cannot_return.as_str()).filter(|reason| !reason.is_empty());
-        Sheet {
-            lines,
-            notes: locked.into_iter().chain(reason.map(SharedString::from)).collect(),
-            ..Sheet::headed(&lost.name, &lost.detail)
-        }
-    }
-
-    fn plan_sheet(&self) -> Sheet {
+    fn describe_plan(&self, sheet: &mut Sheet, lost: &Record) {
         let plan = &self.planning.output;
-        let name = self.lost.as_ref().map_or("", |lost| &lost.name);
+        let heading = format!("Put \u{201c}{}\u{201d} back", lost.field(2));
         if self.planning.running {
-            return Sheet::headed(format!("Put \u{201c}{name}\u{201d} back"), "Looking at the disk");
+            sheet.heading(heading, "Looking at the disk");
+        } else if !plan.has("agree") {
+            sheet.heading("It cannot be put back", plan.text("error").unwrap_or("It could not be read."));
+        } else {
+            sheet.heading(heading, "This writes to the disk.");
+            describe_problem(sheet, plan.text("warning"));
+            sheet.plan_steps(plan, "step");
+            sheet.small_notes(plan, 10.0);
+            describe_button(sheet, true, ("Put it back", Action::PutBack));
         }
-        if plan.find("agree").is_none() {
-            let reason = error_of(plan).unwrap_or("It could not be read.");
-            return Sheet::headed("It cannot be put back", reason);
+    }
+
+    fn describe_list(&self, sheet: &mut Sheet) {
+        sheet.title = format!("{}{}", self.source_name, self.folder.path_below_top());
+        if !self.folder.entries.is_empty() {
+            let save = match self.folder.ticked.len() {
+                0 => "Save all".to_string(),
+                count => format!("Save {count}"),
+            };
+            sheet.button = Some((save, true, Action::ShowTargets.into()));
         }
-        Sheet {
-            problem: plan.find("warning").map_or(String::new(), |warning| warning.field(1).to_string()),
-            steps: steps(plan, "step", true),
-            notes: texts(plan, "note"),
-            ..Sheet::headed(format!("Put \u{201c}{name}\u{201d} back"), "This writes to the disk.")
+        sheet.top = Folder::TOP;
+        sheet.add_kind(DisplayKind::Filters);
+        sheet.space(12.0);
+        self.folder.describe(sheet, true, Action::ChooseEntry);
+        let known = self.kinds.output.all("kind").map(|kind| kind.field(2));
+        let filters: Vec<SharedString> = std::iter::once("All").chain(known).map(SharedString::from).collect();
+        for number in 0..filters.len() {
+            sheet.choices.add(crate::Zone::Page, Action::ChooseKind(number));
         }
-        .with_buttons(&[("Put it back", Action::PutBack)])
+        let listing = sheet.window.global::<Listing>();
+        listing.set_filter(self.filter as i32);
+        update(listing.get_filters(), filters, |filters| listing.set_filters(filters));
+        sheet.space(14.0);
+        sheet.small("Enter opens, Space ticks, Tab goes to the button.");
     }
 
-    fn show(&self, shared: &mut Shared, layout: &crate::Recover, sheet: Sheet) {
-        layout.set_heading(sheet.heading.into());
-        layout.set_below(sheet.below.into());
-        layout.set_problem(sheet.problem.into());
-        layout.set_note(sheet.note.into());
-        layout.set_has_progress(sheet.part.is_some());
-        layout.set_part(sheet.part.unwrap_or(0.0) as f32);
-        layout.set_file(sheet.file.into());
-        layout.set_view_top(shared.choices.view.top);
-        layout.set_view_bottom(shared.choices.view.bottom);
-        let quiet = [Action::StartAgain, Action::AskToStop, Action::Undo, Action::BackToTheList];
-        let is_quiet = |action: &Action| {
-            let same = |other: &Action| std::mem::discriminant(other) == std::mem::discriminant(action);
-            quiet.iter().any(same)
-        };
-        let only_quiet = sheet.buttons.iter().all(|(_, action)| is_quiet(action));
-        let buttons = sheet.buttons.into_iter().map(|(text, action)| RecoverButton {
-            index: shared.choices.add(Zone::Page, Some(AnyAction::Recover(action))),
-            text: text.into(),
-            main: !is_quiet(&action) || (only_quiet && matches!(action, Action::StartAgain)),
-        });
-        update(&self.buttons, buttons.collect());
-        update(&self.lines, sheet.lines);
-        update(&self.counts, sheet.counts);
-        update(&self.options, sheet.options);
-        update(&self.steps, sheet.steps);
-        update(&self.notes, sheet.notes);
-        update(&self.skipped, sheet.skipped);
-    }
-
-    fn describe_list(&self, shared: &mut Shared, window: &InterfaceWindow, layout: &crate::Recover) {
-        let entry = |number| AnyAction::Recover(Action::ChooseEntry(number));
-        self.folder.describe(
-            &mut shared.choices,
-            window,
-            |entry| self.ticked.of(&self.folder.path_of(entry)),
-            entry,
-        );
-        let kinds = self.filters().into_iter().enumerate().map(|(number, (_, text))| RecoverKind {
-            index: shared
-                .choices
-                .add(Zone::Page, Some(AnyAction::Recover(Action::ChooseKind(number)))),
-            text: text.into(),
-            on: number == self.filter,
-        });
-        update(&self.filters, kinds.collect());
-        layout.set_note("Enter opens, Space ticks, Tab goes to the button.".into());
-    }
-
-    fn filters(&self) -> Vec<(String, String)> {
-        let known = self.kinds.output.records.iter().filter(|record| record.is("kind"));
-        let named = known.map(|kind| (kind.field(1).to_string(), kind.field(2).to_string()));
-        std::iter::once((EVERY_KIND.to_string(), "All".to_string()))
-            .chain(named)
-            .collect()
-    }
-
-    fn is_running(shared: &Shared) -> bool {
-        module(shared).is_some_and(|module| module.now.running)
-    }
-
-    fn shows_run(&self, shared: &Shared) -> bool {
-        module(shared).is_some_and(|module| {
-            let ended_unseen = !module.last.output.is_empty() || module.last.failed;
-            module.now.running || (module.run != self.seen_run && ended_unseen)
-        })
-    }
-
-    fn shows_lost(&self, shared: &Shared) -> bool {
-        matches!(self.stage, Stage::Lost | Stage::Plan) && !Self::is_running(shared)
-    }
-
-    fn see_the_end(&mut self, shared: &Shared) {
-        self.seen_run = module(shared).map_or(0, |module| module.run);
+    fn kind(&self, number: usize) -> &str {
+        self.kinds.output.all("kind").nth(number).map_or(EVERY_KIND, |kind| kind.field(1))
     }
 
     fn take_source_of_the_run(&mut self, shared: &Shared) {
-        if let Some(mode) = module(shared).and_then(|module| run_of(module).output.find("mode")) {
+        if let Some(mode) = module_of(shared).and_then(|module| module.shown_run().output.find("mode")) {
             self.source = mode.field(2).to_string();
             self.source_name = mode.field(3).to_string();
         }
     }
 
-    fn show_list(&mut self, shared: &mut Shared) {
-        self.take_source_of_the_run(shared);
-        self.see_the_end(shared);
-        self.stage = Stage::Browse;
-        self.way = Way::Deleted;
-        self.filter = 0;
-        self.ticked.paths.clear();
-        self.list(shared, "");
+    fn show(&mut self, shared: &mut Shared, stage: Stage) {
+        self.stage = stage;
+        shared.choices.to_top();
     }
 
-    fn list(&mut self, shared: &mut Shared, folder: &str) {
-        let kind = self.filters()[self.filter].0.clone();
-        let device = self.source.clone();
-        self.folder.deleted = Some(Deleted { device, kind });
-        self.folder.open(&mut shared.choices, folder);
+    fn show_list(&mut self, shared: &mut Shared) {
+        self.take_source_of_the_run(shared);
+        shared.see_the_end();
+        self.stage = Stage::Browse;
+        self.way = Way::Deleted;
+        self.list(shared, 0);
+    }
+
+    fn list(&mut self, shared: &mut Shared, filter: usize) {
+        self.filter = filter;
+        let kind = if filter == 0 { EVERY_KIND } else { self.kind(filter - 1) };
+        self.folder.deleted = Some(Deleted {
+            device: self.source.clone(),
+            kind: kind.to_string(),
+        });
+        self.folder.open(&mut shared.choices, "");
     }
 
     fn open_finished_list(&mut self, shared: &mut Shared) {
-        let has_files = module(shared).is_some_and(|module| {
-            let output = &module.last.output;
-            let found = output.find("found").is_some_and(|found| found.field(1) != "0");
-            mode_of(output) == "deleted" && found
+        let run = module_of(shared).and_then(Module::unseen_run);
+        let has_files = run.is_some_and(|run| {
+            let found = run.output.text("found").is_some_and(|found| found != "0");
+            !run.running && mode_of(&run.output) == "deleted" && found
         });
-        if has_files && self.shows_run(shared) && !Self::is_running(shared) {
+        if has_files {
             self.show_list(shared);
         }
     }
 
     fn choose_way(&mut self, shared: &mut Shared, way: Way) {
         self.way = way;
-        self.stage = Stage::Sources;
-        shared.choices.to_top();
-        self.sources = Job::start(&["rescue-recover", "sources", self.source_word()]);
-    }
-
-    fn source_word(&self) -> &'static str {
-        match self.way {
-            Way::Deleted => "deleted",
-            Way::Lost => "lost",
-            Way::Content => "content",
-        }
+        self.show(shared, Stage::Sources);
+        self.sources = Job::start(&["rescue-recover", "sources", way.word()]);
     }
 
     fn choose_source(&mut self, shared: &mut Shared, number: usize) {
         let source = &self.sources.output.records[number];
         self.source = source.field(1).to_string();
         self.source_name = source.field(2).to_string();
-        match self.way {
-            Way::Content => {
-                self.stage = Stage::Kinds;
-                shared.choices.to_top();
-            }
-            _ => self.start(shared, &[self.source_word(), &self.source]),
+        if self.way == Way::Content {
+            self.show(shared, Stage::Kinds);
+        } else {
+            shared.start(&[self.way.word(), &self.source]);
         }
     }
 
     fn search_by_content(&mut self, shared: &mut Shared) {
-        if let Some(lost) = self.lost.take() {
-            self.source = lost.device;
-            self.source_name = lost.name;
+        if let Some((device, name)) = self.lost_volume() {
+            (self.source, self.source_name) = (device, name);
+            self.lost = None;
         } else {
             self.take_source_of_the_run(shared);
         }
-        self.see_the_end(shared);
+        shared.see_the_end();
         self.way = Way::Content;
-        self.stage = Stage::Kinds;
-        shared.choices.to_top();
-    }
-
-    fn start(&self, shared: &mut Shared, arguments: &[&str]) {
-        shared.close_dialog();
-        if let Some(module) = shared.module_of(Self::KIND) {
-            shared.modules.start(module, arguments);
-        }
+        self.show(shared, Stage::Kinds);
     }
 
     fn show_targets(&mut self, shared: &mut Shared) {
-        self.stage = Stage::Targets;
-        shared.choices.to_top();
+        self.show(shared, Stage::Targets);
         self.targets = Job::start(&["rescue-files", "targets", &self.source]);
         shared.shares.look();
     }
 
     fn ask_to_save(&mut self, shared: &mut Shared, target: String, name: &str) {
         self.target = target;
-        let details = match self.way {
-            Way::Content => "The files go into a new folder, \u{201c}Recovered files\u{201d}. The search can take hours.",
-            _ => "The files go into a new folder, \u{201c}Recovered files\u{201d}.",
+        let (hours, yes) = match self.way {
+            Way::Content => (" The search can take hours.", "Search"),
+            _ => ("", "Save"),
         };
-        let yes = if self.way == Way::Content { "Search" } else { "Save" };
-        let save = AnyAction::Recover(Action::Save);
-        shared.ask(&format!("Save to {name}?"), details, Some((yes, save)));
+        let details = format!("The files go into a new folder, \u{201c}Recovered files\u{201d}.{hours}");
+        shared.ask(&format!("Save to {name}?"), &details, Some((yes, Action::Save.into())));
     }
 
-    fn save(&mut self, shared: &mut Shared) {
+    fn save(&self, shared: &mut Shared) {
         let mut arguments;
         if self.way == Way::Content {
             arguments = vec!["content", &self.source, &self.target];
@@ -799,194 +557,42 @@ impl Recover {
         } else {
             let kind = self.folder.deleted.as_ref().map_or(EVERY_KIND, |deleted| &deleted.kind);
             arguments = vec!["save", &self.source, &self.target, kind];
-            arguments.extend(self.ticked.paths.iter().map(|path| path.trim_start_matches('/')));
-            if self.ticked.paths.is_empty() {
+            arguments.extend(self.folder.ticked.iter().map(|path| path.trim_start_matches('/')));
+            if self.folder.ticked.is_empty() {
                 arguments.push("");
             }
         }
-        self.start(shared, &arguments);
+        shared.start(&arguments);
     }
 
-    fn ask_to_stop(&mut self, shared: &mut Shared) {
-        self.asks_to_stop = true;
-        let mode = module(shared).map_or("", |module| mode_of(&module.now.output));
+    fn ask_to_stop(&self, shared: &mut Shared) {
+        let mode = module_of(shared).map_or("", |module| mode_of(&module.now.output));
         let (question, details) = match mode {
             "save" => ("Stop saving?", "Saved files stay on the target."),
             "content" => ("Stop searching?", "Found files stay on the target."),
             _ => ("Stop searching?", "A new search starts from the beginning."),
         };
-        shared.ask(question, details, Some(("Stop", AnyAction::Recover(Action::Stop))));
-    }
-
-    fn stop(&mut self, shared: &mut Shared) {
-        shared.close_dialog();
-        self.asks_to_stop = false;
-        if let Some(module) = shared.module_of(Self::KIND) {
-            shared.modules.stop(module);
-        }
-    }
-
-    fn start_again(&mut self, shared: &mut Shared) {
-        self.see_the_end(shared);
-        self.lost = None;
-        self.stage = Stage::Ways;
-        shared.choices.to_top();
-    }
-
-    fn show_plan(&mut self, shared: &mut Shared) {
-        if let Some(lost) = &self.lost {
-            self.stage = Stage::Plan;
-            shared.choices.to_top();
-            self.planning = Job::start(&["rescue-recover", "plan", &lost.disk, &lost.start, &lost.size]);
-        }
-    }
-
-    fn put_back(&mut self, shared: &mut Shared) {
-        let agreed = self.planning.output.find("agree").map(|agree| agree.field(1));
-        if let (Some(lost), Some(agreed)) = (&self.lost, agreed) {
-            self.start(shared, &["back", &lost.disk, &lost.start, &lost.size, agreed]);
-        }
-    }
-
-    fn undo(&mut self, shared: &mut Shared) {
-        self.take_source_of_the_run(shared);
-        self.start(shared, &["undo", &self.source]);
-    }
-
-    fn choose_kind(&mut self, shared: &mut Shared, number: usize) {
-        self.filter = number;
-        self.ticked.paths.clear();
-        self.list(shared, "");
+        shared.ask_to_stop(question, details);
     }
 
     fn toggle_kind(&mut self, number: usize) {
-        let mut kinds: Vec<String> = self.filters().into_iter().skip(1).map(|(kind, _)| kind).collect();
-        kinds.push(EVERY_KIND.to_string());
-        let kind = kinds.swap_remove(number);
-        match self.chosen_kinds.iter().position(|chosen| *chosen == kind) {
-            Some(place) => {
-                self.chosen_kinds.remove(place);
-            }
-            None if kind == EVERY_KIND => self.chosen_kinds = vec![kind],
-            None => {
-                self.chosen_kinds.retain(|chosen| chosen != EVERY_KIND);
-                self.chosen_kinds.push(kind);
-            }
+        let kind = self.kind(number).to_string();
+        if let Some(place) = self.chosen_kinds.iter().position(|chosen| *chosen == kind) {
+            self.chosen_kinds.remove(place);
+        } else {
+            let excludes = |chosen: &String| kind == EVERY_KIND || chosen == EVERY_KIND;
+            self.chosen_kinds.retain(|chosen| !excludes(chosen));
+            self.chosen_kinds.push(kind);
         }
     }
-}
 
-impl ModulePage for Recover {
-    type Action = Action;
-    const KIND: &'static str = "recover";
-
-    fn new(window: &InterfaceWindow) -> Recover {
-        let recover = Recover {
-            wanted_volume: None,
-            stage: Stage::Ways,
-            way: Way::Deleted,
-            kinds: Job::default(),
-            sources: Job::default(),
-            targets: Job::default(),
-            planning: Job::default(),
-            folder: Folder::new(window),
-            ticked: Ticks::default(),
-            filter: 0,
-            chosen_kinds: TICKED_AT_FIRST.map(String::from).to_vec(),
-            source: String::new(),
-            source_name: String::new(),
-            target: String::new(),
-            lost: None,
-            asks_to_stop: false,
-            seen_run: 0,
-            showed_run: false,
-            filters: Rc::default(),
-            lines: Rc::default(),
-            counts: Rc::default(),
-            options: Rc::default(),
-            steps: Rc::default(),
-            notes: Rc::default(),
-            buttons: Rc::default(),
-            skipped: Rc::default(),
-        };
-        let layout = window.global::<crate::Recover>();
-        layout.set_kinds(ModelRc::from(recover.filters.clone()));
-        layout.set_lines(ModelRc::from(recover.lines.clone()));
-        layout.set_counts(ModelRc::from(recover.counts.clone()));
-        layout.set_options(ModelRc::from(recover.options.clone()));
-        layout.set_steps(ModelRc::from(recover.steps.clone()));
-        layout.set_notes(ModelRc::from(recover.notes.clone()));
-        layout.set_buttons(ModelRc::from(recover.buttons.clone()));
-        layout.set_skipped(ModelRc::from(recover.skipped.clone()));
-        recover
-    }
-
-    fn open(&mut self, shared: &mut Shared) {
-        if self.kinds.output.is_empty() && !self.kinds.running {
-            self.kinds = Job::start(&["rescue-recover", "kinds"]);
-        }
-        self.open_finished_list(shared);
-    }
-
-    fn describe(&mut self, shared: &mut Shared, window: &InterfaceWindow) {
-        let layout = window.global::<crate::Recover>();
-        let words = module(shared).map_or(String::new(), |module| module.words.clone());
-        let back = Some(AnyAction::Recover(Action::GoBack));
-        let shows_lost = self.shows_lost(shared);
-        let shows_run = !shows_lost && self.shows_run(shared);
-        layout.set_browses(!shows_run && self.stage == Stage::Browse);
-        layout.set_for_share(!shows_run && self.stage == Stage::Share);
-        if shows_run {
-            let sheet = self.run_sheet(shared);
-            self.show(shared, &layout, sheet);
-            shared.describe_header(window, &words, None, None);
-            return;
-        }
-        let sheet = match self.stage {
-            Stage::Browse => {
-                self.describe_list(shared, window, &layout);
-                let count = self.ticked.paths.len();
-                let save = if count == 0 { "Save all".to_string() } else { format!("Save {count}") };
-                let has_files = !self.folder.entries.is_empty();
-                let button = has_files.then_some((save.as_str(), true, AnyAction::Recover(Action::ShowTargets)));
-                let title = format!("{}{}", self.source_name, self.folder.path_below_top());
-                shared.describe_header(window, &title, back, button);
-                return;
-            }
-            Stage::Share => {
-                shared.shares.describe_form(&mut shared.choices, window);
-                shared.describe_header(window, &words, back, None);
-                return;
-            }
-            Stage::Ways => self.ways_sheet(shared),
-            Stage::Sources => self.sources_sheet(shared),
-            Stage::Kinds => self.kinds_sheet(shared),
-            Stage::Targets => self.targets_sheet(shared),
-            Stage::Lost => self.volume_sheet(shared),
-            Stage::Plan => self.plan_sheet(),
-        };
-        self.show(shared, &layout, sheet);
-        let is_first = self.stage == Stage::Ways;
-        let title = if is_first { "" } else { words.as_str() };
-        shared.describe_header(window, title, back.filter(|_| !is_first), None);
-    }
-
-    fn act(&mut self, shared: &mut Shared, action: Action) {
+    pub fn act(&mut self, shared: &mut Shared, action: Action) {
         match action {
             Action::ChooseWay(way) => self.choose_way(shared, way),
             Action::ChooseSource(number) => self.choose_source(shared, number),
-            Action::ChooseKind(number) => self.choose_kind(shared, number),
+            Action::ChooseKind(number) => self.list(shared, number),
             Action::ToggleKind(number) => self.toggle_kind(number),
-            Action::ChooseEntry(number) => {
-                let on_the_box = shared.choices.clicked_at.is_some_and(|at| at < TICK_BOX_REACH);
-                let entry = &self.folder.entries[number];
-                if !entry.is_folder || on_the_box {
-                    self.ticked.toggle(self.folder.path_of(entry));
-                } else {
-                    let name = entry.name.clone();
-                    self.folder.enter(&mut shared.choices, &name);
-                }
-            }
+            Action::ChooseEntry(number) => self.folder.tick_or_enter(&mut shared.choices, number),
             Action::ShowTargets => self.show_targets(shared),
             Action::ChooseTarget(number) => {
                 let target = &self.targets.output.records[number];
@@ -1003,91 +609,130 @@ impl ModulePage for Recover {
             }
             Action::Save => self.save(shared),
             Action::AskToStop => self.ask_to_stop(shared),
-            Action::Stop => self.stop(shared),
             Action::SearchByContent => self.search_by_content(shared),
             Action::SearchDeeper => {
                 self.take_source_of_the_run(shared);
-                self.start(shared, &["lost", &self.source, "deep"]);
+                shared.start(&["lost", &self.source, "deep"]);
             }
             Action::ShowLost(number) => {
-                let records = module(shared).map(|module| &module.last.output.records);
-                self.lost = records.map(|records| LostVolume::new(&records[number]));
-                self.stage = Stage::Lost;
-                shared.choices.to_top();
+                self.lost = module_of(shared).map(|module| module.last.output.records[number].clone());
+                self.show(shared, Stage::Lost);
             }
-            Action::LookAtFiles => {
-                self.wanted_volume = self.lost.as_ref().map(|lost| (lost.device.clone(), lost.name.clone()));
+            Action::ShowPlan => {
+                self.show(shared, Stage::Plan);
+                if let Some(lost) = &self.lost {
+                    let [disk, start, size] = place_of(lost);
+                    self.planning = Job::start(&["rescue-recover", "plan", disk, start, size]);
+                }
             }
-            Action::ShowPlan => self.show_plan(shared),
-            Action::PutBack => self.put_back(shared),
-            Action::Undo => self.undo(shared),
+            Action::PutBack => {
+                if let (Some(lost), Some(agreed)) = (&self.lost, self.planning.output.text("agree")) {
+                    let [disk, start, size] = place_of(lost);
+                    shared.start(&["back", disk, start, size, agreed]);
+                }
+            }
+            Action::Undo => {
+                self.take_source_of_the_run(shared);
+                shared.start(&["undo", &self.source]);
+            }
             Action::BackToTheList => self.show_list(shared),
             Action::ChooseOtherTarget => {
                 self.take_source_of_the_run(shared);
-                self.see_the_end(shared);
+                shared.see_the_end();
                 self.show_targets(shared);
             }
-            Action::StartAgain => self.start_again(shared),
-            Action::GoBack => {
-                self.go_back(shared);
+            Action::StartAgain => {
+                shared.see_the_end();
+                self.lost = None;
+                self.show(shared, Stage::Ways);
+            }
+        }
+    }
+}
+
+fn module_of(shared: &Shared) -> Option<&Module> {
+    shared.modules.of_kind(KIND).map(|number| &shared.modules.list[number])
+}
+
+fn place_of(lost: &Record) -> [&str; 3] {
+    [lost.field(5), lost.field(6), lost.field(7)]
+}
+
+impl ModulePage for Recover {
+    fn shown_run<'a>(&self, module: &'a Module) -> Option<&'a Run> {
+        let shows_lost = matches!(self.stage, Stage::Lost | Stage::Plan) && !module.now.running;
+        module.unseen_run().filter(|_| !shows_lost)
+    }
+
+    fn open(&mut self, shared: &mut Shared, _shows_run: bool) {
+        if self.kinds.output.is_empty() && !self.kinds.running {
+            self.kinds = Job::start(&["rescue-recover", "kinds"]);
+        }
+        self.open_finished_list(shared);
+    }
+
+    fn describe(&self, sheet: &mut Sheet, module: &Module) {
+        sheet.least_name = LEAST_NAME;
+        match (self.stage, &self.lost) {
+            (Stage::Browse, _) => self.describe_list(sheet),
+            (Stage::Share, _) => sheet.shares.describe_form(sheet),
+            (Stage::Sources, _) => self.describe_sources(sheet),
+            (Stage::Kinds, _) => self.describe_kinds(sheet),
+            (Stage::Targets, _) => {
+                sheet.heading("Where to save them?", "Plug in a USB disk or open a network share.");
+                sheet.lines(self.targets.output.numbered("volume"), Action::ChooseTarget);
+                sheet.share_lines(Action::ChooseShare, Action::OpenShareForm);
+            }
+            (Stage::Lost, Some(lost)) => self.describe_volume(sheet, lost),
+            (Stage::Plan, Some(lost)) => self.describe_plan(sheet, lost),
+            (Stage::Ways | Stage::Lost | Stage::Plan, _) => self.describe_ways(sheet, module),
+        }
+    }
+
+    fn describe_run(&self, sheet: &mut Sheet, run: &Run) {
+        sheet.least_name = LEAST_NAME;
+        match mode_of(&run.output) {
+            "deleted" => describe_deleted(sheet, run),
+            "save" => describe_save(sheet, run),
+            "content" => self.describe_content(sheet, run),
+            "lost" => describe_lost(sheet, run),
+            "back" | "undo" => describe_table(sheet, run),
+            _ if run.running => sheet.heading("Starting", ""),
+            _ => {
+                describe_failure(sheet, "It did not start", &run.output);
+                describe_button(sheet, true, DONE);
             }
         }
     }
 
     fn go_back(&mut self, shared: &mut Shared) -> bool {
-        if !self.shows_lost(shared) && self.shows_run(shared) {
-            return false;
-        }
-        let stage = match self.stage {
+        match self.stage {
             Stage::Ways => return false,
-            Stage::Browse if self.folder.leave(&mut shared.choices) => return true,
-            Stage::Browse | Stage::Kinds => {
-                self.choose_way(shared, self.way);
-                return true;
-            }
-            Stage::Share => {
-                self.show_targets(shared);
-                return true;
-            }
-            Stage::Sources => Stage::Ways,
-            Stage::Targets if self.way == Way::Content => Stage::Kinds,
-            Stage::Targets => Stage::Browse,
-            Stage::Lost => Stage::Ways,
-            Stage::Plan => Stage::Lost,
-        };
-        self.stage = stage;
-        shared.choices.to_top();
+            Stage::Browse if self.folder.leave(&mut shared.choices) => {}
+            Stage::Browse | Stage::Kinds => self.choose_way(shared, self.way),
+            Stage::Share => self.show_targets(shared),
+            Stage::Targets if self.way == Way::Content => self.show(shared, Stage::Kinds),
+            Stage::Targets => self.show(shared, Stage::Browse),
+            Stage::Sources | Stage::Lost => self.show(shared, Stage::Ways),
+            Stage::Plan => self.show(shared, Stage::Lost),
+        }
         true
     }
 
-    fn take_key(&mut self, shared: &mut Shared, key: Key) -> bool {
-        let chosen = shared.choices.chosen();
-        let on_an_entry = shared.choices.zone == Zone::Page && chosen < self.folder.entries.len();
-        let browses = self.stage == Stage::Browse && !self.shows_run(shared);
-        if !browses || key != Key::Space || !on_an_entry {
-            return false;
-        }
-        self.ticked.toggle(self.folder.path_of(&self.folder.entries[chosen]));
-        true
-    }
-
-    fn jobs_ended(&mut self, shared: &mut Shared) {
-        let is_running = Self::is_running(shared);
-        if self.asks_to_stop && !is_running {
-            self.asks_to_stop = false;
-            shared.close_dialog();
-        }
-        let shows_run = self.shows_run(shared);
-        if is_running && !self.showed_run {
+    fn jobs_ended(&mut self, shared: &mut Shared, _appears: bool) {
+        let number = shared.modules.of_kind(KIND);
+        let is_on = number.is_some_and(|number| shared.is_on(number));
+        let is_running = module_of(shared).is_some_and(|module| module.now.running);
+        if is_running && !self.was_running {
             if matches!(self.stage, Stage::Lost | Stage::Plan | Stage::Sources) {
                 self.stage = Stage::Ways;
             }
-            if shared.is_on(Page::Recover) {
+            if is_on {
                 shared.choices.to_top();
             }
         }
-        self.showed_run = is_running;
-        if shows_run && shared.is_on(Page::Recover) {
+        self.was_running = is_running;
+        if is_on {
             self.open_finished_list(shared);
         }
         self.folder.jobs_ended(&mut shared.choices);
@@ -1096,12 +741,9 @@ impl ModulePage for Recover {
         }
     }
 
-    fn disks_changed(&mut self, shared: &mut Shared) {
-        if self.shows_run(shared) {
-            return;
-        }
+    fn disks_changed(&mut self, _shared: &mut Shared) {
         if self.stage == Stage::Sources {
-            self.sources.repeat(&["rescue-recover", "sources", self.source_word()]);
+            self.sources.repeat(&["rescue-recover", "sources", self.way.word()]);
         } else if self.stage == Stage::Targets {
             self.targets.repeat(&["rescue-files", "targets", &self.source]);
         }
@@ -1115,5 +757,11 @@ impl ModulePage for Recover {
             &mut self.planning,
             &mut self.folder.listing,
         ]
+    }
+}
+
+impl From<Action> for AnyAction {
+    fn from(action: Action) -> AnyAction {
+        AnyAction::Recover(action)
     }
 }

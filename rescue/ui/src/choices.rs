@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 const ZONES: [Zone; 4] = [Zone::Side, Zone::Header, Zone::Page, Zone::Dialog];
 pub const STEP: f32 = 60.0;
+const TICK_BOX_REACH: f32 = 44.0;
 const ROWS_BEFORE_THE_FIRST_LAYOUT: usize = 64;
 
 #[derive(Clone, Copy, Default)]
@@ -31,7 +32,6 @@ impl Rectangle {
 
 #[derive(Clone, Copy)]
 struct List {
-    first: usize,
     left: f32,
     top_unscrolled: f32,
     width: f32,
@@ -42,7 +42,7 @@ struct List {
 pub struct Places {
     pub scroll_shown: f32,
     zones: [Vec<Rectangle>; 4],
-    lists: [Option<List>; 4],
+    list: Option<List>,
 }
 
 impl Places {
@@ -61,36 +61,22 @@ impl Places {
             height: place.height,
         };
     }
-}
 
-impl Places {
     pub fn put_list(&mut self, place: &ListPlace) {
-        let Ok(first) = usize::try_from(place.first) else {
-            return;
-        };
-        let scroll = if place.zone == Zone::Page {
-            self.scroll_shown
-        } else {
-            0.0
-        };
-        self.lists[place.zone as usize] = Some(List {
-            first,
+        self.list = Some(List {
             left: place.x,
-            top_unscrolled: place.y + scroll,
+            top_unscrolled: place.y + self.scroll_shown,
             width: place.width,
             row: place.row,
         });
     }
-
-    fn list_starting_at(&self, zone: Zone, first: usize) -> Option<List> {
-        self.lists[zone as usize].filter(|list| list.first == first)
-    }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Text {
     letters: Rc<RefCell<String>>,
     room: usize,
+    is_secret: bool,
 }
 
 pub fn wipe(secret: String) {
@@ -106,6 +92,7 @@ impl Text {
         Text {
             letters: Rc::default(),
             room,
+            is_secret: false,
         }
     }
 
@@ -113,6 +100,7 @@ impl Text {
         Text {
             letters: Rc::new(RefCell::new(String::with_capacity(room))),
             room,
+            is_secret: true,
         }
     }
 
@@ -140,8 +128,12 @@ impl Text {
         self.letters.borrow_mut().push_str(letters);
     }
 
-    pub fn hidden(&self) -> String {
-        HIDDEN_LETTER.repeat(self.letters.borrow().chars().count().min(MOST_HIDDEN_LETTERS))
+    pub fn shown(&self) -> String {
+        if self.is_secret {
+            HIDDEN_LETTER.repeat(self.letters.borrow().chars().count().min(MOST_HIDDEN_LETTERS))
+        } else {
+            self.get()
+        }
     }
 
     fn edit(&self, key: Key, typed: &str) {
@@ -155,7 +147,7 @@ impl Text {
 }
 
 enum Item {
-    Act(Option<Action>),
+    Act(Action),
     Field(Text),
 }
 
@@ -167,6 +159,7 @@ pub struct View {
     pub length: f32,
     pub columns: f32,
     pub pixels: f32,
+    pub low: bool,
 }
 
 pub enum Outcome {
@@ -181,9 +174,9 @@ pub struct Choices {
     pub focus: [usize; 4],
     pub view: View,
     pub places: Rc<RefCell<Places>>,
-    pub clicked_at: Option<f32>,
+    pub ticks: bool,
     items: [Vec<Item>; 4],
-    lists: [Option<(usize, usize)>; 4],
+    rows: usize,
     follow: bool,
 }
 
@@ -194,9 +187,9 @@ impl Choices {
             focus: [0; 4],
             view: View::default(),
             places: Rc::default(),
-            clicked_at: None,
+            ticks: false,
             items: Default::default(),
-            lists: [None; 4],
+            rows: 0,
             follow: false,
         }
     }
@@ -213,34 +206,32 @@ impl Choices {
         for items in &mut self.items {
             items.clear();
         }
-        self.lists = [None; 4];
+        self.rows = 0;
     }
 
-    pub fn add(&mut self, zone: Zone, action: Option<Action>) -> i32 {
-        self.items[zone as usize].push(Item::Act(action));
+    pub fn add(&mut self, zone: Zone, action: impl Into<Action>) -> i32 {
+        self.items[zone as usize].push(Item::Act(action.into()));
         self.count(zone) as i32 - 1
     }
 
-    pub fn add_field(&mut self, zone: Zone, text: &Text) -> i32 {
-        self.items[zone as usize].push(Item::Field(text.clone()));
-        self.count(zone) as i32 - 1
+    pub fn add_field(&mut self, text: &Text) -> i32 {
+        self.items[Zone::Page as usize].push(Item::Field(text.clone()));
+        self.count(Zone::Page) as i32 - 1
     }
 
-    pub fn add_list(&mut self, zone: Zone, actions: impl Iterator<Item = Action>) -> i32 {
-        let first = self.count(zone);
-        self.items[zone as usize].extend(actions.map(|action| Item::Act(Some(action))));
-        self.lists[zone as usize] = Some((first, self.count(zone) - first));
-        first as i32
+    pub fn add_list(&mut self, actions: impl Iterator<Item = Action>) {
+        self.items[Zone::Page as usize].extend(actions.map(Item::Act));
+        self.rows = self.count(Zone::Page);
     }
 
-    pub fn rows_in_sight(&self, zone: Zone, first: usize, count: usize) -> std::ops::Range<usize> {
-        let Some(list) = self.places.borrow().list_starting_at(zone, first) else {
-            return 0..count.min(ROWS_BEFORE_THE_FIRST_LAYOUT);
+    pub fn rows_in_sight(&self) -> std::ops::Range<usize> {
+        let Some(list) = self.places.borrow().list else {
+            return 0..self.rows.min(ROWS_BEFORE_THE_FIRST_LAYOUT);
         };
         let top = self.view.top + self.view.scroll - list.top_unscrolled;
         let bottom = self.view.bottom + self.view.scroll - list.top_unscrolled;
-        let from = ((top / list.row).floor().max(0.0) as usize).min(count);
-        let to = ((bottom / list.row).ceil().max(0.0) as usize).min(count);
+        let from = ((top / list.row).floor().max(0.0) as usize).min(self.rows);
+        let to = ((bottom / list.row).ceil().max(0.0) as usize).min(self.rows);
         from..to
     }
 
@@ -276,10 +267,8 @@ impl Choices {
             return None;
         }
         let places = self.places.borrow();
-        let listed = self.lists[zone as usize].filter(|(first, count)| (*first..first + count).contains(&index));
-        if let Some(list) = listed.and_then(|(first, _)| places.list_starting_at(zone, first)) {
-            let scroll = if zone == Zone::Page { places.scroll_shown } else { 0.0 };
-            let top = list.top_unscrolled - scroll + (index - list.first) as f32 * list.row;
+        if let (Zone::Page, true, Some(list)) = (zone, index < self.rows, places.list) {
+            let top = list.top_unscrolled - places.scroll_shown + index as f32 * list.row;
             return Some(Rectangle {
                 x: list.left,
                 y: top,
@@ -425,7 +414,7 @@ impl Choices {
     }
 
     pub fn press_key(&mut self, key: Key, typed: &str) -> Outcome {
-        self.clicked_at = None;
+        self.ticks = key == Key::Space;
         if let (Some(field), Key::Text | Key::Space | Key::Erase) = (self.chosen_field(), key) {
             field.edit(key, typed);
             return Outcome::Changed;
@@ -447,7 +436,7 @@ impl Choices {
             Key::Previous => self.next_zone(1),
             Key::Back | Key::Erase => return Outcome::Back,
             Key::Enter | Key::Space => match self.items[self.zone as usize].get(self.chosen()) {
-                Some(Item::Act(Some(action))) => return Outcome::Act(*action),
+                Some(Item::Act(action)) => return Outcome::Act(*action),
                 Some(_) => self.go(Key::Down),
                 None => {}
             },
@@ -490,8 +479,8 @@ impl Choices {
         self.choose(zone, index);
         self.follow = false;
         match (&self.items[zone as usize][index], self.place(zone, index)) {
-            (Item::Act(Some(action)), Some(place)) => {
-                self.clicked_at = Some(x - place.x);
+            (Item::Act(action), Some(place)) => {
+                self.ticks = x - place.x < TICK_BOX_REACH;
                 Outcome::Act(*action)
             }
             _ => Outcome::Changed,

@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 const FIELDS: usize = 16;
 const ONLY_THE_NEWEST_COUNTS: [&str; 5] = ["done", "progress", "counts", "now", "faults"];
 
+#[derive(Clone)]
 pub struct Record {
     fields: Vec<String>,
 }
@@ -28,6 +29,10 @@ impl Record {
 
     pub fn field(&self, number: usize) -> &str {
         self.fields.get(number).map_or("", String::as_str)
+    }
+
+    pub fn number(&self, field: usize) -> f64 {
+        self.field(field).parse().unwrap_or(0.0)
     }
 }
 
@@ -68,33 +73,35 @@ impl Output {
         self.records.iter().rfind(|record| record.is(kind))
     }
 
+    pub fn has(&self, kind: &str) -> bool {
+        self.find(kind).is_some()
+    }
+
+    pub fn text(&self, kind: &str) -> Option<&str> {
+        self.find(kind).map(|record| record.field(1))
+    }
+
+    pub fn numbered(&self, kind: &str) -> impl Iterator<Item = (usize, &Record)> {
+        self.records.iter().enumerate().filter(move |(_, record)| record.is(kind))
+    }
+
+    pub fn all(&self, kind: &str) -> impl Iterator<Item = &Record> {
+        self.records.iter().filter(move |record| record.is(kind))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.records.is_empty()
     }
 }
 
+#[derive(Default)]
 pub struct Job {
     pub output: Output,
     pub running: bool,
-    pub failed: bool,
     process: libc::pid_t,
     pipe: Option<File>,
     partial: Vec<u8>,
     fresh: Option<Output>,
-}
-
-impl Default for Job {
-    fn default() -> Job {
-        Job {
-            output: Output::default(),
-            running: false,
-            failed: false,
-            process: 0,
-            pipe: None,
-            partial: Vec::new(),
-            fresh: None,
-        }
-    }
 }
 
 impl Job {
@@ -104,7 +111,6 @@ impl Job {
 
     pub fn start_with(command: &[&str], input: Option<&str>) -> Job {
         let mut job = Job::default();
-        job.failed = true;
         let child = Command::new(command[0])
             .args(&command[1..])
             .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -123,7 +129,6 @@ impl Job {
         job.process = child.id() as libc::pid_t;
         job.pipe = Some(pipe);
         job.running = true;
-        job.failed = false;
         job
     }
 
@@ -155,7 +160,6 @@ impl Job {
         if !self.running && let Some(fresh) = self.fresh.take() {
             self.output = fresh;
         }
-        self.failed = !self.running && self.output.is_empty();
         changed
     }
 

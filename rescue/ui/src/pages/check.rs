@@ -1,25 +1,9 @@
-use super::shared::{Shared, describe_header, update};
-use super::{Action, Page, Pages, displays, score};
+use super::sheet::Sheet;
+use super::{Action, displays, score};
 use crate::modules::Module;
-use crate::{Check, Display, InterfaceWindow};
-use slint::{ComponentHandle, ModelRc, VecModel};
-use std::rc::Rc;
+use crate::{DisplayKind, Tone};
 
-pub struct Lists {
-    displays: Rc<VecModel<Display>>,
-}
-
-impl Lists {
-    pub fn new(window: &InterfaceWindow) -> Lists {
-        let lists = Lists {
-            displays: Rc::default(),
-        };
-        window
-            .global::<Check>()
-            .set_displays(ModelRc::from(lists.displays.clone()));
-        lists
-    }
-}
+const TOP: f32 = 24.0;
 
 fn state_of(module: &Module) -> String {
     match module.now.started {
@@ -30,49 +14,32 @@ fn state_of(module: &Module) -> String {
     }
 }
 
-pub fn describe(pages: &mut Pages, window: &InterfaceWindow, number: usize) {
-    let Pages {
-        shared: Shared { modules, choices, .. },
-        arrival,
-        lists,
-        opened,
-        ..
-    } = pages;
-    let check = window.global::<Check>();
-    let module = &modules.list[number];
+pub fn describe(sheet: &mut Sheet, module: &Module, opened: u32, arrival: &mut score::Arrival) {
     let has_result = !module.last.output.is_empty();
-    let tells = module.now.running && module.now.output.find("progress").is_some();
-    let run = if has_result && !tells {
-        &module.last
-    } else {
-        &module.now
-    };
+    let tells = module.now.running && module.now.output.has("progress");
+    let run = if has_result && !tells { &module.last } else { &module.now };
     let quick = module.starts_by("auto");
-    let is_score = module.kind == "score";
 
-    let state = if has_result && quick {
-        String::new()
-    } else {
-        state_of(module)
-    };
-    check.set_state(state.into());
-    check.set_is_score(is_score);
-    if is_score {
-        score::describe(modules, choices, arrival, &lists.score, window, &run.output);
-    } else {
-        update(
-            &lists.check.displays,
-            displays::of(&run.output, run.running, *opened, choices),
-        );
+    sheet.top = TOP;
+    let state = state_of(module);
+    if !state.is_empty() && !(has_result && quick) {
+        sheet.text(state, Tone::Faint);
+        sheet.space(10.0);
     }
+    if module.kind != "score" {
+        displays::describe(sheet, &run.output, run.running, opened);
+    } else if let Some(result) = run.output.find("score") {
+        score::describe(sheet, DisplayKind::Score, &run.output, result, false, arrival);
+    }
+    sheet.space(4.0);
 
     let main = module.starts_by("ask") && !has_result && !module.now.running;
-    let button = match (module.button.as_str(), module.now.running) {
+    sheet.title = module.title.clone();
+    sheet.back = module.kind != "page";
+    sheet.button = match (module.button.as_str(), module.now.running) {
         ("", _) => None,
-        (button, false) => Some((button, main, Action::RunCheck(number))),
+        (button, false) => Some((button.to_string(), main, Action::RunCheck)),
         (_, true) if quick => None,
-        (_, true) => Some(("Stop", main, Action::StopCheck(number))),
+        (_, true) => Some(("Stop".to_string(), main, Action::Stop)),
     };
-    let back = (module.kind == "check" || is_score).then_some(Action::Open(Page::Start));
-    describe_header(choices, window, &module.title, back, button);
 }
