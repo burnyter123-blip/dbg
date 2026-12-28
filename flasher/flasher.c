@@ -154,7 +154,6 @@ struct flasher {
     uint32_t wanted_baud;
     uint32_t baud;
     bool is_usb;
-    uint32_t flash_id;
     uint32_t flash_size;
     uint32_t kept_user;
     uint32_t kept_command;
@@ -285,6 +284,34 @@ static void send_block(flasher_t *f)
     close_request(f);
 }
 
+static const uint32_t READS[STEP_RESTART_LOCK + 1] = {
+    [STEP_PORT] = PORT_IN_USE,
+    [STEP_SECOND_READ] = SECOND_CONFIG,
+    [STEP_ID_KEEP_USER] = SPI_USER,
+    [STEP_ID_KEEP_COMMAND] = SPI_COMMAND,
+    [STEP_ID_WAIT] = SPI_RUN,
+    [STEP_ID_RESULT] = SPI_DATA,
+};
+
+static const struct {
+    uint32_t address, value;
+} WRITES[STEP_RESTART_LOCK + 1] = {
+    [STEP_WATCHDOG_UNLOCK] = {WATCHDOG_PROTECT, WATCHDOG_KEY},
+    [STEP_WATCHDOG_OFF] = {WATCHDOG_CONFIG, 0},
+    [STEP_WATCHDOG_LOCK] = {WATCHDOG_PROTECT, 0},
+    [STEP_SECOND_UNLOCK] = {SECOND_PROTECT, SECOND_KEY},
+    [STEP_SECOND_LOCK] = {SECOND_PROTECT, 0},
+    [STEP_ID_LENGTH] = {SPI_ANSWER_BITS, ID_BITS - 1},
+    [STEP_ID_USER] = {SPI_USER, SPI_USER_COMMAND | SPI_USER_ANSWER},
+    [STEP_ID_COMMAND] = {SPI_COMMAND, SPI_COMMAND_BYTE | SPI_READ_ID},
+    [STEP_ID_CLEAR] = {SPI_DATA, 0},
+    [STEP_ID_RUN] = {SPI_RUN, SPI_RUN_USER},
+    [STEP_RESTART_UNLOCK] = {WATCHDOG_PROTECT, WATCHDOG_KEY},
+    [STEP_RESTART_TIME] = {WATCHDOG_TIME, WATCHDOG_TICKS},
+    [STEP_RESTART_ON] = {WATCHDOG_CONFIG, WATCHDOG_RESTART},
+    [STEP_RESTART_LOCK] = {WATCHDOG_PROTECT, 0},
+};
+
 static void enter(flasher_t *f)
 {
     switch (f->step) {
@@ -299,29 +326,8 @@ static void enter(flasher_t *f)
     case STEP_SECURITY:
         ask(f, OP_SECURITY, NULL, 0, SECURITY_LENGTH, SHORT_TIME);
         break;
-    case STEP_PORT:
-        read_register(f, PORT_IN_USE);
-        break;
-    case STEP_WATCHDOG_UNLOCK:
-        write_register(f, WATCHDOG_PROTECT, WATCHDOG_KEY);
-        break;
-    case STEP_WATCHDOG_OFF:
-        write_register(f, WATCHDOG_CONFIG, 0);
-        break;
-    case STEP_WATCHDOG_LOCK:
-        write_register(f, WATCHDOG_PROTECT, 0);
-        break;
-    case STEP_SECOND_UNLOCK:
-        write_register(f, SECOND_PROTECT, SECOND_KEY);
-        break;
-    case STEP_SECOND_READ:
-        read_register(f, SECOND_CONFIG);
-        break;
     case STEP_SECOND_FEED:
         write_register(f, SECOND_CONFIG, f->kept | SECOND_FEEDS_ITSELF);
-        break;
-    case STEP_SECOND_LOCK:
-        write_register(f, SECOND_PROTECT, 0);
         break;
     case STEP_BAUD: {
         const uint32_t words[] = {f->wanted_baud, 0};
@@ -338,33 +344,6 @@ static void enter(flasher_t *f)
         ask(f, OP_ATTACH, words, 2, 0, SHORT_TIME);
         break;
     }
-    case STEP_ID_KEEP_USER:
-        read_register(f, SPI_USER);
-        break;
-    case STEP_ID_KEEP_COMMAND:
-        read_register(f, SPI_COMMAND);
-        break;
-    case STEP_ID_LENGTH:
-        write_register(f, SPI_ANSWER_BITS, ID_BITS - 1);
-        break;
-    case STEP_ID_USER:
-        write_register(f, SPI_USER, SPI_USER_COMMAND | SPI_USER_ANSWER);
-        break;
-    case STEP_ID_COMMAND:
-        write_register(f, SPI_COMMAND, SPI_COMMAND_BYTE | SPI_READ_ID);
-        break;
-    case STEP_ID_CLEAR:
-        write_register(f, SPI_DATA, 0);
-        break;
-    case STEP_ID_RUN:
-        write_register(f, SPI_RUN, SPI_RUN_USER);
-        break;
-    case STEP_ID_WAIT:
-        read_register(f, SPI_RUN);
-        break;
-    case STEP_ID_RESULT:
-        read_register(f, SPI_DATA);
-        break;
     case STEP_ID_USER_BACK:
         write_register(f, SPI_USER, f->kept_user);
         break;
@@ -404,21 +383,13 @@ static void enter(flasher_t *f)
     case STEP_RESTART_FLAG:
         write_bits(f, FORCE_DOWNLOAD, 0, FORCE_DOWNLOAD_BIT);
         break;
-    case STEP_RESTART_UNLOCK:
-        write_register(f, WATCHDOG_PROTECT, WATCHDOG_KEY);
-        break;
-    case STEP_RESTART_TIME:
-        write_register(f, WATCHDOG_TIME, WATCHDOG_TICKS);
-        break;
-    case STEP_RESTART_ON:
-        write_register(f, WATCHDOG_CONFIG, WATCHDOG_RESTART);
-        f->time = RESTART_PAUSE;
-        break;
-    case STEP_RESTART_LOCK:
-        write_register(f, WATCHDOG_PROTECT, 0);
-        f->time = RESTART_PAUSE;
-        break;
     default:
+        if (READS[f->step]) {
+            read_register(f, READS[f->step]);
+        } else {
+            write_register(f, WRITES[f->step].address, WRITES[f->step].value);
+        }
+        if (f->step == STEP_RESTART_ON || f->step == STEP_RESTART_LOCK) f->time = RESTART_PAUSE;
         break;
     }
 }
@@ -487,7 +458,6 @@ static void answered(flasher_t *f, uint32_t value, const uint8_t *data)
         }
         break;
     case STEP_ID_RESULT: {
-        f->flash_id = value & 0xffffff;
         uint32_t code = (value >> 16) & 0xff;
         f->flash_size = code >= SMALLEST_SIZE_CODE && code <= LARGEST_SIZE_CODE ? 1u << code : 0;
         break;
