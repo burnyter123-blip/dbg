@@ -1,7 +1,6 @@
 .git
 target
-website/*
-!website/boards
+website
 app/build
 app/.dart_tool
 app/android/.gradle

@@ -11,7 +11,7 @@ trap 'rm -rf "$build"' EXIT
 idf.py -C "$firmware" -B "$build" -D SDKCONFIG="$build/sdkconfig" build
 
 mkdir -p "$dist"
-python3 - "$build" "$dist" "$IDF_PATH/components/partition_table" "$firmware/../website/boards" <<'PYTHON'
+python3 - "$build" "$dist" "$IDF_PATH/components/partition_table" "$firmware/boards" <<'PYTHON'
 import hashlib
 import json
 import pathlib

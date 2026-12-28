@@ -23,7 +23,6 @@ COPY --from=build-agents /src/dist/agents/ /
 
 FROM espressif/idf:v5.5.3 AS build-firmware
 COPY firmware/ /src/firmware/
-COPY website/boards/ /src/website/boards/
 RUN bash -c '. "$IDF_PATH/export.sh" && /src/firmware/package.sh'
 
 FROM scratch AS firmware

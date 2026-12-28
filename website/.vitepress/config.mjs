@@ -9,6 +9,7 @@ export default defineConfig({
   title: 'rdbg',
   description: 'Plug in the dongle and get the screen, terminal, files, keyboard and mouse of the PC on your phone. For IT support on computers you may maintain.',
   cleanUrls: true,
+  vite: { server: { fs: { allow: ['..'] } } },
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}images/icon.svg` }],
     ['link', { rel: 'preload', as: 'font', type: 'font/woff2', href: `${base}fonts/Geist.woff2`, crossorigin: '' }],

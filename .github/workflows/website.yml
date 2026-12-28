@@ -3,7 +3,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['website/**', 'flasher/**', 'crates/app-core/catalog.json', '.github/workflows/website.yml']
+    paths: ['website/**', 'flasher/**', 'firmware/boards/**', 'crates/app-core/catalog.json', '.github/workflows/website.yml']
   workflow_dispatch:
 
 permissions:

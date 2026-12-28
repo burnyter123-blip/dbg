@@ -1,4 +1,4 @@
-const files = import.meta.glob('../../boards/*.json', { eager: true, import: 'default' })
+const files = import.meta.glob('../../../firmware/boards/*.json', { eager: true, import: 'default' })
 
 export const presets = Object.entries(files)
   .map(([path, entry]) => ({ id: path.split('/').pop().replace('.json', ''), ...entry }))
