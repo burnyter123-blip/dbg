@@ -234,10 +234,7 @@ class Conversation extends ChangeNotifier implements ReplyListener {
   void _showResult(ToolUse use, Map<String, Object?> result) {
     final pieces = partsOf(result);
     use
-      ..result = [
-        for (final piece in pieces)
-          if (piece['type'] == 'text') piece['text'],
-      ].join('\n\n')
+      ..result = textOf(pieces)
       ..pictures = [
         for (final piece in pieces)
           if (piece['type'] == 'image')

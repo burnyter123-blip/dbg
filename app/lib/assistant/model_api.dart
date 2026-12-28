@@ -208,6 +208,11 @@ List<Map<String, Object?>> partsOf(Map<String, Object?> message) =>
       final Object? parts => (parts! as List).cast<Map<String, Object?>>(),
     };
 
+String textOf(Iterable<Map<String, Object?>> parts) => [
+  for (final part in parts)
+    if (part['type'] == 'text') part['text'],
+].join('\n\n');
+
 Object? nativeOf(Map<String, Object?> message, ModelApi api) =>
     switch (message['native']) {
       {'origin': final String origin, 'value': final Object value}

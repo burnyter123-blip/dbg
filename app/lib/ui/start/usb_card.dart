@@ -73,6 +73,7 @@ List<Widget> _buildManager(
   CardManager card,
 ) {
   final info = card.info;
+  VoidCallback? whenIdle(VoidCallback action) => card.isBusy ? null : action;
   final activity = [
     if (card.activity case final activity?)
       Progress(activity, value: card.progress),
@@ -83,7 +84,7 @@ List<Widget> _buildManager(
   }
   final done = Inset(
     top: 28,
-    child: MainButton('Done', card.isBusy ? null : update.finishCard),
+    child: MainButton('Done', whenIdle(update.finishCard)),
   );
   if (info.isLocked) {
     return [
@@ -120,12 +121,12 @@ List<Widget> _buildManager(
             Pill(
               label: 'Look again',
               icon: Lucide.refreshCw,
-              onPressed: card.isBusy ? null : card.refresh,
+              onPressed: whenIdle(card.refresh),
             ),
             if (!isMissing)
               Pill(
                 label: 'Format the card',
-                onPressed: card.isBusy ? null : () => _format(context, card),
+                onPressed: whenIdle(() => _format(context, card)),
               ),
           ],
         ),
@@ -153,7 +154,7 @@ List<Widget> _buildManager(
         label: 'Compare and update',
         icon: Lucide.download,
         isMain: true,
-        onPressed: card.isBusy ? null : card.updateFiles,
+        onPressed: whenIdle(card.updateFiles),
       ),
     ),
     const Heading('Images the PC can start from'),
@@ -165,14 +166,14 @@ List<Widget> _buildManager(
         title: image.name,
         subtitle: formatSize(image.size),
         trailing: Lucide.trash2,
-        onTap: card.isBusy ? null : () => _remove(context, card, image),
+        onTap: whenIdle(() => _remove(context, card, image)),
       ),
     Inset.start(
       top: 12,
       child: Pill(
         label: 'Add an image',
         icon: Lucide.plus,
-        onPressed: card.isBusy ? null : () => _add(context, card),
+        onPressed: whenIdle(() => _add(context, card)),
       ),
     ),
     Remark(
@@ -185,7 +186,7 @@ List<Widget> _buildManager(
       icon: Lucide.eraser,
       title: 'Format the card',
       subtitle: 'Erases all files on it',
-      onTap: card.isBusy ? null : () => _format(context, card),
+      onTap: whenIdle(() => _format(context, card)),
     ),
     done,
   ];

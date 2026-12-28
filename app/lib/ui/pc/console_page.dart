@@ -301,41 +301,36 @@ class _ConsolePageState extends State<ConsolePage> {
     ];
   }
 
+  Widget _field(
+    TextEditingController text,
+    String hint, {
+    bool isSecret = false,
+  }) => Inset(
+    child: TextField(
+      controller: text,
+      enabled: !_isBusy,
+      autofocus: !isSecret,
+      obscureText: isSecret,
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      autofillHints: null,
+      textInputAction: isSecret ? null : TextInputAction.next,
+      style: context.text.bodyLarge,
+      decoration: InputDecoration(hintText: hint),
+      onSubmitted: isSecret ? (_) => _signIn() : null,
+    ),
+  );
+
   List<Widget> _buildSignIn(BuildContext context) => [
     PageIntro(
       title: 'Sign in',
       text: 'Use root, or a user who may use sudo or doas.',
     ),
     const SizedBox(height: 26),
-    Inset(
-      bottom: 10,
-      child: TextField(
-        controller: _userField,
-        enabled: !_isBusy,
-        autofocus: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null,
-        textInputAction: TextInputAction.next,
-        style: context.text.bodyLarge,
-        decoration: const InputDecoration(hintText: 'User name'),
-      ),
-    ),
-    Inset(
-      child: TextField(
-        controller: _passwordField,
-        enabled: !_isBusy,
-        obscureText: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null,
-        style: context.text.bodyLarge,
-        decoration: const InputDecoration(hintText: 'Password'),
-        onSubmitted: (_) => _signIn(),
-      ),
-    ),
+    _field(_userField, 'User name'),
+    const SizedBox(height: 10),
+    _field(_passwordField, 'Password', isSecret: true),
     Remark(
       'Keyboard layout: ${_state.keyboardName}. The password is not '
       'stored, and the assistant does not see it.',
