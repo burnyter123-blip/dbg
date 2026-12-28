@@ -25,11 +25,7 @@ const ENTER: usize = IDOK.0 as usize;
 const ADMIN: usize = 10;
 const QUIT: usize = 11;
 const LOG: usize = 12;
-const STATUS: usize = 20;
-const DETAIL: usize = 21;
-const COMPUTER: usize = 22;
-const RIGHTS: usize = 23;
-const WATCHED: usize = 24;
+const TEXT: usize = 20;
 
 const RESTART: &str = "Restart as administrator";
 const SS_OWNERDRAW: u32 = 13;
@@ -90,7 +86,7 @@ struct Controls {
     admin: HWND,
     quit: HWND,
     log: HWND,
-    texts: [(usize, HWND); 5],
+    texts: [HWND; 5],
 }
 
 struct App {
@@ -212,14 +208,17 @@ impl App {
         if self.elevated { "Yes" } else { "No" }
     }
 
-    fn text_of(&self, id: usize) -> String {
-        match id {
-            STATUS => self.status_text(),
-            DETAIL => self.detail_text(),
-            COMPUTER => format!("This PC: {}", self.computer),
-            RIGHTS => format!("Administrator: {}", self.rights_text()),
-            _ => self.watched_text(),
-        }
+    fn texts(&self) -> [(String, Rect, bool); 5] {
+        let layout = self.layout();
+        let bar = layout.watched;
+        let watched = Rect::new(bar.x + 48.0, bar.y + 4.0, bar.w - 64.0, 40.0);
+        [
+            (self.status_text(), layout.status, true),
+            (self.detail_text(), layout.detail, true),
+            (self.watched_text(), watched, self.watched.get()),
+            (format!("This PC: {}", self.computer), self.value_area(&layout, 0), true),
+            (format!("Administrator: {}", self.rights_text()), self.value_area(&layout, 1), true),
+        ]
     }
 
     fn draw_page(&self, canvas: &Canvas) {
@@ -399,15 +398,8 @@ impl App {
         let layout = self.layout();
         self.place(controls.admin, layout.admin, !self.elevated);
         self.place(controls.quit, layout.quit, true);
-        for (id, window) in controls.texts {
-            let area = match id {
-                STATUS => layout.status,
-                DETAIL => layout.detail,
-                COMPUTER => self.value_area(&layout, 0),
-                RIGHTS => self.value_area(&layout, 1),
-                _ => Rect::new(layout.watched.x + 48.0, layout.watched.y + 4.0, layout.watched.w - 64.0, 40.0),
-            };
-            self.place(window, Rect::new(area.x, area.y + 2.0, area.w, area.h - 4.0), id != WATCHED || self.watched.get());
+        for (window, (_, area, shown)) in controls.texts.into_iter().zip(self.texts()) {
+            self.place(window, Rect::new(area.x, area.y + 2.0, area.w, area.h - 4.0), shown);
         }
         let (width, at_end) = (client(controls.log).right, self.log_at_end());
         self.place(controls.log, Rect::new(layout.log.x + 2.0, layout.log.y + 6.0, layout.log.w - 4.0, layout.log.h - 12.0), !self.entries.borrow().is_empty());
@@ -510,8 +502,7 @@ impl App {
         let title = wide(&format!("rdbg - {}", self.status_text()));
         let _ = unsafe { SetWindowTextW(self.window, PCWSTR(title.as_ptr())) };
         if let Some(controls) = self.controls.get() {
-            for (id, window) in controls.texts {
-                let text = self.text_of(id);
+            for (window, (text, ..)) in controls.texts.into_iter().zip(self.texts()) {
                 if window_text(window) != text {
                     let _ = unsafe { SetWindowTextW(window, PCWSTR(wide(&text).as_ptr())) };
                 }
@@ -576,9 +567,9 @@ impl App {
             let _ = unsafe { SetWindowSubclass(window, Some(control_proc), id, self as *const Self as usize) };
             Ok(window)
         };
-        let mut texts = [(0, HWND::default()); 5];
-        for (slot, id) in texts.iter_mut().zip([STATUS, DETAIL, WATCHED, COMPUTER, RIGHTS]) {
-            *slot = (id, child(w!("STATIC"), &self.text_of(id), SS_OWNERDRAW, id, plain)?);
+        let mut texts = [HWND::default(); 5];
+        for (window, (text, ..)) in texts.iter_mut().zip(self.texts()) {
+            *window = child(w!("STATIC"), &text, SS_OWNERDRAW, TEXT, plain)?;
         }
         let admin = button(RESTART, ADMIN)?;
         let list = LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL;

@@ -1,4 +1,4 @@
-use crate::platform;
+use crate::platform::Bitmap;
 use super::{Capture, Grab, HIDDEN, in_order, on_screen};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;
@@ -20,42 +20,7 @@ fn is_hidden() -> bool {
 
 #[derive(Default)]
 pub struct Desktop {
-    canvas: Option<Canvas>,
-}
-
-struct Canvas {
-    context: HDC,
-    bitmap: HBITMAP,
-    previous: HGDIOBJ,
-    bytes: *mut u8,
-    width: u32,
-    height: u32,
-}
-
-impl Canvas {
-    fn new(width: u32, height: u32) -> Result<Canvas, String> {
-        let info = platform::top_down_bitmap(width as i32, height as i32);
-        let mut bytes = std::ptr::null_mut();
-        unsafe {
-            let context = CreateCompatibleDC(None);
-            let Ok(bitmap) = CreateDIBSection(Some(context), &info, DIB_RGB_COLORS, &mut bytes, None, 0) else {
-                let _ = DeleteDC(context);
-                return Err("not enough memory for a picture of the screen".to_string());
-            };
-            let previous = SelectObject(context, bitmap.into());
-            Ok(Canvas { context, bitmap, previous, bytes: bytes.cast(), width, height })
-        }
-    }
-}
-
-impl Drop for Canvas {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.context, self.previous);
-            let _ = DeleteObject(self.bitmap.into());
-            let _ = DeleteDC(self.context);
-        }
-    }
+    canvas: Option<Bitmap>,
 }
 
 unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, screens: LPARAM) -> BOOL {
@@ -95,11 +60,14 @@ impl Capture for Desktop {
         if is_hidden() {
             return Ok(Grab::Hidden);
         }
-        let Area { width, height, .. } = area;
+        let (width, height) = (area.width as i32, area.height as i32);
         self.canvas.take_if(|canvas| (canvas.width, canvas.height) != (width, height));
         let canvas = match &mut self.canvas {
             Some(canvas) => canvas,
-            empty => empty.insert(Canvas::new(width, height)?),
+            empty => empty.insert(
+                Bitmap::new(None, width, height)
+                    .map_err(|_| "not enough memory for a picture of the screen".to_string())?,
+            ),
         };
         let copied = unsafe {
             let desktop = GetDC(None);
@@ -107,8 +75,8 @@ impl Capture for Desktop {
                 canvas.context,
                 0,
                 0,
-                width as i32,
-                height as i32,
+                width,
+                height,
                 Some(desktop),
                 screen.x + area.x as i32,
                 screen.y + area.y as i32,
@@ -121,9 +89,9 @@ impl Capture for Desktop {
         if copied.is_err() {
             return Ok(Grab::Hidden);
         }
-        let length = width as usize * height as usize * 4;
-        let bytes = unsafe { std::slice::from_raw_parts(canvas.bytes, length) }.to_vec();
-        Ok(Grab::New(Pixels { width: width as usize, height: height as usize, bytes }))
+        let (width, height) = (width as usize, height as usize);
+        let bytes = unsafe { std::slice::from_raw_parts(canvas.bytes, width * height * 4) }.to_vec();
+        Ok(Grab::New(Pixels { width, height, bytes }))
     }
 
     fn pointer(&mut self, screen: &ScreenInfo) -> Option<(u32, u32)> {
