@@ -32,24 +32,17 @@ fn take_cursor_query(output: &mut Vec<u8>) -> bool {
 }
 
 fn command_for(shell: &str, is_terminal: bool) -> CommandBuilder {
-    let mut cmd;
+    let mut cmd = CommandBuilder::new(shell);
     match shell {
         "powershell" | "pwsh" => {
-            cmd = CommandBuilder::new(if shell == "pwsh" { "pwsh" } else { "powershell.exe" });
             cmd.args(["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass"]);
             if !is_terminal {
                 cmd.args(["-NoExit", "-Command", "Remove-Module PSReadLine -ErrorAction SilentlyContinue"]);
             }
         }
-        "cmd" => cmd = CommandBuilder::new("cmd.exe"),
-        "bash" if !is_terminal => {
-            cmd = CommandBuilder::new("bash");
-            cmd.args(["--noprofile", "--norc", "-i"]);
-        }
-        other => {
-            cmd = CommandBuilder::new(other);
-            cmd.arg("-i");
-        }
+        "cmd" => {}
+        "bash" if !is_terminal => cmd.args(["--noprofile", "--norc", "-i"]),
+        _ => cmd.arg("-i"),
     }
     if cfg!(unix) {
         cmd.env("TERM", if is_terminal { "xterm-256color" } else { "dumb" });
@@ -62,29 +55,18 @@ impl Sessions {
         &self,
         shell: &str,
         cwd: Option<&str>,
-        cols: u16,
-        rows: u16,
+        size: (u16, u16),
         is_terminal: bool,
         tx: mpsc::Sender<AgentMsg>,
     ) -> Result<u32, String> {
         let shell = crate::exec::pick_shell(shell)?;
         let err = |e: anyhow::Error| format!("cannot open terminal: {e}");
         let pair = native_pty_system()
-            .openpty(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
+            .openpty(pty_size(size))
             .map_err(err)?;
         let mut cmd = command_for(&shell, is_terminal);
-        match cwd {
-            Some(dir) => cmd.cwd(crate::fs::expand(dir)),
-            None => {
-                if let Ok(dir) = std::env::current_dir() {
-                    cmd.cwd(dir);
-                }
-            }
+        if let Some(dir) = cwd.map(crate::fs::expand).or_else(|| std::env::current_dir().ok()) {
+            cmd.cwd(dir);
         }
         let mut child = pair
             .slave
@@ -154,20 +136,14 @@ impl Sessions {
         Ok(lines)
     }
 
-    pub fn resize(&self, session: u32, cols: u16, rows: u16) -> Result<(), String> {
+    pub fn resize(&self, session: u32, size: (u16, u16)) -> Result<(), String> {
         let map = self.map.lock().unwrap();
         let s = map.get(&session).ok_or_else(|| no_session(session))?;
-        let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
-        s.master.resize(size).map_err(|e| format!("cannot resize the terminal: {e}"))
+        s.master.resize(pty_size(size)).map_err(|e| format!("cannot resize the terminal: {e}"))
     }
 
     pub fn close(&self, session: u32) -> Result<(), String> {
-        let mut s = self
-            .map
-            .lock()
-            .unwrap()
-            .remove(&session)
-            .ok_or_else(|| no_session(session))?;
+        let mut s = self.map.lock().unwrap().remove(&session).ok_or_else(|| no_session(session))?;
         let _ = s.killer.kill();
         Ok(())
     }
@@ -177,6 +153,10 @@ impl Sessions {
             let _ = s.killer.kill();
         }
     }
+}
+
+fn pty_size((cols, rows): (u16, u16)) -> PtySize {
+    PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }
 }
 
 fn no_session(session: u32) -> String {

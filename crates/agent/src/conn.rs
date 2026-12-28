@@ -37,14 +37,7 @@ struct Conn {
     programs: Option<PathBuf>,
 }
 
-pub(crate) async fn serve<S>(stream: S, port: String, ui: &UiSink) -> Result<()>
-where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-{
-    serve_as(stream, port, ui, None).await
-}
-
-pub async fn serve_as<S>(
+pub async fn serve<S>(
     mut stream: S,
     port: String,
     ui: &UiSink,
@@ -126,7 +119,6 @@ async fn reply(conn: &Conn, id: u64, body: Result<Response, String>) {
 
 async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
     let log = |kind: Kind, line: String| (conn.ui)(UiEvent::Log(kind, line));
-    let is_terminal = matches!(body, Request::TerminalOpen { .. });
     match body {
         Request::Exec {
             shell,
@@ -168,8 +160,8 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             }
             reply(conn, id, Ok(Response::Ok)).await;
         }
-        Request::SessionOpen { shell, cwd, cols, rows } | Request::TerminalOpen { shell, cwd, cols, rows } => {
-            let result = conn.sessions.open(&shell, cwd.as_deref(), cols, rows, is_terminal, conn.tx.clone());
+        Request::SessionOpen { shell, cwd, cols, rows, is_terminal } => {
+            let result = conn.sessions.open(&shell, cwd.as_deref(), (cols, rows), is_terminal, conn.tx.clone());
             if let Ok(session) = &result {
                 log(Kind::Command, format!("shell session {session} opened"));
             }
@@ -183,7 +175,7 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
         Request::SessionResize { session, cols, rows } => {
-            let result = conn.sessions.resize(session, cols, rows);
+            let result = conn.sessions.resize(session, (cols, rows));
             reply(conn, id, result.map(|_| Response::Ok)).await;
         }
         Request::SessionClose { session } => {
@@ -200,8 +192,8 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
         fs_request => {
             match &fs_request {
                 Request::FsRead { path, offset: 0, .. } => log(Kind::Read, format!("read {path}")),
-                Request::FsWrite { path, append: true, .. } => log(Kind::Write, format!("append {path}")),
-                Request::FsWrite { path, truncate: true, .. } => log(Kind::Write, format!("write {path}")),
+                Request::FsWrite { path, offset: None, .. } => log(Kind::Write, format!("append {path}")),
+                Request::FsWrite { path, offset: Some(0), .. } => log(Kind::Write, format!("write {path}")),
                 Request::FsRemove { path, .. } => log(Kind::Delete, format!("delete {path}")),
                 Request::FsMkdir { path } => log(Kind::Write, format!("mkdir {path}")),
                 Request::FsRename { from, to } => log(Kind::Write, format!("move {from} -> {to}")),

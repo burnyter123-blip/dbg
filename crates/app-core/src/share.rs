@@ -1,6 +1,5 @@
 use crate::Core;
-use crate::client::{Client, unexpected};
-use rdbg_proto::{Request, Response};
+use crate::client::Client;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -8,11 +7,20 @@ const MAKES_PIPE: Duration = Duration::from_secs(15);
 const OPENS: Duration = Duration::from_secs(120);
 const STARTS: Duration = Duration::from_secs(15);
 
+fn fields<'a, const COUNT: usize>(params: &'a Value, names: [&str; COUNT]) -> [&'a str; COUNT] {
+    names.map(|name| params[name].as_str().unwrap_or_default())
+}
+
+fn is_untypable(text: &str) -> bool {
+    text.chars().any(char::is_control)
+}
+
+fn refuse(is_bad: bool, name: &str) -> Result<(), String> {
+    if is_bad { Err(format!("The {name} cannot be used. Type it again.")) } else { Ok(()) }
+}
+
 fn check(text: &str, name: &str) -> Result<(), String> {
-    if text.is_empty() || text.starts_with('-') || text.chars().any(char::is_control) {
-        return Err(format!("The {name} cannot be used. Type it again."));
-    }
-    Ok(())
+    refuse(text.is_empty() || text.starts_with('-') || is_untypable(text), name)
 }
 
 fn quote(word: &str) -> String {
@@ -33,25 +41,25 @@ async fn ask(client: &Client, program: &str, words: &[&str], kind: &str, limit: 
     })
 }
 
-async fn send_secret(client: &Client, pipe: &str, secret: &str) -> Result<(), String> {
-    let body = Request::FsWrite {
-        path: pipe.to_string(),
-        offset: 0,
-        data: format!("{secret}\n").into_bytes(),
-        truncate: false,
-        append: true,
-    };
-    match client.request(body).await? {
-        Response::Ok => Ok(()),
-        other => Err(unexpected(other)),
-    }
+async fn ask_with_secret(
+    client: &Client,
+    program: &str,
+    words: &[&str],
+    secret: &str,
+    kind: &str,
+    limit: Duration,
+) -> Result<String, String> {
+    let pipe = ask(client, "rescue-share", &["key"], "key", MAKES_PIPE).await?;
+    let words = [words, &[&pipe]].concat();
+    let asked = ask(client, program, &words, kind, limit);
+    let line = format!("{secret}\n").into_bytes();
+    let (answer, ()) = tokio::try_join!(asked, client.write_file(&pipe, None, line))?;
+    Ok(answer)
 }
 
 impl Core {
     pub(crate) async fn open_share(&self, params: &Value) -> Result<Value, String> {
-        let field = |name: &str| params[name].as_str().unwrap_or_default();
-        let (address, user, password) = (field("address"), field("user"), field("password"));
-        let shown = json!({"address": address, "user": user});
+        let [address, user, password] = fields(params, ["address", "user", "password"]);
         let client = self.hub.client()?;
         let work = async {
             check(address, "address")?;
@@ -59,54 +67,37 @@ impl Core {
                 return ask(&client, "rescue-share", &["open", address], "share", OPENS).await;
             }
             check(user, "name")?;
-            if password.chars().any(char::is_control) {
-                return Err("The password cannot be used. Type it again.".to_string());
-            }
-            let pipe = ask(&client, "rescue-share", &["key"], "key", MAKES_PIPE).await?;
-            let words = ["open", address, user, &pipe];
-            let open = ask(&client, "rescue-share", &words, "share", OPENS);
-            let (opened, ()) = tokio::try_join!(open, send_secret(&client, &pipe, password))?;
-            Ok(opened)
+            refuse(is_untypable(password), "password")?;
+            let words = ["open", address, user];
+            ask_with_secret(&client, "rescue-share", &words, password, "share", OPENS).await
         };
+        let shown = json!({"address": address, "user": user});
         self.activity.run("operator", "share_open", &shown, work).await.map(|_| Value::Null)
     }
 
     pub(crate) async fn unlock_volume(&self, params: &Value) -> Result<Value, String> {
-        let field = |name: &str| params[name].as_str().unwrap_or_default();
-        let (device, key) = (field("device"), field("key"));
-        let shown = json!({"device": device});
+        let [device, key] = fields(params, ["device", "key"]);
         let client = self.hub.client()?;
         let work = async {
             check(device, "disk")?;
-            if key.is_empty() || key.chars().any(char::is_control) {
-                return Err("The key cannot be used. Type it again.".to_string());
-            }
-            let pipe = ask(&client, "rescue-share", &["key"], "key", MAKES_PIPE).await?;
-            let words = ["open", device, &pipe];
-            let open = ask(&client, "rescue-unlock", &words, "open", OPENS);
-            let (opened, ()) = tokio::try_join!(open, send_secret(&client, &pipe, key))?;
-            Ok(opened)
+            refuse(key.is_empty() || is_untypable(key), "key")?;
+            ask_with_secret(&client, "rescue-unlock", &["open", device], key, "open", OPENS).await
         };
+        let shown = json!({"device": device});
         self.activity.run("operator", "unlock_volume", &shown, work).await.map(|_| Value::Null)
     }
 
     pub(crate) async fn reset_password(&self, params: &Value) -> Result<Value, String> {
-        let field = |name: &str| params[name].as_str().unwrap_or_default();
-        let (system, account, password) = (field("system"), field("account"), field("password"));
-        let shown = json!({"system": system, "account": account});
+        let [system, account, password] = fields(params, ["system", "account", "password"]);
         let client = self.hub.client()?;
         let work = async {
             check(system, "disk")?;
             check(account, "account")?;
-            if password.chars().any(char::is_control) {
-                return Err("The password cannot be used. Type it again.".to_string());
-            }
-            let pipe = ask(&client, "rescue-share", &["key"], "key", MAKES_PIPE).await?;
-            let words = ["start", "password", system, account, &pipe];
-            let start = ask(&client, "rescue-job", &words, "started", STARTS);
-            let (started, ()) = tokio::try_join!(start, send_secret(&client, &pipe, password))?;
-            Ok(started)
+            refuse(is_untypable(password), "password")?;
+            let words = ["start", "password", system, account];
+            ask_with_secret(&client, "rescue-job", &words, password, "started", STARTS).await
         };
+        let shown = json!({"system": system, "account": account});
         self.activity.run("operator", "reset_password", &shown, work).await.map(|_| Value::Null)
     }
 }

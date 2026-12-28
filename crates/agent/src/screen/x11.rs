@@ -1,10 +1,13 @@
-use super::{Capture, Grab};
+use super::{Capture, Grab, in_order, on_screen};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;
 use x11rb::connection::Connection;
+use x11rb::cookie::Cookie;
+use x11rb::errors::ConnectionError;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 use x11rb::rust_connection::RustConnection;
+use x11rb::x11_utils::TryParse;
 
 pub struct Desktop {
     connection: RustConnection,
@@ -15,6 +18,10 @@ fn failed(problem: impl std::fmt::Display) -> String {
     format!("the X server refused: {problem}")
 }
 
+fn reply<R: TryParse>(asked: Result<Cookie<'_, RustConnection, R>, ConnectionError>) -> Result<R, String> {
+    asked.map_err(failed)?.reply().map_err(failed)
+}
+
 impl Desktop {
     pub fn open() -> Result<Desktop, String> {
         let (connection, number) = x11rb::connect(None).map_err(|problem| {
@@ -23,12 +30,7 @@ impl Desktop {
                  within the desktop"
             )
         })?;
-        let xwayland = connection
-            .query_extension(b"XWAYLAND")
-            .map_err(failed)?
-            .reply()
-            .map_err(failed)?;
-        if xwayland.present {
+        if reply(connection.query_extension(b"XWAYLAND"))?.present {
             return Err("this desktop uses Wayland, so its screen can only be seen \
                 with administrator rights or by rdbg started from within the desktop"
                 .to_string());
@@ -49,22 +51,9 @@ impl Desktop {
 
 impl Capture for Desktop {
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String> {
-        let monitors = self
-            .connection
-            .randr_get_monitors(self.root, true)
-            .map_err(failed)?
-            .reply()
-            .map_err(failed)?
-            .monitors;
         let mut screens = Vec::new();
-        for monitor in monitors {
-            let name = self
-                .connection
-                .get_atom_name(monitor.name)
-                .map_err(failed)?
-                .reply()
-                .map_err(failed)?
-                .name;
+        for monitor in reply(self.connection.randr_get_monitors(self.root, true))?.monitors {
+            let name = reply(self.connection.get_atom_name(monitor.name))?.name;
             screens.push(ScreenInfo {
                 index: 0,
                 name: String::from_utf8_lossy(&name).into_owned(),
@@ -74,14 +63,8 @@ impl Capture for Desktop {
                 primary: monitor.primary,
             });
         }
-        screens.sort_by_key(|screen| (!screen.primary, screen.x, screen.y));
         if screens.is_empty() {
-            let root = self
-                .connection
-                .get_geometry(self.root)
-                .map_err(failed)?
-                .reply()
-                .map_err(failed)?;
+            let root = reply(self.connection.get_geometry(self.root))?;
             screens.push(ScreenInfo {
                 index: 0,
                 name: "Screen".to_string(),
@@ -91,10 +74,7 @@ impl Capture for Desktop {
                 primary: true,
             });
         }
-        for (index, screen) in screens.iter_mut().enumerate() {
-            screen.index = index as u32;
-        }
-        Ok(screens)
+        Ok(in_order(screens))
     }
 
     fn grab(&mut self, screen: &ScreenInfo, area: Area, _fresh: bool) -> Result<Grab, String> {
@@ -120,10 +100,8 @@ impl Capture for Desktop {
     }
 
     fn pointer(&mut self, screen: &ScreenInfo) -> Option<(u32, u32)> {
-        let pointer = self.connection.query_pointer(self.root).ok()?.reply().ok()?;
-        let x = u32::try_from(i32::from(pointer.root_x) - screen.x).ok()?;
-        let y = u32::try_from(i32::from(pointer.root_y) - screen.y).ok()?;
-        (x < screen.size.width && y < screen.size.height).then_some((x, y))
+        let pointer = reply(self.connection.query_pointer(self.root)).ok()?;
+        on_screen(screen, pointer.root_x.into(), pointer.root_y.into())
     }
 
     fn move_pointer(&mut self, screen: &ScreenInfo, x: u32, y: u32) -> Result<Response, String> {

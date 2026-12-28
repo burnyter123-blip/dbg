@@ -9,7 +9,6 @@ pub fn collect() -> AgentInfo {
         user: user(),
         elevated: crate::platform::is_elevated(),
         shells: crate::exec::available_shells(),
-        agent_version: env!("CARGO_PKG_VERSION").to_string(),
     }
 }
 

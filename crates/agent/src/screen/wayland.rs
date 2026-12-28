@@ -1,4 +1,4 @@
-use super::helper::{Helper, Place, middle_of, read_frame};
+use super::helper::{Helper, Place};
 use super::{Capture, Grab};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;
@@ -18,24 +18,8 @@ impl Sharing {
         let mut helper = Helper::start(&[])?;
         let started = helper.receive_json(b'S')?;
         let place = Place::from(&started).zip(Place::from(&started["desktop"]));
-        let newest = Pixels { width: 0, height: 0, bytes: Vec::new() };
-        let mut sharing = Sharing { helper, place, newest };
-        if !sharing.refresh()? {
-            return Err("the desktop does not deliver a picture".to_string());
-        }
-        Ok(sharing)
-    }
-
-    fn refresh(&mut self) -> Result<bool, String> {
-        self.helper.send(b"f");
-        match self.helper.receive()? {
-            (b'N', _) => Ok(false),
-            (b'F', payload) => {
-                self.newest = read_frame(payload)?;
-                Ok(true)
-            }
-            _ => Err("unexpected answer from rdbg-wayland".to_string()),
-        }
+        let newest = helper.frame(b"f")?.ok_or("the desktop does not deliver a picture")?;
+        Ok(Sharing { helper, place, newest })
     }
 }
 
@@ -67,7 +51,11 @@ impl Capture for Desktop {
 
     fn grab(&mut self, screen: &ScreenInfo, area: Area, fresh: bool) -> Result<Grab, String> {
         let sharing = self.sharing()?;
-        let is_new = sharing.refresh()?;
+        let new = sharing.helper.frame(b"f")?;
+        let is_new = new.is_some();
+        if let Some(new) = new {
+            sharing.newest = new;
+        }
         let newest = &sharing.newest;
         if (newest.width, newest.height) != (screen.size.width as usize, screen.size.height as usize) {
             return Err("the size of the screen has changed".to_string());
@@ -93,6 +81,6 @@ impl Capture for Desktop {
             .sharing()?
             .place
             .ok_or("this desktop does not say where the shared screen is")?;
-        Ok(place.point_at(&desktop, (middle_of(x, screen.size.width), middle_of(y, screen.size.height))))
+        Ok(place.point_at(&desktop, screen.size, x, y))
     }
 }

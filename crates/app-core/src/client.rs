@@ -5,8 +5,9 @@ use rdbg_proto::{
     AgentInfo, AgentMsg, Area, DirEntry, FILE_CHUNK, HubMsg, PING_INTERVAL_SECS, Picture, Request,
     Response, ScreenUpdate, Size, Stream,
 };
-use std::num::NonZero;
 use std::collections::{HashMap, HashSet};
+use std::fmt::{Display, Formatter};
+use std::num::NonZero;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -14,7 +15,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};
 
 const SESSION_BUFFER: usize = 2 * 1024 * 1024;
-const FIRST_WITH_TERMINALS: [u32; 3] = [0, 3, 11];
 const OUTPUT_LIMIT: usize = 40_000;
 const LIVE_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -27,6 +27,17 @@ pub struct ExecResult {
     pub code: Option<i32>,
     pub timed_out: bool,
     pub output: ExecCapture,
+}
+
+pub struct Ended(pub Option<i32>);
+
+impl Display for Ended {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            Some(code) => write!(f, "Exit code: {code}"),
+            None => f.write_str("Killed"),
+        }
+    }
 }
 
 type Show = Box<dyn FnMut(&[u8]) + Send>;
@@ -102,6 +113,10 @@ pub struct Client {
 
 pub fn unexpected(response: Response) -> String {
     format!("unexpected response from client: {response:?}")
+}
+
+fn no_session(session: u32) -> String {
+    format!("session {session} does not exist or has ended")
 }
 
 impl Client {
@@ -273,10 +288,10 @@ impl Client {
         shell: &str,
         command: &str,
         show: impl FnMut(&[u8]) + Send + 'static,
-    ) -> Result<Option<i32>, String> {
+    ) -> Result<Ended, String> {
         let output = Output::Live(Box::new(show));
         let (code, ..) = self.exec_into(shell, command, None, LIVE_LIMIT, output).await?;
-        Ok(code)
+        Ok(Ended(code))
     }
 
     async fn exec_into(
@@ -377,17 +392,15 @@ impl Client {
         Ok((picture, jpeg))
     }
 
+    pub async fn write_file(&self, path: &str, offset: Option<u64>, data: Vec<u8>) -> Result<(), String> {
+        self.request(Request::FsWrite { path: path.to_string(), offset, data }).await.map(|_| ())
+    }
+
     pub async fn list_directory(&self, path: &str) -> Result<Vec<DirEntry>, String> {
         match self.request(Request::FsList { path: path.to_string() }).await? {
             Response::List(entries) => Ok(entries),
             other => Err(unexpected(other)),
         }
-    }
-
-    pub fn has_terminals(&self) -> bool {
-        let mut parts = self.info.agent_version.split('.').map(|part| part.parse::<u32>().unwrap_or(0));
-        let version: [u32; 3] = std::array::from_fn(|_| parts.next().unwrap_or(0));
-        version >= FIRST_WITH_TERMINALS
     }
 
     pub async fn open_session(
@@ -398,11 +411,7 @@ impl Client {
     ) -> Result<u32, String> {
         let (shell, cwd) = (shell.to_string(), cwd.map(str::to_string));
         let (cols, rows) = terminal.unwrap_or((200, 50));
-        let request = if terminal.is_some() && self.has_terminals() {
-            Request::TerminalOpen { shell, cwd, cols, rows }
-        } else {
-            Request::SessionOpen { shell, cwd, cols, rows }
-        };
+        let request = Request::SessionOpen { shell, cwd, cols, rows, is_terminal: terminal.is_some() };
         match self.request(request).await? {
             Response::SessionOpened { session } => {
                 let mut sessions = self.sessions.lock().unwrap();
@@ -415,20 +424,18 @@ impl Client {
     }
 
     pub async fn resize_session(&self, session: u32, cols: u16, rows: u16) -> Result<(), String> {
-        if let Some(buf) = self.sessions.lock().unwrap().get_mut(&session)
-            && let Some(screen) = &mut buf.screen
+        if let Some(buffer) = self.sessions.lock().unwrap().get_mut(&session)
+            && let Some(screen) = &mut buffer.screen
         {
             screen.screen_mut().set_size(at_least_one(rows), at_least_one(cols));
-        }
-        if !self.has_terminals() {
-            return Ok(());
         }
         self.request(Request::SessionResize { session, cols, rows }).await.map(|_| ())
     }
 
     pub fn typed_lines(&self, session: u32, data: &[u8]) -> Vec<String> {
         let mut sessions = self.sessions.lock().unwrap();
-        sessions.get_mut(&session).map_or_else(Vec::new, |buf| rdbg_proto::typed::lines(&mut buf.typed, data))
+        let buffer = sessions.get_mut(&session);
+        buffer.map_or_else(Vec::new, |buffer| rdbg_proto::typed::lines(&mut buffer.typed, data))
     }
 
     pub async fn close_session(&self, session: u32) -> Result<(), String> {
@@ -438,8 +445,8 @@ impl Client {
         result.map(|_| ())
     }
 
-    pub fn has_session(&self, session: u32) -> bool {
-        self.sessions.lock().unwrap().contains_key(&session)
+    pub fn check_session(&self, session: u32) -> Result<(), String> {
+        if self.sessions.lock().unwrap().contains_key(&session) { Ok(()) } else { Err(no_session(session)) }
     }
 
     pub fn session_ids(&self) -> Vec<u32> {
@@ -460,7 +467,7 @@ impl Client {
                 let mut sessions = self.sessions.lock().unwrap();
                 let s = sessions
                     .get_mut(&session)
-                    .ok_or_else(|| format!("session {session} does not exist or has ended"))?;
+                    .ok_or_else(|| no_session(session))?;
                 let quiet = s.last_output.is_some_and(|t| t.elapsed() >= idle);
                 let ready = (!s.data.is_empty() && quiet) || s.exited.is_some();
                 if ready || Instant::now() >= deadline {

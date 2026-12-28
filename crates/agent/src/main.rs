@@ -3,33 +3,24 @@
 #[cfg(windows)]
 mod gui;
 
-use rdbg_agent::serial::SerialTarget;
 #[cfg(unix)]
 use rdbg_agent::{UiEvent, UiSink};
 
+#[derive(Default)]
 struct Args {
-    serial: SerialTarget,
+    serial: Option<String>,
     #[cfg(windows)]
     admin: bool,
 }
 
 fn parse_args() -> Args {
-    let mut args = Args {
-        serial: SerialTarget::Detect,
-        #[cfg(windows)]
-        admin: false,
-    };
+    let mut args = Args::default();
     let mut it = std::env::args().skip(1).peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             #[cfg(windows)]
             "--admin" => args.admin = true,
-            "--serial" => {
-                args.serial = match it.next_if(|next| !next.starts_with('-')) {
-                    Some(path) => SerialTarget::Path(path),
-                    None => SerialTarget::Detect,
-                };
-            }
+            "--serial" => args.serial = it.next_if(|next| !next.starts_with('-')),
             #[cfg(unix)]
             "--display" | "--xauthority" => {
                 let name = if arg == "--display" { "DISPLAY" } else { "XAUTHORITY" };
@@ -83,7 +74,6 @@ fn run_console(args: Args) {
             _ = tokio::signal::ctrl_c() => eprintln!("Quit."),
         }
     });
-    drop(runtime);
 }
 
 fn main() {

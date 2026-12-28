@@ -2,7 +2,6 @@ mod paint;
 
 use crate::Args;
 use paint::{Align, Canvas, Color, Painter, Rect, Theme};
-use rdbg_agent::serial::SerialTarget;
 use rdbg_agent::{Kind, UiEvent, UiSink, platform};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
@@ -140,10 +139,7 @@ fn window_text(window: HWND) -> String {
 }
 
 fn relaunch_args(args: &Args) -> String {
-    match &args.serial {
-        SerialTarget::Path(path) => format!("--serial \"{path}\""),
-        SerialTarget::Detect => "--serial".to_string(),
-    }
+    args.serial.as_ref().map_or_else(String::new, |path| format!("--serial \"{path}\""))
 }
 
 impl App {

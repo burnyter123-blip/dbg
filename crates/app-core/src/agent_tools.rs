@@ -2,13 +2,14 @@ use crate::client::{Client, SessionOutput, unexpected};
 use crate::hub::Hub;
 use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex, readable_errors};
 use crate::tools::tool;
-use rdbg_proto::{FILE_CHUNK, Request, Response};
+use rdbg_proto::{FILE_CHUNK, FileStat, Request, Response};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::time::Duration;
 
 const SCREEN_SIZE: (u16, u16) = (100, 30);
+const OUTPUT_PAUSE: Duration = Duration::from_millis(700);
 
 pub fn definitions() -> Vec<Value> {
     let path = |what: &str| json!({"type": "string", "description": what});
@@ -188,14 +189,12 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
-fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(|| format!("missing argument `{key}`"))
+pub fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+    args[key].as_str().ok_or_else(|| format!("missing argument `{key}`"))
 }
 
 fn opt_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
-    args.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
+    args[key].as_str().filter(|s| !s.is_empty())
 }
 
 fn opt_u64(args: &Value, key: &str) -> Option<u64> {
@@ -214,6 +213,10 @@ fn session_arg(args: &Value) -> Result<u32, String> {
         .ok_or_else(|| "missing argument `session`".to_string())
 }
 
+fn wait_arg(args: &Value, usual: u64) -> Duration {
+    Duration::from_secs(opt_u64(args, "wait_s").unwrap_or(usual).min(600))
+}
+
 pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String> {
     if name == "list_clients" {
         return list_clients(hub, args).await;
@@ -225,17 +228,12 @@ pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String>
         "session_send" => session_send(&client, args).await,
         "session_read" => {
             let session = session_arg(args)?;
-            let wait = Duration::from_secs(opt_u64(args, "wait_s").unwrap_or(10).min(600));
-            let out = client
-                .read_session(session, Duration::from_millis(700), wait)
-                .await?;
+            let out = client.read_session(session, OUTPUT_PAUSE, wait_arg(args, 10)).await?;
             Ok(render_session(out, "(no new output)"))
         }
         "session_close" => {
             let session = session_arg(args)?;
-            if !client.has_session(session) {
-                return Err(format!("session {session} does not exist or has ended"));
-            }
+            client.check_session(session)?;
             let _ = client.close_session(session).await;
             Ok(format!("Session {session} closed."))
         }
@@ -244,28 +242,20 @@ pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String>
         "file_edit" => file_edit(&client, args).await,
         "file_list" => file_list(&client, args).await,
         "file_stat" => {
-            let path = str_arg(args, "path")?;
-            match client.request(Request::FsStat { path: path.into() }).await? {
-                Response::Stat(s) => Ok(format!(
-                    "{}{}, {}, modified {}{}",
-                    if s.is_dir { "directory" } else { "file" },
-                    if s.is_symlink { " (symlink)" } else { "" },
-                    fmt_size(s.size),
-                    s.modified.map(fmt_time).unwrap_or_else(|| "unknown".into()),
-                    if s.readonly { ", read-only" } else { "" },
-                )),
-                other => Err(unexpected(other)),
-            }
+            let stat = stat(&client, str_arg(args, "path")?).await?;
+            Ok(format!(
+                "{}{}, {}, modified {}{}",
+                if stat.is_dir { "directory" } else { "file" },
+                if stat.is_symlink { " (symlink)" } else { "" },
+                fmt_size(stat.size),
+                stat.modified.map_or_else(|| "unknown".to_string(), fmt_time),
+                if stat.readonly { ", read-only" } else { "" },
+            ))
         }
         "file_delete" => {
             let path = str_arg(args, "path")?;
             let recursive = opt_bool(args, "recursive").unwrap_or(false);
-            client
-                .request(Request::FsRemove {
-                    path: path.into(),
-                    recursive,
-                })
-                .await?;
+            client.request(Request::FsRemove { path: path.into(), recursive }).await?;
             Ok(format!("Deleted {path}"))
         }
         "file_mkdir" => {
@@ -275,17 +265,19 @@ pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String>
         }
         "file_move" => {
             let (from, to) = (str_arg(args, "from")?, str_arg(args, "to")?);
-            client
-                .request(Request::FsRename {
-                    from: from.into(),
-                    to: to.into(),
-                })
-                .await?;
+            client.request(Request::FsRename { from: from.into(), to: to.into() }).await?;
             Ok(format!("Moved {from} to {to}"))
         }
         "upload" => upload(&client, args).await,
         "download" => download(&client, args).await,
         other => Err(format!("unknown tool `{other}`")),
+    }
+}
+
+async fn stat(client: &Client, path: &str) -> Result<FileStat, String> {
+    match client.request(Request::FsStat { path: path.into() }).await? {
+        Response::Stat(stat) => Ok(stat),
+        other => Err(unexpected(other)),
     }
 }
 
@@ -377,9 +369,6 @@ fn render_session(out: SessionOutput, empty: &str) -> String {
 
 async fn session_open(client: &Client, args: &Value) -> Result<String, String> {
     let terminal = opt_bool(args, "screen").unwrap_or(false).then_some(SCREEN_SIZE);
-    if terminal.is_some() && !client.has_terminals() {
-        return Err("the agent on the SD card of the dongle is too old for `screen`; update the card".into());
-    }
     let shell = opt_str(args, "shell").unwrap_or("");
     let session = client.open_session(shell, opt_str(args, "cwd"), terminal).await?;
     let out = client
@@ -390,35 +379,21 @@ async fn session_open(client: &Client, args: &Value) -> Result<String, String> {
 
 async fn session_send(client: &Client, args: &Value) -> Result<String, String> {
     let session = session_arg(args)?;
-    if !client.has_session(session) {
-        return Err(format!("session {session} does not exist or has ended"));
-    }
+    client.check_session(session)?;
     let mut data = str_arg(args, "input")?.as_bytes().to_vec();
     if opt_bool(args, "enter").unwrap_or(true) {
         data.push(b'\r');
     }
     client.request(Request::SessionWrite { session, data }).await?;
-    let wait = Duration::from_secs(opt_u64(args, "wait_s").unwrap_or(15).min(600));
-    let out = client
-        .read_session(session, Duration::from_millis(700), wait)
-        .await?;
+    let out = client.read_session(session, OUTPUT_PAUSE, wait_arg(args, 15)).await?;
     Ok(render_session(
         out,
         "(no output yet; the command may still be running - use session_read)",
     ))
 }
 
-async fn read_chunk(
-    client: &Client,
-    path: &str,
-    offset: u64,
-    len: usize,
-) -> Result<(Vec<u8>, bool), String> {
-    let request = Request::FsRead {
-        path: path.into(),
-        offset,
-        len: len as u32,
-    };
+async fn read_chunk(client: &Client, path: &str, offset: u64, len: usize) -> Result<(Vec<u8>, bool), String> {
+    let request = Request::FsRead { path: path.into(), offset, len: len as u32 };
     match client.request(request).await? {
         Response::Data { data, eof } => Ok((data, eof)),
         other => Err(unexpected(other)),
@@ -453,30 +428,15 @@ async fn file_read(client: &Client, args: &Value) -> Result<String, String> {
     Ok(text)
 }
 
-async fn write_all(
-    client: &Client,
-    path: &str,
-    data: &[u8],
-    append: bool,
-) -> Result<(), String> {
-    let mut offset = 0u64;
-    let mut chunks = data.chunks(FILE_CHUNK);
-    let mut chunk = chunks.next().unwrap_or(&[]);
+async fn write_all(client: &Client, path: &str, data: &[u8], append: bool) -> Result<(), String> {
+    let mut offset = 0;
     loop {
-        client
-            .request(Request::FsWrite {
-                path: path.into(),
-                offset,
-                data: chunk.to_vec(),
-                truncate: !append && offset == 0,
-                append,
-            })
-            .await?;
-        offset += chunk.len() as u64;
-        match chunks.next() {
-            Some(next) => chunk = next,
-            None => return Ok(()),
+        let end = data.len().min(offset + FILE_CHUNK);
+        client.write_file(path, (!append).then_some(offset as u64), data[offset..end].to_vec()).await?;
+        if end == data.len() {
+            return Ok(());
         }
+        offset = end;
     }
 }
 
@@ -573,33 +533,20 @@ async fn remote_hash(client: &Client, path: &str) -> Result<Vec<u8>, String> {
 async fn upload(client: &Client, args: &Value) -> Result<String, String> {
     let local = str_arg(args, "local_path")?;
     let remote = str_arg(args, "remote_path")?;
-    let mut file = std::fs::File::open(local).map_err(|e| format!("{local}: {e}"))?;
+    let file = std::fs::File::open(local).map_err(|e| format!("{local}: {e}"))?;
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
-    let mut buf = vec![0u8; FILE_CHUNK];
     loop {
-        let mut n = 0;
-        while n < buf.len() {
-            match file.read(&mut buf[n..]).map_err(|e| format!("{local}: {e}"))? {
-                0 => break,
-                read => n += read,
-            }
-        }
-        if n == 0 && offset > 0 {
+        let mut chunk = Vec::new();
+        (&file).take(FILE_CHUNK as u64).read_to_end(&mut chunk).map_err(|e| format!("{local}: {e}"))?;
+        if chunk.is_empty() && offset > 0 {
             break;
         }
-        hasher.update(&buf[..n]);
-        client
-            .request(Request::FsWrite {
-                path: remote.into(),
-                offset,
-                data: buf[..n].to_vec(),
-                truncate: offset == 0,
-                append: false,
-            })
-            .await?;
-        offset += n as u64;
-        if n < buf.len() {
+        hasher.update(&chunk);
+        let size = chunk.len();
+        client.write_file(remote, Some(offset), chunk).await?;
+        offset += size as u64;
+        if size < FILE_CHUNK {
             break;
         }
     }
@@ -619,11 +566,8 @@ async fn upload(client: &Client, args: &Value) -> Result<String, String> {
 async fn download(client: &Client, args: &Value) -> Result<String, String> {
     let remote = str_arg(args, "remote_path")?;
     let local = str_arg(args, "local_path")?;
-    match client.request(Request::FsStat { path: remote.into() }).await? {
-        Response::Stat(s) if s.is_dir => {
-            return Err(format!("{remote} is a directory; archive it on the client first"));
-        }
-        _ => {}
+    if stat(client, remote).await?.is_dir {
+        return Err(format!("{remote} is a directory; archive it on the client first"));
     }
     let mut file = std::fs::File::create(local).map_err(|e| format!("{local}: {e}"))?;
     let mut hasher = Sha256::new();

@@ -1,35 +1,20 @@
-use super::{Capture, Grab, HIDDEN};
+use super::{Capture, Grab, HIDDEN, in_order, on_screen};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;
-use std::ffi::c_void;
-use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{LPARAM, POINT, RECT};
-use windows_sys::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, EnumDisplayMonitors, GdiFlush, GetDC, GetMonitorInfoW,
-    HBITMAP, HDC, HGDIOBJ, HMONITOR, MONITORINFOEXW, ReleaseDC, SRCCOPY, SelectObject,
-};
-use windows_sys::Win32::System::StationsAndDesktops::{
-    CloseDesktop, DESKTOP_READOBJECTS, OpenInputDesktop,
-};
-use windows_sys::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE, SetThreadDpiAwarenessContext,
-};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, MONITORINFOF_PRIMARY, SetCursorPos,
-};
+use windows::Win32::Foundation::{LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::StationsAndDesktops::*;
+use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE, SetThreadDpiAwarenessContext};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY, SetCursorPos};
+use windows::core::BOOL;
 
 pub fn use_real_pixels() {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE) };
 }
 
 fn is_hidden() -> bool {
-    let desktop = unsafe { OpenInputDesktop(0, 0, DESKTOP_READOBJECTS) };
-    if desktop.is_null() {
-        return true;
-    }
-    unsafe { CloseDesktop(desktop) };
-    false
+    let desktop = unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) };
+    desktop.map(|desktop| unsafe { CloseDesktop(desktop) }).is_err()
 }
 
 #[derive(Default)]
@@ -48,25 +33,23 @@ struct Canvas {
 
 impl Canvas {
     fn new(width: u32, height: u32) -> Result<Canvas, String> {
-        let mut info: BITMAPINFO = unsafe { std::mem::zeroed() };
+        let mut info = BITMAPINFO::default();
         info.bmiHeader = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: width as i32,
             biHeight: -(height as i32),
             biPlanes: 1,
             biBitCount: 32,
-            biCompression: BI_RGB,
-            ..info.bmiHeader
+            ..Default::default()
         };
-        let mut bytes: *mut c_void = null_mut();
+        let mut bytes = std::ptr::null_mut();
         unsafe {
-            let context = CreateCompatibleDC(null_mut());
-            let bitmap = CreateDIBSection(context, &info, DIB_RGB_COLORS, &mut bytes, null_mut(), 0);
-            if bitmap.is_null() {
-                DeleteDC(context);
+            let context = CreateCompatibleDC(None);
+            let Ok(bitmap) = CreateDIBSection(Some(context), &info, DIB_RGB_COLORS, &mut bytes, None, 0) else {
+                let _ = DeleteDC(context);
                 return Err("not enough memory for a picture of the screen".to_string());
-            }
-            let previous = SelectObject(context, bitmap);
+            };
+            let previous = SelectObject(context, bitmap.into());
             Ok(Canvas { context, bitmap, previous, bytes: bytes.cast(), width, height })
         }
     }
@@ -76,22 +59,17 @@ impl Drop for Canvas {
     fn drop(&mut self) {
         unsafe {
             SelectObject(self.context, self.previous);
-            DeleteObject(self.bitmap);
-            DeleteDC(self.context);
+            let _ = DeleteObject(self.bitmap.into());
+            let _ = DeleteDC(self.context);
         }
     }
 }
 
-unsafe extern "system" fn collect(
-    monitor: HMONITOR,
-    _: HDC,
-    _: *mut RECT,
-    screens: LPARAM,
-) -> windows_sys::core::BOOL {
-    let screens = unsafe { &mut *(screens as *mut Vec<ScreenInfo>) };
-    let mut info: MONITORINFOEXW = unsafe { std::mem::zeroed() };
+unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, screens: LPARAM) -> BOOL {
+    let screens = unsafe { &mut *(screens.0 as *mut Vec<ScreenInfo>) };
+    let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
-    if unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast()) } != 0 {
+    if unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast()) }.as_bool() {
         let area = info.monitorInfo.rcMonitor;
         let name: Vec<u16> = info.szDevice.iter().copied().take_while(|&unit| unit != 0).collect();
         let name = String::from_utf16_lossy(&name);
@@ -107,23 +85,17 @@ unsafe extern "system" fn collect(
             primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
         });
     }
-    1
+    true.into()
 }
 
 impl Capture for Desktop {
     fn screens(&mut self) -> Result<Vec<ScreenInfo>, String> {
         let mut screens: Vec<ScreenInfo> = Vec::new();
-        unsafe {
-            EnumDisplayMonitors(null_mut(), null(), Some(collect), &raw mut screens as LPARAM)
-        };
+        let _ = unsafe { EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut screens as isize)) };
         if screens.is_empty() {
             return Err("this PC has no screen".to_string());
         }
-        screens.sort_by_key(|screen| (!screen.primary, screen.x, screen.y));
-        for (index, screen) in screens.iter_mut().enumerate() {
-            screen.index = index as u32;
-        }
-        Ok(screens)
+        Ok(in_order(screens))
     }
 
     fn grab(&mut self, screen: &ScreenInfo, area: Area, _fresh: bool) -> Result<Grab, String> {
@@ -137,23 +109,23 @@ impl Capture for Desktop {
             empty => empty.insert(Canvas::new(width, height)?),
         };
         let copied = unsafe {
-            let desktop = GetDC(null_mut());
+            let desktop = GetDC(None);
             let copied = BitBlt(
                 canvas.context,
                 0,
                 0,
                 width as i32,
                 height as i32,
-                desktop,
+                Some(desktop),
                 screen.x + area.x as i32,
                 screen.y + area.y as i32,
                 SRCCOPY | CAPTUREBLT,
             );
-            GdiFlush();
-            ReleaseDC(null_mut(), desktop);
+            let _ = GdiFlush();
+            ReleaseDC(None, desktop);
             copied
         };
-        if copied == 0 {
+        if copied.is_err() {
             return Ok(Grab::Hidden);
         }
         let length = width as usize * height as usize * 4;
@@ -162,17 +134,13 @@ impl Capture for Desktop {
     }
 
     fn pointer(&mut self, screen: &ScreenInfo) -> Option<(u32, u32)> {
-        let mut place = POINT { x: 0, y: 0 };
-        if unsafe { GetCursorPos(&mut place) } == 0 {
-            return None;
-        }
-        let x = u32::try_from(place.x - screen.x).ok()?;
-        let y = u32::try_from(place.y - screen.y).ok()?;
-        (x < screen.size.width && y < screen.size.height).then_some((x, y))
+        let mut place = POINT::default();
+        unsafe { GetCursorPos(&mut place) }.ok()?;
+        on_screen(screen, place.x, place.y)
     }
 
     fn move_pointer(&mut self, screen: &ScreenInfo, x: u32, y: u32) -> Result<Response, String> {
-        if is_hidden() || unsafe { SetCursorPos(screen.x + x as i32, screen.y + y as i32) } == 0 {
+        if is_hidden() || unsafe { SetCursorPos(screen.x + x as i32, screen.y + y as i32) }.is_err() {
             return Err(HIDDEN.to_string());
         }
         Ok(Response::PointerMoved)
