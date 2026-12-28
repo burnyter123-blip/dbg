@@ -34,15 +34,8 @@ END
 }
 
 fail() { tell error "$1"; exit 1; }
-value_of() { lsblk -dno "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
-name_of() {
-    local name
-    if [ "$(value_of "$1" TYPE)" = disk ]; then disk_name "$1"; return; fi
-    name=$(value_of "$1" LABEL | tr -d '[:cntrl:]')
-    echo "${name:-${1##*/}}"
-}
+name_of() { if [ "$(value_of "$1" TYPE)" = disk ]; then disk_name "$1"; else volume_name "$1"; fi; }
 is_ssd() { [ "$(value_of "$1" ROTA)" = 0 ] && [ "$(value_of "$1" TRAN)" != usb ]; }
-number_of() { disks | grep -nxF "$1" | cut -d: -f1; }
 
 kinds() {
     while IFS=$'\t' read -r kind name about _; do tell kind "$kind" "$name" "$about"; done <"$shared/file-kinds"
@@ -56,7 +49,7 @@ show_disks() {
     local number=0
     for disk in $(disks); do
         number=$((number + 1))
-        tell disk "$disk" "$(value_of "$disk" MODEL)" "$(size_words "$(value_of "$disk" SIZE)"), disk $number"
+        tell disk "$disk" "$(value_of "$disk" MODEL)" "$(human_size "$disk"), disk $number"
     done
 }
 show_ssds() {
@@ -67,13 +60,7 @@ show_ssds() {
 show_sources() {
     case $1 in
         deleted | content)
-            show_volume_groups
-            volumes | while IFS=$'\t' read -r device number size system label state; do
-                case $system in swap | LVM2_member | linux_raid_member) continue ;; esac
-                [ "$state" != other ] || [ "$1" = content ] || continue
-                tell_volume "$device" "$number" "$size" "$system" "$label" "$state"
-            done
-            [ "$1" = deleted ] || show_disks
+            if [ "$1" = content ]; then show_volumes; show_disks; else show_volumes | grep -v $'\tother$'; fi
             show_ssds
             ;;
         lost) show_disks ;;
@@ -120,31 +107,10 @@ find_deleted() {
 }
 need_index() { [ "$(cat "$index.device" 2>/dev/null)" = "$1" ] || refuse "Look for the deleted files of this volume first."; }
 
-new_folder() {
-    local number=1
-    folder="$1/Recovered files"
-    while ! mkdir "$folder" 2>/dev/null; do
-        [ -e "$folder" ] || return 1
-        number=$((number + 1))
-        folder="$1/Recovered files $number"
-    done
-}
-open_target() {
-    source=$1 to=$2 place=$target
-    if [ -b "$to" ]; then
-        take_target "$to" "$source"
-        trap 'umount $target 2>/dev/null; [ -z "${from-}" ] || losetup --detach "$from" 2>/dev/null' EXIT
-    else
-        case $to in /dev/*) refuse "The disk is gone. Plug it in again." ;; esac
-        place=$(share_place "$to") || refuse "This share is not open. Open it first."
-    fi
-    new_folder "$place" || refuse "The target cannot be written. Is it write-protected?"
-    tell folder "${folder##*/}" "$to"
-}
-close_target() {
+finish_target() {
     find "$folder" -depth -type d -empty -delete 2>/dev/null
     sync -f "$place"
-    [ ! -b "$to" ] || umount $target || refuse "The target is still busy. Wait a minute before you unplug it."
+    close_target
 }
 
 save() {
@@ -152,12 +118,12 @@ save() {
     trap : TERM INT PIPE
     tell mode save "$device" "$(name_of "$device")"
     need_index "$device"
-    open_target "$device" "$2"
+    open_target "$device" "$2" "Recovered files"
     shift 3
     rescue-deleted save "$device" "$index" "$kind" "$folder" "$@" 2>"$work/log"
     status=$?
     tell writing
-    close_target
+    finish_target
     [ "$status" = 0 ] && tell ready
     exit $status
 }
@@ -212,7 +178,7 @@ search_content() {
         esac
     fi
     [ $where = freespace ] || tell note "Files that were never deleted are found too."
-    open_target "$device" "$to"
+    open_target "$device" "$to" "Recovered files"
     from=$(losetup --find --show --read-only "$device" 2>/dev/null) || fail "It cannot be read. Is its disk still connected?"
     prepare_screen
     cd "$work" || exit 1
@@ -240,7 +206,7 @@ search_content() {
     count_found
     count=$(count_found | cut -f2)
     sort_found
-    close_target
+    finish_target
     if [ -n "$full" ]; then
         tell warning "The target is full, so the search ended early. Choose a larger disk to find the rest."
     elif [ -z "$stopping" ] && { [ $status != 0 ] || ! grep -q '^Pass ' photorec.log; }; then
@@ -307,7 +273,7 @@ search_lost() {
     from=$(losetup --find --show --read-only "$disk" 2>/dev/null) || fail "It cannot be read. Is it still connected?"
     trap 'losetup --detach "$from" 2>/dev/null' EXIT
     trap 'stopping=1' TERM INT
-    number=$(number_of "$disk") table=$(value_of "$disk" PTTYPE) each=$(($(value_of "$disk" LOG-SEC) / 512))
+    number=$(disk_number "$disk") table=$(value_of "$disk" PTTYPE) each=$(($(value_of "$disk" LOG-SEC) / 512))
     cd "$work" || exit 1
     case $table in
         dos) run_testdisk i386 "$deep" ;;
@@ -337,7 +303,7 @@ search_lost() {
         if [ $state = damaged ] && partitions_of "$disk" | overlaps "$start" "$size"; then dmsetup remove "$name"; continue; fi
         [ $state = damaged ] || accepted+="$start $size"$'\n'
         label=$(blkid -p -o value -s LABEL "$mapper" | tr -d '[:cntrl:]')
-        tell lost "$mapper" "${label:-Volume without a name}" "$(system_name "$system"), $(size_words "$(value_of "$mapper" SIZE)"), disk $number" \
+        tell lost "$mapper" "${label:-Volume without a name}" "$(system_name "$system"), $(human_size "$mapper"), disk $number" \
             "$state" "$disk" "$start" "$size" "$(cannot_return "$disk" "$start" "$size" "$table")"
     done < <(found_places)
     if [ -n "$stopping" ]; then tell stopped; else tell finished; fi
@@ -365,18 +331,17 @@ new_table() {
     echo dos
 }
 kind_for_table() {
-    local system=$1 table=$2
-    case $system in
-        ntfs | exfat | BitLocker) [ "$table" = gpt ] && echo EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 || echo 7 ;;
-        vfat)
-            if is_start_volume "$mapper"; then [ "$table" = gpt ] && echo C12A7328-F81F-11D2-BA4B-00A0C93EC93B || echo ef
-            else [ "$table" = gpt ] && echo EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 || echo c; fi ;;
-        swap) [ "$table" = gpt ] && echo 0657FD6D-A4AB-43C4-84E5-0933C84B4F4F || echo 82 ;;
-        LVM2_member) [ "$table" = gpt ] && echo E6D6D379-F507-44C2-A23C-238F2A3DF928 || echo 8e ;;
-        linux_raid_member) [ "$table" = gpt ] && echo A19D880F-05FC-4D3B-A006-743F0F84911E || echo fd ;;
-        hfsplus) [ "$table" = gpt ] && echo 48465300-0000-11AA-AA11-00306543ECAC || echo af ;;
-        *) [ "$table" = gpt ] && echo 0FC63DAF-8483-4772-8E79-3D69D8477DE4 || echo 83 ;;
+    local data="EBD0A0A2-B9E5-4433-87C0-68B6B72699C7" types
+    case $1 in
+        ntfs | exfat | BitLocker) types="$data 7" ;;
+        vfat) if is_start_volume "$mapper"; then types="C12A7328-F81F-11D2-BA4B-00A0C93EC93B ef"; else types="$data c"; fi ;;
+        swap) types="0657FD6D-A4AB-43C4-84E5-0933C84B4F4F 82" ;;
+        LVM2_member) types="E6D6D379-F507-44C2-A23C-238F2A3DF928 8e" ;;
+        linux_raid_member) types="A19D880F-05FC-4D3B-A006-743F0F84911E fd" ;;
+        hfsplus) types="48465300-0000-11AA-AA11-00306543ECAC af" ;;
+        *) types="0FC63DAF-8483-4772-8E79-3D69D8477DE4 83" ;;
     esac
+    if [ "$2" = gpt ]; then echo "${types% *}"; else echo "${types#* }"; fi
 }
 look_at_return() {
     disk=$1 start=$2 size=$3

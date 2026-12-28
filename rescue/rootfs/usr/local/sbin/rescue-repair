@@ -15,13 +15,6 @@ END
 
 refuse() { tell refused "$1"; exit 1; }
 
-root_in() {
-    for part in "" root @ @rootfs; do
-        [ -e "$1/$part/usr/lib/os-release" ] && [ -d "$1/$part/etc" ] && echo "$part" && return
-    done
-    return 1
-}
-
 os_value() { sed -n "s/^$2=//p" "$1/usr/lib/os-release" | tr -d "\"'" | head -1; }
 
 family_of() {
@@ -37,7 +30,7 @@ find_systems() {
     volumes | while IFS=$'\t' read -r device number size system label state; do
         case $system in ext[234] | btrfs | xfs | f2fs) ;; *) continue ;; esac
         if folder=$(open_volume "$device"); then
-            if inner=$(root_in "$folder"); then
+            if inner=$(root_in "$folder" usr/lib/os-release); then
                 tell system "$device" "$(os_value "$folder/$inner" PRETTY_NAME)" "disk $number, ${device##*/}, $size"
             fi
             close_volume "$device"
@@ -50,10 +43,7 @@ find_systems() {
 
 device_of() {
     case $1 in
-        UUID=*) field=UUID ;;
-        PARTUUID=*) field=PARTUUID ;;
-        LABEL=*) field=LABEL ;;
-        PARTLABEL=*) field=PARTLABEL ;;
+        UUID=* | PARTUUID=* | LABEL=* | PARTLABEL=*) field=${1%%=*} ;;
         /dev/disk/by-*) readlink -e "$1"; return ;;
         *) return 1 ;;
     esac
@@ -71,7 +61,6 @@ needed_volumes() {
         done
 }
 
-disk_of() { lsblk -nsrpo NAME,TYPE "$1" | awk '$2 == "disk" {print $1; exit}'; }
 partition_number() { cat "/sys/class/block/${1##*/}/partition"; }
 secure_boot() { [ "$(od -An -j4 -N1 -tu1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ')" = 1 ]; }
 has() { [ -e "$root/$1" ]; }
@@ -101,7 +90,7 @@ inspect() {
     [ "$(uname -m)" = x86_64 ] || refuse "This works only on 64-bit PCs."
     folder=$(open_volume "$device") || refuse "This volume cannot be read. Its file system may be damaged."
     trap 'close_volume "$device"' EXIT
-    inner=$(root_in "$folder") || refuse "There is no Linux on this volume."
+    inner=$(root_in "$folder" usr/lib/os-release) || refuse "There is no Linux on this volume."
     root=$folder/$inner
     name=$(os_value "$root" PRETTY_NAME)
     family=$(family_of "$root")
@@ -191,30 +180,24 @@ stop_with() {
     exit 1
 }
 
+install_grub() {
+    if [ "$firmware" = bios ]; then inside "$install" --target=i386-pc "$disk"; else "install_$family"; fi
+}
+
 install_debian() {
-    if [ "$firmware" = bios ]; then
-        inside grub-install --target=i386-pc "$disk"
-        return
-    fi
     extra=
     grep -s -A3 '^Name: grub2/force_efi_extra_removable' $place/var/cache/debconf/config.dat | grep -qx 'Value: true' && extra=--force-extra-removable
     inside grub-install --target=x86_64-efi $extra
 }
 
 install_arch() {
-    if [ "$firmware" = bios ]; then
-        inside grub-install --target=i386-pc "$disk"
-        return
-    fi
     old=$(find "$place$efi/EFI" -mindepth 2 -maxdepth 2 -iname grubx64.efi 2>/dev/null | grep -v -i /boot/ | head -1)
     old=${old%/*}
     [ -z "$old" ] && old=GRUB
     inside grub-install --target=x86_64-efi --efi-directory="$efi" --bootloader-id="${old##*/}"
 }
 
-install_suse() {
-    if [ "$firmware" = bios ]; then inside grub2-install --target=i386-pc "$disk"; else inside update-bootloader --reinit; fi
-}
+install_suse() { inside update-bootloader --reinit; }
 
 fedora_files_are_good() {
     changed=$(chroot $place rpm -V shim-x64 grub2-efi-x64 2>&1) || true
@@ -223,10 +206,6 @@ fedora_files_are_good() {
 }
 
 install_fedora() {
-    if [ "$firmware" = bios ]; then
-        inside grub2-install --target=i386-pc "$disk"
-        return
-    fi
     if ! fedora_files_are_good; then
         ip route show default | grep -q . || stop_with "The boot files of $name are damaged and must be loaded from the internet. Connect a network cable and try again. Nothing was changed."
         step "Loading the signed boot files of $name"
@@ -274,7 +253,7 @@ run() {
     [ -n "$(find $place/boot -maxdepth 1 -name 'vmlinuz*' | head -1)" ] || [ -d $place/boot/loader/entries ] ||
         stop_with "$name has no kernel in /boot, so a boot loader does not help. Install its kernel package first. Nothing was changed."
     step "Installing GRUB"
-    "install_$family" || stop_with "GRUB could not be installed."
+    install_grub || stop_with "GRUB could not be installed."
     step "Writing the menu of GRUB"
     write_menu || stop_with "GRUB was installed, but its menu could not be written."
     step "Saving everything"
@@ -282,7 +261,6 @@ run() {
     tell ready "$name"
 }
 
-mkdir -p /run/rescue
 case ${1-} in
     find) find_systems ;;
     plan) inspect "$2"; show_plan ;;

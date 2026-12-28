@@ -8,7 +8,7 @@ start	Start	8	starts
 messages	Messages	8	messages
 stress	Stress test	12	stress'
 
-show_score() {
+check_score() {
     title "Health of this PC"
     local segments='' number=100 worst=-1 known=0 all=0 text='' advice='' missing='' disks=unknown overall
     while IFS=$'\t' read -r area name size module; do

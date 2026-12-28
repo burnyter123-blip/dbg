@@ -3,6 +3,8 @@ lib=${RESCUE_LIB:-/usr/local/lib}
 . "$lib/rescue.sh"
 . "$lib/score.sh"
 . "$lib/disks.sh"
+. "$lib/hardware.sh"
+. "$lib/windows-crashes.sh"
 
 module_list=$shared/modules
 
@@ -81,7 +83,7 @@ check_pc() {
     size=$(awk '/MemTotal/ {printf "%.1f GB", $2 / 1048576}' /proc/meminfo)
     row Model "$model"
     row Serial "$(dmi product_serial)"
-    row Processor "$(awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); print $2; exit}' /proc/cpuinfo), $(nproc) threads"
+    row Processor "$(processor_name), $(nproc) threads"
     row Memory "$size usable"
     start_words
     row Start "$start_mode"
@@ -95,11 +97,6 @@ check_pc() {
     else
         summary row "$model, $size"
     fi
-}
-
-check_hardware() {
-    . "$lib/hardware.sh"
-    show_hardware
 }
 
 check_health() {
@@ -117,21 +114,16 @@ check_health() {
     done
     if [ $number = 0 ]; then
         row Disks "none found"
-        judge disks 60 fail "No disk found" "Check the cable of the disk and the settings of the BIOS."
-        summary fail "No disk found" "Check the cable of the disk and the settings of the BIOS."
+        verdict disks 60 fail "No disk found" "Check the cable of the disk and the settings of the BIOS."
     elif [ $cost -gt 0 ]; then
-        judge disks $cost "$found" "$words" "$todo"
-        summary "$found" "$words" "$todo"
+        verdict disks $cost "$found" "$words" "$todo"
     elif [ -z "$found" ]; then
-        words=$([ $number = 1 ] && echo "The disk is healthy" || echo "All disks are healthy")
-        judge disks 0 good "$words"
-        summary good "$words"
+        verdict disks 0 good "$([ $number = 1 ] && echo "The disk is healthy" || echo "All disks are healthy")"
     elif [ $healthy = 0 ]; then
         judge disks 0 unknown "$([ $number = 1 ] && echo "The disk does" || echo "The disks do") not tell its health"
         summary row "$([ $number = 1 ] && echo "The disk does not tell its health" || echo "The disks do not tell their health")"
     else
-        judge disks 0 good "$healthy of $number disks say that they are healthy"
-        summary row "$healthy of $number disks say that they are healthy"
+        verdict disks 0 good "$healthy of $number disks say that they are healthy" "" row
     fi
 }
 
@@ -152,8 +144,6 @@ check_disks() {
 
 has_cable() { grep -qs 1 /sys/class/net/e*/carrier; }
 
-network_ends() { judge network "$1" "$2" "$3" "${4-}"; summary "$5" "$3" "${4-}"; }
-
 check_network() {
     title "Network"
     while ! has_cable && [ "$(cut -d. -f1 /proc/uptime)" -lt 40 ]; do sleep 1; done
@@ -165,14 +155,14 @@ check_network() {
     done
     if [ -z "$card" ]; then
         emit hop Cable fail "This PC has no network card that works here"
-        network_ends 0 unknown "No network card that works here" "Wi-Fi is not included. A USB adapter for a cable works." row
+        verdict network 0 unknown "No network card that works here" "Wi-Fi is not included. A USB adapter for a cable works." row
         return
     fi
     if [ -z "$connected" ]; then
         emit hop Cable fail "No cable in $card"
         for name in Address Router Internet Names; do emit hop $name unknown ""; done
         emit hint "Wi-Fi is not included in this system."
-        network_ends 0 unknown "No cable" "There is no network without one. Wi-Fi is not included." care
+        verdict network 0 unknown "No cable" "There is no network without one. Wi-Fi is not included." care
         return
     fi
     speed=$(cat "$sys/class/net/$card/speed" 2>/dev/null)
@@ -191,7 +181,7 @@ check_network() {
     if [ -z "$gateway" ]; then
         emit hop Address fail "Nothing gave this PC an address"
         for name in Router Internet Names; do emit hop $name unknown ""; done
-        network_ends 5 care "Cable connected, but no address" "Restart the router, or try another socket." care
+        verdict network 5 care "Cable connected, but no address" "Restart the router, or try another socket."
         return
     fi
     emit hop Address good "${address:-none for IPv4}"
@@ -210,11 +200,11 @@ check_network() {
         names=
     fi
     if [ -z "$internet" ]; then
-        network_ends 5 care "Connected, but no internet" "Check the router." care
+        verdict network 5 care "Connected, but no internet" "Check the router."
     elif [ -z "$names" ]; then
-        network_ends 5 care "Internet works, but not its names (DNS)" "Check the DNS server of the router." care
+        verdict network 5 care "Internet works, but not its names (DNS)" "Check the DNS server of the router."
     else
-        network_ends 0 good "Connected, the internet works" "" good
+        verdict network 0 good "Connected, the internet works"
     fi
 }
 
@@ -262,11 +252,9 @@ check_speed() {
         emit scale "A usual $kind_words" "$usual MB/s" $((usual * 100 / most))
     done
     if [ $number = 0 ] || [ ${#results[@]} = 0 ]; then
-        judge speed 0 unknown "No disk that can be measured"
-        summary row "No disk that can be measured"
+        verdict speed 0 unknown "No disk that can be measured" "" row
     elif [ $cost -gt 0 ]; then
-        judge speed $cost care "$words" "Look at Disk health."
-        summary care "$words" "Look at Disk health."
+        verdict speed $cost care "$words" "Look at Disk health."
     else
         judge speed 0 good "Normal"
         summary good "$(printf '%s, ' "${results[@]}" | sed 's/, $//')"
@@ -276,7 +264,7 @@ check_speed() {
 memory_tests=18
 
 check_memory() {
-    free=$(awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo)
+    free=$(megabytes_to_test)
     size=${1:-$((free < 1024 ? free : 1024))} done=-1
     title "Memory, a quick test of $size MB"
     log=/tmp/memtester
@@ -290,12 +278,10 @@ check_memory() {
     done
     if wait $!; then
         emit meter Result "no errors" 100 good "Tested were $size MB. The full test of all memory is in the start menu of the dongle."
-        judge memory 0 good "No errors in $size MB"
-        summary good "No errors in $size MB"
+        verdict memory 0 good "No errors in $size MB"
     elif grep -q FAILURE "$log"; then
         emit meter Result "the memory is faulty" 100 fail "Take out all modules but one, and test them one at a time."
-        judge memory 80 fail "The memory is faulty" "Test the modules one at a time."
-        summary fail "The memory is faulty" "Test the modules one at a time."
+        verdict memory 80 fail "The memory is faulty" "Test the modules one at a time."
     else
         row Result "stopped"
     fi
@@ -319,8 +305,7 @@ check_starts() {
     title "What this PC starts"
     if [ ! -d "$sys/firmware/efi" ]; then
         row Entries "Only UEFI keeps a list, and this PC was started by its BIOS."
-        judge start 0 unknown "Started by its BIOS, which has no list"
-        summary row "Started by its BIOS, which has no list"
+        verdict start 0 unknown "Started by its BIOS, which has no list" "" row
         return
     fi
     first=
@@ -332,12 +317,10 @@ check_starts() {
         emit entry "$number" "$name" "$level" "$words"
     done < <(start_entries)
     if [ -n "$first" ]; then
-        judge start 0 good "First: $first"
-        summary row "First: $first"
+        verdict start 0 good "First: $first" "" row
     else
         emit hint "Many PCs start Windows also without an entry."
-        judge start 10 care "No system is in the start list" "The PC may not find what it should start."
-        summary care "No system is in the start list" "The PC may not find what it should start."
+        verdict start 10 care "No system is in the start list" "The PC may not find what it should start."
     fi
 }
 
@@ -410,28 +393,19 @@ check_messages() {
     lines=$(problems_of_the_pc | tail -"${1:-200}")
     if [ -z "$lines" ]; then
         emit good Result "Nothing since the start of this system"
-        judge messages 0 good "None"
-        summary good "None"
+        verdict messages 0 good None
         return
     fi
     results=$(message_groups <<<"$lines")
     grep -v ^verdict <<<"$results" | emit_all
     IFS=$'\t' read -r _ cost level name meaning < <(grep ^verdict <<<"$results")
     if [ "$cost" -gt 0 ]; then
-        judge messages "$cost" "$level" "Reported: ${name,,}" "$meaning"
-        summary "$level" "Reported: ${name,,}" "$meaning"
+        verdict messages "$cost" "$level" "Reported: ${name,,}" "$meaning"
     else
         judge messages 0 good "Nothing that matters"
         summary row "$(grep -c . <<<"$lines"), none that matters"
     fi
 }
-
-check_crashes() {
-    . "$lib/windows-crashes.sh"
-    show_crashes
-}
-
-check_score() { show_score; }
 
 modules() {
     printf 'version\t1\n'

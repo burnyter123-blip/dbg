@@ -1,13 +1,11 @@
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <linux/fs.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
-#include <time.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define BLOCK 4096
 #define PIECE (4 << 20)
@@ -92,11 +90,8 @@ static struct {
 
 static void tell(bool now)
 {
-    struct timespec time;
-    clock_gettime(CLOCK_MONOTONIC, &time);
-    double seconds = time.tv_sec + time.tv_nsec / 1e9;
-    if (now || seconds - disks.told >= .5) {
-        disks.told = seconds;
+    if (now || seconds() - disks.told >= .5) {
+        disks.told = seconds();
         printf("compared %lld\n", disks.compared);
         fflush(stdout);
     }
@@ -175,7 +170,7 @@ static bool compare_map(const char *path)
     return map && good;
 }
 
-static int compare(char **arguments, int count)
+static int compare(char **arguments)
 {
     for (int i = 0; i < 2; i++) {
         if (!open_disk(i, arguments[i])) {
@@ -183,10 +178,8 @@ static int compare(char **arguments, int count)
             return 1;
         }
     }
-    for (int i = 2; i < count; i++) {
-        if (!compare_map(arguments[i])) {
-            return 1;
-        }
+    if (!compare_map(arguments[2])) {
+        return 1;
     }
     tell(true);
     printf("differ %d %lld\n", disks.places, disks.differ);
@@ -198,9 +191,9 @@ int main(int count, char **arguments)
     if (count == 4 && !strcmp(arguments[1], "map")) {
         return write_map(atoll(arguments[2]), arguments[3]);
     }
-    if (count > 4 && !strcmp(arguments[1], "compare")) {
-        return compare(arguments + 2, count - 2);
+    if (count == 5 && !strcmp(arguments[1], "compare")) {
+        return compare(arguments + 2);
     }
-    fprintf(stderr, "rescue-blocks map SIZE FILE\nrescue-blocks compare SOURCE TARGET MAP...\n");
+    fprintf(stderr, "rescue-blocks map SIZE FILE\nrescue-blocks compare SOURCE TARGET MAP\n");
     return 1;
 }

@@ -1,5 +1,6 @@
 bold=$'\e[1;37m' dim=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' plain=$'\e[0m'
 run=${RESCUE_STATE:-/run/rescue} shared=${RESCUE_SHARED:-/usr/local/share/rescue} sys=${RESCUE_SYS:-/sys}
+mkdir -p "$run"
 [ -t 1 ] || bold='' dim='' good='' warn='' bad='' plain=''
 
 tell() {
@@ -33,7 +34,7 @@ emit() {
     case $1 in
         title) printf '\n%s%s%s\n' "$bold" "$2" "$plain" ;;
         part) printf '\n  %s%s%s  %s\n' "$bold" "$2" "$plain" "$3" ;;
-        good | care | fail) fact "$2" "$(shade "$1")$3$plain" ;;
+        good) fact "$2" "$good$3$plain" ;;
         row) fact "$2" "$3" ;;
         scale) fact "$2" "$dim$3$plain" ;;
         meter) fact "$2" "$(shade "$5")$3$plain${6:+  $dim$6$plain}" ;;
@@ -48,13 +49,11 @@ emit() {
         segment) fact "$2" "$(shade "$4")$([ "${7:-0}" = 0 ] || echo "-$7  ")$5$plain" ;;
         more) printf '\n  %s%s%s\n' "$dim" "$2" "$plain" ;;
         raw) printf '  %s%-34s%s %s\n' "$dim" "$2" "$plain" "$3" ;;
-        line) printf '  %s\n' "$2" ;;
         hint) printf '\n  %s%s%s\n' "$dim" "$2" "$plain" ;;
     esac
 }
 title() { emit title "$1"; }
 row() { [ -z "${2// /}" ] || emit row "$1" "$2"; }
-okay() { emit good "$1" "$2"; }
 summary() { [ -z "${RESCUE_FIELDS-}" ] || tell "summary-$1" "$2" "${3-}"; }
 emit_all() {
     local fields
@@ -69,6 +68,10 @@ judge() {
     mkdir -p "$run/score"
     printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "${5-}" >"$run/score/$1.new" && mv "$run/score/$1.new" "$run/score/$1"
 }
+verdict() { judge "$1" "$2" "$3" "$4" "${5-}"; summary "${6:-$3}" "$4" "${5-}"; }
+
+processor_name() { awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); gsub(/ +/, " ", $2); print $2; exit}' /proc/cpuinfo; }
+megabytes_to_test() { awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo; }
 
 heats() {
     local sensor name heat limit usual
@@ -103,7 +106,6 @@ disks() {
     local found
     found=$(found_disks)
     [ -n "$found" ] || return 0
-    mkdir -p "$run"
     {
         flock 9
         touch "$run/disks-in-order"
@@ -111,8 +113,17 @@ disks() {
         grep -xF "$found" "$run/disks-in-order"
     } 9>"$run/disks-in-order.lock"
 }
+disk_number() { disks | grep -nxF "$1" | cut -d: -f1; }
+disk_of() { lsblk -nsrpo NAME,TYPE "$1" 2>/dev/null | awk '$2 == "disk" {print $1; exit}'; }
+value_of() { lsblk -bdno "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
 size_words() { sed -E 's/^ *([0-9.]+)([KMGT])$/\1 \2B/' <<<"$1"; }
-disk_name() { echo "$(lsblk -dno MODEL "$1" | sed 's/ *$//'), $(size_words "$(lsblk -dno SIZE "$1")")"; }
+human_size() { size_words "$(lsblk -dno SIZE "$1")"; }
+disk_name() { echo "$(lsblk -dno MODEL "$1" | sed 's/ *$//'), $(human_size "$1")"; }
+volume_name() {
+    local name
+    name=$(value_of "$1" LABEL | tr -d '[:cntrl:]')
+    echo "${name:-${1##*/}}"
+}
 system_name() {
     case $1 in
         vfat) echo FAT ;;
@@ -180,6 +191,13 @@ open_volume() {
     [ "$status" = 0 ] && echo "$place"
 }
 close_volume() { [ -e "/run/rescue/${1##*/}.kept" ] || umount "/run/rescue/${1##*/}" 2>/dev/null; }
+
+root_in() {
+    for part in "" root @ @rootfs; do
+        [ -f "$1/$part/$2" ] && [ -d "$1/$part/etc" ] && echo "$part" && return
+    done
+    return 1
+}
 
 read_secret() {
     case $2 in

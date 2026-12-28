@@ -1,24 +1,20 @@
 #define _GNU_SOURCE
 #include <dirent.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
-#include <time.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define MSDOS_MAGIC 0x4d44
 #define PIECE (1 << 20)
 
 static long long all_bytes, all_files, bytes, files, skipped;
 static bool counting;
-static double told;
 static volatile sig_atomic_t stopped;
 
 static void stop(int signal)
@@ -26,47 +22,12 @@ static void stop(int signal)
     stopped = 1;
 }
 
-static void put_escaped(const char *text)
-{
-    for (; *text; text++) {
-        switch (*text) {
-        case '\\': fputs("\\\\", stdout); break;
-        case '\n': fputs("\\n", stdout); break;
-        case '\t': fputs("\\t", stdout); break;
-        default: putchar(*text);
-        }
-    }
-}
-
 static void skip(const char *path, const char *reason)
 {
-    if (counting) {
-        return;
+    if (!counting) {
+        skipped++;
+        tell_skipped(path, reason);
     }
-    skipped++;
-    printf("skipped\t");
-    put_escaped(path);
-    printf("\t%s\n", reason);
-    fflush(stdout);
-}
-
-static double seconds(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec + now.tv_nsec / 1e9;
-}
-
-static void tell(const char *path, bool now)
-{
-    if (!now && seconds() - told < .5) {
-        return;
-    }
-    told = seconds();
-    printf("done\t%lld\t%lld\t", bytes, files);
-    put_escaped(path);
-    putchar('\n');
-    fflush(stdout);
 }
 
 static bool target_failed(void)
@@ -148,26 +109,16 @@ static int create_directory(int target, const char *name)
     }
 }
 
-static void write_all(int file, const char *data, ssize_t length)
-{
-    while (length > 0) {
-        ssize_t written = write(file, data, length);
-        if (written < 0) {
-            give_up();
-        }
-        data += written;
-        length -= written;
-    }
-}
-
 static bool copy_data(int from, int to, const char *path)
 {
     static char data[PIECE];
     ssize_t length = -1;
     while (!stopped && (length = read(from, data, sizeof(data))) > 0) {
-        write_all(to, data, length);
+        if (!write_all(to, data, length)) {
+            give_up();
+        }
         bytes += length;
-        tell(path, false);
+        tell_done(bytes, files, path, false);
     }
     return !stopped && length == 0;
 }
@@ -342,7 +293,7 @@ int main(int count, char **arguments)
     if (syncfs(target)) {
         give_up();
     }
-    tell("", true);
+    tell_done(bytes, files, "", true);
     printf(stopped ? "stopped\t%lld\t%lld\n" : "finished\t%lld\t%lld\n", files, skipped);
     return 0;
 }

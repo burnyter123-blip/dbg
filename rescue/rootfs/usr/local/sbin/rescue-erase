@@ -18,14 +18,6 @@ rescue-erase run DISK AGREED TYPED     erases it for good, if AGREED is the word
 END
 }
 
-show_disks() {
-    local why
-    for disk in $(disks); do
-        why=$(not_a_target "$disk")
-        if [ -n "$why" ]; then tell note "$why"; else tell_disk "$disk"; fi
-    done
-}
-
 is_ssd() { [ "$(value_of "$disk" ROTA)" = 0 ]; }
 
 controller() { echo "${disk%n[0-9]*}"; }
@@ -218,22 +210,14 @@ erase_itself() {
 }
 
 look_for_rest() {
-    local looked same unreadable
+    local looked same
     tell step "Looking whether anything is left"
     blockdev --flushbufs "$disk" 2>/dev/null
-    IFS=$'\t' read -r _ looked same unreadable < <(rescue-wipe compare "$disk" "$work/before")
+    IFS=$'\t' read -r _ looked same _ < <(rescue-wipe compare "$disk" "$work/before")
     [ -n "$looked" ] || failed "The disk cannot be read after erasing, so it is not known whether it is empty."
     [ "${bad:-0}" = 0 ] || failed "$(bytes_words "$bad") could not be written, because the disk is damaged there. All the rest is erased." "The damaged places may still have their old content. Destroy the disk if it matters."
     [ "$same" = 0 ] || failed "The disk still has old content in $same of $looked places."
     checked=$looked
-}
-
-clear_table() {
-    put_away "$disk"
-    [ -z "$(not_a_target "$disk")" ] && ! lsblk -nro TYPE "$disk" | grep -qvE '^(disk|part)$' || refuse "The disk is in use now. Nothing was changed."
-    wipefs -qaf "$disk" >/dev/null 2>&1
-    dd if=/dev/zero of="$disk" bs=1M count=1 conv=fsync status=none 2>/dev/null || refuse "The disk cannot be written. Is it write-protected?"
-    blockdev --rereadpt "$disk" 2>/dev/null
 }
 
 run() {
@@ -249,7 +233,7 @@ run() {
     [ "${typed^^}" = "${word:-ERASE}" ] || refuse "What was typed does not fit this disk. Nothing was changed."
     rescue-wipe remember "$disk" "$work/before" || refuse "The disk cannot be read. Nothing was changed."
     [ -z "$stopping" ] || refuse "The erasing was stopped. Nothing was changed."
-    clear_table
+    clear_start "$disk" disk || refuse "The disk cannot be written. Is it write-protected?"
     if [ "$way" != overwrite ] && ! erase_itself; then
         is_there || failed "The disk does not answer any more. Switch the PC off and on, and start again."
         tell warning "The SSD did not take the erase command, so it is overwritten. That does not reach its spare parts. For secrets, destroy it."
@@ -265,10 +249,9 @@ run() {
     tell ready "$(clear_name "$disk") is empty" "$([ "$checked" = 0 ] || echo "$checked places that had content were checked, and nothing was left.")"
 }
 
-mkdir -p /run/rescue
 rescue-pack want disks
 case ${1-} in
-    disks) show_disks ;;
+    disks) for disk in $(disks); do offer_disk "$disk"; done ;;
     plan) [ $# = 2 ] || { usage; exit 1; }; plan "$2" ;;
     run) [ $# = 4 ] || { usage; exit 1; }; run "$2" "$3" "$4" ;;
     *) usage ;;

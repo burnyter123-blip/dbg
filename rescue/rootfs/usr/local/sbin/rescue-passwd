@@ -13,12 +13,6 @@ rescue-passwd run SYSTEM ACCOUNT PIPE   does it; PIPE comes from "rescue-share k
 END
 }
 
-root_in() {
-    for part in "" root @ @rootfs; do
-        [ -f "$1/$part/etc/shadow" ] && [ -d "$1/$part/etc" ] && echo "${part:-.}" && return
-    done
-    return 1
-}
 os_value() { sed -n "s/^$2=//p" "$1/etc/os-release" 2>/dev/null | tr -d "\"'" | head -1; }
 
 windows_sam() {
@@ -50,7 +44,7 @@ look_at() {
         windows_accounts "$sam" | while IFS=$'\t' read -r user admin note; do
             tell account "$device" "$user" "Windows account$note" windows "$admin"
         done
-    elif inner=$(root_in "$place"); then
+    elif inner=$(root_in "$place" etc/shadow); then
         name=$(os_value "$place/$inner" PRETTY_NAME)
         tell system "$device" "${name:-Linux}" linux "disk $number, ${device##*/}, $size"
         linux_accounts "$place/$inner" | while IFS=$'\t' read -r user admin; do
@@ -77,7 +71,7 @@ inspect() {
     if sam=$(windows_sam "$place"); then
         kind=windows
         windows_accounts "$sam" | cut -f1 | grep -qxF "$account" || refuse "There is no account \"$account\" on this Windows any more."
-    elif inner=$(root_in "$place"); then
+    elif inner=$(root_in "$place" etc/shadow); then
         kind=linux
         name=$(os_value "$place/$inner" PRETTY_NAME)
         linux_accounts "$place/$inner" | cut -f1 | grep -qxF "$account" || refuse "There is no account \"$account\" on this system any more."
@@ -111,10 +105,7 @@ mount_rw() {
     mnt=$work/mnt
     mkdir -p "$mnt"
     case $(lsblk -dno FSTYPE "$device") in
-        ntfs)
-            mount -t ntfs-3g "$device" "$mnt" 2>"$work/mount-error" || mount_ntfs_failed
-            ;;
-        btrfs) mount ${inner:+-o "subvol=$inner"} "$device" "$mnt" || refuse "The volume could not be opened for writing." ;;
+        ntfs) mount -t ntfs-3g "$device" "$mnt" 2>"$work/mount-error" || mount_ntfs_failed ;;
         *) mount "$device" "$mnt" || refuse "The volume could not be opened for writing." ;;
     esac
 }
@@ -179,7 +170,6 @@ run() {
     fi
 }
 
-mkdir -p /run/rescue
 rescue-pack want windows
 case ${1-} in
     find) find_systems ;;

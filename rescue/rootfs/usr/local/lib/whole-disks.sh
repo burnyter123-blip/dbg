@@ -1,6 +1,3 @@
-value_of() { lsblk -bdno "$2" "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
-
-disk_number() { disks | grep -nxF "$1" | cut -d: -f1; }
 short_name() {
     name=$(value_of "$1" MODEL)
     echo "${name:-Disk $(disk_number "$1")}"
@@ -36,6 +33,21 @@ not_a_target() {
     elif is_in_use "$1"; then
         echo "$(clear_name "$1") is in use: a volume of it is mounted, or it belongs to LVM or a RAID that is active."
     fi
+}
+
+offer_disk() {
+    local why
+    why=$(not_a_target "$1")
+    if [ -n "$why" ]; then tell note "$why"; else tell_disk "$1"; fi
+}
+clear_start() {
+    put_away "$1"
+    [ -z "$(not_a_target "$1")" ] && ! lsblk -nro TYPE "$1" | grep -qvE '^(disk|part)$' ||
+        refuse "The $2 is in use now. Nothing was changed."
+    wipefs -qaf "$1" >/dev/null 2>&1
+    dd if=/dev/zero of="$1" bs=1M count=1 conv=fsync status=none 2>/dev/null || return 1
+    blockdev --rereadpt "$1" 2>/dev/null
+    return 0
 }
 
 fault_of() {

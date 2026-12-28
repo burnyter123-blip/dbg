@@ -2,16 +2,14 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdatomic.h>
-#include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <signal.h>
-#include <time.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define NUMBERS 512
 #define SUMS 10
@@ -63,13 +61,6 @@ __attribute__((target("avx2,fma"), optimize("fp-contract=fast"))) static uint64_
 static uint64_t calculate_plain(void)
 {
     CALCULATION
-}
-
-static double seconds(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec + now.tv_nsec / 1e9;
 }
 
 static uint64_t pattern(size_t place, uint64_t pass)

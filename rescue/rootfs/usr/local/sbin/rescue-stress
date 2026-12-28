@@ -18,9 +18,7 @@ END
 
 processor_heat() { heats | awk -F'\t' '$1 == "Processor" && $2 > most {most = $2; limit = $3} END {if (most) print most "\t" limit}'; }
 
-processor_name() { awk -F': ' '/model name/ {gsub(/\((R|TM)\)/, "", $2); gsub(/ +/, " ", $2); print $2; exit}' /proc/cpuinfo; }
-
-megabytes_to_test() { awk '/MemAvailable/ {print int($2 / 1024 * 0.6)}' /proc/meminfo; }
+gigabytes() { awk -v megabytes="$1" 'BEGIN {printf "%.1f GB", megabytes / 1024}'; }
 
 charge_left() {
     local battery
@@ -36,10 +34,9 @@ fan() { cat "$sys"/class/hwmon/hwmon*/fan*_input 2>/dev/null | sort -n | tail -1
 hardware_faults() { dmesg 2>/dev/null | grep -cE 'Machine [Cc]heck|mce: .*[Ee]rror|EDAC .*(CE|UE)'; }
 
 about() {
-    local heat limit megabytes charge
-    megabytes=$(megabytes_to_test)
+    local heat limit charge
     tell processor "$(processor_name)" "$(nproc)"
-    tell memory "$(awk -v megabytes="$megabytes" 'BEGIN {printf "%.1f GB", megabytes / 1024}')"
+    tell memory "$(gigabytes "$(megabytes_to_test)")"
     IFS=$'\t' read -r heat limit < <(processor_heat)
     if [ -n "$heat" ]; then
         tell heat "$heat" "$limit"
@@ -121,7 +118,7 @@ run() {
     trap '' PIPE
     faults_before=$(hardware_faults)
     megabytes=$(megabytes_to_test)
-    tell mode "$length" "$(processor_name)" "$(nproc)" "$(awk -v megabytes="$megabytes" 'BEGIN {printf "%.1f GB", megabytes / 1024}')"
+    tell mode "$length" "$(processor_name)" "$(nproc)" "$(gigabytes "$megabytes")"
     exec 7< <(exec rescue-load "$length" "$megabytes" 2>/dev/null)
     loader=$!
     while [ -z "$stopping$ended" ]; do
@@ -149,7 +146,6 @@ run() {
     update_score
 }
 
-mkdir -p "$run/score"
 case ${1-} in
     about) about ;;
     run) if [[ ${2-} =~ ^[1-9][0-9]{0,3}$ ]]; then run "$2"; else usage; exit 1; fi ;;

@@ -1,18 +1,15 @@
 #define _GNU_SOURCE
-#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
-#include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
+
+#include "common.h"
 
 #define PACKS "/usr/local/share/rescue/packs"
 #define COMMANDS "/usr/local/share/rescue/pack-commands"
@@ -40,13 +37,6 @@ static struct pack {
     int left;
 } packs[MOST];
 static int pack_count;
-
-static double seconds(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec + now.tv_nsec / 1e9;
-}
 
 static void pause_for(double time)
 {
@@ -486,8 +476,7 @@ static int become(char **arguments)
 
 static int usage(void)
 {
-    fprintf(stderr, "rescue-pack list           the packs of tools and how far they are loaded\n"
-                    "rescue-pack want NAME...   loads these next, and does not wait\n"
+    fprintf(stderr, "rescue-pack want NAME...   loads these next, and does not wait\n"
                     "rescue-pack load NAME...   loads these next, and waits\n");
     return 1;
 }
@@ -502,11 +491,6 @@ int main(int count, char **arguments)
     const char *word = count > 1 ? arguments[1] : "";
     if (!strcmp(word, "serve")) {
         return serve();
-    }
-    if (!strcmp(word, "list")) {
-        char *command[] = {"cat", STATE "/state", NULL};
-        execvp(*command, command);
-        return 1;
     }
     bool waits = !strcmp(word, "load");
     if (count < 3 || (!waits && strcmp(word, "want"))) {
