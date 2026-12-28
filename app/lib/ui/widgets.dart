@@ -1229,6 +1229,7 @@ class UnfoldLine extends StatefulWidget {
     required this.title,
     this.subtitle,
     this.wraps = false,
+    this.isMuted = false,
     required this.child,
   });
 
@@ -1237,6 +1238,7 @@ class UnfoldLine extends StatefulWidget {
   final String title;
   final String? subtitle;
   final bool wraps;
+  final bool isMuted;
   final Widget child;
 
   @override
@@ -1258,6 +1260,7 @@ class _UnfoldLineState extends State<UnfoldLine> {
           title: widget.title,
           subtitle: widget.subtitle,
           wraps: widget.wraps,
+          isMuted: widget.isMuted,
           trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
           onTap: () => setState(() => _isOpen = !_isOpen),
         ),

@@ -343,7 +343,7 @@ class RescueReport extends StatelessWidget {
         ?switch (record.kind) {
           'map' => _DiskMap(following('piece')),
           'hop' => _way(context, [record, ...following('hop')]),
-          'more' => _More(record[0], following('raw'), key: ValueKey(hidden++)),
+          'more' => _more(hidden++, record[0], following('raw')),
           'event' => _event(
             context,
             record,
@@ -956,44 +956,15 @@ Widget _progress(BuildContext context, RescueRecord record) => Inset(
   ),
 );
 
-class _More extends StatefulWidget {
-  const _More(this.title, this.values, {super.key});
-
-  final String title;
-  final List<RescueRecord> values;
-
-  @override
-  State<_More> createState() => _MoreState();
-}
-
-class _MoreState extends State<_More> {
-  var _isOpen = false;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    expanded: _isOpen,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LineButton(
-          title: widget.title,
-          isMuted: true,
-          trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
-          onTap: () => setState(() => _isOpen = !_isOpen),
-        ),
-        Unfold(
-          isOpen: _isOpen,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final value in widget.values)
-                value[1].isEmpty
-                    ? ConsoleLine(value[0])
-                    : Fact(value[0], value[1]),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
+Widget _more(int number, String title, List<RescueRecord> values) => UnfoldLine(
+  key: ValueKey(number),
+  title: title,
+  isMuted: true,
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final value in values)
+        value[1].isEmpty ? ConsoleLine(value[0]) : Fact(value[0], value[1]),
+    ],
+  ),
+);
