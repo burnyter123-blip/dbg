@@ -34,7 +34,6 @@ static const char *TAG = "card setup";
 
 typedef struct {
     setup_t setup;
-    const board_sd_t *sd;
     FIL file;
     bool file_open;
     mbedtls_sha256_context sha;
@@ -93,7 +92,7 @@ static void get_card(setup_card_info_t *info)
     }
     sdmmc_card_t *card = malloc(sizeof(*card));
     assert(card != NULL);
-    if (state->sd->type != SD_NONE && card_open(state->sd, card) == ESP_OK) {
+    if (board->sd.type != SD_NONE && card_open(&board->sd, card) == ESP_OK) {
         info->size = (uint64_t)card->csd.capacity * STORAGE_BLOCK_SIZE;
         info->card = SETUP_CARD_UNREADABLE;
         card_close(card);
@@ -127,7 +126,7 @@ static const char *format(void)
     assert(card != NULL && fs != NULL);
     storage_unmount();
     const char *error = "There is no SD card";
-    if (state->sd->type != SD_NONE && card_open(state->sd, card) == ESP_OK) {
+    if (board->sd.type != SD_NONE && card_open(&board->sd, card) == ESP_OK) {
         error = format_raw(card, fs);
         card_close(card);
     }
@@ -241,12 +240,15 @@ static const char *write_file(const uint8_t *data, size_t length)
     return describe(result == FR_OK && count < length ? FR_DENIED : result);
 }
 
-static const char *commit_file(const char *path)
+static FRESULT remove_file(const char *path)
 {
     FRESULT result = f_chmod(on_card(path), 0, AM_RDO);
-    if (result == FR_OK) {
-        result = f_unlink(on_card(path));
-    }
+    return result == FR_OK ? f_unlink(on_card(path)) : result;
+}
+
+static const char *commit_file(const char *path)
+{
+    FRESULT result = remove_file(path);
     if (result == FR_OK || result == FR_NO_FILE) {
         result = f_rename(TEMPORARY, on_card(path));
     }
@@ -295,10 +297,7 @@ static const char *remove_entry(const char *path)
     if (!mounted()) {
         return describe(FR_NO_FILESYSTEM);
     }
-    FRESULT result = f_chmod(on_card(path), 0, AM_RDO);
-    if (result == FR_OK) {
-        result = f_unlink(on_card(path));
-    }
+    FRESULT result = remove_file(path);
     if (result == FR_NO_FILE || result == FR_NO_PATH) {
         return "There is no such file on the SD card";
     }
@@ -335,8 +334,7 @@ static bool is_locked(void)
 
 static const char *gate(void)
 {
-    if (!allowed) {
-        asked = true;
+    if (is_locked()) {
         return "Press the button on the dongle to allow changes to the SD card";
     }
     if (!holding) {
@@ -414,7 +412,7 @@ void card_setup_start(const board_t *the_board)
 
 bool card_setup_open(void)
 {
-    if (board == NULL || alive) {
+    if (alive) {
         return false;
     }
     state = calloc(1, sizeof(*state));
@@ -423,7 +421,6 @@ bool card_setup_open(void)
         state = NULL;
         return false;
     }
-    state->sd = &board->sd;
     state->setup.operations = (setup_operations_t){
         .receive = setup_port_receive,
         .send = setup_port_send,

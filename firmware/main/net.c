@@ -3,14 +3,13 @@
 #include "bridge.h"
 #include "esp_check.h"
 #include "esp_event.h"
-#include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "lwip/def.h"
 #include "netconf.h"
-#include "nvs.h"
+#include "settings.h"
 #include "storage.h"
 #include "usb.h"
 #include "usb_net.h"
@@ -18,9 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define NVS_NAMESPACE "net"
-#define NVS_SETTINGS "settings"
-#define NVS_SAVED "wifi"
+#define ADDRESS_SETTING "network"
+#define SAVED_SETTING "wifi"
 #define PASSWORD_SIZE 64
 #define SCAN_RECORDS 32
 #define ATTEMPTS 3
@@ -39,14 +37,15 @@ typedef struct {
     char password[PASSWORD_SIZE];
 } credentials_t;
 
-static const char *TAG = "net";
 static const char *const STATE_NAMES[] = {"off", "idle", "joining", "online", "failed"};
 
 static StaticSemaphore_t lock_storage;
 static SemaphoreHandle_t lock;
 static netconf_t settings;
-static credentials_t saved[NETWORK_SAVED];
-static int saved_count;
+static struct {
+    int count;
+    credentials_t networks[NETWORK_SAVED];
+} saved;
 static bool started_once;
 static bool enabled;
 static net_state_t state = NET_OFF;
@@ -67,53 +66,10 @@ static void give(void)
     xSemaphoreGiveRecursive(lock);
 }
 
-static void store(const char *key, const void *data, size_t length)
-{
-    nvs_handle_t nvs;
-    ESP_ERROR_CHECK(nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs));
-    esp_err_t error = nvs_set_blob(nvs, key, data, length);
-    if (error == ESP_OK) {
-        error = nvs_commit(nvs);
-    }
-    if (error != ESP_OK) {
-        ESP_LOGE(TAG, "%s was not saved: %s", key, esp_err_to_name(error));
-    }
-    nvs_close(nvs);
-}
-
-static void load(void)
-{
-    settings = NETCONF_DEFAULT;
-    nvs_handle_t nvs;
-    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) {
-        return;
-    }
-    netconf_t stored;
-    size_t size = sizeof(stored);
-    if (nvs_get_blob(nvs, NVS_SETTINGS, &stored, &size) == ESP_OK && size == sizeof(stored) &&
-        netconf_check(&stored) == NULL) {
-        settings = stored;
-    }
-    size = sizeof(saved);
-    if (nvs_get_blob(nvs, NVS_SAVED, saved, &size) == ESP_OK && size % sizeof(saved[0]) == 0) {
-        saved_count = (int)(size / sizeof(saved[0]));
-        for (int i = 0; i < saved_count; i++) {
-            saved[i].ssid[NETWORK_NAME_SIZE - 1] = '\0';
-            saved[i].password[PASSWORD_SIZE - 1] = '\0';
-        }
-    }
-    nvs_close(nvs);
-}
-
-static void store_saved(void)
-{
-    store(NVS_SAVED, saved, (size_t)saved_count * sizeof(saved[0]));
-}
-
 static int find_saved(const char *ssid)
 {
-    for (int i = 0; i < saved_count; i++) {
-        if (strcmp(saved[i].ssid, ssid) == 0) {
+    for (int i = 0; i < saved.count; i++) {
+        if (strcmp(saved.networks[i].ssid, ssid) == 0) {
             return i;
         }
     }
@@ -122,25 +78,26 @@ static int find_saved(const char *ssid)
 
 static void remove_saved(int index)
 {
-    memmove(&saved[index], &saved[index + 1], (size_t)(saved_count - index - 1) * sizeof(saved[0]));
-    saved_count--;
+    memmove(&saved.networks[index], &saved.networks[index + 1], (size_t)(saved.count - index - 1) * sizeof(credentials_t));
+    saved.count--;
+    memset(&saved.networks[saved.count], 0, sizeof(credentials_t));
 }
 
 static void remember_current(void)
 {
     int index = find_saved(current.ssid);
-    if (index == 0 && strcmp(saved[0].password, current.password) == 0) {
+    if (index == 0 && strcmp(saved.networks[0].password, current.password) == 0) {
         return;
     }
     if (index >= 0) {
         remove_saved(index);
-    } else if (saved_count == NETWORK_SAVED) {
-        saved_count--;
+    } else if (saved.count == NETWORK_SAVED) {
+        saved.count--;
     }
-    memmove(&saved[1], &saved[0], (size_t)saved_count * sizeof(saved[0]));
-    saved[0] = current;
-    saved_count++;
-    store_saved();
+    memmove(&saved.networks[1], &saved.networks[0], (size_t)saved.count * sizeof(credentials_t));
+    saved.networks[0] = current;
+    saved.count++;
+    settings_save(SAVED_SETTING, &saved, sizeof(saved));
 }
 
 static void set_state(net_state_t next, const char *why)
@@ -177,23 +134,26 @@ static void join(const credentials_t *wanted, int attempt)
 
 static void join_next_saved(int index)
 {
-    if (index < saved_count) {
-        join(&saved[index], index);
+    if (index < saved.count) {
+        join(&saved.networks[index], index);
     } else {
         memset(&current, 0, sizeof(current));
         set_state(NET_IDLE, NULL);
     }
 }
 
+static bool wrong_password(uint8_t reason)
+{
+    return reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
+           reason == WIFI_REASON_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_MIC_FAILURE;
+}
+
 static const char *explain(uint8_t reason)
 {
-    switch (reason) {
-    case WIFI_REASON_AUTH_FAIL:
-    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
-    case WIFI_REASON_HANDSHAKE_TIMEOUT:
-    case WIFI_REASON_MIC_FAILURE:
-    case WIFI_REASON_AUTH_EXPIRE:
+    if (wrong_password(reason) || reason == WIFI_REASON_AUTH_EXPIRE) {
         return "The password is wrong, or the Wi-Fi did not accept the dongle.";
+    }
+    switch (reason) {
     case WIFI_REASON_NO_AP_FOUND:
     case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
     case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
@@ -203,12 +163,6 @@ static const char *explain(uint8_t reason)
         snprintf(problem_text, sizeof(problem_text), "The Wi-Fi did not let the dongle in (reason %u).", reason);
         return problem_text;
     }
-}
-
-static bool wrong_password(uint8_t reason)
-{
-    return reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
-           reason == WIFI_REASON_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_MIC_FAILURE;
 }
 
 static void on_disconnected(uint8_t reason)
@@ -343,7 +297,7 @@ static const char *change_settings(const control_network_change_t *change)
         return error;
     }
     settings = next;
-    store(NVS_SETTINGS, &settings, sizeof(settings));
+    settings_save(ADDRESS_SETTING, &settings, sizeof(settings));
     if (enabled) {
         esp_netif_dns_info_t dns = {0};
         esp_netif_get_dns_info(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"), ESP_NETIF_DNS_MAIN, &dns);
@@ -388,9 +342,9 @@ void net_get(control_network_t *network)
     if (settings.dns != 0) {
         netconf_format(settings.dns, network->dns);
     }
-    network->saved_count = saved_count;
-    for (int i = 0; i < saved_count; i++) {
-        strlcpy(network->saved[i], saved[i].ssid, sizeof(network->saved[i]));
+    network->saved_count = saved.count;
+    for (int i = 0; i < saved.count; i++) {
+        strlcpy(network->saved[i], saved.networks[i].ssid, sizeof(network->saved[i]));
     }
     give();
 }
@@ -461,7 +415,7 @@ const char *net_join(const char *ssid, const char *password)
     if (password != NULL) {
         strlcpy(wanted.password, password, sizeof(wanted.password));
     } else if (index >= 0) {
-        wanted = saved[index];
+        wanted = saved.networks[index];
     }
     if (!enabled) {
         error = "turn the network for the PC on first";
@@ -473,18 +427,27 @@ const char *net_join(const char *ssid, const char *password)
     return error;
 }
 
+static void leave(void)
+{
+    if (enabled && state != NET_IDLE) {
+        esp_wifi_disconnect();
+        memset(&current, 0, sizeof(current));
+        set_state(NET_IDLE, NULL);
+    } else {
+        bridge_network_changed();
+    }
+}
+
 const char *net_forget(const char *ssid)
 {
     take();
     int index = find_saved(ssid);
     if (index >= 0) {
         remove_saved(index);
-        store_saved();
+        settings_save(SAVED_SETTING, &saved, sizeof(saved));
     }
-    if (enabled && strcmp(current.ssid, ssid) == 0 && state != NET_IDLE) {
-        esp_wifi_disconnect();
-        memset(&current, 0, sizeof(current));
-        set_state(NET_IDLE, NULL);
+    if (strcmp(current.ssid, ssid) == 0) {
+        leave();
     } else {
         bridge_network_changed();
     }
@@ -495,16 +458,9 @@ const char *net_forget(const char *ssid)
 void net_forget_all(void)
 {
     take();
-    saved_count = 0;
-    memset(saved, 0, sizeof(saved));
-    store_saved();
-    if (enabled && state != NET_IDLE) {
-        esp_wifi_disconnect();
-        memset(&current, 0, sizeof(current));
-        set_state(NET_IDLE, NULL);
-    } else {
-        bridge_network_changed();
-    }
+    memset(&saved, 0, sizeof(saved));
+    settings_save(SAVED_SETTING, &saved, sizeof(saved));
+    leave();
     give();
 }
 
@@ -516,5 +472,7 @@ bool net_enabled(void)
 void net_init(void)
 {
     lock = xSemaphoreCreateRecursiveMutexStatic(&lock_storage);
-    load();
+    settings = NETCONF_DEFAULT;
+    settings_load(ADDRESS_SETTING, &settings, sizeof(settings));
+    settings_load(SAVED_SETTING, &saved, sizeof(saved));
 }

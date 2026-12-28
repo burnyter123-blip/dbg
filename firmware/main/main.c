@@ -8,8 +8,8 @@
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "layout.h"
-#include "nvs_flash.h"
 #include "net.h"
+#include "settings.h"
 #include "storage.h"
 #include "usb.h"
 #include <assert.h>
@@ -22,16 +22,6 @@
 #define CARD_REQUEST_SIZE 4
 
 static const char *TAG = "main";
-
-static void start_nvs(void)
-{
-    esp_err_t error = nvs_flash_init();
-    if (error == ESP_ERR_NVS_NO_FREE_PAGES || error == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        error = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(error);
-}
 
 static bool take_card_request(const esp_partition_t *partition)
 {
@@ -80,13 +70,13 @@ void app_main(void)
         card_setup_allow();
     }
     device_set_board(&board);
-    start_nvs();
+    settings_init();
     net_init();
     bridge_init();
     storage_init(&board.sd, !card_requested);
     layout_init(storage_present() ? STORAGE_ROOT : NULL);
     device_recall_layout();
-    display_start(&board.display, &board.led, display_device_status);
+    display_start(&board.display, &board.led);
     bridge_start();
     card_setup_start(&board);
     usb_start();

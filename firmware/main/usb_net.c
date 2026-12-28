@@ -40,11 +40,6 @@ static packet_t *waiting;
 static atomic_bool uplink, uplink_told;
 uint8_t tud_network_mac_address[6];
 
-const uint8_t *usb_net_card_address(void)
-{
-    return tud_network_mac_address;
-}
-
 static bool active(void)
 {
     return usb_descriptors_mode() == USB_MODE_NET;
