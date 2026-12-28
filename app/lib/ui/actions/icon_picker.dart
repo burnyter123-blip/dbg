@@ -13,7 +13,7 @@ Future<String?> chooseIcon(
 }) => showSheet<String>(
   context,
   title: 'Choose an icon',
-  builder: (_) => _IconPicker(current: current, category: category),
+  builder: (_) => [_IconPicker(current: current, category: category)],
 );
 
 class _IconPicker extends StatefulWidget {
@@ -27,19 +27,7 @@ class _IconPicker extends StatefulWidget {
 }
 
 class _IconPickerState extends State<_IconPicker> {
-  final _search = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
+  String _search = '';
 
   void _choose(String name) {
     context.tick();
@@ -48,8 +36,7 @@ class _IconPickerState extends State<_IconPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final words = _search.text.toLowerCase().split(RegExp(r'[\s-]+'));
+    final words = _search.toLowerCase().split(RegExp(r'[\s-]+'));
     final names = [
       for (final name in lucideByName.keys)
         if (words.every(name.contains)) name,
@@ -61,7 +48,10 @@ class _IconPickerState extends State<_IconPicker> {
       children: [
         Inset(
           top: 4,
-          child: SearchField(controller: _search, hint: 'Search icons'),
+          child: SearchField(
+            onChanged: (text) => setState(() => _search = text),
+            hint: 'Search icons',
+          ),
         ),
         Inset(
           top: 14,
@@ -93,10 +83,7 @@ class _IconPickerState extends State<_IconPicker> {
           Inset(
             top: 18,
             bottom: 8,
-            child: Text(
-              'No icon has this name.',
-              style: context.text.bodyMedium!.copyWith(color: palette.mute),
-            ),
+            child: Text('No icon has this name.', style: context.quietMedium),
           )
         else
           Inset(

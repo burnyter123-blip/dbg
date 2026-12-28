@@ -57,24 +57,7 @@ class _HomePageState extends State<HomePage> {
     return PageFrame(
       page: AppPage.first,
       bar: const [Spacer()],
-      header: HeaderRow(
-        start: const SizedBox.shrink(),
-        end: Row(
-          spacing: 10,
-          children: [
-            RoundButton(
-              icon: AppPage.activity.icon,
-              tooltip: 'Activity',
-              onPressed: () => open(AppPage.activity),
-            ),
-            RoundButton(
-              icon: AppPage.settings.icon,
-              tooltip: 'Settings',
-              onPressed: () => open(AppPage.settings),
-            ),
-          ],
-        ),
-      ),
+      header: const ActivityAndSettings(),
       bottom: context.isWide
           ? null
           : Padding(
@@ -116,9 +99,7 @@ class _HomePageState extends State<HomePage> {
             top: 8,
             child: ConnectionLine(
               name: (agent) => 'Connected as ${agent.user}, ${agent.rights}',
-              style: context.text.bodyMedium!.copyWith(
-                color: context.palette.mute,
-              ),
+              style: context.quietMedium,
             ),
           ),
           for (final (text, isProblem) in [
@@ -200,60 +181,42 @@ List<Widget> toolLines(BuildContext context, AppState state) {
   ];
 }
 
-class _Recent extends StatefulWidget {
+class _Recent extends StatelessWidget {
   const _Recent({super.key, required this.entry});
 
   final ActivityEntry entry;
 
   @override
-  State<_Recent> createState() => _RecentState();
-}
-
-class _RecentState extends State<_Recent> {
-  late final _clock = Timer.periodic(
-    const Duration(seconds: 30),
-    (_) => setState(() {}),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _clock;
-  }
-
-  @override
-  void dispose() {
-    _clock.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final entry = widget.entry;
-    final ago = formatAgo(DateTime.now().difference(entry.started));
-    return LineButton(
-      leading: ActivityMark(entry.state),
-      title: titleOf(entry),
-      subtitle: [
-        sourceOf(entry),
-        switch (entry.state) {
-          ActivityState.running => 'running',
-          ActivityState.done => ago,
-          ActivityState.failed => 'failed $ago',
-          ActivityState.stopped => 'stopped $ago',
-        },
-      ].join(', '),
-      onTap: () => showSheet<void>(
-        context,
+  Widget build(BuildContext context) => Ticking(
+    every: const Duration(seconds: 30),
+    builder: (context) {
+      final ago = formatAgo(DateTime.now().difference(entry.started));
+      return LineButton(
+        leading: ActivityMark(entry.state),
         title: titleOf(entry),
-        subtitle: '${sourceOf(entry)}, ${formatTime(entry.started)}',
-        builder: (context) => Inset(
-          top: 8,
-          child: ToolDetails(entry.tool, entry.arguments, entry.result),
+        subtitle: [
+          sourceOf(entry),
+          switch (entry.state) {
+            ActivityState.running => 'running',
+            ActivityState.done => ago,
+            ActivityState.failed => 'failed $ago',
+            ActivityState.stopped => 'stopped $ago',
+          },
+        ].join(', '),
+        onTap: () => showSheet<void>(
+          context,
+          title: titleOf(entry),
+          subtitle: '${sourceOf(entry)}, ${formatTime(entry.started)}',
+          builder: (context) => [
+            Inset(
+              top: 8,
+              child: ToolDetails(entry.tool, entry.arguments, entry.result),
+            ),
+          ],
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 class _ChatLink extends StatelessWidget {
@@ -276,35 +239,30 @@ class _ChatLink extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: touchTarget),
-            padding: const EdgeInsets.only(right: 16),
-            child: Row(
-              children: [
-                if (isRunning)
-                  const Busy()
-                else
-                  Icon(Lucide.messageCircle, size: 18, color: palette.mute),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.bodyMedium!.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
+      child: Pressable(
+        radius: 14,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: touchTarget),
+          padding: const EdgeInsets.only(right: 16),
+          child: Row(
+            children: [
+              if (isRunning)
+                const Busy()
+              else
+                Icon(Lucide.messageCircle, size: 18, color: palette.mute),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OneLine(
+                  title,
+                  style: context.text.bodyMedium!.copyWith(
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Icon(Lucide.chevronRight, size: 18, color: palette.faint),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              Icon(Lucide.chevronRight, size: 18, color: palette.faint),
+            ],
           ),
         ),
       ),

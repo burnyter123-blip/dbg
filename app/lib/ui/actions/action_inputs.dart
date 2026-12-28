@@ -158,17 +158,12 @@ class _Input extends StatelessWidget {
     }
 
     if (input.type == InputType.checkbox) {
-      final isOn = value as bool;
-      return Semantics(
-        checked: isOn,
-        child: LineButton(
-          leading: TickMark(isOn: isOn),
-          title: input.label,
-          subtitle: input.hint,
-          wraps: true,
-          trailing: null,
-          onTap: () => set(!(answers.of(input) as bool)),
-        ),
+      return TickLine(
+        isOn: value as bool,
+        title: input.label,
+        subtitle: input.hint,
+        wraps: true,
+        onTap: () => set(!value),
       );
     }
     final options = input.hasOptions
@@ -198,38 +193,28 @@ class _Input extends StatelessWidget {
               input.isRequired
                   ? '$nothingFound You can continue without a choice.'
                   : nothingFound,
-              style: context.text.bodyMedium!.copyWith(
-                color: context.palette.mute,
-              ),
+              style: context.quietMedium,
             ),
           )
         else
           ...switch (input.type) {
             InputType.select => [
               for (final option in options)
-                Semantics(
-                  inMutuallyExclusiveGroup: true,
-                  checked: option.value == value,
-                  child: LineButton(
-                    leading: _RadioMark(isOn: option.value == value),
-                    title: option.label,
-                    wraps: true,
-                    trailing: null,
-                    onTap: () => set(option.value),
-                  ),
+                TickLine(
+                  isOn: option.value == value,
+                  isOneOfMany: true,
+                  title: option.label,
+                  wraps: true,
+                  onTap: () => set(option.value),
                 ),
             ],
             InputType.multiselect => [
               for (final option in options)
-                Semantics(
-                  checked: chosen.contains(option.value),
-                  child: LineButton(
-                    leading: TickMark(isOn: chosen.contains(option.value)),
-                    title: option.label,
-                    wraps: true,
-                    trailing: null,
-                    onTap: () => set(_toggled(option.value)),
-                  ),
+                TickLine(
+                  isOn: chosen.contains(option.value),
+                  title: option.label,
+                  wraps: true,
+                  onTap: () => set(_toggled(option.value)),
                 ),
             ],
             InputType.table => [
@@ -245,30 +230,19 @@ class _Input extends StatelessWidget {
             ],
             InputType.confirm => [
               Inset(
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    for (final (answer, text) in [
-                      (false, input.no),
-                      (true, input.yes),
-                    ])
-                      Expanded(
-                        child: Semantics(
-                          inMutuallyExclusiveGroup: true,
-                          checked: value == answer,
-                          child: value == answer
-                              ? FilledButton(
-                                  onPressed: () => set(answer),
-                                  child: FitText(text),
-                                )
-                              : OutlinedButton(
-                                  onPressed: () => set(answer),
-                                  child: FitText(text),
-                                ),
-                        ),
-                      ),
-                  ],
-                ),
+                child: ButtonRow([
+                  for (final (answer, text) in [
+                    (false, input.no),
+                    (true, input.yes),
+                  ])
+                    Semantics(
+                      inMutuallyExclusiveGroup: true,
+                      checked: value == answer,
+                      child: value == answer
+                          ? MainButton(text, () => set(answer))
+                          : SideButton(text, () => set(answer)),
+                    ),
+                ]),
               ),
             ],
             InputType.file => [
@@ -330,13 +304,10 @@ class _ListHeading extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              text,
-              style: context.text.bodySmall!.copyWith(
-                fontWeight: FontWeight.w500,
-              ),
+          child: HeaderText(
+            text,
+            style: context.text.bodySmall!.copyWith(
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -485,6 +456,39 @@ class _FieldState extends State<_Field> {
       ),
     );
   }
+}
+
+class TickLine extends StatelessWidget {
+  const TickLine({
+    super.key,
+    required this.isOn,
+    this.isOneOfMany = false,
+    required this.title,
+    this.subtitle,
+    this.wraps = false,
+    required this.onTap,
+  });
+
+  final bool isOn;
+  final bool isOneOfMany;
+  final String title;
+  final String? subtitle;
+  final bool wraps;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    checked: isOn,
+    inMutuallyExclusiveGroup: isOneOfMany ? true : null,
+    child: LineButton(
+      leading: isOneOfMany ? _RadioMark(isOn: isOn) : TickMark(isOn: isOn),
+      title: title,
+      subtitle: subtitle,
+      wraps: wraps,
+      trailing: null,
+      onTap: onTap,
+    ),
+  );
 }
 
 class TickMark extends StatelessWidget {

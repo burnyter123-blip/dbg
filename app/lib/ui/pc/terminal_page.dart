@@ -27,7 +27,7 @@ class _TerminalPageState extends State<TerminalPage> {
 
   bool _keepsShell = true;
 
-  String? _shell;
+  String? _chosenShell;
 
   String? _agentSession;
   _ShellSession? _session;
@@ -56,6 +56,11 @@ class _TerminalPageState extends State<TerminalPage> {
     _focus.dispose();
     _keys.dispose();
     super.dispose();
+  }
+
+  String get _shell {
+    final shells = AppScope.read(context).agent!.shells;
+    return shells.contains(_chosenShell) ? _chosenShell! : shells.first;
   }
 
   void _onChange() => setState(() {});
@@ -104,7 +109,7 @@ class _TerminalPageState extends State<TerminalPage> {
         child: Missing(text: 'The agent found no shell on the PC.'),
       );
     }
-    final shell = agent.shells.contains(_shell) ? _shell! : agent.shells.first;
+    final shell = _shell;
     final session = _session!;
     return PageFrame(
       page: AppPage.terminal,
@@ -134,7 +139,7 @@ class _TerminalPageState extends State<TerminalPage> {
                   options: {
                     for (final name in agent.shells) name: shellName(name),
                   },
-                  onChanged: (shell) => setState(() => _shell = shell),
+                  onChanged: (shell) => setState(() => _chosenShell = shell),
                 ),
               ),
             ],
@@ -155,59 +160,53 @@ class _TerminalPageState extends State<TerminalPage> {
   Future<void> _openOptions(AgentInfo agent) => showSheet<void>(
     context,
     title: 'Terminal',
-    builder: (context) => StatefulBuilder(
-      builder: (context, rebuild) {
-        final chosen = agent.shells.contains(_shell)
-            ? _shell
-            : agent.shells.first;
-        final session = _session!;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Inset(
-              top: 8,
-              child: Segments(
-                options: _modes,
-                selected: _keepsShell,
-                onSelected: (mode) {
-                  _setMode(mode);
-                  rebuild(() {});
-                },
+    builder: (context) => [
+      StatefulBuilder(
+        builder: (context, rebuild) {
+          final chosen = _shell;
+          final session = _session!;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Inset(
+                top: 8,
+                child: Segments(
+                  options: _modes,
+                  selected: _keepsShell,
+                  onSelected: (mode) {
+                    _setMode(mode);
+                    rebuild(() {});
+                  },
+                ),
               ),
-            ),
-            Inset(
-              top: 10,
-              child: Text(
-                _keepsShell ? _shellNote : _runNote,
-                style: context.text.bodySmall,
-              ),
-            ),
-            const Heading('Shell'),
-            for (final name in agent.shells)
-              LineButton(
-                title: shellName(name),
-                isSelected: name == chosen,
-                trailing: name == chosen ? Lucide.check : null,
-                onTap: () {
-                  context.tick();
-                  setState(() => _shell = name);
-                  Navigator.pop(context);
-                },
-              ),
-            if (session.isOpen)
-              LineButton(
-                title: 'Close ${shellName(session.shell)}',
-                color: context.palette.bad,
-                trailing: null,
-                onTap: () {
-                  session.close();
-                  Navigator.pop(context);
-                },
-              ),
-          ],
-        );
-      },
-    ),
+              Remark(_keepsShell ? _shellNote : _runNote, top: 10),
+              const Heading('Shell'),
+              for (final name in agent.shells)
+                LineButton(
+                  title: shellName(name),
+                  isSelected: name == chosen,
+                  trailing: name == chosen ? Lucide.check : null,
+                  onTap: () {
+                    context.tick();
+                    setState(() => _chosenShell = name);
+                    Navigator.pop(context);
+                  },
+                ),
+              if (session.isOpen)
+                LineButton(
+                  title: 'Close ${shellName(session.shell)}',
+                  color: context.palette.bad,
+                  trailing: null,
+                  onTap: () {
+                    session.close();
+                    Navigator.pop(context);
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    ],
   );
 
   static const _shellNote = 'The shell keeps its folder and variables.';
@@ -224,15 +223,9 @@ class _TerminalPageState extends State<TerminalPage> {
       title: shellName(shell),
       text: _shellNote,
       actions: [
-        FilledButton(
-          onPressed: () => _open(shell),
-          child: FitText('Open ${shellName(shell)}'),
-        ),
+        MainButton('Open ${shellName(shell)}', () => _open(shell)),
         if (!context.isWide)
-          OutlinedButton(
-            onPressed: () => _setMode(false),
-            child: const FitText('Run single commands'),
-          ),
+          SideButton('Run single commands', () => _setMode(false)),
       ],
     );
     final palette = context.palette;
@@ -330,12 +323,12 @@ class _TerminalPageState extends State<TerminalPage> {
           ? null
           : Padding(
               padding: sides,
-              child: FilledButton(
+              child: MainButton(
+                'Open ${shellName(shell)}',
+                () => _open(shell),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(touchTarget),
                 ),
-                onPressed: () => _open(shell),
-                child: FitText('Open ${shellName(shell)}'),
               ),
             );
     }
@@ -554,7 +547,7 @@ class _RunView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = monospace.copyWith(color: context.palette.ink);
+    final style = context.code();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -588,14 +581,7 @@ class _RunView extends StatelessWidget {
             children: [
               const Busy(),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Running',
-                  style: context.text.bodyMedium!.copyWith(
-                    color: context.palette.mute,
-                  ),
-                ),
-              ),
+              Expanded(child: Text('Running', style: context.quietMedium)),
               Pill(
                 icon: Lucide.square,
                 label: 'Stop',

@@ -89,58 +89,35 @@ class ActivityMark extends StatelessWidget {
   }
 }
 
-class _ActivityLine extends StatefulWidget {
+class _ActivityLine extends StatelessWidget {
   const _ActivityLine({super.key, required this.entry});
 
   final ActivityEntry entry;
 
   @override
-  State<_ActivityLine> createState() => _ActivityLineState();
-}
-
-class _ActivityLineState extends State<_ActivityLine> {
-  bool _isOpen = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final entry = widget.entry;
-    return Semantics(
-      expanded: _isOpen,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LineButton(
-            leading: ActivityMark(entry.state),
-            title: titleOf(entry),
-            subtitle: [
-              sourceOf(entry),
-              formatTime(entry.started),
-              switch (entry.state) {
-                ActivityState.running => 'running',
-                ActivityState.done => formatDuration(entry.duration),
-                ActivityState.failed => 'failed',
-                ActivityState.stopped => 'stopped',
-              },
-            ].join(', '),
-            trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
-            onTap: () => setState(() => _isOpen = !_isOpen),
-          ),
-          Unfold(
-            isOpen: _isOpen,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                context.gutter + (context.isTouch ? 38 : 29),
-                2,
-                context.gutter,
-                14,
-              ),
-              child: ToolDetails(entry.tool, entry.arguments, entry.result),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => UnfoldLine(
+    leading: ActivityMark(entry.state),
+    title: titleOf(entry),
+    subtitle: [
+      sourceOf(entry),
+      formatTime(entry.started),
+      switch (entry.state) {
+        ActivityState.running => 'running',
+        ActivityState.done => formatDuration(entry.duration),
+        ActivityState.failed => 'failed',
+        ActivityState.stopped => 'stopped',
+      },
+    ].join(', '),
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        context.gutter + (context.isTouch ? 38 : 29),
+        2,
+        context.gutter,
+        14,
       ),
-    );
-  }
+      child: ToolDetails(entry.tool, entry.arguments, entry.result),
+    ),
+  );
 }
 
 class ToolDetails extends StatelessWidget {
@@ -151,42 +128,26 @@ class ToolDetails extends StatelessWidget {
   final String result;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    constraints: const BoxConstraints(maxHeight: 320),
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: context.palette.fill,
-      borderRadius: BorderRadius.circular(14),
-      border: context.palette.outline,
-    ),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SelectableText(
-            [
-              tool,
-              if (arguments.isNotEmpty) describeArguments(arguments),
-            ].join('\n'),
-            style: monospace.copyWith(
-              fontSize: 12.5,
-              color: context.palette.mute,
-            ),
+  Widget build(BuildContext context) => CodeBox(
+    maxHeight: 320,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SelectableText(
+          [
+            tool,
+            if (arguments.isNotEmpty) describeArguments(arguments),
+          ].join('\n'),
+          style: monospace.copyWith(
+            fontSize: 12.5,
+            color: context.palette.mute,
           ),
-          if (result.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            SelectableText(
-              result.trimRight(),
-              style: monospace.copyWith(
-                fontSize: 12.5,
-                color: context.palette.ink,
-              ),
-            ),
-          ],
+        ),
+        if (result.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SelectableText(result.trimRight(), style: context.code(12.5)),
         ],
-      ),
+      ],
     ),
   );
 }

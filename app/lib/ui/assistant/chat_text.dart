@@ -105,24 +105,14 @@ class _Code extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: context.palette.fill,
-      borderRadius: BorderRadius.circular(14),
-      border: context.palette.outline,
-    ),
+    decoration: context.palette.flat(14),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 0, 12),
-            child: SelectableText(
-              text,
-              style: monospace.copyWith(
-                fontSize: 13,
-                color: context.palette.ink,
-              ),
-            ),
+            child: SelectableText(text, style: context.code(13)),
           ),
         ),
         IconButton(

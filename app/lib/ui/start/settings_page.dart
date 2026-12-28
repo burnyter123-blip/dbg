@@ -99,18 +99,13 @@ class _SwitchLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: () => _change(context, !value),
-        child: _Setting(
-          name: name,
-          text: text,
-          control: Switch(
-            value: value,
-            onChanged: (on) => _change(context, on),
-          ),
-        ),
+    child: Pressable(
+      radius: 0,
+      onTap: () => _change(context, !value),
+      child: _Setting(
+        name: name,
+        text: text,
+        control: Switch(value: value, onChanged: (on) => _change(context, on)),
       ),
     ),
   );
@@ -119,16 +114,6 @@ class _SwitchLine extends StatelessWidget {
     context.tick();
     onChanged(on);
   }
-}
-
-class _Explanation extends StatelessWidget {
-  const _Explanation(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) =>
-      Inset(top: 6, child: Text(text, style: context.text.bodySmall));
 }
 
 class _AssistantSettings extends StatelessWidget {
@@ -165,8 +150,9 @@ class _AssistantSettings extends StatelessWidget {
           trailing: null,
           onTap: () => addProvider(context),
         ),
-        _Explanation(
+        Remark(
           'Chats, and what the assistant reads on the PC, go to the provider.',
+          top: 6,
         ),
       ],
     );
@@ -211,9 +197,10 @@ class _ChatSettings extends StatelessWidget {
                 trailing: null,
                 onTap: () => _deleteAll(context),
               ),
-            const _Explanation(
+            const Remark(
               'Chats can hold output and pictures of the PC. They are not '
               'encrypted.',
+              top: 6,
             ),
           ],
         );
@@ -238,10 +225,11 @@ class _ScreenAccess extends StatelessWidget {
           value: allowed,
           onChanged: (on) => guarded(context, state.setScreenAccess(on)),
         ),
-        _Explanation(
+        Remark(
           state.platform.offersMcpServer
               ? 'The screen is sent to the provider, also through the MCP server.'
               : 'The screen is sent to the provider.',
+          top: 6,
         ),
         if (allowed &&
             state.conversation.items.isNotEmpty &&
@@ -315,8 +303,9 @@ class _McpSettingsState extends State<_McpSettings> {
             on ? state.startMcp() : state.stopMcp();
           },
         ),
-        const _Explanation(
+        const Remark(
           'Whoever has the token can run commands on the connected PC.',
+          top: 6,
         ),
         if (state.mcpProblem case final problem?)
           Inset(top: 12, child: Note(problem)),
@@ -332,17 +321,10 @@ class _McpSettingsState extends State<_McpSettings> {
             top: 8,
             child: Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: context.palette.fill,
-                borderRadius: BorderRadius.circular(14),
-                border: context.palette.outline,
-              ),
+              decoration: context.palette.flat(14),
               child: SelectableText(
                 state.mcpCommand(showToken: _showToken),
-                style: monospace.copyWith(
-                  fontSize: 13,
-                  color: context.palette.ink,
-                ),
+                style: context.code(13),
               ),
             ),
           ),

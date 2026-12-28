@@ -146,21 +146,18 @@ class KeyboardModel extends ChangeNotifier {
 
   Widget key(String label) {
     if (_modifierKeys[label] case final modifier?) {
-      return KeyCap(
-        label: label,
+      return _KeyCap(
+        label,
         isHeld: modifiers.contains(modifier),
         onPressed: () => toggle(modifier),
       );
     }
-    final key = KeyCap(
-      label: label,
-      icon: _icons[label],
-      onPressed: () => press([_nameOf(label)]),
-    );
+    void pressKey() => press([_nameOf(label)]);
+    final key = _KeyCap(label, onPressed: pressKey);
     return _repeating.contains(label)
         ? _Repeating(
             onRepeat: () {
-              if (!sender.isBusy) press([_nameOf(label)]);
+              if (!sender.isBusy) pressKey();
             },
             child: key,
           )
@@ -245,6 +242,91 @@ class _Row extends StatelessWidget {
   );
 }
 
+double _sideOf(BuildContext context) => context.isTouch ? 50 : 38;
+
+class _Cap extends StatelessWidget {
+  const _Cap({
+    this.label,
+    this.isHeld,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String? label;
+  final bool? isHeld;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDown = isHeld ?? false;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(context.isTouch ? 13 : 9),
+      side: BorderSide(color: isDown ? palette.main : palette.line),
+    );
+    return Semantics(
+      button: true,
+      toggled: isHeld,
+      label: label,
+      child: Material(
+        color: isDown ? palette.main : palette.card,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: () {
+            context.tick();
+            onPressed();
+          },
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _KeyCap extends StatelessWidget {
+  const _KeyCap(this.label, {required this.onPressed, this.isHeld});
+
+  final String label;
+  final VoidCallback onPressed;
+  final bool? isHeld;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = _icons[label];
+    final color = isHeld ?? false
+        ? context.palette.onMain
+        : context.palette.ink;
+    return _Cap(
+      label: icon == null ? null : label,
+      isHeld: isHeld,
+      onPressed: onPressed,
+      child: Container(
+        constraints: BoxConstraints(
+          minWidth: _sideOf(context),
+          minHeight: _sideOf(context),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: icon == null
+              ? FitText(
+                  label,
+                  style: context.text.bodyMedium!.copyWith(
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                    color: color,
+                  ),
+                )
+              : Icon(icon, size: context.isTouch ? 18 : 16, color: color),
+        ),
+      ),
+    );
+  }
+}
+
 class _Shortcut extends StatelessWidget {
   const _Shortcut(this.model, this.title);
 
@@ -253,44 +335,25 @@ class _Shortcut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final keys = _shortcuts[title]!;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(context.isTouch ? 13 : 9),
-      side: BorderSide(color: palette.line),
-    );
-    return Semantics(
-      button: true,
-      child: Material(
-        color: palette.card,
-        shape: shape,
-        child: InkWell(
-          customBorder: shape,
-          onTap: () {
-            context.tick();
-            model.press(keys.split('+').map(_nameOf));
-          },
-          child: Container(
-            height: context.isTouch ? KeyCap.sideOf(context) : 48,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                children: [
-                  Text(
-                    title,
-                    style: context.text.bodyMedium!.copyWith(
-                      fontWeight: FontWeight.w500,
-                      height: 1.25,
-                    ),
-                  ),
-                  Text(
-                    keys,
-                    style: context.text.bodySmall!.copyWith(height: 1.25),
-                  ),
-                ],
+    return _Cap(
+      onPressed: () => model.press(keys.split('+').map(_nameOf)),
+      child: Container(
+        height: context.isTouch ? _sideOf(context) : 48,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            children: [
+              Text(
+                title,
+                style: context.text.bodyMedium!.copyWith(
+                  fontWeight: FontWeight.w500,
+                  height: 1.25,
+                ),
               ),
-            ),
+              Text(keys, style: context.text.bodySmall!.copyWith(height: 1.25)),
+            ],
           ),
         ),
       ),

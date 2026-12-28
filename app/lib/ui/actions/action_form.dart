@@ -209,14 +209,11 @@ class _ActionFormState extends State<ActionForm> {
               ),
             ),
           ),
-        Inset(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              icon: Lucide.plus,
-              label: 'Add a question',
-              onPressed: _addInput,
-            ),
+        Inset.start(
+          child: Pill(
+            icon: Lucide.plus,
+            label: 'Add a question',
+            onPressed: _addInput,
           ),
         ),
         const Heading('Steps'),
@@ -242,25 +239,22 @@ class _ActionFormState extends State<ActionForm> {
               child: _Fields(_step(step, index)),
             ),
           ),
-        Inset(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Builder(
-              builder: (button) => Pill(
-                icon: Lucide.plus,
-                label: 'Add a step',
-                onPressed: () => showMenuOf(
-                  button,
-                  title: 'Add a step',
-                  entries: [
-                    for (final kind in StepKind.values)
-                      MenuEntry(
-                        kind.title,
-                        () => _addStep(kind),
-                        icon: kind.icon,
-                      ),
-                  ],
-                ),
+        Inset.start(
+          child: Builder(
+            builder: (button) => Pill(
+              icon: Lucide.plus,
+              label: 'Add a step',
+              onPressed: () => showMenuOf(
+                button,
+                title: 'Add a step',
+                entries: [
+                  for (final kind in StepKind.values)
+                    MenuEntry(
+                      kind.title,
+                      () => _addStep(kind),
+                      icon: kind.icon,
+                    ),
+                ],
               ),
             ),
           ),
@@ -422,34 +416,35 @@ class _ActionFormState extends State<ActionForm> {
       for (final MapEntry(key: name, value: kind) in saved.entries)
         if (fitting.contains(kind)) name,
     ];
-    return _Labelled(
-      label: label,
+    return _choice(
+      label,
+      value,
+      {
+        if (none != null || value.isEmpty) '': none ?? 'Choose one',
+        for (final name in names) name: name,
+        if (value.isNotEmpty && !names.contains(value)) value: value,
+      },
+      onChanged,
       note: names.isEmpty && value.isEmpty
           ? 'No earlier step saves something that fits here.'
           : null,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Choice<String>(
-          tooltip: label,
-          value: value,
-          options: {
-            if (none != null || value.isEmpty) '': none ?? 'Choose one',
-            for (final name in names) name: name,
-            if (value.isNotEmpty && !names.contains(value)) value: value,
-          },
-          onChanged: (name) => _change(() => onChanged(name)),
-        ),
-      ),
     );
   }
+
+  Widget _addPill(String label, VoidCallback add) => Align(
+    alignment: Alignment.centerLeft,
+    child: Pill(icon: Lucide.plus, label: label, onPressed: () => _change(add)),
+  );
 
   Widget _choice<T>(
     String label,
     T value,
     Map<T, String> options,
-    ValueChanged<T> onChanged,
-  ) => _Labelled(
+    ValueChanged<T> onChanged, {
+    String? note,
+  }) => _Labelled(
     label: label,
+    note: note,
     child: Align(
       alignment: Alignment.centerLeft,
       child: Choice<T>(
@@ -596,14 +591,7 @@ class _ActionFormState extends State<ActionForm> {
             ),
           ],
         ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Pill(
-          icon: Lucide.plus,
-          label: 'Add an option',
-          onPressed: () => _change(() => input.options.add(OptionDraft())),
-        ),
-      ),
+      _addPill('Add an option', () => input.options.add(OptionDraft())),
     ],
   ];
 
@@ -671,6 +659,19 @@ class _ActionFormState extends State<ActionForm> {
       step.condition,
       saved,
       (text) => step.condition = text,
+    );
+    Widget prompt(
+      String label,
+      String value,
+      ValueChanged<String> onChanged, {
+      required int lines,
+    }) => DraftField(
+      label: label,
+      value: value,
+      lines: lines,
+      offered: shown,
+      wrap: _placeholder,
+      onChanged: (text) => _change(() => onChanged(text)),
     );
     Widget saveAs() => _Pair([
       DraftField(
@@ -796,27 +797,20 @@ class _ActionFormState extends State<ActionForm> {
                 ),
               ],
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              icon: Lucide.plus,
-              label: 'Add a keystroke',
-              onPressed: () =>
-                  _change(() => step.strokes.add(StrokeDraft(StrokeKind.keys))),
-            ),
+          _addPill(
+            'Add a keystroke',
+            () => step.strokes.add(StrokeDraft(StrokeKind.keys)),
           ),
           condition,
         ];
       case StepKind.ask:
         return [
           name,
-          DraftField(
-            label: 'Text above the questions',
-            value: step.intro,
+          prompt(
+            'Text above the questions',
+            step.intro,
             lines: 2,
-            offered: shown,
-            wrap: _placeholder,
-            onChanged: (text) => _change(() => step.intro = text),
+            (text) => step.intro = text,
           ),
           for (final (position, input) in step.inputs.indexed)
             _Part(
@@ -832,14 +826,7 @@ class _ActionFormState extends State<ActionForm> {
                 _input(input, _draft.savedBefore(step: index, input: position)),
               ),
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              icon: Lucide.plus,
-              label: 'Add a question',
-              onPressed: () => _change(() => step.inputs.add(_newInput())),
-            ),
-          ),
+          _addPill('Add a question', () => step.inputs.add(_newInput())),
           condition,
         ];
       case StepKind.show:
@@ -855,13 +842,11 @@ class _ActionFormState extends State<ActionForm> {
             onSelected: (kind) => _change(() => step.showKind = kind),
           ),
           switch (step.showKind) {
-            ShowKind.text => DraftField(
-              label: 'Text',
-              value: step.text,
+            ShowKind.text => prompt(
+              'Text',
+              step.text,
               lines: 2,
-              offered: shown,
-              wrap: _placeholder,
-              onChanged: (text) => _change(() => step.text = text),
+              (text) => step.text = text,
             ),
             ShowKind.list => _saved(
               'Saved list',
@@ -891,13 +876,11 @@ class _ActionFormState extends State<ActionForm> {
       case StepKind.assistant:
         return [
           name,
-          DraftField(
-            label: 'What the assistant is asked',
-            value: step.text,
+          prompt(
+            'What the assistant is asked',
+            step.text,
             lines: 3,
-            offered: shown,
-            wrap: _placeholder,
-            onChanged: (text) => _change(() => step.text = text),
+            (text) => step.text = text,
           ),
           saveAs(),
           _ListField(
@@ -911,13 +894,11 @@ class _ActionFormState extends State<ActionForm> {
       case StepKind.pause:
         return [
           name,
-          DraftField(
-            label: 'What to do before going on',
-            value: step.text,
+          prompt(
+            'What to do before going on',
+            step.text,
             lines: 2,
-            offered: shown,
-            wrap: _placeholder,
-            onChanged: (text) => _change(() => step.text = text),
+            (text) => step.text = text,
           ),
           condition,
         ];
@@ -957,9 +938,9 @@ class _Pair extends StatelessWidget {
 }
 
 class _Labelled extends StatelessWidget {
-  const _Labelled({required this.label, this.note, required this.child});
+  const _Labelled({this.label, this.note, required this.child});
 
-  final String label;
+  final String? label;
   final String? note;
   final Widget child;
 
@@ -967,11 +948,13 @@ class _Labelled extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        label,
-        style: context.text.bodySmall!.copyWith(fontWeight: FontWeight.w500),
-      ),
-      const SizedBox(height: 6),
+      if (label case final label?) ...[
+        Text(
+          label,
+          style: context.text.bodySmall!.copyWith(fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: 6),
+      ],
       child,
       if (note case final note?)
         Padding(
@@ -996,25 +979,22 @@ class _Tick extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     checked: isOn,
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9),
-        onTap: () {
-          context.tick();
-          onChanged(!isOn);
-        },
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: context.isTouch ? touchTarget : 34,
-          ),
-          child: Row(
-            children: [
-              TickMark(isOn: isOn),
-              SizedBox(width: context.isTouch ? 14 : 10),
-              Expanded(child: Text(label, style: context.text.bodyMedium)),
-            ],
-          ),
+    child: Pressable(
+      radius: 9,
+      onTap: () {
+        context.tick();
+        onChanged(!isOn);
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: context.isTouch ? touchTarget : 34,
+        ),
+        child: Row(
+          children: [
+            TickMark(isOn: isOn),
+            SizedBox(width: context.isTouch ? 14 : 10),
+            Expanded(child: Text(label, style: context.text.bodyMedium)),
+          ],
         ),
       ),
     ),
@@ -1071,52 +1051,40 @@ class _Controls extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
-  Widget build(BuildContext context) => context.isTouch
-      ? IconButton(
-          tooltip: 'More',
-          icon: const Icon(Lucide.ellipsis),
-          onPressed: () => showMenuOf(
-            context,
-            entries: [
-              if (onUp case final onUp?)
-                MenuEntry('Move up', onUp, icon: Lucide.arrowUp),
-              if (onDown case final onDown?)
-                MenuEntry('Move down', onDown, icon: Lucide.arrowDown),
-              MenuEntry('Duplicate', onDuplicate, icon: Lucide.copy),
+  Widget build(BuildContext context) {
+    final entries = [
+      ('Move up', Lucide.arrowUp, onUp),
+      ('Move down', Lucide.arrowDown, onDown),
+      ('Duplicate', Lucide.copy, onDuplicate),
+      ('Remove', Lucide.trash2, onRemove),
+    ];
+    if (!context.isTouch) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (label, icon, onPressed) in entries)
+            IconButton(tooltip: label, icon: Icon(icon), onPressed: onPressed),
+        ],
+      );
+    }
+    return IconButton(
+      tooltip: 'More',
+      icon: const Icon(Lucide.ellipsis),
+      onPressed: () => showMenuOf(
+        context,
+        entries: [
+          for (final (label, icon, onPressed) in entries)
+            if (onPressed != null)
               MenuEntry(
-                'Remove',
-                onRemove,
-                icon: Lucide.trash2,
-                isDestructive: true,
+                label,
+                onPressed,
+                icon: icon,
+                isDestructive: onPressed == onRemove,
               ),
-            ],
-          ),
-        )
-      : Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Move up',
-              icon: const Icon(Lucide.arrowUp),
-              onPressed: onUp,
-            ),
-            IconButton(
-              tooltip: 'Move down',
-              icon: const Icon(Lucide.arrowDown),
-              onPressed: onDown,
-            ),
-            IconButton(
-              tooltip: 'Duplicate',
-              icon: const Icon(Lucide.copy),
-              onPressed: onDuplicate,
-            ),
-            IconButton(
-              tooltip: 'Remove',
-              icon: const Icon(Lucide.trash2),
-              onPressed: onRemove,
-            ),
-          ],
-        );
+        ],
+      ),
+    );
+  }
 }
 
 class _Card extends StatelessWidget {
@@ -1146,12 +1114,7 @@ class _Card extends StatelessWidget {
     final isTouch = context.isTouch;
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: palette.card,
-        borderRadius: BorderRadius.circular(isTouch ? 20 : 16),
-        boxShadow: palette.shadow,
-        border: palette.outline,
-      ),
+      decoration: palette.raised(isTouch ? 20 : 16),
       child: Material(
         type: MaterialType.transparency,
         child: Column(
@@ -1181,12 +1144,7 @@ class _Card extends StatelessWidget {
                               style: context.text.titleSmall,
                             ),
                             if (subtitle case final subtitle?)
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.bodySmall,
-                              ),
+                              OneLine(subtitle, style: context.text.bodySmall),
                           ],
                         ),
                       ),
@@ -1243,12 +1201,7 @@ class _Part extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(title, style: context.text.titleSmall),
-              ),
-            ),
+            Expanded(child: HeaderText(title, style: context.text.titleSmall)),
             controls,
           ],
         ),
@@ -1372,48 +1325,40 @@ class _DraftFieldState extends State<DraftField> {
             ? TextCapitalization.none
             : TextCapitalization.sentences,
         scrollPadding: const EdgeInsets.all(96),
-        style: widget.isCode
-            ? monospace.copyWith(color: context.palette.ink)
-            : context.text.bodyLarge,
+        style: widget.isCode ? context.code() : context.text.bodyLarge,
         decoration: InputDecoration(hintText: widget.hint),
         onChanged: widget.onChanged,
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.label case final label?) ...[
-          Text(
-            label,
-            style: context.text.bodySmall!.copyWith(
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 6),
-        ],
-        field,
-        if (widget.offered.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.only(top: context.isTouch ? 2 : 8),
-              child: Builder(
-                builder: (button) => Pill(
-                  icon: Lucide.plus,
-                  label: 'Insert a value',
-                  onPressed: () => showMenuOf(
-                    button,
-                    title: 'Insert a value',
-                    entries: [
-                      for (final name in widget.offered)
-                        MenuEntry(name, () => _insert(name)),
-                    ],
+    return _Labelled(
+      label: widget.label,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          field,
+          if (widget.offered.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.only(top: context.isTouch ? 2 : 8),
+                child: Builder(
+                  builder: (button) => Pill(
+                    icon: Lucide.plus,
+                    label: 'Insert a value',
+                    onPressed: () => showMenuOf(
+                      button,
+                      title: 'Insert a value',
+                      entries: [
+                        for (final name in widget.offered)
+                          MenuEntry(name, () => _insert(name)),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

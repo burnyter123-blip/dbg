@@ -95,9 +95,7 @@ class _FilesPageState extends State<FilesPage> {
     unawaited(_open(path));
   });
 
-  void _goBack() => setState(() {
-    unawaited(_open(_trail.removeLast()));
-  });
+  void _goBack() => setState(() => unawaited(_open(_trail.removeLast())));
 
   void _goHome() => _go(RemotePath.home(isWindows: _path.isWindows));
 
@@ -366,12 +364,7 @@ class _FilesPageState extends State<FilesPage> {
       return Missing(
         title: 'This folder cannot be shown',
         text: problem,
-        actions: [
-          OutlinedButton(
-            onPressed: () => _go(_path),
-            child: const FitText('Try again'),
-          ),
-        ],
+        actions: [SideButton('Try again', () => _go(_path))],
       );
     }
     final entries = _entries;
@@ -537,22 +530,12 @@ class _WideEntry extends StatelessWidget {
             child: _Columns(
               height: context.isPhone ? touchTarget : 42,
               icon: Icon(_iconFor(entry), size: 17),
-              name: Text(
-                entry.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.titleSmall,
-              ),
+              name: OneLine(entry.name, style: context.text.titleSmall),
               size: Text(entry.sizeText, style: numbers),
               changed: switch (entry.modified) {
                 final modified? => Tooltip(
                   message: formatDateTime(modified),
-                  child: Text(
-                    formatDate(modified),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: numbers,
-                  ),
+                  child: OneLine(formatDate(modified), style: numbers),
                 ),
                 null => const SizedBox.shrink(),
               },
@@ -625,28 +608,23 @@ class _Crumbs extends StatelessWidget {
                 ),
               Semantics(
                 button: true,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => onOpen(folder),
-                    child: Container(
-                      constraints: BoxConstraints(
-                        minHeight: height,
-                        minWidth: context.isTouch ? touchTarget - 12 : 0,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      alignment: Alignment.center,
-                      child: Text(
-                        _nameOf(folder),
-                        style: index == way.length - 1
-                            ? context.text.bodyMedium!.copyWith(
-                                fontWeight: const FontWeight(550),
-                              )
-                            : context.text.bodyMedium!.copyWith(
-                                color: palette.mute,
-                              ),
-                      ),
+                child: Pressable(
+                  radius: 8,
+                  onTap: () => onOpen(folder),
+                  child: Container(
+                    constraints: BoxConstraints(
+                      minHeight: height,
+                      minWidth: context.isTouch ? touchTarget - 12 : 0,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    child: Text(
+                      _nameOf(folder),
+                      style: index == way.length - 1
+                          ? context.text.bodyMedium!.copyWith(
+                              fontWeight: const FontWeight(550),
+                            )
+                          : context.quietMedium,
                     ),
                   ),
                 ),
@@ -707,12 +685,7 @@ class _FileView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleMedium,
-                  ),
+                  OneLine(name, style: context.text.titleMedium),
                   const ConnectionLine(isCentered: true),
                 ],
               ),
@@ -731,10 +704,7 @@ class _FileView extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                         child: SelectableText(
                           snapshot.data ?? '${snapshot.error}',
-                          style: monospace.copyWith(
-                            fontSize: 13,
-                            color: context.palette.ink,
-                          ),
+                          style: context.code(13),
                         ),
                       ),
                     ),

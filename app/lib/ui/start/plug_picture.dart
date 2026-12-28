@@ -93,7 +93,11 @@ class _PlugPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..color = palette.faint;
-    final fill = Paint()..color = palette.card;
+    void box(Rect place, double radius, Color color, Paint edge) {
+      final shape = RRect.fromRectAndRadius(place, Radius.circular(radius));
+      canvas.drawRRect(shape, Paint()..color = color);
+      canvas.drawRRect(shape, edge);
+    }
 
     final host = RRect.fromRectAndCorners(
       const Rect.fromLTWH(236, 22, 120, 116),
@@ -102,35 +106,15 @@ class _PlugPainter extends CustomPainter {
     );
     canvas.drawRRect(host, Paint()..color = palette.fill);
     canvas.drawRRect(host, soft);
-    final slot = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(232, 68, 10, 24),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(slot, Paint()..color = palette.page);
-    canvas.drawRRect(slot, soft);
+    box(const Rect.fromLTWH(232, 68, 10, 24), 3, palette.page, soft);
 
     canvas.save();
     canvas.translate(-74 * away, 0);
-    final plug = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(196, 70, 40, 20),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(plug, Paint()..color = palette.fill);
-    canvas.drawRRect(plug, line);
+    box(const Rect.fromLTWH(196, 70, 40, 20), 3, palette.fill, line);
     canvas.drawLine(const Offset(214, 76), const Offset(226, 76), soft);
     canvas.drawLine(const Offset(214, 84), const Offset(226, 84), soft);
-    final body = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(86, 56, 112, 48),
-      const Radius.circular(12),
-    );
-    canvas.drawRRect(body, fill);
-    canvas.drawRRect(body, line);
-    final screen = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(132, 68, 52, 24),
-      const Radius.circular(4),
-    );
-    canvas.drawRRect(screen, Paint()..color = palette.fill);
-    canvas.drawRRect(screen, soft);
+    box(const Rect.fromLTWH(86, 56, 112, 48), 12, palette.card, line);
+    box(const Rect.fromLTWH(132, 68, 52, 24), 4, palette.fill, soft);
 
     const button = Offset(108, 80);
     canvas.drawCircle(

@@ -183,23 +183,16 @@ class _InputPageState extends State<InputPage> {
     final captures = await showSheet<bool>(
       context,
       title: 'Keyboard',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Heading('Layout of the PC'),
-          const KeyboardLine(),
-          Heading(context.isPhone ? 'Attached keyboard' : 'This keyboard'),
-
-          Inset(
-            top: 14,
-            child: OutlinedButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const FitText('Send my keys'),
-            ),
-          ),
-          if (state.isSimulated) const Inset(top: 24, child: _SimulatorLog()),
-        ],
-      ),
+      builder: (context) => [
+        const Heading('Layout of the PC'),
+        const KeyboardLine(),
+        Heading(context.isPhone ? 'Attached keyboard' : 'This keyboard'),
+        Inset(
+          top: 14,
+          child: SideButton('Send my keys', () => Navigator.pop(context, true)),
+        ),
+        if (state.isSimulated) const Inset(top: 24, child: _SimulatorLog()),
+      ],
     );
     if (captures ?? false) _captureFocus.requestFocus();
   }
@@ -291,7 +284,7 @@ class _SimulatorLog extends StatelessWidget {
         const SizedBox(height: 6),
         SelectableText(
           log.isEmpty ? 'Nothing yet' : log.reversed.take(12).join('\n'),
-          style: monospace.copyWith(fontSize: 12.5, color: context.palette.ink),
+          style: context.code(12.5),
         ),
       ],
     );

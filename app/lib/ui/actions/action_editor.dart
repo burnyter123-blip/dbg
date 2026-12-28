@@ -5,7 +5,6 @@ import '../../actions/action_draft.dart';
 import '../../actions/action_writer.dart';
 import '../../actions/library.dart';
 import '../frame.dart';
-import '../icons.dart';
 import '../navigation.dart';
 import '../scope.dart';
 import '../theme.dart';
@@ -151,22 +150,12 @@ class _ActionEditorState extends State<ActionEditor> {
   @override
   Widget build(BuildContext context) => PageFrame(
     page: AppPage.editor,
-    bar: [
-      IconButton(
-        tooltip: 'Back',
-        icon: const Icon(Lucide.arrowLeft),
-        onPressed: context.pages.back,
-      ),
-      Expanded(
-        child: Text(AppPage.editor.title, style: context.text.titleMedium),
-      ),
-      Pill(label: 'Save', isMain: true, onPressed: _save),
-    ],
-    bottom: context.isWide
-        ? null
-        : Inset(
-            child: FilledButton(onPressed: _save, child: const FitText('Save')),
-          ),
+    bar: barWithBack(
+      AppPage.editor.title,
+      onBack: context.pages.back,
+      end: [Pill(label: 'Save', isMain: true, onPressed: _save)],
+    ),
+    bottom: context.isWide ? null : Inset(child: MainButton('Save', _save)),
     child: PageScroll(
       maxWidth: _view == _View.form ? 720 : 860,
       children: [
@@ -205,20 +194,10 @@ class _ActionEditorState extends State<ActionEditor> {
               enableSuggestions: false,
               keyboardType: TextInputType.multiline,
               scrollPadding: const EdgeInsets.all(96),
-              style: monospace.copyWith(
-                fontSize: 13.5,
-                height: 1.5,
-                color: context.palette.ink,
-              ),
+              style: context.code().copyWith(height: 1.5),
             ),
           ),
-          Inset(
-            top: 10,
-            child: Text(
-              'DuckyScript can be pasted too.',
-              style: context.text.bodySmall,
-            ),
-          ),
+          Remark('DuckyScript can be pasted too.', top: 10),
         ],
         SizedBox(height: MediaQuery.viewInsetsOf(context).bottom),
       ],

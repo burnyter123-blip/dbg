@@ -43,16 +43,7 @@ class ConnectionLine extends StatelessWidget {
       children: [
         Dot(color),
         const SizedBox(width: 7),
-        Flexible(
-          child: context.hasLargeText
-              ? FitText(text, style: style)
-              : Text(
-                  text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-        ),
+        Flexible(child: LabelText(text, style: style)),
       ],
     );
   }
@@ -109,47 +100,36 @@ class StopPill extends StatelessWidget {
               shadows: palette.shadow,
               shape: StadiumBorder(side: palette.outlineSide),
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: () {
-                  context.thud();
-                  state.stopEverything();
-                },
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: isTouch ? 18 : 12),
-                  child: Row(
-                    mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        fit: isWide ? FlexFit.tight : FlexFit.loose,
-                        child: context.hasLargeText
-                            ? FitText(
-                                _label(state, running, isShort: true),
-                                style: context.text.labelSmall,
-                              )
-                            : Text(
-                                _label(state, running, isShort: false),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.labelSmall,
-                              ),
+            child: Pressable(
+              onTap: () {
+                context.thud();
+                state.stopEverything();
+              },
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: isTouch ? 18 : 12),
+                child: Row(
+                  mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      fit: isWide ? FlexFit.tight : FlexFit.loose,
+                      child: LabelText(
+                        _label(state, running, isShort: context.hasLargeText),
+                        style: context.text.labelSmall,
                       ),
-                      const SizedBox(width: 12),
-                      Icon(Lucide.square, size: 13, color: palette.bad),
-                      const SizedBox(width: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 150),
-                        child: FitText(
-                          stop,
-                          style: context.text.labelMedium!.copyWith(
-                            color: palette.bad,
-                          ),
+                    ),
+                    const SizedBox(width: 12),
+                    Icon(Lucide.square, size: 13, color: palette.bad),
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 150),
+                      child: FitText(
+                        stop,
+                        style: context.text.labelMedium!.copyWith(
+                          color: palette.bad,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

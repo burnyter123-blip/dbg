@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../actions/action.dart';
-import '../../actions/official.dart';
 import '../../actions/remote.dart';
 import '../../actions/runner.dart';
 import '../../app_state.dart';
@@ -35,25 +34,12 @@ class ActionsPage extends StatefulWidget {
   State<ActionsPage> createState() => _ActionsPageState();
 }
 
-class _ActionsPageState extends State<ActionsPage> {
-  final _search = TextEditingController();
-  bool _isBusy = false;
+class _ActionsPageState extends State<ActionsPage> with AddsActions {
+  String _search = '';
   bool _showsAllSystems = false;
   String? _category;
 
   static const _uncategorised = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
 
   void _open(PcAction action) {
     AppScope.read(context).showAction(action);
@@ -107,32 +93,12 @@ class _ActionsPageState extends State<ActionsPage> {
       keyboard: TextInputType.url,
     );
     if (link == null || !mounted) return;
-    switch (await _busily(() => library.look(link))) {
+    switch (await busily(() => library.look(link))) {
       case final RemoteFile file:
-        await _busily(() => _copy([file]));
+        await busily(() => _copy([file]));
       case final RemoteFolder folder:
         await _addFolder(folder);
       case null:
-    }
-  }
-
-  Future<void> _addOfficial() async {
-    final library = AppScope.read(context).actions;
-    final folder = await _busily(() => library.lookAtSource(officialActions));
-    if (folder == null || !mounted) return;
-    if (!await confirmOfficialActions(context, folder) || !mounted) return;
-    await _busily(() => addSource(context, folder));
-  }
-
-  Future<T?> _busily<T>(Future<T> Function() work) async {
-    setState(() => _isBusy = true);
-    try {
-      return await work();
-    } on ActionFormatException catch (problem) {
-      if (mounted) showMessage(context, problem.message);
-      return null;
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
     }
   }
 
@@ -147,32 +113,29 @@ class _ActionsPageState extends State<ActionsPage> {
       context,
       title: folder.name,
       subtitle: 'This link leads to a folder.',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (actions > 0)
-            LineButton(
-              icon: AppPage.sources.icon,
-              title: 'Add as a source',
-              subtitle:
-                  '${countOfActions(actions)}. You can check for changes later.',
-              wraps: true,
-              onTap: () => Navigator.pop(context, true),
-            ),
-          if (files.isNotEmpty)
-            LineButton(
-              icon: Lucide.copy,
-              title: 'Copy single files',
-              subtitle: 'They become your own actions',
-              wraps: true,
-              onTap: () => Navigator.pop(context, false),
-            ),
-        ],
-      ),
+      builder: (context) => [
+        if (actions > 0)
+          LineButton(
+            icon: AppPage.sources.icon,
+            title: 'Add as a source',
+            subtitle:
+                '${countOfActions(actions)}. You can check for changes later.',
+            wraps: true,
+            onTap: () => Navigator.pop(context, true),
+          ),
+        if (files.isNotEmpty)
+          LineButton(
+            icon: Lucide.copy,
+            title: 'Copy single files',
+            subtitle: 'They become your own actions',
+            wraps: true,
+            onTap: () => Navigator.pop(context, false),
+          ),
+      ],
     );
     if (asSource == null || !mounted) return;
     if (asSource) {
-      await _busily(() => addSource(context, folder));
+      await busily(() => addSource(context, folder));
       return;
     }
     final chosen = files.length == 1
@@ -181,9 +144,9 @@ class _ActionsPageState extends State<ActionsPage> {
             context,
             title: 'Choose actions',
             subtitle: '${files.length} files found',
-            builder: (_) => _FileChoice(files),
+            builder: (_) => [_FileChoice(files)],
           );
-    if (chosen != null && mounted) await _busily(() => _copy(chosen));
+    if (chosen != null && mounted) await busily(() => _copy(chosen));
   }
 
   Future<void> _copy(List<RemoteFile> files) async {
@@ -225,23 +188,20 @@ class _ActionsPageState extends State<ActionsPage> {
     title: problems.length == 1
         ? 'This file was not added'
         : '${problems.length} files were not added',
-    builder: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final MapEntry(key: name, value: problem) in problems.entries)
-          Inset(
-            top: 10,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: context.text.titleSmall),
-                Text(problem, style: context.text.bodyMedium),
-              ],
-            ),
+    builder: (context) => [
+      for (final MapEntry(key: name, value: problem) in problems.entries)
+        Inset(
+          top: 10,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: context.text.titleSmall),
+              Text(problem, style: context.text.bodyMedium),
+            ],
           ),
-        const SizedBox(height: 12),
-      ],
-    ),
+        ),
+      const SizedBox(height: 12),
+    ],
   );
 
   static String _keyOf(PcAction action) =>
@@ -255,7 +215,7 @@ class _ActionsPageState extends State<ActionsPage> {
     final state = AppScope.of(context);
     final library = state.actions;
     final system = state.system;
-    final words = _search.text.trim().toLowerCase();
+    final words = _search.trim().toLowerCase();
     final origins = {
       for (final source in library.sources)
         for (final action in source.actions) action: source.name,
@@ -306,11 +266,8 @@ class _ActionsPageState extends State<ActionsPage> {
               setState(() => _category = chosen == key ? null : key),
         ),
     ];
-    final add = _isBusy
-        ? const SizedBox.square(
-            dimension: touchTarget,
-            child: Center(child: Busy()),
-          )
+    final add = isBusy
+        ? addingMark
         : Builder(
             builder: (context) => RoundButton(
               icon: Lucide.plus,
@@ -322,19 +279,8 @@ class _ActionsPageState extends State<ActionsPage> {
       page: AppPage.actions,
       action: add,
       bar: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Semantics(
-              header: true,
-              child: Text(
-                AppPage.actions.title,
-                style: context.text.titleMedium,
-              ),
-            ),
-          ),
-        ),
-        if (_isBusy) const Busy(),
+        BarTitle(AppPage.actions.title, left: 8),
+        if (isBusy) const Busy(),
         Pill(
           icon: AppPage.sources.icon,
           label: 'Sources',
@@ -347,7 +293,7 @@ class _ActionsPageState extends State<ActionsPage> {
             label: 'Add',
             tooltip: 'Add an action',
             isMain: true,
-            onPressed: _isBusy ? null : () => _add(context),
+            onPressed: isBusy ? null : () => _add(context),
           ),
         ),
       ],
@@ -355,7 +301,10 @@ class _ActionsPageState extends State<ActionsPage> {
         children: [
           Inset(
             bottom: 6,
-            child: SearchField(controller: _search, hint: 'Search actions'),
+            child: SearchField(
+              onChanged: (text) => setState(() => _search = text),
+              hint: 'Search actions',
+            ),
           ),
           if (categories.length > 1)
             if (context.isTouch)
@@ -396,13 +345,11 @@ class _ActionsPageState extends State<ActionsPage> {
               child: Text(
                 'No actions yet. Add one, or begin with the ones of rdbg.',
                 textAlign: TextAlign.center,
-                style: context.text.bodyMedium!.copyWith(
-                  color: context.palette.mute,
-                ),
+                style: context.quietMedium,
               ),
             ),
             if (!library.hasOfficialActions)
-              OfficialActions(onAdd: _isBusy ? null : _addOfficial),
+              OfficialActions(onAdd: isBusy ? null : addOfficial),
           ] else if (found.isEmpty && (words.isNotEmpty || chosen != null))
             Inset(
               top: 28,
@@ -411,9 +358,7 @@ class _ActionsPageState extends State<ActionsPage> {
                     ? 'There is no such action.'
                     : 'No action contains "$words".',
                 textAlign: TextAlign.center,
-                style: context.text.bodyMedium!.copyWith(
-                  color: context.palette.mute,
-                ),
+                style: context.quietMedium,
               ),
             ),
           if (library.broken.isNotEmpty ||
@@ -443,18 +388,13 @@ class _ActionsPageState extends State<ActionsPage> {
           ],
           if (system != null && others > 0) ...[
             const SizedBox(height: 18),
-            Semantics(
-              checked: _showsAllSystems,
-              child: LineButton(
-                leading: TickMark(isOn: _showsAllSystems),
-                title: 'Show all systems',
-                subtitle:
-                    '${countOfActions(others)} for another system than '
-                    '${systemNames([system])}',
-                trailing: null,
-                onTap: () =>
-                    setState(() => _showsAllSystems = !_showsAllSystems),
-              ),
+            TickLine(
+              isOn: _showsAllSystems,
+              title: 'Show all systems',
+              subtitle:
+                  '${countOfActions(others)} for another system than '
+                  '${systemNames([system])}',
+              onTap: () => setState(() => _showsAllSystems = !_showsAllSystems),
             ),
           ],
           if (!context.isWide)
@@ -528,16 +468,12 @@ class _FileChoiceState extends State<_FileChoice> {
               final file = files[index];
               final parts = file.path.split('/');
               final isOn = _chosen.contains(file);
-              return Semantics(
-                checked: isOn,
-                child: LineButton(
-                  leading: TickMark(isOn: isOn),
-                  title: parts.last,
-                  subtitle: parts.take(parts.length - 1).join(' / '),
-                  trailing: null,
-                  onTap: () => setState(
-                    () => isOn ? _chosen.remove(file) : _chosen.add(file),
-                  ),
+              return TickLine(
+                isOn: isOn,
+                title: parts.last,
+                subtitle: parts.take(parts.length - 1).join(' / '),
+                onTap: () => setState(
+                  () => isOn ? _chosen.remove(file) : _chosen.add(file),
                 ),
               );
             },
@@ -545,13 +481,11 @@ class _FileChoiceState extends State<_FileChoice> {
         ),
         Inset(
           top: 14,
-          child: FilledButton(
-            onPressed: _chosen.isEmpty
+          child: MainButton(
+            _chosen.isEmpty ? 'Choose files' : 'Add ${_chosen.length}',
+            _chosen.isEmpty
                 ? null
                 : () => Navigator.pop(context, _chosen.toList()),
-            child: FitText(
-              _chosen.isEmpty ? 'Choose files' : 'Add ${_chosen.length}',
-            ),
           ),
         ),
       ],

@@ -9,6 +9,29 @@ import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+class Progress extends StatelessWidget {
+  const Progress(this.activity, {super.key, this.value});
+
+  final String activity;
+  final double? value;
+
+  @override
+  Widget build(BuildContext context) => Inset(
+    top: 18,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        LinearProgressIndicator(value: value),
+        Text(switch (value) {
+          final value? => '$activity, ${(value * 100).floor()} %',
+          null => activity,
+        }, style: context.text.bodyMedium),
+      ],
+    ),
+  );
+}
+
 List<Widget> buildCard(BuildContext context, DongleUpdate update) {
   final card = update.card;
   if (card == null) {
@@ -28,10 +51,7 @@ List<Widget> buildCard(BuildContext context, DongleUpdate update) {
           child: Row(
             spacing: 8,
             children: [
-              FilledButton(
-                onPressed: update.retryCard,
-                child: const FitText('Try again'),
-              ),
+              MainButton('Try again', update.retryCard),
               Pill(label: 'Back', onPressed: update.again),
             ],
           ),
@@ -57,16 +77,7 @@ List<Widget> _buildManager(
   final info = card.info;
   final activity = [
     if (card.activity case final activity?) ...[
-      Inset(top: 18, child: LinearProgressIndicator(value: card.progress)),
-      Inset(
-        top: 10,
-        child: Text(
-          card.progress == null
-              ? activity
-              : '$activity, ${(card.progress! * 100).floor()} %',
-          style: context.text.bodyMedium,
-        ),
-      ),
+      Progress(activity, value: card.progress),
     ],
     if (card.problem case final problem?) Inset(top: 14, child: Note(problem)),
   ];
@@ -75,10 +86,7 @@ List<Widget> _buildManager(
   }
   final done = Inset(
     top: 28,
-    child: FilledButton(
-      onPressed: card.isBusy ? null : update.finishCard,
-      child: const FitText('Done'),
-    ),
+    child: MainButton('Done', card.isBusy ? null : update.finishCard),
   );
   if (info.isLocked) {
     return [
@@ -88,13 +96,9 @@ List<Widget> _buildManager(
       ),
       const Inset(top: 18, child: LinearProgressIndicator()),
       ...activity,
-
-      Inset(
+      Inset.start(
         top: 18,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Pill(label: 'Back', onPressed: update.again),
-        ),
+        child: Pill(label: 'Back', onPressed: update.again),
       ),
     ];
   }
@@ -146,16 +150,13 @@ List<Widget> _buildManager(
         final count => '$count files still differ from the newest release.',
       }, style: context.text.bodyMedium),
     ),
-    Inset(
+    Inset.start(
       top: 12,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Pill(
-          label: 'Compare and update',
-          icon: Lucide.download,
-          isMain: true,
-          onPressed: card.isBusy ? null : card.updateFiles,
-        ),
+      child: Pill(
+        label: 'Compare and update',
+        icon: Lucide.download,
+        isMain: true,
+        onPressed: card.isBusy ? null : card.updateFiles,
       ),
     ),
     const Heading('Images the PC can start from'),
@@ -172,24 +173,18 @@ List<Widget> _buildManager(
           trailing: Lucide.trash2,
           onTap: card.isBusy ? null : () => _remove(context, card, image),
         ),
-      Inset(
+      Inset.start(
         top: 12,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Pill(
-            label: 'Add an image',
-            icon: Lucide.plus,
-            onPressed: card.isBusy ? null : () => _add(context, card),
-          ),
+        child: Pill(
+          label: 'Add an image',
+          icon: Lucide.plus,
+          onPressed: card.isBusy ? null : () => _add(context, card),
         ),
       ),
-      Inset(
+      Remark(
+        'ISO (.iso) or raw disk image (.img). 1 GB takes about 15 '
+        'minutes.',
         top: 10,
-        child: Text(
-          'ISO (.iso) or raw disk image (.img). 1 GB takes about 15 '
-          'minutes.',
-          style: context.text.bodySmall,
-        ),
       ),
     ],
     const Heading('Everything'),

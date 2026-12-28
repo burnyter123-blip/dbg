@@ -4,14 +4,13 @@ import '../../assistant/model_api.dart';
 import '../../assistant/providers.dart';
 import '../icons.dart';
 import '../scope.dart';
-import '../theme.dart';
 import '../widgets.dart';
 import 'provider_setup.dart';
 
 Future<void> chooseModel(BuildContext context) => showSheet<void>(
   context,
   title: 'Model',
-  builder: (_) => _ModelPicker(page: context),
+  builder: (_) => [_ModelPicker(page: context)],
 );
 
 class ModelButton extends StatelessWidget {
@@ -40,7 +39,7 @@ class _ModelPicker extends StatefulWidget {
 }
 
 class _ModelPickerState extends State<_ModelPicker> {
-  final _search = TextEditingController();
+  String _search = '';
   final _problems = <Provider, String>{};
 
   static const _mostShown = 30;
@@ -49,17 +48,10 @@ class _ModelPickerState extends State<_ModelPicker> {
   @override
   void initState() {
     super.initState();
-    _search.addListener(() => setState(() {}));
     final state = AppScope.read(widget.page);
     for (final provider in state.settings.connected) {
       _refresh(state.providers, provider);
     }
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
   }
 
   Future<void> _refresh(Providers providers, Provider provider) async {
@@ -91,7 +83,10 @@ class _ModelPickerState extends State<_ModelPicker> {
           Inset(
             top: 4,
             bottom: 4,
-            child: SearchField(controller: _search, hint: 'Search models'),
+            child: SearchField(
+              onChanged: (text) => setState(() => _search = text),
+              hint: 'Search models',
+            ),
           ),
         for (final (index, provider) in connected.indexed)
           ..._group(settings.modelsOf(provider), provider, isFirst: index == 0),
@@ -118,7 +113,7 @@ class _ModelPickerState extends State<_ModelPicker> {
     final chosen = settings.provider == provider
         ? settings.modelOf(provider)
         : null;
-    final search = _search.text.trim();
+    final search = _search.trim();
     final words = search.toLowerCase();
     final matching = [
       for (final model in models)
@@ -154,12 +149,9 @@ class _ModelPickerState extends State<_ModelPicker> {
       );
     }
     if (matching.length > _mostShown) {
-      yield Inset(
+      yield Remark(
+        '${matching.length - _mostShown} more. Search to find them.',
         top: 6,
-        child: Text(
-          '${matching.length - _mostShown} more. Search to find them.',
-          style: context.text.bodySmall,
-        ),
       );
     }
     if (isUnknown) {
@@ -171,11 +163,8 @@ class _ModelPickerState extends State<_ModelPicker> {
         onTap: () => _choose(provider, search),
       );
     } else if (models.isEmpty && words.isEmpty) {
-      yield Inset(
-        child: Text(
-          'No models were found. Search for one by its name to use it.',
-          style: context.text.bodySmall,
-        ),
+      yield Remark(
+        'No models were found. Search for one by its name to use it.',
       );
     }
   }

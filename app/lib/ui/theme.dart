@@ -78,6 +78,19 @@ class Palette extends ThemeExtension<Palette> {
   BorderSide get outlineSide =>
       hasOutlines ? BorderSide(color: line) : BorderSide.none;
 
+  BoxDecoration flat(double radius) => BoxDecoration(
+    color: fill,
+    borderRadius: BorderRadius.circular(radius),
+    border: outline,
+  );
+
+  BoxDecoration raised(double radius) => BoxDecoration(
+    color: card,
+    borderRadius: BorderRadius.circular(radius),
+    boxShadow: shadow,
+    border: outline,
+  );
+
   Palette get _contrasting => Palette(
     page: page,
     card: card,
@@ -230,10 +243,15 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
     iconSize: WidgetStatePropertyAll(touch ? 20 : 16),
     textStyle: WidgetStatePropertyAll(text.labelLarge),
   );
+  WidgetStateProperty<Color?> either(
+    WidgetState state,
+    Color? on,
+    Color? off,
+  ) => WidgetStateProperty.resolveWith(
+    (states) => states.contains(state) ? on : off,
+  );
   WidgetStateProperty<Color?> unlessDisabled(Color color, Color disabled) =>
-      WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled) ? disabled : color,
-      );
+      either(WidgetState.disabled, disabled, color);
   final faded = palette.ink.withValues(alpha: 0.4);
   OutlineInputBorder field(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(touch ? 16 : 11),
@@ -314,10 +332,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
               ? palette.onMain
               : palette.mute,
         ),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.selected) ? palette.main : null,
-        ),
+        backgroundColor: either(WidgetState.selected, palette.main, null),
       ),
     ),
     actionIconTheme: ActionIconThemeData(
@@ -351,16 +366,8 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
       trackOutlineColor: WidgetStatePropertyAll(
         contrast ? palette.ink : Colors.transparent,
       ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? palette.main
-            : palette.faint,
-      ),
-      thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? palette.onMain
-            : palette.card,
-      ),
+      trackColor: either(WidgetState.selected, palette.main, palette.faint),
+      thumbColor: either(WidgetState.selected, palette.onMain, palette.card),
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     dialogTheme: DialogThemeData(
@@ -428,6 +435,12 @@ extension ThemeLookup on BuildContext {
   TextTheme get text => Theme.of(this).textTheme;
   ColorScheme get colors => Theme.of(this).colorScheme;
   Palette get palette => Theme.of(this).extension<Palette>()!;
+
+  TextStyle get quietLarge => text.bodyLarge!.copyWith(color: palette.mute);
+  TextStyle get quietMedium => text.bodyMedium!.copyWith(color: palette.mute);
+
+  TextStyle code([double size = 13.5]) =>
+      monospace.copyWith(fontSize: size, color: palette.ink);
 
   double get _width => MediaQuery.sizeOf(this).width;
 

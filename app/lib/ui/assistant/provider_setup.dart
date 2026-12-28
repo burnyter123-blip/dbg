@@ -19,20 +19,17 @@ Future<void> addProvider(BuildContext context) async {
     title: 'Add a provider',
     builder: (context) {
       final settings = AppScope.of(context).settings;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final provider in Provider.values)
-            if (!settings.isConnected(provider))
-              LineButton(
-                title: provider.title,
-                subtitle: provider.about == provider.title
-                    ? null
-                    : provider.about,
-                onTap: () => Navigator.pop(context, provider),
-              ),
-        ],
-      );
+      return [
+        for (final provider in Provider.values)
+          if (!settings.isConnected(provider))
+            LineButton(
+              title: provider.title,
+              subtitle: provider.about == provider.title
+                  ? null
+                  : provider.about,
+              onTap: () => Navigator.pop(context, provider),
+            ),
+      ];
     },
   );
   if (provider == null || !context.mounted) return;
@@ -73,9 +70,7 @@ Future<void> showProvider(BuildContext context, Provider provider) async {
           Text(
             'Connected: ${describeConnection(state.settings, provider)}. '
             'Your chats stay if you disconnect it.',
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
+            style: context.quietLarge,
           ),
           if (usesPlan)
             Padding(
@@ -90,17 +85,11 @@ Future<void> showProvider(BuildContext context, Provider provider) async {
         ],
       ),
       actions: [
-        OutlinedButton(
-          onPressed: () {
-            Navigator.pop(context);
-            state.providers.disconnect(provider);
-          },
-          child: const FitText('Disconnect'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const FitText('Done'),
-        ),
+        SideButton('Disconnect', () {
+          Navigator.pop(context);
+          state.providers.disconnect(provider);
+        }),
+        MainButton('Done', () => Navigator.pop(context)),
       ],
     ),
   );
@@ -250,7 +239,7 @@ class _SetupDialogState extends State<_SetupDialog> {
                 'shows.'
           : 'Allow the access in the browser. If this page does not go on '
                 'by itself, paste the address that the browser ends on.',
-      style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
+      style: context.quietLarge,
     ),
     if (_signIn != null)
       _field(
@@ -277,7 +266,7 @@ class _SetupDialogState extends State<_SetupDialog> {
             ? 'The address of the server, and a key if it asks for one.'
             : 'Paste a key from the website of ${_provider.about}. You pay '
                   'there for what you use.',
-        style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
+        style: context.quietLarge,
       ),
       if (_provider.hasOwnAddress)
         _field(_address, 'http://computer:1234/v1', onSubmitted: _useKey),
@@ -345,10 +334,7 @@ class _SetupDialogState extends State<_SetupDialog> {
         ],
       ),
       actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: const FitText('Cancel'),
-        ),
+        const CancelButton(),
         FilledButton(
           onPressed: _isBusy ? null : action,
           child: _isBusy ? const Busy() : FitText(label),

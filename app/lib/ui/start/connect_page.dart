@@ -113,25 +113,7 @@ class _ConnectPageState extends State<ConnectPage> {
     return PageFrame(
       page: AppPage.first,
       bar: const [Spacer()],
-      header: HeaderRow(
-        start: const SizedBox.shrink(),
-        end: Row(
-          spacing: 10,
-          children: [
-            if (state.activity.isNotEmpty)
-              RoundButton(
-                icon: AppPage.activity.icon,
-                tooltip: 'Activity',
-                onPressed: () => context.pages.open(AppPage.activity),
-              ),
-            RoundButton(
-              icon: AppPage.settings.icon,
-              tooltip: 'Settings',
-              onPressed: () => context.pages.open(AppPage.settings),
-            ),
-          ],
-        ),
-      ),
+      header: ActivityAndSettings(hasActivity: state.activity.isNotEmpty),
       child: PageScroll(
         maxWidth: 460,
         children: state.phase == LinkPhase.connecting
@@ -194,13 +176,10 @@ class _ConnectPageState extends State<ConnectPage> {
       else
         Inset(
           top: 28,
-          child: OutlinedButton(
-            onPressed: () {
-              context.tick();
-              setState(_start);
-            },
-            child: const FitText('Search again'),
-          ),
+          child: SideButton('Search again', () {
+            context.tick();
+            setState(_start);
+          }),
         ),
       if (simulator != null) ...[
         const Heading('Development', top: 34),
@@ -234,14 +213,7 @@ class _Progress extends StatelessWidget {
         children: [
           const Busy(),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: context.text.bodyMedium!.copyWith(
-                color: context.palette.mute,
-              ),
-            ),
-          ),
+          Expanded(child: Text(text, style: context.quietMedium)),
           if (onStop case final onStop?)
             Transform.translate(
               offset: const Offset(12, 0),

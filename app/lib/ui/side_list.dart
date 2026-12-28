@@ -7,6 +7,7 @@ import 'rescue/rescue_parts.dart';
 import 'scope.dart';
 import 'start/connection_state.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class SideList extends StatelessWidget {
   const SideList({super.key});
@@ -82,42 +83,54 @@ class _First extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final isOpen = Pages.of(context).page == AppPage.first;
-    return Semantics(
-      button: true,
-      selected: isOpen,
-      child: Material(
-        color: isOpen ? context.palette.chosen : Colors.transparent,
-        borderRadius: BorderRadius.circular(9),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(9),
-          onTap: () => context.pages.jump(AppPage.first),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AppPage.first.titleIn(state),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.titleMedium!.copyWith(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                ConnectionLine(
-                  name: (agent) => agent.user,
-                  style: context.text.labelSmall!.copyWith(fontSize: 13),
-                ),
-              ],
+    return _Item(
+      isOpen: Pages.of(context).page == AppPage.first,
+      onTap: () => context.pages.jump(AppPage.first),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            OneLine(
+              AppPage.first.titleIn(state),
+              style: context.text.titleMedium!.copyWith(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
+            const SizedBox(height: 7),
+            ConnectionLine(
+              name: (agent) => agent.user,
+              style: context.text.labelSmall!.copyWith(fontSize: 13),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _Item extends StatelessWidget {
+  const _Item({required this.isOpen, required this.onTap, required this.child});
+
+  final bool isOpen;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: isOpen,
+    child: Material(
+      color: isOpen ? context.palette.chosen : Colors.transparent,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: onTap,
+        child: child,
+      ),
+    ),
+  );
 }
 
 class _Group extends StatelessWidget {
@@ -128,14 +141,11 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
-    child: Semantics(
-      header: true,
-      child: Text(
-        name,
-        style: context.text.labelSmall!.copyWith(
-          fontWeight: FontWeight.w500,
-          color: context.palette.mute,
-        ),
+    child: HeaderText(
+      name,
+      style: context.text.labelSmall!.copyWith(
+        fontWeight: FontWeight.w500,
+        color: context.palette.mute,
       ),
     ),
   );
@@ -209,53 +219,40 @@ class _Line extends StatelessWidget {
   final String? more;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Semantics(
-      selected: isOpen,
-      button: true,
-      child: Material(
-        color: isOpen ? palette.chosen : Colors.transparent,
-        borderRadius: BorderRadius.circular(9),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(9),
-          onTap: () {
-            context.tick();
-            onTap();
-          },
-          child: Container(
-            constraints: BoxConstraints(
-              minHeight: context.isPhone ? touchTarget : 36,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Icon(icon, size: 17, color: color),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleSmall!.copyWith(
-                      color: color,
-                      height: 1.2,
-                      fontWeight: isOpen ? const FontWeight(550) : null,
-                    ),
-                  ),
-                ),
-                if (more case final more?)
-                  Text(
-                    more,
-                    style: context.text.labelSmall!.copyWith(
-                      color: palette.mute,
-                    ),
-                  ),
-              ],
+  Widget build(BuildContext context) => _Item(
+    isOpen: isOpen,
+    onTap: () {
+      context.tick();
+      onTap();
+    },
+    child: Container(
+      constraints: BoxConstraints(
+        minHeight: context.isPhone ? touchTarget : 36,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 11),
+          Expanded(
+            child: OneLine(
+              title,
+              style: context.text.titleSmall!.copyWith(
+                color: color,
+                height: 1.2,
+                fontWeight: isOpen ? const FontWeight(550) : null,
+              ),
             ),
           ),
-        ),
+          if (more case final more?)
+            Text(
+              more,
+              style: context.text.labelSmall!.copyWith(
+                color: context.palette.mute,
+              ),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

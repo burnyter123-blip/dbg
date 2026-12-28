@@ -125,42 +125,37 @@ class _NetworkPageState extends State<NetworkPage> {
         subtitle: isCurrent && network.state == NetworkState.online
             ? 'Connected'
             : 'Saved on the dongle',
-        builder: (sheet) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!isCurrent)
-              LineButton(
-                icon: Lucide.wifi,
-                title: 'Join',
-                trailing: null,
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _join(wifi.ssid);
-                },
-              ),
+        builder: (sheet) {
+          Widget line(
+            IconData icon,
+            String title,
+            ValueChanged<String> onChosen, {
+            String? subtitle,
+            Color? color,
+          }) => LineButton(
+            icon: icon,
+            title: title,
+            subtitle: subtitle,
+            color: color,
+            trailing: null,
+            onTap: () {
+              Navigator.pop(sheet);
+              onChosen(wifi.ssid);
+            },
+          );
+          return [
+            if (!isCurrent) line(Lucide.wifi, 'Join', _join),
             if (wifi.isSecured)
-              LineButton(
-                icon: Lucide.keyRound,
-                title: 'Enter another password',
-                trailing: null,
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _askPassword(wifi.ssid);
-                },
-              ),
-            LineButton(
-              icon: Lucide.trash2,
-              title: 'Forget',
+              line(Lucide.keyRound, 'Enter another password', _askPassword),
+            line(
+              Lucide.trash2,
+              'Forget',
+              _forget,
               subtitle: 'The dongle deletes the password.',
               color: context.palette.bad,
-              trailing: null,
-              onTap: () {
-                Navigator.pop(sheet);
-                _forget(wifi.ssid);
-              },
             ),
-          ],
-        ),
+          ];
+        },
       );
     } else if (wifi.isSecured) {
       _askPassword(wifi.ssid);
@@ -236,19 +231,16 @@ class _NetworkPageState extends State<NetworkPage> {
                 ),
                 Inset(
                   top: 14,
-                  child: OutlinedButton(
-                    onPressed: () => _changeAddresses(network),
-                    child: const FitText('Change the addresses'),
+                  child: SideButton(
+                    'Change the addresses',
+                    () => _changeAddresses(network),
                   ),
                 ),
-                Inset(
+                Remark(
+                  'The dongle stores the passwords of up to four networks. '
+                  'Unplugging it turns this off.',
                   top: 18,
-                  child: Text(
-                    'The dongle stores the passwords of up to four networks. '
-                    'Unplugging it turns this off.',
-                    textAlign: TextAlign.center,
-                    style: context.text.bodySmall,
-                  ),
+                  isCentered: true,
                 ),
               ],
       ),
@@ -332,11 +324,7 @@ class _Connection extends StatelessWidget {
           liveRegion: true,
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-            decoration: BoxDecoration(
-              color: context.palette.fill,
-              borderRadius: BorderRadius.circular(16),
-              border: context.palette.outline,
-            ),
+            decoration: context.palette.flat(16),
             child: Row(
               children: [
                 const Busy(),
@@ -411,12 +399,11 @@ class _Networks extends StatelessWidget {
     final names = {
       for (final wifi in found ?? const <WifiNetwork>[]) wifi.ssid,
     };
-    final away = found == null
-        ? const <String>[]
-        : [
-            for (final ssid in network.saved)
-              if (!names.contains(ssid)) ssid,
-          ];
+    final away = [
+      if (found != null)
+        for (final ssid in network.saved)
+          if (!names.contains(ssid)) ssid,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -445,9 +432,7 @@ class _Networks extends StatelessWidget {
                 Expanded(
                   child: Text(
                     isSearching ? 'Searching ...' : 'The search did not work.',
-                    style: context.text.bodyMedium!.copyWith(
-                      color: context.palette.mute,
-                    ),
+                    style: context.quietMedium,
                   ),
                 ),
                 if (!isSearching)
@@ -461,9 +446,7 @@ class _Networks extends StatelessWidget {
             bottom: 6,
             child: Text(
               'No Wi-Fi in reach. The dongle only sees 2.4 GHz networks.',
-              style: context.text.bodyMedium!.copyWith(
-                color: context.palette.mute,
-              ),
+              style: context.quietMedium,
             ),
           ),
         for (final wifi in found ?? const <WifiNetwork>[])
@@ -563,16 +546,14 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   @override
   Widget build(BuildContext context) => AppDialog(
-    title: _isOther ? 'Other network' : widget.ssid,
+    title: widget.ssid ?? 'Other network',
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_isOther) ...[
           Text(
             'Leave the password empty if the Wi-Fi has none.',
-            style: context.text.bodyLarge!.copyWith(
-              color: context.palette.mute,
-            ),
+            style: context.quietLarge,
           ),
           const SizedBox(height: 16),
           TextField(
@@ -621,14 +602,8 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       ],
     ),
     actions: [
-      OutlinedButton(
-        onPressed: () => Navigator.pop(context),
-        child: const FitText('Cancel'),
-      ),
-      FilledButton(
-        onPressed: _isComplete ? _submit : null,
-        child: const FitText('Join'),
-      ),
+      const CancelButton(),
+      MainButton('Join', _isComplete ? _submit : null),
     ],
   );
 }
@@ -727,7 +702,7 @@ class _AddressDialogState extends State<_AddressDialog> {
         Text(
           'Change these if the PC expects certain addresses or the '
           'Wi-Fi uses the same ones.',
-          style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
+          style: context.quietLarge,
         ),
         const SizedBox(height: 18),
         _field(
@@ -787,14 +762,8 @@ class _AddressDialogState extends State<_AddressDialog> {
       ],
     ),
     actions: [
-      OutlinedButton(
-        onPressed: () => Navigator.pop(context),
-        child: const FitText('Cancel'),
-      ),
-      FilledButton(
-        onPressed: _isValid ? _save : null,
-        child: const FitText('Save'),
-      ),
+      const CancelButton(),
+      MainButton('Save', _isValid ? _save : null),
     ],
   );
 }
