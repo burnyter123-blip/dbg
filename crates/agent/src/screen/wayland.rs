@@ -72,10 +72,6 @@ impl Capture for Desktop {
         Ok(Grab::New(Pixels { width, height, bytes }))
     }
 
-    fn pointer(&mut self, _screen: &ScreenInfo) -> Option<(u32, u32)> {
-        None
-    }
-
     fn move_pointer(&mut self, screen: &ScreenInfo, x: u32, y: u32) -> Result<Response, String> {
         let (place, desktop) = self
             .sharing()?
