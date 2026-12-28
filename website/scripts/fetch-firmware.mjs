@@ -21,14 +21,14 @@ export async function fromServer({ api, slug }, token) {
   if (!response.ok) throw new Error(`${new URL(api).host} answered with HTTP ${response.status}`)
   const release = await response.json()
   const read = async (name) => {
-    const asset = release.assets?.find((candidate) => candidate.name === name)
+    const asset = release.assets.find((candidate) => candidate.name === name)
     if (!asset) throw new Error(`the release ${release.tag_name} has no ${name}`)
     const file = await request(asset.url, { accept: 'application/octet-stream', token })
     if (!file.ok) throw new Error(`${name} could not be downloaded (HTTP ${file.status})`)
     return new Uint8Array(await file.arrayBuffer())
   }
-  const has = async (name) => release.assets?.some((asset) => asset.name === name) ?? false
-  return { read, has, date: release.published_at ?? null, url: release.html_url ?? null }
+  const has = async (name) => release.assets.some((asset) => asset.name === name)
+  return { read, has, date: release.published_at, url: release.html_url }
 }
 
 export async function fromDirectories(directories) {
@@ -68,9 +68,8 @@ export async function install(source, target) {
   return release
 }
 
-async function main([option, ...directories]) {
-  if (option !== undefined && (option !== '--from' || !directories.length)) throw new Error('usage: fetch-firmware.mjs [--from DIRECTORY...]')
-  const source = option
+async function main(directories) {
+  const source = directories.length
     ? await fromDirectories(directories.map((directory) => resolve(directory)))
     : await fromServer(repository, process.env.GITHUB_TOKEN)
   const release = await install(source, join(website, 'public/firmware'))
