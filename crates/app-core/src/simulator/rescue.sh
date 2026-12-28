@@ -4,6 +4,11 @@ jobs=$here/jobs
 
 say() { local IFS=$'\t'; printf '%s\n' "$*"; }
 
+take_secret() {
+    secret=
+    [ -z "$1" ] || { IFS= read -r -t 20 secret <>"$1"; rm -f "$1"; }
+}
+
 modules() {
     say version 1
     say module score score "Health" "Health of this PC" heart-pulse ask "" "Looking at the results" "" ""
@@ -108,11 +113,7 @@ check() {
         disks)
             say title "Disks and what is on them"
             say part "Disk 1" "Example SSD, 512 GB, nvme0n1" hard-drive
-            say map "Example SSD, 512 GB" 512000000000
-            say piece nvme0n1p1 104857600 boot "FAT, 100 MB, starts the PC" 31 SYSTEM
-            say piece nvme0n1p2 300000000000 windows "NTFS, 279 GB" 64 Windows
-            say piece nvme0n1p3 180000000000 linux "ext4, 168 GB" 22 linux
-            say piece "" 31895142400 free "Free, 30 GB" "" ""
+            map_internal
             say part "Disk 2" "Example HDD, 1 TB, sda" hard-drive
             say map "Example HDD, 1 TB" 1000000000000
             say piece sda1 1000000000000 locked "BitLocker, locked, 931 GB" "" ""
@@ -303,16 +304,20 @@ pieces() {
     say piece nvme0n1p3 "$1" linux "ext4, $2" "$3" linux
 }
 
+map_internal() {
+    say map "${internal[0]}, ${internal[1]%%,*}" 512000000000
+    pieces 180000000000 "168 GB" 22
+    say piece "" 31895142400 free "Free, 30 GB" "" ""
+}
+
 plan_clone() {
     source=$1 target=$2
     shift 2
     case $source in
         /dev/nvme0n1) say part Source "${internal[0]}, ${internal[1]}" hard-drive ;;
-        *) say part Source "${source##*/}, raw image on ${shared:-BACKUP}" file ;;
+        *) say part Source "${source##*/}, raw image on BACKUP" file ;;
     esac
-    say map "${internal[0]}, 512 GB" 512000000000
-    pieces 180000000000 "168 GB" 22
-    say piece "" 31895142400 free "Free, 30 GB" "" ""
+    map_internal
     if [[ $target != /dev/* ]]; then
         say part Target "${target##*/}, a new raw image" file
     else
@@ -362,9 +367,7 @@ stress() {
 plan_erase() {
     [ "$1" = "${internal[2]}" ] || { say error "This disk cannot be erased. It is gone, or it is the dongle."; exit 1; }
     say part "${internal[0]}" "${internal[1]}" hard-drive
-    say map "${internal[0]}, 512 GB" 512000000000
-    pieces 180000000000 "168 GB" 22
-    say piece "" 31895142400 free "Free, 30 GB" "" ""
+    map_internal
     say do "Tells the SSD to erase itself, spare parts included."
     say do "Looks whether anything is left."
     say note "This usually takes a few minutes at most. It cannot be stopped."
@@ -386,12 +389,9 @@ erase() {
 }
 
 open_share() {
-    address=$1 user=$2 password=
-    if [ -n "$3" ]; then
-        IFS= read -r -t 20 password <>"$3"
-        rm -f "$3"
-    fi
-    if [ "$password" = wrong ]; then
+    address=$1 user=$2
+    take_secret "$3"
+    if [ "$secret" = wrong ]; then
         say error "The share did not accept this name and password. Type them again."
     elif [ -z "$user" ] && [[ $address != */public ]]; then
         say error "The share wants a name and a password. Open it with them."
@@ -414,11 +414,10 @@ make_key() {
 }
 
 sim_unlock() {
-    local device=$1 key=
-    [ -z "$2" ] || { IFS= read -r -t 20 key <>"$2"; rm -f "$2"; }
-    [ "$key" = wrong ] && { say error "The key does not fit. A BitLocker recovery key has 48 numbers and is in the Microsoft account or on the printout."; exit 1; }
+    take_secret "$2"
+    [ "$secret" = wrong ] && { say error "The key does not fit. A BitLocker recovery key has 48 numbers and is in the Microsoft account or on the printout."; exit 1; }
     touch "$here/unlocked"
-    say open "$device" /dev/mapper/rescue-sda1 Data "NTFS, disk 2, 1 TB"
+    say open "$1" /dev/mapper/rescue-sda1 Data "NTFS, disk 2, 1 TB"
 }
 
 list_unlock() {
@@ -474,8 +473,8 @@ mend() {
 
 reset_pw() {
     set -- $(cat "$jobs/password/args" 2>/dev/null)
-    local system=$1 account=$2 pipe=$3 password=
-    [ -z "$pipe" ] || { IFS= read -r -t 20 password <>"$pipe"; rm -f "$pipe"; }
+    local system=$1 account=$2
+    take_secret "$3"
     say step "Looking at the system"
     sleep .4
     case $system in

@@ -2,12 +2,13 @@ use std::cmp::Reverse;
 use std::io::{BufReader, Read, Write};
 
 use anyhow::{Context, Result, bail, ensure};
+use serde_json::json;
 
 use crate::card::{Card, Layer, Monitor, cards};
-use crate::desktop::{self, Output};
+use crate::desktop::{self, Output, Place};
 use crate::geometry::Transform;
 use crate::gpu::Gpu;
-use crate::protocol::{self, Area, Frame, RootScreen};
+use crate::protocol::{self, Area, Frame};
 use crate::software;
 
 struct Screen {
@@ -100,13 +101,17 @@ fn list(sources: &[Source], output: &mut impl Write) -> Result<Vec<Screen>> {
     for (card, monitor) in found {
         let place = output_of(&monitor.name);
         let transform = place.map_or(Transform::default(), |output| output.transform);
-        described.push(RootScreen {
-            name: monitor.name.clone(),
-            size: transform.upright_size(monitor.size),
-            place: place.map(|output| output.area),
-        });
+        let (width, height) = transform.upright_size(monitor.size);
+        described.push(json!({
+            "name": monitor.name,
+            "width": width,
+            "height": height,
+            "place": place.map(|output| output.area.describe()),
+        }));
         screens.push(Screen { card, monitor, transform });
     }
-    protocol::write_screens(output, &described, desktop::enclosing_area(&layout)).context("writing to stdout")?;
+    let desktop = desktop::enclosing_area(&layout).map(Place::describe);
+    protocol::write_screens(output, &json!({"screens": described, "desktop": desktop}))
+        .context("writing to stdout")?;
     Ok(screens)
 }

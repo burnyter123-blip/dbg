@@ -2,7 +2,6 @@ mod paint;
 
 use crate::Args;
 use paint::{Align, Canvas, Color, Painter, Rect, Theme};
-use rdbg_agent::serial::SerialTarget;
 use rdbg_agent::{Kind, UiEvent, UiSink, platform};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
@@ -32,6 +31,7 @@ const COMPUTER: usize = 22;
 const RIGHTS: usize = 23;
 const WATCHED: usize = 24;
 
+const RESTART: &str = "Restart as administrator";
 const SS_OWNERDRAW: u32 = 13;
 
 const WM_EVENTS: u32 = WM_APP;
@@ -140,10 +140,7 @@ fn window_text(window: HWND) -> String {
 }
 
 fn relaunch_args(args: &Args) -> String {
-    match &args.serial {
-        SerialTarget::Path(path) => format!("--serial \"{path}\""),
-        SerialTarget::Detect => "--serial".to_string(),
-    }
+    args.serial.as_ref().map_or_else(String::new, |path| format!("--serial \"{path}\""))
 }
 
 impl App {
@@ -241,7 +238,8 @@ impl App {
             canvas.text(&self.watched_text(), &fonts.body_strong, text, theme.text, Align::Left);
         }
 
-        self.draw_card(canvas, layout.card);
+        canvas.fill(layout.card, 8.0, theme.card);
+        canvas.stroke(layout.card, 8.0, theme.card_stroke, 1.0);
         let rows = [
             (glyph::COMPUTER, "This PC", self.computer.clone()),
             (glyph::SHIELD, "Administrator", self.rights_text().to_string()),
@@ -265,11 +263,6 @@ impl App {
             canvas.text(text, &fonts.body, layout.log.inset(16.0), theme.text_secondary, Align::Center);
         }
         canvas.text("Closing this window ends the connection.", &fonts.caption, layout.hint, theme.text_secondary, Align::Left);
-    }
-
-    fn draw_card(&self, canvas: &Canvas, area: Rect) {
-        canvas.fill(area, 8.0, canvas.theme.card);
-        canvas.stroke(area, 8.0, canvas.theme.card_stroke, 1.0);
     }
 
     fn draw_badge(&self, canvas: &Canvas, area: Rect) {
@@ -300,10 +293,7 @@ impl App {
 
     fn draw_button(&self, canvas: &Canvas, id: usize, window: HWND, state: ODS_FLAGS) {
         let (layout, theme, fonts) = (self.layout(), canvas.theme, canvas.fonts());
-        let (area, text) = match id {
-            ADMIN => (layout.admin, "Restart as administrator"),
-            _ => (layout.quit, "Quit"),
-        };
+        let area = if id == ADMIN { layout.admin } else { layout.quit };
         let pressed = has(state, ODS_SELECTED);
         let hovered = self.hovered.get() == window;
         let (fill, color) = if pressed {
@@ -322,9 +312,10 @@ impl App {
         }
         if id == ADMIN {
             canvas.icon(glyph::SHIELD, Rect::new(area.x + 10.0, area.y, 20.0, area.h), color);
-            canvas.text(text, &fonts.body, Rect::new(area.x + 36.0, area.y, area.w - 44.0, area.h), color, Align::Left);
+            let text = Rect::new(area.x + 36.0, area.y, area.w - 44.0, area.h);
+            canvas.text(RESTART, &fonts.body, text, color, Align::Left);
         } else {
-            canvas.text(text, &fonts.body, area, color, Align::Center);
+            canvas.text("Quit", &fonts.body, area, color, Align::Center);
         }
         if has(state, ODS_FOCUS) && !has(state, ODS_NOFOCUSRECT) {
             canvas.stroke(area, 4.0, theme.text, 2.0);
@@ -535,9 +526,8 @@ impl App {
                 let _ = KillTimer(Some(self.window), TIMER);
             }
         }
-        let layout = self.layout();
-        let end = layout.card.y + layout.card.h;
-        self.invalidate(Rect::new(0.0, 0.0, layout.width, end));
+        let Layout { width, card, .. } = self.layout();
+        self.invalidate(Rect::new(0.0, 0.0, width, card.y + card.h));
     }
 
     fn invalidate(&self, area: Rect) {
@@ -591,7 +581,7 @@ impl App {
         for (slot, id) in texts.iter_mut().zip([STATUS, DETAIL, WATCHED, COMPUTER, RIGHTS]) {
             *slot = (id, child(w!("STATIC"), &self.text_of(id), SS_OWNERDRAW, id, plain)?);
         }
-        let admin = button("Restart as administrator", ADMIN)?;
+        let admin = button(RESTART, ADMIN)?;
         let list = LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT | LBS_EXTENDEDSEL;
         let log = child(w!("LISTBOX"), "Activity", (WS_TABSTOP | WS_VSCROLL).0 | list as u32, LOG, WS_EX_LAYERED)?;
         unsafe {

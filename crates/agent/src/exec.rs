@@ -10,32 +10,20 @@ use tokio::time::Instant;
 const DRAIN_WAIT: Duration = Duration::from_secs(2);
 const DRAIN_BYTES: usize = 128 * 1024;
 
-fn find_in_path(name: &str) -> Option<std::path::PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(name))
-        .find(|p| p.is_file())
+fn is_in_path(program: &str) -> bool {
+    let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).any(|dir| dir.join(&name).is_file())
 }
 
 pub fn available_shells() -> Vec<String> {
-    let mut shells = Vec::new();
-    if cfg!(windows) {
-        shells.push("powershell".to_string());
-        shells.push("cmd".to_string());
-        if find_in_path("pwsh.exe").is_some() {
-            shells.push("pwsh".to_string());
-        }
+    let (always, possible): (&[&str], &[&str]) = if cfg!(windows) {
+        (&["powershell", "cmd"], &["pwsh"])
     } else {
-        for sh in ["bash", "sh"] {
-            if find_in_path(sh).is_some() {
-                shells.push(sh.to_string());
-            }
-        }
-        if find_in_path("pwsh").is_some() {
-            shells.push("pwsh".to_string());
-        }
-    }
-    shells
+        (&[], &["bash", "sh", "pwsh"])
+    };
+    let found = possible.iter().filter(|shell| is_in_path(shell));
+    always.iter().chain(found).map(|shell| shell.to_string()).collect()
 }
 
 pub fn pick_shell(requested: &str) -> Result<String, String> {
@@ -72,10 +60,9 @@ fn powershell_encoded(command: &str) -> Result<String, String> {
 }
 
 fn build(shell: &str, command: &str) -> Result<Command, String> {
-    let mut cmd;
+    let mut cmd = Command::new(shell);
     match shell {
         "powershell" | "pwsh" => {
-            cmd = Command::new(if shell == "pwsh" { "pwsh" } else { "powershell.exe" });
             cmd.args([
                 "-NoLogo",
                 "-NoProfile",
@@ -90,14 +77,11 @@ fn build(shell: &str, command: &str) -> Result<Command, String> {
         }
         #[cfg(windows)]
         "cmd" => {
-            cmd = Command::new("cmd.exe");
             cmd.raw_arg(format!("/d /s /c \"chcp 65001>nul & {command}\""));
         }
-        "bash" | "sh" => {
-            cmd = Command::new(shell);
-            cmd.arg("-c").arg(command);
+        _ => {
+            cmd.args(["-c", command]);
         }
-        other => return Err(format!("unknown shell '{other}'")),
     }
     Ok(cmd)
 }
@@ -201,21 +185,21 @@ pub async fn run(
     let out = tokio::spawn(pump(stdout, Stream::Stdout, id, tx.clone(), ended.clone()));
     let err = tokio::spawn(pump(stderr, Stream::Stderr, id, tx, ended));
 
-    enum End {
-        Exited(std::io::Result<std::process::ExitStatus>),
-        TimedOut,
-        Killed,
-    }
-    let end = tokio::select! {
-        status = child.wait() => End::Exited(status),
-        _ = tokio::time::sleep(Duration::from_millis(timeout_ms)) => End::TimedOut,
-        _ = &mut kill => End::Killed,
+    let (mut timed_out, mut killed) = (false, false);
+    let exited = tokio::select! {
+        status = child.wait() => Some(status),
+        _ = tokio::time::sleep(Duration::from_millis(timeout_ms)) => {
+            timed_out = true;
+            None
+        }
+        _ = &mut kill => {
+            killed = true;
+            None
+        }
     };
-    let timed_out = matches!(end, End::TimedOut);
-    let killed = matches!(end, End::Killed);
-    let status = match end {
-        End::Exited(status) => status,
-        End::TimedOut | End::Killed => {
+    let status = match exited {
+        Some(status) => status,
+        None => {
             if let Some(pid) = pid {
                 let _ = tokio::task::spawn_blocking(move || crate::platform::kill_tree(pid)).await;
             }

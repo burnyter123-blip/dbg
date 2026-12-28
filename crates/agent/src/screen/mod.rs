@@ -150,27 +150,17 @@ impl Worker {
         match request {
             Request::ScreenList => self.capture(false)?.screens().map(Response::Screens),
             Request::Screenshot { screen, area, limit } => {
-                let capture = self.capture(true)?;
-                let screen = find(capture.as_mut(), screen)?;
-                let area = visible(&screen, area)?;
-                let size = fit(area, limit);
-                let pixels = match capture.grab(&screen, area, true)? {
+                let picture = self.picture(screen, area, limit)?;
+                let pixels = match self.capture(true)?.grab(&picture.screen, picture.area, true)? {
                     Grab::New(pixels) => pixels,
                     Grab::Hidden => return Err(HIDDEN.to_string()),
                     Grab::Same => unreachable!("asked for fresh pixels"),
                 };
-                let rgb = scale(&pixels, size);
-                self.screenshot = encode_jpeg(
-                    &rgb,
-                    size.width as usize,
-                    size.height as usize,
-                    SCREENSHOT_QUALITY,
-                )?;
-                (self.ui)(UiEvent::Log(Kind::Read, format!("screenshot of {}", screen.name)));
-                Ok(Response::Screenshot {
-                    picture: Picture { screen, area, size },
-                    length: self.screenshot.len() as u32,
-                })
+                let (width, height) = (picture.size.width as usize, picture.size.height as usize);
+                self.screenshot =
+                    encode_jpeg(&scale(&pixels, picture.size), width, height, SCREENSHOT_QUALITY)?;
+                (self.ui)(UiEvent::Log(Kind::Read, format!("screenshot of {}", picture.screen.name)));
+                Ok(Response::Screenshot { picture, length: self.screenshot.len() as u32 })
             }
             Request::ScreenshotRead { offset, len } => {
                 let rest = self.screenshot.get(offset as usize..).ok_or("bad offset")?;
@@ -182,11 +172,7 @@ impl Worker {
                 Ok(Response::Data { data, eof })
             }
             Request::ScreenStart { view, screen, area, limit, frames_per_second } => {
-                let capture = self.capture(true)?;
-                let screen = find(capture.as_mut(), screen)?;
-                let area = visible(&screen, area)?;
-                let size = fit(area, limit);
-                let picture = Picture { screen, area, size };
+                let picture = self.picture(screen, area, limit)?;
                 let now = Instant::now();
                 let pace = match self.view.take() {
                     Some(old) => old.pace.restarted(frames_per_second),
@@ -198,7 +184,7 @@ impl Worker {
                 self.view = Some(View {
                     number: view,
                     picture: picture.clone(),
-                    encoder: Encoder::new(size, now),
+                    encoder: Encoder::new(picture.size, now),
                     pace,
                     seq: 0,
                     pointer: None,
@@ -213,12 +199,11 @@ impl Worker {
                 Ok(Response::Ok)
             }
             Request::PointerMove { screen, x, y } => {
-                let capture = self.capture(true)?;
-                let screen = find(capture.as_mut(), screen)?;
+                let screen = self.find(screen)?;
                 if x >= screen.size.width || y >= screen.size.height {
                     return Err(format!("{x}, {y} is outside of the screen"));
                 }
-                capture.move_pointer(&screen, x, y)
+                self.capture(true)?.move_pointer(&screen, x, y)
             }
             other => Err(format!("not a screen request: {other:?}")),
         }
@@ -233,6 +218,21 @@ impl Worker {
             capture.prepare()?;
         }
         Ok(capture)
+    }
+
+    fn find(&mut self, index: u32) -> Result<ScreenInfo, String> {
+        let screens = self.capture(true)?.screens()?;
+        let count = screens.len();
+        screens
+            .into_iter()
+            .find(|screen| screen.index == index)
+            .ok_or_else(|| format!("there is no screen {index}; this PC has {count}"))
+    }
+
+    fn picture(&mut self, screen: u32, area: Option<Area>, limit: Size) -> Result<Picture, String> {
+        let screen = self.find(screen)?;
+        let area = visible(&screen, area)?;
+        Ok(Picture { screen, area, size: fit(area, limit) })
     }
 
     fn end_view(&mut self) {
@@ -306,13 +306,18 @@ impl View {
     }
 }
 
-fn find(capture: &mut dyn Capture, index: u32) -> Result<ScreenInfo, String> {
-    let screens = capture.screens()?;
-    let count = screens.len();
+fn in_order(mut screens: Vec<ScreenInfo>) -> Vec<ScreenInfo> {
+    screens.sort_by_key(|screen| (!screen.primary, screen.x, screen.y));
+    for (index, screen) in screens.iter_mut().enumerate() {
+        screen.index = index as u32;
+    }
     screens
-        .into_iter()
-        .find(|screen| screen.index == index)
-        .ok_or_else(|| format!("there is no screen {index}; this PC has {count}"))
+}
+
+fn on_screen(screen: &ScreenInfo, x: i32, y: i32) -> Option<(u32, u32)> {
+    let x = u32::try_from(x - screen.x).ok()?;
+    let y = u32::try_from(y - screen.y).ok()?;
+    (x < screen.size.width && y < screen.size.height).then_some((x, y))
 }
 
 fn visible(screen: &ScreenInfo, area: Option<Area>) -> Result<Area, String> {

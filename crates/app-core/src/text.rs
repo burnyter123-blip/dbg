@@ -36,9 +36,7 @@ impl Capture {
         let tail: Vec<u8> = self.tail.iter().copied().collect();
         let omitted = self.total - self.head.len() - tail.len();
         if omitted == 0 {
-            let mut all = self.head.clone();
-            all.extend_from_slice(&tail);
-            return String::from_utf8_lossy(&all).into_owned();
+            return String::from_utf8_lossy(&[&self.head[..], &tail].concat()).into_owned();
         }
         format!(
             "{}\n\n[... {} bytes omitted; redirect the output to a file and read parts of it \
@@ -123,53 +121,34 @@ pub fn clean_terminal(raw: &[u8]) -> String {
             c => out.push(c),
         }
     }
-    let mut cleaned = String::with_capacity(out.len());
-    for (i, line) in out.split('\n').enumerate() {
-        if i > 0 {
-            cleaned.push('\n');
-        }
-        cleaned.push_str(line.trim_end_matches(' '));
-    }
-    cleaned
+    let lines: Vec<&str> = out.split('\n').map(|line| line.trim_end_matches(' ')).collect();
+    lines.join("\n")
 }
 
 pub fn decode_text(bytes: &[u8]) -> Result<(String, Option<&'static str>), String> {
-    let utf16 = |bytes: &[u8], le: bool| {
-        let units: Vec<u16> = bytes
-            .as_chunks::<2>().0.iter()
-            .map(|c| {
-                if le {
-                    u16::from_le_bytes([c[0], c[1]])
-                } else {
-                    u16::from_be_bytes([c[0], c[1]])
-                }
-            })
-            .collect();
+    let utf16 = |bytes: &[u8], unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes.as_chunks().0.iter().copied().map(unit).collect();
         String::from_utf16_lossy(&units)
     };
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return Ok((String::from_utf8_lossy(rest).into_owned(), None));
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-        return Ok((utf16(rest, true), Some("UTF-16 LE")));
+        return Ok((utf16(rest, u16::from_le_bytes), Some("UTF-16 LE")));
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
-        return Ok((utf16(rest, false), Some("UTF-16 BE")));
+        return Ok((utf16(rest, u16::from_be_bytes), Some("UTF-16 BE")));
     }
     let zeros = bytes.iter().filter(|&&b| b == 0).count();
     if zeros == 0 {
         return Ok(match std::str::from_utf8(bytes) {
-            Ok(s) => (s.to_string(), None),
-            Err(_) => (
-                bytes.iter().map(|&b| b as char).collect(),
-                Some("not UTF-8, shown as Latin-1"),
-            ),
+            Ok(text) => (text.to_string(), None),
+            Err(_) => (bytes.iter().map(|&b| b as char).collect(), Some("not UTF-8, shown as Latin-1")),
         });
     }
     let odd_zeros = bytes.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
-    if bytes.len() >= 4 && odd_zeros * 10 >= bytes.len() / 2 * 7 && zeros - odd_zeros <= bytes.len() / 40
-    {
-        return Ok((utf16(bytes, true), Some("UTF-16 LE")));
+    if bytes.len() >= 4 && odd_zeros * 10 >= bytes.len() / 2 * 7 && zeros - odd_zeros <= bytes.len() / 40 {
+        return Ok((utf16(bytes, u16::from_le_bytes), Some("UTF-16 LE")));
     }
     Err("this is a binary file; use download to copy it to the laptop".to_string())
 }
@@ -200,11 +179,7 @@ pub fn fmt_time(secs: u64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
-        rem / 3600,
-        rem % 3600 / 60
-    )
+    format!("{year:04}-{month:02}-{day:02} {:02}:{:02}", rem / 3600, rem % 3600 / 60)
 }
 
 pub fn hex(bytes: &[u8]) -> String {

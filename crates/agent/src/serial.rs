@@ -15,12 +15,6 @@ const NETWORK_PATIENCE: Duration = Duration::from_secs(3);
 const MOVE_PATIENCE_HALF_SECONDS: u32 = 24;
 const BUSY_PATIENCE_TRIES: u32 = 5;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SerialTarget {
-    Detect,
-    Path(String),
-}
-
 #[derive(Clone)]
 enum Place {
     Serial(String),
@@ -45,13 +39,13 @@ impl fmt::Display for Place {
     }
 }
 
-pub async fn run(target: SerialTarget, ui: UiSink) {
+pub async fn run(target: Option<String>, ui: UiSink) {
     let mut opened: Option<Place> = None;
     let mut waiting = false;
     loop {
         let place = match &opened {
             Some(place) if place.is_present() => place.clone(),
-            Some(place) => match moved(&target).await {
+            Some(place) => match moved(target.is_some()).await {
                 Some(other) => other,
                 None => {
                     ui(UiEvent::Log(Kind::Note, format!("{place} was unplugged")));
@@ -61,8 +55,8 @@ pub async fn run(target: SerialTarget, ui: UiSink) {
             None => {
                 ui(UiEvent::Searching);
                 match &target {
-                    SerialTarget::Path(path) => Place::Serial(path.clone()),
-                    SerialTarget::Detect => wait_for_device(&ui).await,
+                    Some(path) => Place::Serial(path.clone()),
+                    None => wait_for_device(&ui).await,
                 }
             }
         };
@@ -87,7 +81,7 @@ async fn serve(place: &Place, opened: &mut Option<Place>, ui: &UiSink) -> Result
         Place::Serial(path) => {
             let stream = open(path)?;
             *opened = Some(place.clone());
-            conn::serve(stream, place.to_string(), ui).await
+            conn::serve(stream, place.to_string(), ui, None).await
         }
         Place::Network => {
             let stream = tokio::time::timeout(NETWORK_PATIENCE, TcpStream::connect(NETWORK_DEVICE))
@@ -97,7 +91,7 @@ async fn serve(place: &Place, opened: &mut Option<Place>, ui: &UiSink) -> Result
             stream.set_nodelay(true)?;
             *opened = Some(place.clone());
             tokio::select! {
-                result = conn::serve(stream, place.to_string(), ui) => result,
+                result = conn::serve(stream, place.to_string(), ui, None) => result,
                 () = left_network() => bail!("the network of the device is gone"),
             }
         }
@@ -105,15 +99,15 @@ async fn serve(place: &Place, opened: &mut Option<Place>, ui: &UiSink) -> Result
 }
 
 fn find() -> Result<Option<Place>> {
-    let network = || is_on_network().then_some(Place::Network);
-    Ok(detect()?.map(Place::Serial).or_else(network))
+    let place = detect()?.map(Place::Serial);
+    Ok(place.or_else(|| is_on_network().then_some(Place::Network)))
 }
 
-async fn moved(target: &SerialTarget) -> Option<Place> {
+async fn moved(is_port_given: bool) -> Option<Place> {
+    if is_port_given {
+        return None;
+    }
     for _ in 0..MOVE_PATIENCE_HALF_SECONDS {
-        if *target != SerialTarget::Detect {
-            break;
-        }
         if let Ok(Some(place)) = find() {
             return Some(place);
         }

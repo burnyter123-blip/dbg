@@ -1,3 +1,4 @@
+use rdbg_agent::platform;
 use std::cell::Cell;
 use std::ffi::c_void;
 use windows::UI::ViewManagement::{UIColorType, UISettings};
@@ -267,17 +268,7 @@ impl Painter {
             return Ok(());
         }
         unsafe {
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: width,
-                    biHeight: -height,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
+            let info = platform::top_down_bitmap(width, height);
             let mut bits = std::ptr::null_mut();
             let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
             let memory = CreateCompatibleDC(Some(dc));

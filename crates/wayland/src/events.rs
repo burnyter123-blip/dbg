@@ -1,4 +1,5 @@
 use std::io::Read;
+use std::os::fd::OwnedFd;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
@@ -11,7 +12,7 @@ const EXIT_GRACE_PERIOD: Duration = Duration::from_secs(1);
 pub enum Event {
     FrameRequested,
     InputClosed,
-    PermissionAnswered(Result<Sharing>),
+    PermissionAnswered(Result<(Sharing, OwnedFd)>),
     FormatNegotiated { width: u32, height: u32 },
     FirstFrameArrived,
     DeadlineReached,

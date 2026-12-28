@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use anyhow::{Context, Result, ensure};
 
 use crate::events::Event;
+use crate::memory::Mapping;
 use crate::pipewire::*;
 use crate::pod::{self, VideoFormat};
 use crate::protocol::Frame;
@@ -33,35 +34,9 @@ struct ReceivedFrame {
     stride: usize,
 }
 
-struct Mapping {
-    address: *mut c_void,
-    length: usize,
-}
-
-impl Mapping {
-    fn new(data: &Data) -> Result<Self> {
-        let length = data.map_offset as usize + data.maximum_size as usize;
-        let address = unsafe {
-            libc::mmap(
-                null_mut(),
-                length,
-                libc::PROT_READ,
-                libc::MAP_SHARED,
-                data.file_descriptor as c_int,
-                0,
-            )
-        };
-        if address == libc::MAP_FAILED {
-            return Err(Error::last_os_error()).context("mapping a video buffer");
-        }
-        Ok(Self { address, length })
-    }
-}
-
-impl Drop for Mapping {
-    fn drop(&mut self) {
-        unsafe { libc::munmap(self.address, self.length) };
-    }
+fn map(data: &Data) -> Result<Mapping> {
+    let length = data.map_offset as usize + data.maximum_size as usize;
+    Mapping::new(data.file_descriptor as c_int, length).context("mapping a video buffer")
 }
 
 struct State {
@@ -101,15 +76,8 @@ fn stream_properties(pipewire: &PipeWire) -> *mut Properties {
         (c"media.category", c"Capture"),
         (c"media.role", c"Screen"),
     ]
-    .map(|(key, value)| DictionaryItem {
-        key: key.as_ptr(),
-        value: value.as_ptr(),
-    });
-    let dictionary = Dictionary {
-        flags: 0,
-        item_count: items.len() as u32,
-        items: items.as_ptr(),
-    };
+    .map(|(key, value)| DictionaryItem { key: key.as_ptr(), value: value.as_ptr() });
+    let dictionary = Dictionary { flags: 0, item_count: items.len() as u32, items: items.as_ptr() };
     unsafe { (pipewire.pw_properties_new_dict)(&dictionary) }
 }
 
@@ -158,11 +126,7 @@ impl ScreenStream {
                 "connecting the video stream",
             )?;
             check_code((pipewire.pw_thread_loop_start)(thread_loop), "starting PipeWire")?;
-            Ok(Self {
-                state,
-                thread_loop,
-                context,
-            })
+            Ok(Self { state, thread_loop, context })
         }
     }
 
@@ -232,8 +196,8 @@ unsafe fn read_frame(buffer: *mut Buffer, format: VideoFormat) -> Result<Option<
         return Ok(None);
     }
     let memory = match mapping {
-        Some(mapping) => unsafe { mapping.address.cast::<u8>().add(data.map_offset as usize) },
-        None => data.memory.cast_mut(),
+        Some(mapping) => unsafe { mapping.address.add(data.map_offset as usize) },
+        None => data.memory,
     };
     ensure!(
         !memory.is_null(),
@@ -311,11 +275,8 @@ unsafe extern "C" fn on_parameter_changed(data: *mut c_void, parameter: u32, val
 
 unsafe extern "C" fn on_add_buffer(data: *mut c_void, buffer: *mut Buffer) {
     let state = unsafe { State::from_callback(data) };
-    let mapping = unsafe { first_data(buffer) }.and_then(|data| {
-        (data.kind == DATA_MEMORY_FILE)
-            .then(|| Mapping::new(data))
-            .transpose()
-    });
+    let mapping = unsafe { first_data(buffer) }
+        .and_then(|data| (data.kind == DATA_MEMORY_FILE).then(|| map(data)).transpose());
     match mapping {
         Ok(mapping) => {
             let mapping = mapping.map_or(null_mut(), |mapping| Box::into_raw(Box::new(mapping)));

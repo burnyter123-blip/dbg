@@ -1,7 +1,8 @@
 use crate::client::{Client, View, ViewEvent, unexpected};
-use crate::tools::{Image, Output};
+use crate::tools::{Image, Output, tool};
 use crate::{Core, Outgoing, Sink};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use rdbg_proto::{Area, Picture, Request, Response, ScreenInfo, ScreenUpdate, Size};
 use rdbg_screen::Decoder;
 use serde_json::{Value, json};
@@ -26,9 +27,8 @@ pub(crate) struct Seen {
 }
 
 fn number(value: &Value, key: &str) -> Result<u32, String> {
-    value
-        .get(key)
-        .and_then(Value::as_u64)
+    value[key]
+        .as_u64()
         .and_then(|number| u32::try_from(number).ok())
         .ok_or_else(|| format!("`{key}` must be a whole number, 0 or more"))
 }
@@ -44,9 +44,9 @@ fn wheel(value: &Value, key: &str) -> Result<i64, String> {
 }
 
 fn area(value: &Value) -> Result<Option<Area>, String> {
-    match value.get("area") {
-        None | Some(Value::Null) => Ok(None),
-        Some(area) => Ok(Some(Area {
+    match &value["area"] {
+        Value::Null => Ok(None),
+        area => Ok(Some(Area {
             x: number(area, "x")?,
             y: number(area, "y")?,
             width: number(area, "width")?,
@@ -85,16 +85,16 @@ fn on_screen(picture: &Picture, x: u32, y: u32) -> Result<(u32, u32), String> {
 pub(crate) fn definitions() -> [Value; 2] {
     let coordinate = |text: &str| json!({"type": "integer", "minimum": 0, "description": text});
     [
-        json!({
-            "name": "screenshot",
-            "description": "See the client's screen. Needs the rdbg agent, and the technician \
-                must have allowed it in the app. A picture of the whole screen takes about 5 \
-                seconds on the slow link, so do not take one after every step, and prefer \
-                commands for what they can tell you. For small text, look at a part of it with \
-                `area`. On Linux with Wayland, the human at the machine first has to allow it in a \
-                dialog, unless the agent runs as root. UAC prompts and the lock screen of Windows \
-                cannot be seen.",
-            "inputSchema": {"type": "object", "properties": {
+        tool(
+            "screenshot",
+            "See the client's screen. Needs the rdbg agent, and the technician must have allowed it \
+             in the app. A picture of the whole screen takes about 5 seconds on the slow link, so do \
+             not take one after every step, and prefer commands for what they can tell you. For small \
+             text, look at a part of it with `area`. On Linux with Wayland, the human at the machine \
+             first has to allow it in a dialog, unless the agent runs as root. UAC prompts and the \
+             lock screen of Windows cannot be seen.",
+            true,
+            json!({
                 "screen": {"type": "integer", "minimum": 0, "description":
                     "Number of the screen, 0 is the main one. The result lists all."},
                 "area": {
@@ -109,18 +109,18 @@ pub(crate) fn definitions() -> [Value; 2] {
                     },
                     "required": ["x", "y", "width", "height"],
                 },
-            }, "required": []},
-            "annotations": {"readOnlyHint": true, "openWorldHint": false},
-        }),
-        json!({
-            "name": "pointer",
-            "description": "Move the client's mouse pointer to a place in your last screenshot, \
-                and click, drag or scroll there. Take a screenshot first and make sure that the \
-                target is what you expect; afterwards check the result with another one. Use \
-                inject_hid to type. Never use this to answer a UAC, sudo, polkit or other \
-                elevation prompt, or to allow screen sharing: those are for the human at the \
-                machine.",
-            "inputSchema": {"type": "object", "properties": {
+            }),
+            &[],
+        ),
+        tool(
+            "pointer",
+            "Move the client's mouse pointer to a place in your last screenshot, and click, drag or \
+             scroll there. Take a screenshot first and make sure that the target is what you expect; \
+             afterwards check the result with another one. Use inject_hid to type. Never use this to \
+             answer a UAC, sudo, polkit or other elevation prompt, or to allow screen sharing: those \
+             are for the human at the machine.",
+            false,
+            json!({
                 "action": {"type": "string", "enum": [
                     "move", "click", "double_click", "right_click", "middle_click", "drag", "scroll"]},
                 "x": coordinate("Pixels from the left edge of your last screenshot."),
@@ -129,9 +129,9 @@ pub(crate) fn definitions() -> [Value; 2] {
                 "to_y": coordinate("Where a drag ends."),
                 "wheel": {"type": "integer", "description":
                     "Steps to scroll, usually 3 lines each. Up is positive."},
-            }, "required": ["action", "x", "y"]},
-            "annotations": {"readOnlyHint": false, "openWorldHint": false},
-        }),
+            }),
+            &["action", "x", "y"],
+        ),
     ]
 }
 
@@ -184,7 +184,7 @@ impl Core {
                 Ok(Value::Null)
             }
             "set_screen_access" => {
-                let allowed = params.get("allowed").and_then(Value::as_bool).ok_or("missing `allowed`")?;
+                let allowed = params["allowed"].as_bool().ok_or("missing `allowed`")?;
                 self.screen_access.store(allowed, Ordering::SeqCst);
                 Ok(Value::Null)
             }
@@ -215,7 +215,7 @@ impl Core {
     }
 
     pub(crate) async fn press(&self, kind: &str, report: Value) -> Result<(), String> {
-        let buttons = report.get("buttons").and_then(Value::as_u64).unwrap_or(0);
+        let buttons = report["buttons"].as_u64().unwrap_or(0);
         self.buttons_held.store(UNKNOWN, Ordering::SeqCst);
         self.device_request("inject_hid", json!({kind: report})).await?;
         self.buttons_held.store(buttons as u32, Ordering::SeqCst);
@@ -246,8 +246,7 @@ impl Core {
     ) -> Result<Output, String> {
         self.check_access(source)?;
         let client = self.hub.client()?;
-        let part = area(arguments)?;
-        let (screen, part) = match part {
+        let (screen, part) = match area(arguments)? {
             None => (arguments.get("screen").map_or(Ok(0), |_| number(arguments, "screen"))?, None),
             Some(part) => {
                 let seen = self.last_seen(source, &client)?;
@@ -289,8 +288,7 @@ impl Core {
             session: client.session.clone(),
             picture,
         });
-        let base64 = base64::engine::general_purpose::STANDARD.encode(jpeg);
-        Ok(Output { text, images: vec![Image { media_type: "image/jpeg", base64 }] })
+        Ok(Output { text, images: vec![Image { media_type: "image/jpeg", base64: STANDARD.encode(jpeg) }] })
     }
 
     pub(crate) async fn pointer(&self, source: &str, arguments: &Value) -> Result<String, String> {
@@ -298,7 +296,7 @@ impl Core {
         let seen = self.last_seen(source, &*self.hub.client()?)?;
         let screen = seen.screen.index;
         let place = on_screen(&seen, number(arguments, "x")?, number(arguments, "y")?)?;
-        let action = arguments.get("action").and_then(Value::as_str).unwrap_or("");
+        let action = arguments["action"].as_str().unwrap_or("");
         let (button, clicks) = match action {
             "move" => (0, 0),
             "click" => (LEFT, 1),

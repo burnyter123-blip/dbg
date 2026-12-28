@@ -4,7 +4,7 @@ pub mod typed;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 pub const FILE_CHUNK: usize = 16 * 1024;
 pub const OUTPUT_CHUNK: usize = 4 * 1024;
@@ -21,7 +21,6 @@ pub struct AgentInfo {
     pub user: String,
     pub elevated: bool,
     pub shells: Vec<String>,
-    pub agent_version: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,21 +51,21 @@ pub enum Request {
         cwd: Option<String>,
         cols: u16,
         rows: u16,
+        is_terminal: bool,
     },
     SessionWrite {
         session: u32,
         #[serde(with = "serde_bytes")]
         data: Vec<u8>,
     },
+    SessionResize { session: u32, cols: u16, rows: u16 },
     SessionClose { session: u32 },
     FsRead { path: String, offset: u64, len: u32 },
     FsWrite {
         path: String,
-        offset: u64,
+        offset: Option<u64>,
         #[serde(with = "serde_bytes")]
         data: Vec<u8>,
-        truncate: bool,
-        append: bool,
     },
     FsList { path: String },
     FsStat { path: String },
@@ -86,13 +85,6 @@ pub enum Request {
     },
     ScreenStop,
     PointerMove { screen: u32, x: u32, y: u32 },
-    TerminalOpen {
-        shell: String,
-        cwd: Option<String>,
-        cols: u16,
-        rows: u16,
-    },
-    SessionResize { session: u32, cols: u16, rows: u16 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,15 +192,11 @@ pub struct DirEntry {
 }
 
 pub fn hostname() -> String {
-    if let Ok(h) = std::env::var("COMPUTERNAME")
-        && !h.is_empty() {
-            return h;
-        }
-    if let Ok(h) = std::fs::read_to_string("/proc/sys/kernel/hostname") {
-        let h = h.trim();
-        if !h.is_empty() {
-            return h.to_string();
-        }
-    }
-    std::env::var("HOSTNAME").unwrap_or_else(|_| "unknown".into())
+    let names = [
+        std::env::var("COMPUTERNAME").ok(),
+        std::fs::read_to_string("/proc/sys/kernel/hostname").ok(),
+        std::env::var("HOSTNAME").ok(),
+    ];
+    let mut names = names.into_iter().flatten().map(|name| name.trim().to_string());
+    names.find(|name| !name.is_empty()).unwrap_or_else(|| "unknown".into())
 }

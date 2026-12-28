@@ -23,17 +23,10 @@ pub struct Sharing {
     pub node_id: u32,
     pub position: Option<(i32, i32)>,
     pub size: Option<(i32, i32)>,
-    pipewire_remote: Option<OwnedFd>,
     session: Proxy<'static>,
 }
 
 impl Sharing {
-    pub fn take_pipewire_remote(&mut self) -> OwnedFd {
-        self.pipewire_remote
-            .take()
-            .expect("the PipeWire remote is only taken once")
-    }
-
     pub fn close(self) -> Result<()> {
         self.session
             .call_method("Close", &())
@@ -44,14 +37,14 @@ impl Sharing {
 
 pub fn ask_for_permission(events: Sender<Event>) {
     std::thread::spawn(move || {
-        let (sharing, mut closed) = match start_sharing() {
+        let (sharing, remote, mut closed) = match start_sharing() {
             Ok(started) => started,
             Err(error) => {
                 let _ = events.send(Event::PermissionAnswered(Err(error)));
                 return;
             }
         };
-        let _ = events.send(Event::PermissionAnswered(Ok(sharing)));
+        let _ = events.send(Event::PermissionAnswered(Ok((sharing, remote))));
         let reason = match closed.next() {
             Some(_) => "screen sharing was ended on the PC",
             None => "the connection to the desktop session was lost",
@@ -60,7 +53,7 @@ pub fn ask_for_permission(events: Sender<Event>) {
     });
 }
 
-fn start_sharing() -> Result<(Sharing, proxy::SignalIterator<'static>)> {
+fn start_sharing() -> Result<(Sharing, OwnedFd, proxy::SignalIterator<'static>)> {
     let connection = Connection::session()
         .context("this program does not reach the desktop session (D-Bus session bus)")?;
     let portal = Portal::open(&connection)?;
@@ -79,15 +72,11 @@ fn start_sharing() -> Result<(Sharing, proxy::SignalIterator<'static>)> {
         options.insert("types", SOURCE_TYPE_MONITOR.into());
         options.insert("multiple", false.into());
         options.insert("cursor_mode", CURSOR_MODE_EMBEDDED.into());
-        portal
-            .screen_cast
-            .call_method("SelectSources", &(&session_path, options))
+        portal.screen_cast.call_method("SelectSources", &(&session_path, options))
     })?;
 
     let mut started = portal.request("Start", |options| {
-        portal
-            .screen_cast
-            .call_method("Start", &(&session_path, "", options))
+        portal.screen_cast.call_method("Start", &(&session_path, "", options))
     })?;
     let streams: Vec<(u32, Results)> =
         take(&mut started, "streams")?.context("the desktop portal did not share a screen")?;
@@ -105,10 +94,9 @@ fn start_sharing() -> Result<(Sharing, proxy::SignalIterator<'static>)> {
         node_id,
         position: take(&mut properties, "position")?,
         size: take(&mut properties, "size")?,
-        pipewire_remote: Some(remote.into()),
         session,
     };
-    Ok((sharing, closed))
+    Ok((sharing, remote.into(), closed))
 }
 
 fn take<T>(results: &mut Results, key: &str) -> Result<Option<T>>

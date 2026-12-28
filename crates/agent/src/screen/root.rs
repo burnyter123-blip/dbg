@@ -1,4 +1,4 @@
-use super::helper::{Helper, Place, middle_of, read_frame};
+use super::helper::{Helper, Place};
 use super::{Capture, Grab};
 use crate::platform::is_elevated;
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
@@ -82,11 +82,7 @@ impl Capture for Desktop {
         for number in [screen.index, area.x, area.y, area.width, area.height] {
             request.extend(number.to_le_bytes());
         }
-        self.helper.send(&request);
-        match self.helper.receive()? {
-            (b'F', payload) => Ok(Grab::New(read_frame(payload)?)),
-            _ => Err("unexpected answer from rdbg-wayland".to_string()),
-        }
+        self.helper.frame(&request)?.map(Grab::New).ok_or_else(|| "no picture from rdbg-wayland".to_string())
     }
 
     fn pointer(&mut self, _screen: &ScreenInfo) -> Option<(u32, u32)> {
@@ -98,6 +94,6 @@ impl Capture for Desktop {
         let (place, desktop) = place
             .zip(self.screens.desktop)
             .ok_or("this desktop does not say where its screens are")?;
-        Ok(place.point_at(&desktop, (middle_of(x, screen.size.width), middle_of(y, screen.size.height))))
+        Ok(place.point_at(&desktop, screen.size, x, y))
     }
 }

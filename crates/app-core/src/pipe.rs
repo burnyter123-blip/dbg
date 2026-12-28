@@ -48,10 +48,10 @@ struct Session {
     task: JoinHandle<()>,
 }
 
-impl Session {
-    async fn end(self) {
-        drop(self.from_agent);
-        let _ = self.task.await;
+async fn end(session: &mut Option<Session>) {
+    if let Some(Session { from_agent, task }) = session.take() {
+        drop(from_agent);
+        let _ = task.await;
     }
 }
 
@@ -87,41 +87,32 @@ async fn run(
                 Next::Restart
             }
         };
-        let restart = match next {
+        match next {
             Next::Event(PipeEvent::Up) => {
-                state = State::Down;
                 agent = false;
-                true
+                restart_at = None;
+                state = State::Starting;
+                sink(Outgoing::StartData);
             }
             Next::Event(PipeEvent::Down) => {
                 state = State::Down;
                 restart_at = None;
-                if let Some(session) = session.take() {
-                    session.end().await;
-                }
-                false
+                end(&mut session).await;
             }
             Next::Event(PipeEvent::Started) => {
                 if state == State::Starting {
                     state = State::Started;
                     quiet_since = Instant::now();
                 }
-                false
             }
-            Next::Event(PipeEvent::Opened) => {
-                if let Some(session) = session.take() {
-                    session.end().await;
-                }
-                false
-            }
+            Next::Event(PipeEvent::Opened) => end(&mut session).await,
             Next::Event(PipeEvent::Agent(connected)) => {
                 agent = connected;
                 quiet_since = Instant::now();
                 restart_at = None;
-                if !connected && let Some(session) = session.take() {
-                    session.end().await;
+                if !connected {
+                    end(&mut session).await;
                 }
-                false
             }
             Next::Event(PipeEvent::Bytes(bytes)) => {
                 if state == State::Started {
@@ -129,21 +120,18 @@ async fn run(
                         .get_or_insert_with(|| start_session(&hub, &writer, &sink));
                     let _ = session.from_agent.send(bytes);
                 }
-                false
             }
             Next::SessionFailed => {
                 session = None;
                 if state == State::Started && agent {
                     restart_at = Some(Instant::now() + RESTART_PAUSE);
                 }
-                false
             }
-            Next::Restart => true,
-        };
-        if restart {
-            restart_at = None;
-            state = State::Starting;
-            sink(Outgoing::StartData);
+            Next::Restart => {
+                restart_at = None;
+                state = State::Starting;
+                sink(Outgoing::StartData);
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ mod desktop;
 mod events;
 mod geometry;
 mod gpu;
+mod memory;
 mod pipewire;
 mod pod;
 mod portal;
@@ -19,7 +20,9 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
+use serde_json::json;
 
+use crate::desktop::Place;
 use crate::events::{Event, Inbox, watch_input};
 use crate::pipewire::PipeWire;
 use crate::protocol::Frame;
@@ -29,10 +32,7 @@ const FORMAT_TIMEOUT: Duration = Duration::from_secs(10);
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
-    let output = std::io::stdout()
-        .as_fd()
-        .try_clone_to_owned()
-        .expect("stdout is not open");
+    let output = std::io::stdout().as_fd().try_clone_to_owned().expect("stdout is not open");
     let mut output = BufWriter::new(File::from(output));
 
     let result = match std::env::args().nth(1).as_deref() {
@@ -66,14 +66,11 @@ fn run(output: &mut impl Write) -> Result<()> {
     let pipewire = PipeWire::load()?;
 
     let (sender, events) = channel();
-    let mut inbox = Inbox {
-        events,
-        unanswered_requests: 0,
-    };
+    let mut inbox = Inbox { events, unanswered_requests: 0 };
     watch_input(sender.clone());
     portal::ask_for_permission(sender.clone());
 
-    let mut sharing = loop {
+    let (sharing, remote) = loop {
         match inbox.next(None)? {
             Event::InputClosed => return Ok(()),
             Event::PermissionAnswered(answer) => break answer?,
@@ -81,7 +78,6 @@ fn run(output: &mut impl Write) -> Result<()> {
         }
     };
 
-    let remote = sharing.take_pipewire_remote();
     let stream = ScreenStream::connect(pipewire, remote, sharing.node_id, sender)?;
     let deadline = Instant::now() + FORMAT_TIMEOUT;
     let frame_size = loop {
@@ -92,7 +88,15 @@ fn run(output: &mut impl Write) -> Result<()> {
             _ => {}
         }
     };
-    protocol::write_started(output, &sharing, frame_size, desktop::read_area().ok())?;
+    let (width, height) = sharing.size.unwrap_or((frame_size.0 as i32, frame_size.1 as i32));
+    let started = json!({
+        "x": sharing.position.map(|(x, _)| x),
+        "y": sharing.position.map(|(_, y)| y),
+        "width": width,
+        "height": height,
+        "desktop": desktop::read_area().ok().map(Place::describe),
+    });
+    protocol::write_started(output, &started)?;
 
     answer_requests(&mut inbox, &stream, output)?;
     drop(stream);

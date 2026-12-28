@@ -1,4 +1,5 @@
 use crate::Core;
+use crate::agent_tools::str_arg;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
@@ -135,7 +136,7 @@ impl Core {
     }
 
     pub(crate) async fn fire_payload(&self, arguments: &Value) -> Result<String, String> {
-        let system = arguments["system"].as_str().ok_or("missing argument `system`")?;
+        let system = str_arg(arguments, "system")?;
         let admin = arguments["admin"].as_bool().unwrap_or(true);
         let start = start(system, arguments["desktop"].as_str(), admin)?;
         if start.steps.is_null() {

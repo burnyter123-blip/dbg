@@ -1,6 +1,8 @@
 pub mod conn;
 mod exec;
 mod fs;
+#[cfg_attr(unix, path = "platform/unix.rs")]
+#[cfg_attr(windows, path = "platform/windows.rs")]
 pub mod platform;
 mod screen;
 pub mod serial;

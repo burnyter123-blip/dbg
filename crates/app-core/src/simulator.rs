@@ -1,6 +1,6 @@
 use crate::{Channel, catalog};
 use crate::control::{decode, encode};
-use rdbg_agent::conn::{Pretend, serve_as};
+use rdbg_agent::conn::{Pretend, serve};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -475,7 +475,7 @@ impl Simulator {
                     name: RESCUE_IMAGE.to_string(),
                     programs: pc.0.clone(),
                 });
-                let _ = serve_as(agent_end, "simulator".into(), &ui, pretend).await;
+                let _ = serve(agent_end, "simulator".into(), &ui, pretend).await;
             });
             *self.port.lock().await = None;
             self.set_agent_connected(false);
