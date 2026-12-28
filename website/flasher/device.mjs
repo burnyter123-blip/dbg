@@ -1,10 +1,9 @@
 import { decodeBoard, encodeBoard, isUnset, withCardRequest } from './board.mjs'
-import { CoreError, loadCore } from './core.mjs'
+import { DONGLE, ESPRESSIF, isDongle } from './card.mjs'
+import { CoreError, sharedCore } from './core.mjs'
 import { FLASH_MINIMUM } from './release.mjs'
 
-const ESPRESSIF = 0x303a
-const RUNNING = [0x4007, 0x4008]
-const LISTED = [0x1001, 0x0009, ...RUNNING].map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
+const LISTED = [0x1001, 0x0009, ...DONGLE].map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
 const FASTER = 460800
 const SLOWER = 115200
 const BUFFER = 64 * 1024
@@ -12,16 +11,15 @@ const TABLE = { offset: 0x8000, size: 0xc00 }
 const CHIPS = { 0: 'ESP32', 2: 'ESP32-S2', 5: 'ESP32-C3', 12: 'ESP32-C2', 13: 'ESP32-C6', 16: 'ESP32-H2', 18: 'ESP32-P4', 20: 'ESP32-C61', 23: 'ESP32-C5' }
 
 class FlashError extends Error {
-  constructor(title, help, { cause, isPartial = false } = {}) {
-    super(help, { cause })
+  constructor(title, help) {
+    super(help)
     this.title = title
-    this.isPartial = isPartial
   }
 }
 
-export const hasWebSerial = () => typeof navigator !== 'undefined' && 'serial' in navigator
+export const hasWebSerial = () => 'serial' in navigator
 
-export async function choosePort({ showAll = false } = {}) {
+export async function choosePort({ showAll }) {
   let port
   try {
     port = await navigator.serial.requestPort(showAll ? {} : { filters: LISTED })
@@ -29,8 +27,7 @@ export async function choosePort({ showAll = false } = {}) {
     if (error.name === 'NotFoundError') return null
     throw error
   }
-  const { usbVendorId, usbProductId } = port.getInfo()
-  if (usbVendorId === ESPRESSIF && RUNNING.includes(usbProductId)) {
+  if (isDongle(port)) {
     throw new FlashError(
       'The dongle is not in flashing mode',
       'This is the port of the running firmware. Unplug the dongle, hold BOOT, plug it in again, then release BOOT.',
@@ -42,7 +39,6 @@ export async function choosePort({ showAll = false } = {}) {
 function describe(error, isWriting) {
   if (error instanceof FlashError) return error
   const text = `${error?.name} ${error?.message}`
-  const options = { cause: error, isPartial: isWriting }
   if (error instanceof CoreError) {
     if (error.code === 'wrongChip') {
       const name = CHIPS[error.detail]
@@ -52,32 +48,29 @@ function describe(error, isWriting) {
       return new FlashError('This chip is locked', 'Its maker has turned on secure download mode, so other firmware cannot be written.')
     }
     if (error.code === 'mismatch') {
-      return new FlashError('The written data is not correct', 'What was read back differs from the file. Try another USB port or cable, then repeat.', options)
+      return new FlashError('The written data is not correct', 'What was read back differs from the file. Try another USB port or cable, then repeat.')
     }
     if (isWriting) {
       const said = error.code === 'refused' ? `The chip refused it (code ${error.detail}).` : 'The chip stopped answering.'
-      return new FlashError('Writing failed', `Bring the board into flashing mode again and repeat. ${said}`, options)
+      return new FlashError('Writing failed', `Bring the board into flashing mode again and repeat. ${said}`)
     }
   }
   if (/failed to open|already open|InvalidStateError|locked/i.test(text)) {
     return new FlashError(
       'The port is in use',
       'Close other programs and tabs that use this serial port, then try again. On Linux your user also needs access to the port, usually through the group dialout or uucp.',
-      options,
     )
   }
-  if (/lost|disconnected|NetworkError|not open|writable|No serial data|stream stopped/i.test(text) && isWriting) {
+  if (/lost|disconnected|NetworkError|not open|writable/i.test(text) && isWriting) {
     return new FlashError(
       'The connection was lost while writing',
       'The board does not start in this state, but it is not damaged. Bring it into flashing mode again and repeat.',
-      options,
     )
   }
-  if (isWriting) return new FlashError('Writing failed', `Bring the board into flashing mode again and repeat. The tool said: ${error?.message}`, options)
+  if (isWriting) return new FlashError('Writing failed', `Bring the board into flashing mode again and repeat. The tool said: ${error?.message}`)
   return new FlashError(
     'The board does not answer',
     'Bring it into flashing mode: unplug it, hold BOOT, plug it in, then release BOOT. Then connect again.',
-    options,
   )
 }
 
@@ -91,11 +84,7 @@ async function enterFlashingMode(port) {
   await port.setSignals({ dataTerminalReady: false, requestToSend: false })
 }
 
-let loading
-
-export async function connect(port, { log = () => {}, onLost = () => {} } = {}) {
-  loading ??= loadCore()
-  loading.catch(() => (loading = undefined))
+export async function connect(port, { log, onLost }) {
   let session = null
   let reader = null
   let reading = null
@@ -152,15 +141,15 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
 
   async function close() {
     isClosing = true
-    port.removeEventListener?.('disconnect', lose)
+    port.removeEventListener('disconnect', lose)
     await session?.close().catch(() => {})
     await hush()
   }
 
-  port.addEventListener?.('disconnect', lose)
+  port.addEventListener('disconnect', lose)
 
   try {
-    const core = await loading
+    const core = await sharedCore()
     session = core.open({ send, setBaud })
     await listen(SLOWER)
     const isBridge = port.getInfo().usbVendorId !== ESPRESSIF
@@ -173,7 +162,7 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
     const partition = core.findBoard(await session.read(TABLE.offset, TABLE.size))
     const settings = partition && (await session.read(partition.offset, partition.size))
 
-    async function write(files, { eraseAll = false, onProgress = () => {} } = {}) {
+    async function write(files, { eraseAll, onProgress }) {
       let last = ''
       try {
         if (eraseAll) {
@@ -194,17 +183,12 @@ export async function connect(port, { log = () => {}, onLost = () => {} } = {}) 
       }
     }
 
-    const present = settings && decodeBoard(settings)
-    const hasDefaults = settings !== null && isUnset(settings)
-
     return {
       info: {
-        chip: 'ESP32-S3',
         flashSize,
         hasSettings: partition !== null,
-        hasDefaults,
-        hasCard: hasDefaults || Boolean(present?.sd),
-        board: present,
+        hasDefaults: settings !== null && isUnset(settings),
+        board: settings && decodeBoard(settings),
       },
       close,
 

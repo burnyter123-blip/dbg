@@ -1,7 +1,7 @@
-import { CardCoreError, loadCore } from './core.mjs'
+import { CardCoreError, sharedCore } from './core.mjs'
 
-const ESPRESSIF = 0x303a
-const DONGLE = [0x4007, 0x4008]
+export const ESPRESSIF = 0x303a
+export const DONGLE = [0x4007, 0x4008]
 const CARD_PORTS = DONGLE.map((usbProductId) => ({ usbVendorId: ESPRESSIF, usbProductId }))
 
 export const isRescue = ({ path }) => path === 'images/rescue.iso' || /^tools\/rescue(32)?-[a-z]+\.pack$/.test(path)
@@ -11,11 +11,10 @@ const SILENCE = 30_000
 const UNLOCK_POLL = 1000
 
 class CardError extends Error {
-  constructor(title, message, { isLost = false, isSilent = false } = {}) {
+  constructor(title, message, { isLost = false } = {}) {
     super(message)
     this.title = title
     this.isLost = isLost
-    this.isSilent = isSilent
   }
 }
 
@@ -25,16 +24,14 @@ const lost = () =>
     'Files that were already complete stay on the card. Plug the dongle in again, without holding its button, and fill the card once more.',
     { isLost: true },
   )
-const silent = () => new CardError('The board does not answer', 'Try again. If that does not help, unplug the board and start again.', { isSilent: true })
+const silent = () => new CardError('The board does not answer', 'Try again. If that does not help, unplug the board and start again.')
 
-const isCardPort = (port) => {
+export const isDongle = (port) => {
   const { usbVendorId, usbProductId } = port.getInfo()
   return usbVendorId === ESPRESSIF && DONGLE.includes(usbProductId)
 }
 
-export async function knownCardPort() {
-  return (await navigator.serial.getPorts()).find(isCardPort) ?? null
-}
+export const knownCardPort = async () => (await navigator.serial.getPorts()).find(isDongle)
 
 export async function chooseCardPort() {
   try {
@@ -45,13 +42,11 @@ export async function chooseCardPort() {
   }
 }
 
-let loading
-
 export async function openCard(port, { core } = {}) {
   try {
     await port.open({ baudRate: 115200, bufferSize: BUFFER })
     await port.setSignals({ dataTerminalReady: true })
-  } catch (error) {
+  } catch {
     throw new CardError(
       'The port cannot be opened',
       'Close other programs and tabs that use it, then try again. On Linux your user also needs access to the port, usually through the group dialout or uucp.',
@@ -75,8 +70,7 @@ export async function openCard(port, { core } = {}) {
   }
 
   try {
-    if (!core) loading ??= loadCore()
-    session = (core ?? (await loading)).openCard({ send })
+    session = (core ?? (await sharedCore())).openCard({ send })
   } catch (error) {
     reader.releaseLock()
     writer.releaseLock()
@@ -94,20 +88,16 @@ export async function openCard(port, { core } = {}) {
         if (done) break
         session.receive(value)
       }
-      if (!isClosed) session.fail(lost())
-    } catch {
-      if (!isClosed) session.fail(lost())
-    }
+    } catch {}
+    if (!isClosed) session.fail(lost())
   })()
-
-  const unreadable = () => new CardError('The board sent something unreadable', 'Try again.')
 
   function describe(error, refused) {
     if (error instanceof CardError) return error
     if (!(error instanceof CardCoreError)) return new CardError('The card could not be filled', error?.message ?? 'Try again.')
     if (error.code === 'silent') return silent()
     if (error.code === 'refused') return refused(error)
-    if (error.code === 'garbled') return unreadable()
+    if (error.code === 'garbled') return new CardError('The board sent something unreadable', 'Try again.')
     return new CardError('The card could not be filled', error.message)
   }
 
@@ -117,16 +107,16 @@ export async function openCard(port, { core } = {}) {
 
   const info = () => call(() => session.info())
 
-  async function unlock({ onLocked, every = UNLOCK_POLL } = {}) {
+  async function unlock({ onLocked, every = UNLOCK_POLL }) {
     let present = await info()
     if (!present.locked) return present
-    await session.list('').catch((error) => {
+    await session.askForButton().catch((error) => {
       if (!(error instanceof CardCoreError) || error.code !== 'refused') throw describe(error, refusedCall)
     })
     for (;;) {
       present = await info()
       if (!present.locked) return present
-      onLocked?.(present)
+      onLocked(present)
       await new Promise((resolve) => setTimeout(resolve, every))
       if (isClosed) throw lost()
     }
@@ -138,8 +128,6 @@ export async function openCard(port, { core } = {}) {
     format: () => call(() => session.format()),
     hash: (path, size, onProgress) => call(() => session.hash(path, size, onProgress)),
     finish: () => call(() => session.finish()),
-    list: (path = '') => call(() => session.list(path)),
-    remove: (path) => call(() => session.remove(path)),
 
     async write({ path, size, sha256 }, content, onProgress) {
       const failed = (text) => new CardError(`${path} could not be stored`, text)

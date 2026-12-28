@@ -10,11 +10,8 @@ const props = defineProps({
 const emit = defineEmits(['done', 'skip'])
 
 const RETURN_TIME = 10_000
+const SKIP = props.only ? 'Back' : 'Fill the card later'
 const PHASES = { compare: 'Comparing', write: 'Writing', check: 'Checking' }
-const OLD_FIRMWARE = {
-  title: 'The dongle does not answer this page',
-  message: 'Its firmware may be too old. Write the firmware first: go back, bring the board into flashing mode and write it together with the card.',
-}
 
 const state = ref('port')
 const wasAsked = ref(false)
@@ -27,8 +24,7 @@ const activity = ref('')
 let port = null
 let card = null
 let isGone = false
-let isFirst = false
-const hasErased = ref(false)
+let hasErased = false
 
 const size = computed(() => (info.value?.size ? `${(info.value.size / 1e9).toFixed(info.value.size < 1e10 ? 1 : 0)} GB` : ''))
 const share = computed(() => (status.value?.total ? status.value.done / status.value.total : 0))
@@ -76,20 +72,18 @@ async function run({ format = false } = {}) {
   addEventListener('beforeunload', warnBeforeLeaving)
   try {
     card = await openCard(port)
-    isFirst = true
     info.value = await card.info()
-    isFirst = false
     if (info.value.card === 'none') return await show('missing')
     if (info.value.locked) {
       info.value = await card.unlock({ onLocked: () => state.value !== 'locked' && show('locked') })
       state.value = 'working'
     }
-    const mayErase = format || (props.erase && !hasErased.value)
+    const mayErase = format || (props.erase && !hasErased)
     if (info.value.card === 'unreadable' && !mayErase) return await show('unreadable')
     if (mayErase) {
       activity.value = 'Erasing the card'
       await card.format()
-      hasErased.value = true
+      hasErased = true
     }
     const result = await fillCard(card, props.files, {
       base: import.meta.env.BASE_URL,
@@ -102,7 +96,7 @@ async function run({ format = false } = {}) {
     emit('done', result)
   } catch (error) {
     if (isGone) return
-    problem.value = isFirst && error.isSilent ? OLD_FIRMWARE : error
+    problem.value = error
     await show('problem')
   } finally {
     removeEventListener('beforeunload', warnBeforeLeaving)
@@ -138,7 +132,7 @@ function again() {
     <p v-if="wasAsked">No port was chosen. If the dongle is a network card for the PC it has no port: end that in the app first.</p>
     <div class="end">
       <button type="button" class="main" @click="choose">Continue</button>
-      <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
+      <button type="button" class="plain" @click="emit('skip')">{{ SKIP }}</button>
     </div>
   </div>
 
@@ -156,7 +150,7 @@ function again() {
         <p>One short press lets this page change the card until the dongle is unplugged.</p>
       </div>
       <div class="end">
-        <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
+        <button type="button" class="plain" @click="emit('skip')">{{ SKIP }}</button>
       </div>
     </template>
 
@@ -164,12 +158,12 @@ function again() {
       <div class="notice" role="alert">
         <strong>There is no card in the board</strong>
         <p>Put a card in and look again. On the LILYGO T-Dongle-S3 the slot is inside the plug: unplug it first, then start again.</p>
-        <p v-if="info.board_problem">The board also refuses its settings, so it does not know the pins of the slot: {{ info.board_problem }}</p>
+        <p v-if="info.boardProblem">The board also refuses its settings, so it does not know the pins of the slot: {{ info.boardProblem }}</p>
       </div>
       <div class="end">
         <button type="button" class="main" @click="run()">Look again</button>
         <button type="button" class="plain" @click="again">Start again after unplugging</button>
-        <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
+        <button type="button" class="plain" @click="emit('skip')">{{ SKIP }}</button>
       </div>
     </template>
 
@@ -195,7 +189,7 @@ function again() {
           <button type="button" class="main" @click="run()">Try again</button>
           <button type="button" class="plain" @click="run({ format: true })">Erase the card and try again</button>
           <button type="button" class="plain" @click="again">Start again after unplugging</button>
-          <button type="button" class="plain" @click="emit('skip')">{{ only ? 'Back' : 'Fill the card later' }}</button>
+          <button type="button" class="plain" @click="emit('skip')">{{ SKIP }}</button>
         </template>
       </div>
     </template>

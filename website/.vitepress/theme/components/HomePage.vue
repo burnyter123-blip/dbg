@@ -110,14 +110,6 @@ h2 {
 section {
   padding-top: 96px;
 }
-a:not(.button) {
-  color: var(--vp-c-text-1);
-  text-decoration: underline;
-  text-decoration-color: var(--brand-yellow);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-
 .hero {
   overflow: hidden;
   background: var(--brand-yellow);
@@ -312,12 +304,7 @@ dd,
   font-weight: 600;
 }
 .picture {
-  display: grid;
-  place-items: center;
   height: 260px;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px var(--vp-c-divider);
 }
 .picture img {
   max-width: 80%;

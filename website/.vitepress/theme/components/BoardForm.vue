@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, h, nextTick, ref } from 'vue'
 import { checkBoard, emptyPart, fieldsOf, KIND_LABELS, NAME_MAX, NO_PIN, parseBoard, PARTS } from '../../../flasher/board.mjs'
 import { presets } from '../boards.mjs'
 
@@ -35,10 +35,12 @@ const sections = computed(() =>
   })),
 )
 
-function messagesFor(path) {
-  const pick = (list, kind) => list.filter((entry) => entry.path === path).map((entry) => ({ kind, text: entry.message }))
-  return [...pick(result.value.errors, 'error'), ...pick(result.value.warnings, 'warning')]
+function Messages({ path }) {
+  const { errors, warnings } = result.value
+  const show = (list, kind) => list.filter((entry) => entry.path === path).map(({ message }) => h('p', { key: message, class: ['message', kind] }, message))
+  return [...show(errors, 'error'), ...show(warnings, 'warning')]
 }
+Messages.props = ['path']
 const hasError = (path) => result.value.errors.some((entry) => entry.path === path)
 const id = (path) => `field-${path.replace('.', '-')}`
 
@@ -62,7 +64,7 @@ function takeOver(text) {
   importError.value = ''
   try {
     const next = parseBoard(text)
-    const editable = ['', 'name', 'button', ...Object.keys(PARTS).flatMap((part) => fieldsOf(part, next[part]).map((field) => `${part}.${field.key}`))]
+    const editable = ['', 'name', 'button', ...Object.keys(PARTS).flatMap((part) => fieldsOf(part, next[part]).map((field) => field.path))]
     const problem = checkBoard(next).errors.find((error) => !editable.includes(error.path))
     if (problem) throw new Error(problem.message)
     board.value = next
@@ -129,14 +131,14 @@ async function submit() {
         <div class="field wide">
           <label :for="id('name')">Name</label>
           <input :id="id('name')" v-model="board.name" type="text" :maxlength="NAME_MAX" autocomplete="off" :aria-invalid="hasError('name')" :aria-describedby="id('name') + '-messages'" />
-          <div :id="id('name') + '-messages'"><p v-for="message in messagesFor('name')" :key="message.text" class="message" :class="message.kind">{{ message.text }}</p></div>
+          <div :id="id('name') + '-messages'"><Messages path="name" /></div>
         </div>
         <div class="field">
           <label :for="id('button')">Button</label>
           <input :id="id('button')" :value="shownNumber(board.button)" type="number" inputmode="numeric" min="0" max="48" :aria-invalid="hasError('button')" :aria-describedby="id('button') + '-messages'" @input="setNumber(board, { key: 'button' }, $event.target.value)" />
           <div :id="id('button') + '-messages'">
             <p class="hint">BOOT is GPIO 0.</p>
-            <p v-for="message in messagesFor('button')" :key="message.text" class="message" :class="message.kind">{{ message.text }}</p>
+            <Messages path="button" />
           </div>
         </div>
       </div>
@@ -145,7 +147,7 @@ async function submit() {
     <fieldset v-for="section in sections" :key="section.part">
       <legend>{{ section.label }}</legend>
       <label class="check"><input type="checkbox" :checked="!!section.value" @change="togglePart(section)" />This board has {{ section.part === 'led' ? 'an LED' : section.part === 'sd' ? 'an SD card slot' : 'a display' }}</label>
-      <p v-for="message in messagesFor(section.part)" :key="message.text" class="message" :class="message.kind">{{ message.text }}</p>
+      <Messages :path="section.part" />
       <template v-if="section.value">
         <div v-if="section.kinds.length" class="field kind">
           <label :for="id(section.part + '.type')">Type</label>
@@ -156,37 +158,37 @@ async function submit() {
         <div v-for="group in section.groups" :key="group.kind" class="fields">
           <div v-for="field in group.fields" :key="field.key" class="field">
             <template v-if="field.type === 'flag'">
-              <label class="check"><input :id="id(`${section.part}.${field.key}`)" v-model="section.value[field.key]" type="checkbox" />{{ field.label }}</label>
+              <label class="check"><input :id="id(field.path)" v-model="section.value[field.key]" type="checkbox" />{{ field.label }}</label>
               <p v-if="field.hint" class="hint">{{ field.hint }}</p>
             </template>
             <template v-else>
-              <label :for="id(`${section.part}.${field.key}`)">{{ field.label }}<span v-if="field.unit"> ({{ field.unit }})</span></label>
-              <select v-if="field.type === 'choice'" :id="id(`${section.part}.${field.key}`)" v-model="section.value[field.key]" :aria-invalid="hasError(`${section.part}.${field.key}`)">
+              <label :for="id(field.path)">{{ field.label }}<span v-if="field.unit"> ({{ field.unit }})</span></label>
+              <select v-if="field.type === 'choice'" :id="id(field.path)" v-model="section.value[field.key]" :aria-invalid="hasError(field.path)">
                 <option v-for="(label, key) in field.options" :key="key" :value="optionValue(field, key)">{{ label }}</option>
               </select>
               <input
                 v-else
-                :id="id(`${section.part}.${field.key}`)"
+                :id="id(field.path)"
                 type="number"
                 inputmode="numeric"
                 :min="field.minimum ?? 0"
                 :max="field.maximum ?? 48"
                 :placeholder="field.optional ? 'Not connected' : field.type === 'pin' ? 'GPIO' : ''"
                 :value="shownNumber(section.value[field.key])"
-                :aria-invalid="hasError(`${section.part}.${field.key}`)"
-                :aria-describedby="id(`${section.part}.${field.key}`) + '-messages'"
+                :aria-invalid="hasError(field.path)"
+                :aria-describedby="id(field.path) + '-messages'"
                 @input="setNumber(section.value, field, $event.target.value)"
               />
             </template>
-            <div :id="id(`${section.part}.${field.key}`) + '-messages'">
-              <p v-for="message in messagesFor(`${section.part}.${field.key}`)" :key="message.text" class="message" :class="message.kind">{{ message.text }}</p>
+            <div :id="id(field.path) + '-messages'">
+              <Messages :path="field.path" />
             </div>
           </div>
         </div>
       </template>
     </fieldset>
 
-    <p class="message error" v-for="message in messagesFor('')" :key="message.text">{{ message.text }}</p>
+    <Messages path="" />
     <div class="end">
       <button type="button" class="plain" @click="emit('back')">Back</button>
       <button type="submit" class="main">Continue</button>
