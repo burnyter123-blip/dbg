@@ -119,13 +119,8 @@ async fn reply(conn: &Conn, id: u64, body: Result<Response, String>) {
 
 async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
     let log = |kind: Kind, line: String| (conn.ui)(UiEvent::Log(kind, line));
-    match body {
-        Request::Exec {
-            shell,
-            command,
-            cwd,
-            timeout_ms,
-        } => {
+    let result = match body {
+        Request::Exec { shell, command, cwd, timeout_ms } => {
             log(Kind::Command, format!("> {}", first_line(&command)));
             let (kill_tx, kill_rx) = oneshot::channel();
             conn.execs.lock().unwrap().insert(id, kill_tx);
@@ -153,42 +148,40 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
                 (conn.ui)(UiEvent::Log(kind, line));
                 reply(&conn, id, result).await;
             });
+            return;
         }
         Request::Kill { target } => {
             if let Some(kill) = conn.execs.lock().unwrap().remove(&target) {
                 let _ = kill.send(());
             }
-            reply(conn, id, Ok(Response::Ok)).await;
+            Ok(Response::Ok)
         }
         Request::SessionOpen { shell, cwd, cols, rows, is_terminal } => {
-            let result = conn.sessions.open(&shell, cwd.as_deref(), (cols, rows), is_terminal, conn.tx.clone());
-            if let Ok(session) = &result {
+            let opened = conn.sessions.open(&shell, cwd.as_deref(), (cols, rows), is_terminal, conn.tx.clone());
+            opened.map(|session| {
                 log(Kind::Command, format!("shell session {session} opened"));
-            }
-            reply(conn, id, result.map(|session| Response::SessionOpened { session })).await;
+                Response::SessionOpened { session }
+            })
         }
-        Request::SessionWrite { session, data } => {
-            let result = conn.sessions.write(session, data);
-            for line in result.iter().flatten() {
-                log(Kind::Command, format!("[{session}]> {}", first_line(line)));
+        Request::SessionWrite { session, data } => conn.sessions.write(session, data).map(|lines| {
+            for line in lines {
+                log(Kind::Command, format!("[{session}]> {}", first_line(&line)));
             }
-            reply(conn, id, result.map(|_| Response::Ok)).await;
-        }
+            Response::Ok
+        }),
         Request::SessionResize { session, cols, rows } => {
-            let result = conn.sessions.resize(session, (cols, rows));
-            reply(conn, id, result.map(|_| Response::Ok)).await;
+            conn.sessions.resize(session, (cols, rows)).map(|()| Response::Ok)
         }
         Request::SessionClose { session } => {
             log(Kind::Command, format!("shell session {session} closed"));
-            let result = conn.sessions.close(session);
-            reply(conn, id, result.map(|_| Response::Ok)).await;
+            conn.sessions.close(session).map(|()| Response::Ok)
         }
         request @ (Request::ScreenList
         | Request::Screenshot { .. }
         | Request::ScreenshotRead { .. }
         | Request::ScreenStart { .. }
         | Request::ScreenStop
-        | Request::PointerMove { .. }) => conn.screen.request(id, request),
+        | Request::PointerMove { .. }) => return conn.screen.request(id, request),
         fs_request => {
             match &fs_request {
                 Request::FsRead { path, offset: 0, .. } => log(Kind::Read, format!("read {path}")),
@@ -206,6 +199,8 @@ async fn handle(conn: &Arc<Conn>, id: u64, body: Request) {
                     .unwrap_or_else(|e| Err(format!("internal error: {e}")));
                 reply(&conn, id, result).await;
             });
+            return;
         }
-    }
+    };
+    reply(conn, id, result).await;
 }
