@@ -59,10 +59,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
   RescueKind get kind => RescueKind.stress;
 
   @override
-  Object? get step => null;
-
-  @override
-  void begin() => ask('rescue-stress about');
+  void begin() => show(_about, command: 'rescue-stress about');
 
   Future<void> _start(int minutes, String length) async {
     final sure = await confirm(
@@ -89,8 +86,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
     );
   }
 
-  @override
-  List<Widget> buildStep() {
+  List<Widget> _about() {
     if (rescue.cutTest case final cut?) {
       return [_Cut(cut, onDone: rescue.forgetCutTest)];
     }
@@ -143,11 +139,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
         final found => ('$found problems found', null),
       };
     }
-    return (
-      'The test did not work',
-      job.records.newest('error')?[0] ??
-          'It ended in the middle. Start it again.',
-    );
+    return ('The test did not work', failureOf(job));
   }
 
   static RescueRecord _speed(String name, int percent) => percent < 80
@@ -212,7 +204,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
       RescueReport(_facts(job, now, mode)),
       ...notesOf(records),
       job.isRunning
-          ? buildStop(
+          ? buildStopButton(
               'Stop the test?',
               'It tells what it found until now.',
               isDestructive: false,

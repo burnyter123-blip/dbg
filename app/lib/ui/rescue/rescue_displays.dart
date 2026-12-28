@@ -316,6 +316,20 @@ class ScoreDetails extends StatelessWidget {
   }
 }
 
+List<Widget> diskPlan(List<RescueRecord> plan) {
+  final lost = plan.newest('lost')![0];
+  return [
+    const PageIntro(title: 'Plan'),
+    if (lost.isEmpty)
+      const SizedBox(height: 22)
+    else
+      Inset(top: 18, bottom: 22, child: Note(lost)),
+    RescueReport(plan),
+    const SizedBox(height: 8),
+    NumberedSteps(plan.texts('do')),
+  ];
+}
+
 class RescueReport extends StatefulWidget {
   const RescueReport(this.records, {super.key, this.isRunning = false});
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/backend.dart';
 import '../../rescue/rescue.dart';
+import '../format.dart';
 import '../frame.dart';
 import '../icons.dart';
 import '../navigation.dart';
@@ -13,14 +14,15 @@ import 'rescue_parts.dart';
 
 abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
   RescueKind get kind;
-  Object? get step;
-  VoidCallback? get stepBack => null;
+  Object? get place => null;
 
   void begin();
-
-  List<Widget> buildStep();
-  Widget? buildBottom() => null;
   List<Widget> buildRun(RescueJob job);
+
+  late List<Widget> Function() _step;
+  VoidCallback? _back;
+  Widget? Function()? _bottom;
+  String _command = '';
 
   List<RescueRecord>? records;
   String? problem;
@@ -43,10 +45,29 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     begin();
   }
 
-  void ask(String command) => unawaited(hasAnswer(command));
+  bool isAt(List<Widget> Function() step) => _step == step;
+
+  void show(
+    List<Widget> Function() step, {
+    VoidCallback? back,
+    Widget? Function()? bottom,
+    String? command,
+  }) {
+    _step = step;
+    _back = back;
+    _bottom = bottom;
+    if (command == null) {
+      _forgetAnswer();
+    } else {
+      _command = command;
+      _ask();
+    }
+  }
+
+  void _ask() => unawaited(hasAnswer(_command));
 
   Future<bool> hasAnswer(String command) async {
-    forgetAnswer();
+    _forgetAnswer();
     final request = _request;
     List<RescueRecord>? answer;
     String? refusal;
@@ -64,17 +85,17 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     return true;
   }
 
-  void forgetAnswer() {
+  void _forgetAnswer() => setState(() {
     _request++;
     records = null;
     problem = null;
-  }
+  });
 
   Future<void> start([List<String> arguments = const []]) =>
       onPc(context, rescue.start(module, arguments));
 
   void finish() {
-    setState(begin);
+    begin();
     rescue.putAway(module);
   }
 
@@ -97,16 +118,15 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     final isReady = AppScope.of(context).rescue.isReady;
     final job = isReady ? this.job : null;
     final isChoosing = isReady && job == null;
-    final back = isChoosing ? stepBack : null;
     return InnerBack(
       page: kind.page,
-      onBack: back == null ? null : () => setState(back),
+      onBack: isChoosing ? _back : null,
       child: RescueFrame(
         page: kind.page,
-        bottom: isChoosing ? buildBottom() : null,
+        bottom: isChoosing ? _bottom?.call() : null,
         builder: (context) => PageScroll(
-          key: ValueKey((job?.run, step)),
-          children: job == null ? buildStep() : buildRun(job),
+          key: ValueKey((job?.run, _step, place)),
+          children: job == null ? _step() : buildRun(job),
         ),
       ),
     );
@@ -118,7 +138,6 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     required String busy,
     String? none,
     required List<Widget> choices,
-    required VoidCallback again,
   }) => [
     PageIntro(title: title, text: text),
     if (problem case final problem?) Inset(top: 18, child: Note(problem)),
@@ -136,22 +155,25 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
           child: Pill(
             icon: Lucide.refreshCw,
             label: 'Look again',
-            onPressed: () => setState(again),
+            onPressed: _ask,
           ),
         ),
       ),
   ];
 
-  List<Widget>? buildWithoutPlan({
+  List<Widget> buildPlan({
     required String title,
     required String busy,
     required String refusal,
     String subject = 'It',
     required String needed,
     required Widget back,
+    required List<Widget> Function(List<RescueRecord> plan) plan,
   }) {
     if (isAsking) return [PageIntro(title: title), Waiting(busy, top: 20)];
-    if (problem == null && records!.newest(needed) != null) return null;
+    if (problem == null && records!.newest(needed) != null) {
+      return [...plan(records!), back];
+    }
     return [
       PageIntro(
         title: refusal,
@@ -163,18 +185,87 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     ];
   }
 
+  Widget buildChoice(
+    RescueRecord record,
+    VoidCallback onTap, {
+    IconData icon = Lucide.hardDrive,
+    bool wraps = false,
+  }) => LineButton(
+    icon: icon,
+    title: record[1],
+    subtitle: record[2],
+    wraps: wraps,
+    onTap: onTap,
+  );
+
   Widget buildBack(
     String title,
     VoidCallback back, {
     IconData icon = Lucide.arrowLeft,
-  }) => LineButton(
-    icon: icon,
-    title: title,
-    trailing: null,
-    onTap: () => setState(back),
-  );
+  }) => LineButton(icon: icon, title: title, trailing: null, onTap: back);
 
-  Widget buildStop(
+  List<Widget> buildSteps(
+    RescueJob job, {
+    required (String, String) intro,
+    List<Widget> more = const [],
+  }) => [
+    PageIntro(title: intro.$1, text: intro.$2),
+    NumberedSteps.of(job),
+    if (job.isRunning && job.records.newest('step') == null)
+      Waiting(module.busy, top: 20),
+    ...more,
+    if (!job.isRunning) buildDone(),
+  ];
+
+  List<Widget> buildDiskRun(
+    RescueJob job, {
+    required String waiting,
+    required double? part,
+    required String partLabel,
+    required String missed,
+    required String nothing,
+    required String incomplete,
+    List<Widget> more = const [],
+    required List<Widget> whileRunning,
+  }) {
+    final records = job.records;
+    final ready = records.newest('ready');
+    final left = records.newest('incomplete');
+    final bad = records.newest('done')?.number(3) ?? 0;
+    final (title, text) = job.isRunning
+        ? (
+            records.newest('step')?[0] ?? module.busy,
+            job.isFinal || copiedPart(job) == null ? waiting : speedWords(job),
+          )
+        : ready != null
+        ? (ready[0], ready[1].isEmpty ? null : ready[1])
+        : (left == null ? nothing : incomplete, failureOf(job));
+    return [
+      PageIntro(title: title, text: text),
+      if (job.isRunning && part != null) CopyBar(part, label: partLabel),
+      if (job.isRunning && bad > 0)
+        Inset(
+          top: 14,
+          child: Note('${formatSize(bad)} could not be $missed so far.'),
+        ),
+      if (left != null) Inset(top: 18, child: Note(left[0])),
+      NumberedSteps.of(job),
+      ...more,
+      if (job.isRunning) ...whileRunning else buildDone(),
+    ];
+  }
+
+  List<Widget> buildStop(
+    String title,
+    String text, {
+    double top = 20,
+    double gap = 20,
+  }) => [
+    Remark('It goes on without this app.', top: top),
+    buildStopButton(title, text, top: gap),
+  ];
+
+  Widget buildStopButton(
     String title,
     String text, {
     bool isDestructive = true,

@@ -149,6 +149,11 @@ String leftWords(RescueJob job, double part) {
   return part > 0.01 && took >= 5 ? ', ${_timeLeft(took / part - took)}' : '';
 }
 
+String failureOf(
+  RescueJob job, [
+  String otherwise = 'It ended in the middle. Start it again.',
+]) => job.records.newest('error')?[0] ?? otherwise;
+
 const lastFiles = 'The last files go to the target. Keep it plugged in.';
 
 String filesInWords(int count) => count == 1 ? '1 file' : '$count files';

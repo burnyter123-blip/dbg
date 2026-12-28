@@ -15,12 +15,25 @@ mixin RescueFolders<T extends StatefulWidget> on RescueToolState<T> {
   String top = '';
   String folder = '';
 
+  @override
+  Object? get place => folder;
+
   void showFolder(String folder);
   void leaveFolders();
 
-  void listFolder(String folder) {
+  void listFolder(
+    String folder,
+    List<Widget> Function() step, {
+    Widget? Function()? bottom,
+    String? command,
+  }) {
     this.folder = folder;
-    ask('rescue-copy --list ${Rescue.quote(folder)}');
+    show(
+      step,
+      back: folderUp,
+      bottom: bottom,
+      command: command ?? 'rescue-copy --list ${Rescue.quote(folder)}',
+    );
   }
 
   void folderUp() {
@@ -34,9 +47,7 @@ mixin RescueFolders<T extends StatefulWidget> on RescueToolState<T> {
 
   Future<void> openVolume(String device) async {
     final before = records;
-    final answer = hasAnswer('rescue-files open ${Rescue.quote(device)}');
-    setState(() {});
-    if (!await answer) return;
+    if (!await hasAnswer('rescue-files open ${Rescue.quote(device)}')) return;
     setState(() {
       if (records?.newest('place') case final place?) {
         openPlace(place[0]);
@@ -97,8 +108,15 @@ mixin RescueCopying<T extends StatefulWidget> on RescueFolders<T> {
   void showTargets();
   Future<void> copyTo(String target, String name);
 
-  void askTargets(String device) =>
-      ask('rescue-files targets ${Rescue.quote(device)}; rescue-share list');
+  void askTargets(
+    String device,
+    List<Widget> Function() step, {
+    required VoidCallback back,
+  }) => show(
+    step,
+    back: back,
+    command: 'rescue-files targets ${Rescue.quote(device)}; rescue-share list',
+  );
 
   void _toggle(String path, {required bool isOn}) => setState(() {
     context.tick();
@@ -129,9 +147,7 @@ mixin RescueCopying<T extends StatefulWidget> on RescueFolders<T> {
         isOn: isOn || isInside,
         onTap: toggle,
       ),
-      onTap: entry.kind == 'folder'
-          ? () => setState(() => showFolder(path))
-          : toggle,
+      onTap: entry.kind == 'folder' ? () => showFolder(path) : toggle,
     );
   }
 
@@ -144,11 +160,10 @@ mixin RescueCopying<T extends StatefulWidget> on RescueFolders<T> {
       none: targets.isEmpty ? 'There is no USB disk.' : null,
       choices: [
         for (final target in targets)
-          LineButton(
+          buildChoice(
+            target,
+            () => copyTo(target[0], target[1]),
             icon: Lucide.usb,
-            title: target[1],
-            subtitle: target[2],
-            onTap: () => copyTo(target[0], target[1]),
           ),
         ...shareLines(
           all('share'),
@@ -157,14 +172,13 @@ mixin RescueCopying<T extends StatefulWidget> on RescueFolders<T> {
         ),
         ...more,
       ],
-      again: showTargets,
     );
   }
 
   Future<void> _askShare() async {
     final address = await openShare(context);
     if (address == null || !mounted) return;
-    setState(showTargets);
+    showTargets();
     await copyTo(address, address);
   }
 }
