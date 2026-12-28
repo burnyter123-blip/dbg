@@ -165,6 +165,38 @@ class KeyboardModel extends ChangeNotifier {
   }
 }
 
+mixin KeyboardOwner<T extends StatefulWidget> on State<T> {
+  late final sender = HidSender(
+    AppScope.read(context).backend,
+    onProblem: (message) {
+      if (mounted) showMessage(context, message);
+    },
+  );
+  late final KeyboardModel keyboard;
+  final captureFocus = FocusNode(debugLabel: 'keyboard capture');
+
+  bool get isVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    keyboard = KeyboardModel(sender);
+  }
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!isVisible && captureFocus.hasFocus) captureFocus.unfocus();
+  }
+
+  @override
+  void dispose() {
+    captureFocus.dispose();
+    keyboard.dispose();
+    super.dispose();
+  }
+}
+
 class _Repeating extends StatefulWidget {
   const _Repeating({required this.onRepeat, required this.child});
 

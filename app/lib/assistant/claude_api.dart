@@ -7,65 +7,10 @@ const claudeModels = {
   'claude-haiku-5-5': 'Claude Haiku 5.5',
 };
 
-abstract interface class ClaudeAuth {
-  Future<Map<String, String>> headers();
-
-  List<String> get betas;
-
-  Object buildSystem(String system);
-
-  String get rejected;
-}
-
-class ApiKeyAuth implements ClaudeAuth {
-  const ApiKeyAuth(this.apiKey);
-
-  final String apiKey;
-
-  @override
-  Future<Map<String, String>> headers() async => {'x-api-key': apiKey};
-
-  @override
-  List<String> get betas => const [];
-
-  @override
-  Object buildSystem(String system) => system;
-
-  @override
-  String get rejected => 'The API key was not accepted';
-}
-
-class SubscriptionAuth implements ClaudeAuth {
-  const SubscriptionAuth(this.token);
-
-  final Future<String> Function() token;
-
-  static const beta = 'oauth-2025-04-20';
-  static const identity =
-      "You are Claude Code, Anthropic's official CLI for Claude.";
-
-  @override
-  Future<Map<String, String>> headers() async => {
-    'authorization': 'Bearer ${await token()}',
-  };
-
-  @override
-  List<String> get betas => const [beta];
-
-  @override
-  Object buildSystem(String system) => [
-    {'type': 'text', 'text': identity},
-    {'type': 'text', 'text': system},
-  ];
-
-  @override
-  String get rejected =>
-      'The Claude subscription was not accepted. Reconnect it in the settings';
-}
-
 class ClaudeApi extends ModelApi {
   ClaudeApi({
-    required this.auth,
+    required this.token,
+    required this.isPlan,
     required super.model,
     required super.client,
     Uri? endpoint,
@@ -74,12 +19,16 @@ class ClaudeApi extends ModelApi {
            endpoint ?? Uri.parse('https://api.anthropic.com/v1/messages'),
        super(name: 'Claude');
 
-  final ClaudeAuth auth;
+  final Future<String> Function() token;
+  final bool isPlan;
   final Uri endpoint;
 
   static const _version = '2026-10-21';
   static const _fallbackBeta = 'server-side-fallback-2026-07-01';
   static const _bindingBeta = 'thinking-binding-controls-2026-08-01';
+  static const _planBeta = 'oauth-2025-04-20';
+  static const _planIdentity =
+      "You are Claude Code, Anthropic's official CLI for Claude.";
 
   bool _dropsThoughts = false;
 
@@ -89,19 +38,24 @@ class ClaudeApi extends ModelApi {
   String get origin => 'claude';
 
   @override
-  String get rejected => auth.rejected;
+  String get rejected => isPlan
+      ? 'The Claude subscription was not accepted. Reconnect it in the settings'
+      : 'The API key was not accepted';
 
   @override
   Future<ApiCall> prepare(ModelRequest request) async {
     final betas = [
       if (_hasFallback) _fallbackBeta,
       if (_dropsThoughts) _bindingBeta,
-      ...auth.betas,
+      if (isPlan) _planBeta,
     ];
     return ApiCall(
       endpoint,
       {
-        ...await auth.headers(),
+        if (isPlan)
+          'authorization': 'Bearer ${await token()}'
+        else
+          'x-api-key': await token(),
         'anthropic-version': _version,
         if (betas.isNotEmpty) 'anthropic-beta': betas.join(','),
       },
@@ -118,7 +72,12 @@ class ClaudeApi extends ModelApi {
         'output_config': {'effort': 'medium'},
         'cache_control': {'type': 'ephemeral'},
         if (_hasFallback) 'fallbacks': 'default',
-        'system': auth.buildSystem(request.system),
+        'system': isPlan
+            ? [
+                {'type': 'text', 'text': _planIdentity},
+                {'type': 'text', 'text': request.system},
+              ]
+            : request.system,
         'tools': request.tools,
         'messages': [
           for (final message in request.messages)

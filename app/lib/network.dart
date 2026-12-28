@@ -1,33 +1,18 @@
 enum NetworkState { off, idle, joining, online, failed }
 
 class NetworkStatus {
-  const NetworkStatus({
-    required this.isEnabled,
-    required this.state,
-    required this.ssid,
-    required this.signal,
-    required this.problem,
-    required this.uplink,
-    required this.address,
-    required this.prefix,
-    required this.handsOutAddresses,
-    required this.dns,
-    required this.saved,
-  });
-
-  factory NetworkStatus.fromJson(Map<String, Object?> json) => NetworkStatus(
-    isEnabled: json['enabled'] as bool,
-    state: NetworkState.values.byName(json['state'] as String),
-    ssid: json['ssid'] as String?,
-    signal: json['signal'] as int?,
-    problem: json['problem'] as String?,
-    uplink: json['uplink'] as String?,
-    address: json['address'] as String,
-    prefix: json['prefix'] as int,
-    handsOutAddresses: json['dhcp'] as bool,
-    dns: json['dns'] as String,
-    saved: (json['saved'] as List).cast<String>(),
-  );
+  NetworkStatus.fromJson(Map<String, Object?> json)
+    : isEnabled = json['enabled'] as bool,
+      state = NetworkState.values.byName(json['state'] as String),
+      ssid = json['ssid'] as String?,
+      signal = json['signal'] as int?,
+      problem = json['problem'] as String?,
+      uplink = json['uplink'] as String?,
+      address = json['address'] as String,
+      prefix = json['prefix'] as int,
+      handsOutAddresses = json['dhcp'] as bool,
+      dns = json['dns'] as String,
+      saved = (json['saved'] as List).cast<String>();
 
   final bool isEnabled;
   final NetworkState state;
@@ -51,24 +36,16 @@ class NetworkStatus {
 }
 
 class WifiNetwork {
-  const WifiNetwork({
-    required this.ssid,
-    required this.signal,
-    required this.isSecured,
-    required this.isSaved,
-  });
-
-  factory WifiNetwork.fromJson(Map<String, Object?> json) => WifiNetwork(
-    ssid: json['ssid'] as String,
-    signal: json['signal'] as int,
-    isSecured: json['secured'] as bool,
-    isSaved: json['saved'] as bool,
-  );
+  WifiNetwork.fromJson(Map<String, Object?> json)
+    : ssid = json['ssid'] as String,
+      signal = json['signal'] as int,
+      isSecured = json['secured'] as bool,
+      isSaved = json['saved'] as bool;
 
   final String ssid;
   final int signal;
   final bool isSecured;
-  final bool isSaved;
+  bool isSaved;
 }
 
 int signalBars(int signal) => switch (signal) {

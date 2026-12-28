@@ -25,29 +25,16 @@ import 'settings.dart';
 enum LinkPhase { disconnected, connecting, connected }
 
 class DeviceStatus {
-  const DeviceStatus({
-    required this.os,
-    required this.layout,
-    required this.layouts,
-    required this.agentConnected,
-    required this.image,
-    required this.imageIsDisc,
-    required this.firmware,
-    required this.cardPresent,
-    required this.network,
-  });
-
-  factory DeviceStatus.fromJson(Map<String, Object?> json) => DeviceStatus(
-    os: json['os'] as String,
-    layout: json['layout'] as String,
-    layouts: (json['layouts'] as List).cast<String>(),
-    agentConnected: json['agent_connected'] as bool,
-    image: json['msc_image'] as String,
-    imageIsDisc: json['msc_as'] == 'disc',
-    firmware: json['firmware'] as String,
-    cardPresent: json['sd_present'] as bool,
-    network: NetworkStatus.fromJson(json['network'] as Map<String, Object?>),
-  );
+  DeviceStatus.fromJson(Map<String, Object?> json)
+    : os = json['os'] as String,
+      layout = json['layout'] as String,
+      layouts = (json['layouts'] as List).cast<String>(),
+      agentConnected = json['agent_connected'] as bool,
+      image = json['msc_image'] as String,
+      imageIsDisc = json['msc_as'] == 'disc',
+      firmware = json['firmware'] as String,
+      cardPresent = json['sd_present'] as bool,
+      network = NetworkStatus.fromJson(json['network'] as Map<String, Object?>);
 
   final String os;
   final String layout;
@@ -69,27 +56,15 @@ class DeviceStatus {
 }
 
 class AgentInfo {
-  const AgentInfo({
-    required this.name,
-    required this.os,
-    required this.osVersion,
-    required this.arch,
-    required this.user,
-    required this.elevated,
-    required this.shells,
-    required this.session,
-  });
-
-  factory AgentInfo.fromJson(Map<String, Object?> json) => AgentInfo(
-    name: json['name'] as String,
-    os: json['os'] as String,
-    osVersion: json['os_version'] as String,
-    arch: json['arch'] as String,
-    user: json['user'] as String,
-    elevated: json['elevated'] as bool,
-    shells: (json['shells'] as List).cast<String>(),
-    session: json['session'] as String,
-  );
+  AgentInfo.fromJson(Map<String, Object?> json)
+    : name = json['name'] as String,
+      os = json['os'] as String,
+      osVersion = json['os_version'] as String,
+      arch = json['arch'] as String,
+      user = json['user'] as String,
+      elevated = json['elevated'] as bool,
+      shells = (json['shells'] as List).cast<String>(),
+      session = json['session'] as String;
 
   final String name;
   final String os;

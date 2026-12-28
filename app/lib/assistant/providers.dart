@@ -114,9 +114,8 @@ class Providers {
     final usesPlan = _settings.methodOf(provider) == SignInMethod.plan;
     return switch (provider) {
       Provider.claude => ClaudeApi(
-        auth: usesPlan
-            ? SubscriptionAuth(() => _token(provider))
-            : ApiKeyAuth(key!),
+        token: usesPlan ? () => _token(provider) : () async => key!,
+        isPlan: usesPlan,
         model: model.id,
         client: _client,
         endpoint: claudeEndpoint,

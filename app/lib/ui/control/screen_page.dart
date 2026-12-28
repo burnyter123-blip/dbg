@@ -14,7 +14,6 @@ import '../scope.dart';
 import '../start/connection_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'hid_input.dart';
 import 'keyboard_input.dart';
 import 'screen_surface.dart';
 
@@ -27,17 +26,12 @@ class ScreenPage extends StatefulWidget {
   State<ScreenPage> createState() => _ScreenPageState();
 }
 
-class _ScreenPageState extends State<ScreenPage> {
+class _ScreenPageState extends State<ScreenPage> with KeyboardOwner {
+  @override
+  bool get isVisible => widget.isVisible;
+
   late final RemoteScreen _screen = AppScope.read(context).screen;
-  late final _sender = HidSender(
-    AppScope.read(context).backend,
-    onProblem: (message) {
-      if (mounted) showMessage(context, message);
-    },
-  );
-  late final KeyboardModel _keyboard;
   late final AppLifecycleListener _lifecycle;
-  final _captureFocus = FocusNode(debugLabel: 'screen keyboard capture');
 
   final _surfaceKey = GlobalKey();
   final _keyboardKey = GlobalKey();
@@ -48,7 +42,6 @@ class _ScreenPageState extends State<ScreenPage> {
   @override
   void initState() {
     super.initState();
-    _keyboard = KeyboardModel(_sender);
     _screen.addListener(_onScreen);
     _lifecycle = AppLifecycleListener(
       onInactive: _screen.pointer.release,
@@ -60,17 +53,9 @@ class _ScreenPageState extends State<ScreenPage> {
   }
 
   @override
-  void didUpdateWidget(ScreenPage old) {
-    super.didUpdateWidget(old);
-    if (!widget.isVisible && _captureFocus.hasFocus) _captureFocus.unfocus();
-  }
-
-  @override
   void dispose() {
     _screen.removeListener(_onScreen);
     _lifecycle.dispose();
-    _captureFocus.dispose();
-    _keyboard.dispose();
     super.dispose();
   }
 
@@ -201,11 +186,11 @@ class _ScreenPageState extends State<ScreenPage> {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        KeyStrip(model: _keyboard),
+        KeyStrip(model: keyboard),
         const SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TypeLine(model: _keyboard, autofocus: true),
+          child: TypeLine(model: keyboard, autofocus: true),
         ),
       ],
     ),
@@ -229,9 +214,9 @@ class _ScreenPageState extends State<ScreenPage> {
   );
 
   Widget _buildKeyboardButton({required bool isRound}) => ListenableBuilder(
-    listenable: _captureFocus,
+    listenable: captureFocus,
     builder: (context, _) {
-      final captures = _captureFocus.hasFocus;
+      final captures = captureFocus.hasFocus;
       final isOn = context.isPhone ? _hasKeyboard : captures;
       final tooltip = context.isPhone
           ? 'Keyboard'
@@ -242,7 +227,7 @@ class _ScreenPageState extends State<ScreenPage> {
         if (context.isPhone) {
           setState(() => _hasKeyboard = !_hasKeyboard);
         } else {
-          captures ? _captureFocus.unfocus() : _captureFocus.requestFocus();
+          captures ? captureFocus.unfocus() : captureFocus.requestFocus();
         }
       }
 
@@ -395,13 +380,13 @@ class _ScreenPageState extends State<ScreenPage> {
       fit: StackFit.expand,
       children: [
         KeyCapture(
-          focusNode: _captureFocus,
-          sender: _sender,
+          focusNode: captureFocus,
+          sender: sender,
           child: ScreenSurface(
             key: _surfaceKey,
             screen: _screen,
             holdsWhileDragging: _holdsWhileDragging,
-            onMouseDown: _captureFocus.requestFocus,
+            onMouseDown: captureFocus.requestFocus,
           ),
         ),
         if (hasHints && !(isZoomed && context.hasLargeText))

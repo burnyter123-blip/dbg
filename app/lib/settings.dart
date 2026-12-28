@@ -197,17 +197,23 @@ class Settings extends ChangeNotifier {
 
   String? get speechLanguage => _preferences.getString('speech_language');
 
-  void setSpeechLanguage(String? tag) {
-    if (tag == null) {
-      _preferences.remove('speech_language');
-    } else {
-      _preferences.setString('speech_language', tag);
-    }
-    notifyListeners();
-  }
+  void setSpeechLanguage(String? tag) => _set('speech_language', tag);
 
-  set keepsChats(bool keeps) {
-    _preferences.setBool('keep_chats', keeps);
+  set keepsChats(bool keeps) => _set('keep_chats', keeps);
+
+  void _set(String name, Object? value) {
+    switch (value) {
+      case null:
+        _preferences.remove(name);
+      case final bool value:
+        _preferences.setBool(name, value);
+      case final int value:
+        _preferences.setInt(name, value);
+      case final List<String> value:
+        _preferences.setStringList(name, value);
+      default:
+        _preferences.setString(name, value as String);
+    }
     notifyListeners();
   }
 
@@ -237,59 +243,40 @@ class Settings extends ChangeNotifier {
       },
   ];
 
-  void rememberSystem(String system, String? desktop) {
-    _preferences.setStringList(
-      'systems',
-      [
-        (system, desktop),
-        for (final entry in systems)
-          if (entry.$1 != system) entry,
-      ].take(_maxSystems).map((e) => [e.$1, ?e.$2].join(' ')).toList(),
-    );
-    notifyListeners();
-  }
+  void rememberSystem(String system, String? desktop) => _set(
+    'systems',
+    [
+      (system, desktop),
+      for (final entry in systems)
+        if (entry.$1 != system) entry,
+    ].take(_maxSystems).map((e) => [e.$1, ?e.$2].join(' ')).toList(),
+  );
 
   static const _maxKeyboards = 3;
 
   List<String> get keyboards =>
       _preferences.getStringList('keyboards') ?? const [];
 
-  void rememberKeyboard(String id) {
-    _preferences.setStringList(
-      'keyboards',
-      {id, ...keyboards}.take(_maxKeyboards).toList(),
-    );
-    notifyListeners();
-  }
+  void rememberKeyboard(String id) =>
+      _set('keyboards', {id, ...keyboards}.take(_maxKeyboards).toList());
 
   ScreenQuality get screenQuality => ScreenQuality.values.firstWhere(
     (quality) => quality.name == _preferences.getString('screen_quality'),
     orElse: () => ScreenQuality.smooth,
   );
 
-  set screenQuality(ScreenQuality quality) {
-    _preferences.setString('screen_quality', quality.name);
-    notifyListeners();
-  }
+  set screenQuality(ScreenQuality quality) =>
+      _set('screen_quality', quality.name);
 
   bool get screenAccess => _preferences.getBool('screen_access') ?? false;
 
-  set screenAccess(bool allowed) {
-    _preferences.setBool('screen_access', allowed);
-    notifyListeners();
-  }
+  set screenAccess(bool allowed) => _set('screen_access', allowed);
 
   int get mcpPort => _preferences.getInt('mcp_port') ?? defaultMcpPort;
 
-  set mcpPort(int port) {
-    _preferences.setInt('mcp_port', port);
-    notifyListeners();
-  }
+  set mcpPort(int port) => _set('mcp_port', port);
 
   bool get mcpEnabled => _preferences.getBool('mcp_enabled') ?? false;
 
-  set mcpEnabled(bool enabled) {
-    _preferences.setBool('mcp_enabled', enabled);
-    notifyListeners();
-  }
+  set mcpEnabled(bool enabled) => _set('mcp_enabled', enabled);
 }

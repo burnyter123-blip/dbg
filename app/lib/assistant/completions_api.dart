@@ -84,10 +84,7 @@ class CompletionsApi extends ModelApi {
     List<Map<String, Object?>> parts,
     String Function(Object?) idOf,
   ) {
-    final text = [
-      for (final part in parts)
-        if (part['type'] == 'text') part['text'],
-    ].join('\n\n');
+    final text = textOf(parts);
     final calls = [
       for (final part in parts)
         if (part['type'] == 'tool_use')

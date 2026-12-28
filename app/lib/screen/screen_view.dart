@@ -2,21 +2,12 @@ import 'dart:math';
 import 'dart:ui';
 
 class ClientScreen {
-  const ClientScreen({
-    required this.index,
-    required this.name,
-    required this.width,
-    required this.height,
-    required this.isPrimary,
-  });
-
-  factory ClientScreen.fromJson(Map<String, Object?> json) => ClientScreen(
-    index: json['index'] as int,
-    name: json['name'] as String,
-    width: json['width'] as int,
-    height: json['height'] as int,
-    isPrimary: json['primary'] as bool,
-  );
+  ClientScreen.fromJson(Map<String, Object?> json)
+    : index = json['index'] as int,
+      name = json['name'] as String,
+      width = json['width'] as int,
+      height = json['height'] as int,
+      isPrimary = json['primary'] as bool;
 
   final int index;
   final String name;
