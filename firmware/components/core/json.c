@@ -161,42 +161,39 @@ bool json_is(const json_t *json, int token, const char *literal)
     return (size_t)(found->end - found->start) == length && memcmp(json->text + found->start, literal, length) == 0;
 }
 
-bool json_integer(const json_t *json, int token, long minimum, long maximum, long *value)
+static bool read_number(const json_t *json, int token, long long minimum, long long maximum, long long *value)
 {
     if (token == JSON_NONE || json->tokens[token].type != JSMN_PRIMITIVE) {
         return false;
     }
     char digits[24];
     size_t length = json->tokens[token].end - json->tokens[token].start;
-    if (length >= sizeof(digits)) {
+    const char *start = json->text + json->tokens[token].start;
+    if (length >= sizeof(digits) || (*start == '0' && length > 1)) {
         return false;
     }
-    memcpy(digits, json->text + json->tokens[token].start, length);
+    memcpy(digits, start, length);
     digits[length] = '\0';
     char *rest;
     errno = 0;
-    *value = strtol(digits, &rest, 10);
+    *value = strtoll(digits, &rest, 10);
     return errno == 0 && *rest == '\0' && *value >= minimum && *value <= maximum;
+}
+
+bool json_integer(const json_t *json, int token, long minimum, long maximum, long *value)
+{
+    long long number = 0;
+    bool valid = read_number(json, token, minimum, maximum, &number);
+    *value = (long)number;
+    return valid;
 }
 
 bool json_size(const json_t *json, int token, uint32_t *value)
 {
-    if (token == JSON_NONE || json->tokens[token].type != JSMN_PRIMITIVE) {
-        return false;
-    }
-    const char *digit = json->text + json->tokens[token].start, *end = json->text + json->tokens[token].end;
-    uint64_t sum = 0;
-    if (digit == end || end - digit > 10 || (*digit == '0' && end - digit > 1)) {
-        return false;
-    }
-    for (; digit < end; digit++) {
-        if (*digit < '0' || *digit > '9') {
-            return false;
-        }
-        sum = sum * 10 + (uint64_t)(*digit - '0');
-    }
-    *value = (uint32_t)sum;
-    return sum <= UINT32_MAX;
+    long long number = 0;
+    bool valid = read_number(json, token, 0, UINT32_MAX, &number);
+    *value = (uint32_t)number;
+    return valid;
 }
 
 void json_write(json_writer_t *writer, const char *format, ...)

@@ -16,6 +16,13 @@ static char *string_param(control_t *control, int params, const char *name)
     return json_string(&control->json, json_member(&control->json, params, name));
 }
 
+static bool optional_string(control_t *control, int params, const char *name, const char **text)
+{
+    int token = json_member(&control->json, params, name);
+    *text = json_string(&control->json, token);
+    return token == JSON_NONE || *text != NULL;
+}
+
 static void write_optional(json_writer_t *writer, const char *text)
 {
     if (text == NULL || text[0] == '\0') {
@@ -190,8 +197,8 @@ static const char *set_msc_image(control_t *control, int params, json_writer_t *
         return "image must be a string";
     }
     image_as_t as = IMAGE_AS_AUTO;
-    const char *wanted = string_param(control, params, "as");
-    if (json_member(&control->json, params, "as") != JSON_NONE && (wanted == NULL || !image_as_parse(wanted, &as))) {
+    const char *wanted;
+    if (!optional_string(control, params, "as", &wanted) || (wanted != NULL && !image_as_parse(wanted, &as))) {
         return "as must be \"auto\", \"disk\" or \"disc\"";
     }
     return control->operations.set_msc_image(image, as);
@@ -251,11 +258,8 @@ static const char *set_network(control_t *control, int params, json_writer_t *re
         change.has_prefix = true;
         change.prefix = (int)bits;
     }
-    int address = json_member(&control->json, params, "address");
-    int dns = json_member(&control->json, params, "dns");
-    change.address = string_param(control, params, "address");
-    change.dns = string_param(control, params, "dns");
-    if ((address != JSON_NONE && change.address == NULL) || (dns != JSON_NONE && change.dns == NULL)) {
+    if (!optional_string(control, params, "address", &change.address) ||
+        !optional_string(control, params, "dns", &change.dns)) {
         return "address and dns must be strings";
     }
     return control->operations.set_network(&change);
@@ -298,9 +302,9 @@ static const char *join_wifi(control_t *control, int params, json_writer_t *resu
     if (error != NULL) {
         return error;
     }
-    const char *password = string_param(control, params, "password");
-    if (json_member(&control->json, params, "password") != JSON_NONE &&
-        (password == NULL || strlen(password) < 8 || strlen(password) > 63)) {
+    const char *password;
+    if (!optional_string(control, params, "password", &password) ||
+        (password != NULL && (strlen(password) < 8 || strlen(password) > 63))) {
         return "a Wi-Fi password has 8 to 63 characters";
     }
     return control->operations.join_wifi(ssid, password);

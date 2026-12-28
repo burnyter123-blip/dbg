@@ -5,6 +5,7 @@
 #define BOARD_JSON_MAX 2048
 #define BOARD_TEXT_SIZE (BOARD_JSON_MAX + 1)
 #define BOARD_NAME_MAX 40
+#define BOARD_PROBLEM_SIZE 96
 #define BOARD_NO_PIN (-1)
 
 typedef enum {
@@ -56,7 +57,7 @@ typedef struct {
     board_display_t display;
     board_led_t led;
     board_sd_t sd;
-    char problem[96];
+    char problem[BOARD_PROBLEM_SIZE];
 } board_t;
 
 void board_read(board_t *board, json_t *json, char text[BOARD_TEXT_SIZE]);
