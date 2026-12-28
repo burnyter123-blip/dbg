@@ -6,5 +6,4 @@ export const repository = {
   url,
   releasesUrl: `${url}/releases`,
   api: 'https://api.github.com',
-  fileUrl: (path) => `${url}/blob/main/${path}`,
 }

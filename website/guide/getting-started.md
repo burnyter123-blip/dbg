@@ -1,3 +1,7 @@
+<script setup>
+import { repository } from '../site.config.mjs'
+</script>
+
 # Getting started
 
 You need:
@@ -33,7 +37,7 @@ On Linux and Android, [the app can update the dongle](/guide/app#firmware-over-u
 
 ## Get the app
 
-The app is part of each <Releases>release</Releases>.
+The app is part of each <a :href="repository.releasesUrl">release</a>.
 
 | File | For | How to start |
 |---|---|---|

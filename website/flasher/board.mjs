@@ -67,7 +67,8 @@ export const KIND_LABELS = {
 
 export function fieldsOf(part, value) {
   const { kinds } = PARTS[part]
-  return (kinds[''] ?? kinds[value?.type]) || []
+  const fields = kinds[''] ?? kinds[value?.type] ?? []
+  return fields.map((field) => ({ ...field, path: `${part}.${field.key}` }))
 }
 
 function pinProblem(value) {
@@ -117,8 +118,8 @@ export function checkBoard(board) {
     }
   }
 
-  function checkField(prefix, partLabel, field, value) {
-    const path = prefix + field.key
+  function checkField(partLabel, field, value) {
+    const { path } = field
     if (value === undefined) return fail(path, `"${path}" is missing.`)
     switch (field.type) {
       case 'pin':
@@ -165,7 +166,7 @@ export function checkBoard(board) {
       continue
     }
     checkKeys(`${part}.`, value, [...(hasType ? ['type'] : []), ...fields.map((field) => field.key)])
-    for (const field of fields) checkField(`${part}.`, label, field, value[field.key])
+    for (const field of fields) checkField(label, field, value[field.key])
   }
 
   if (isObject(board.sd) && board.sd.type === 'sdmmc') {
@@ -204,7 +205,6 @@ export function encodeBoard(board) {
 
 export function withCardRequest(partition) {
   const next = partition.slice()
-  next.fill(ERASED, CARD_REQUEST.offset)
   next.set(new TextEncoder().encode(CARD_REQUEST.text), CARD_REQUEST.offset)
   return next
 }
@@ -227,7 +227,7 @@ export function listPins(board) {
   for (const [part, { label }] of Object.entries(PARTS)) {
     if (!board[part]) continue
     for (const field of fieldsOf(part, board[part])) {
-      if (field.type === 'pin') rows.push({ part: label, label: field.label, path: `${part}.${field.key}`, pin: board[part][field.key] })
+      if (field.type === 'pin') rows.push({ part: label, label: field.label, path: field.path, pin: board[part][field.key] })
     }
   }
   return rows
@@ -242,6 +242,6 @@ export function emptyPart(part, type, previous = {}) {
     else if (field.type === 'number') value[field.key] = field.minimum
     else value[field.key] = field.key === 'backlight_on' ? 1 : Object.keys(field.options)[0]
   }
-  if (part === 'display' && !('clock_mhz' in previous)) value.clock_mhz = 40
+  if (part === 'display') value.clock_mhz = 40
   return value
 }

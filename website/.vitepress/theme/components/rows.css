@@ -1,0 +1,23 @@
+ul {
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: grid;
+  gap: 2px 20px;
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--vp-c-divider);
+}
+li p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.more {
+  color: var(--vp-c-text-2);
+  font-size: 15px;
+}
+.tested {
+  color: var(--state-ok);
+  font-size: 15px;
+}

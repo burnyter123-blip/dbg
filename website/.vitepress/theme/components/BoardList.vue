@@ -65,13 +65,8 @@ const KINDS = { shop: "manufacturer's shop", product: 'product page', search: 's
   margin-top: 0;
 }
 .picture {
-  display: grid;
-  place-items: center;
   height: 220px;
   padding: 16px;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px var(--vp-c-divider);
 }
 .picture img {
   max-width: 100%;

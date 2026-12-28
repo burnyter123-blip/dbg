@@ -9,9 +9,8 @@ import { repository } from '../site.config.mjs'
 const website = dirname(dirname(fileURLToPath(import.meta.url)))
 
 async function request(url, { accept, token }) {
-  const isOurs = [repository.api, repository.url].some((known) => new URL(known).origin === new URL(url).origin)
   const headers = { Accept: accept, 'User-Agent': 'firmware-fetch' }
-  if (token && isOurs) headers.Authorization = `token ${token}`
+  if (token && new URL(url).origin === repository.api) headers.Authorization = `token ${token}`
   return fetch(url, { headers, signal: AbortSignal.timeout(120_000) })
 }
 
@@ -21,26 +20,24 @@ export async function fromServer({ api, slug }, token) {
   if (!response.ok) throw new Error(`${new URL(api).host} answered with HTTP ${response.status}`)
   const release = await response.json()
   const read = async (name) => {
-    const asset = release.assets?.find((candidate) => candidate.name === name)
+    const asset = release.assets.find((candidate) => candidate.name === name)
     if (!asset) throw new Error(`the release ${release.tag_name} has no ${name}`)
     const file = await request(asset.url, { accept: 'application/octet-stream', token })
     if (!file.ok) throw new Error(`${name} could not be downloaded (HTTP ${file.status})`)
     return new Uint8Array(await file.arrayBuffer())
   }
-  const has = async (name) => release.assets?.some((asset) => asset.name === name) ?? false
-  return { read, has, date: release.published_at ?? null, url: release.html_url ?? null }
+  return { read, date: release.published_at, url: release.html_url }
 }
 
 export async function fromDirectories(directories) {
   const find = (name) => directories.map((directory) => join(directory, name)).find((path) => existsSync(path))
-  const has = async (name) => find(name) !== undefined
   const read = async (name) => {
     const path = find(name)
     if (!path) throw new Error(`there is no ${name} in ${directories.join(' or ')}`)
     return new Uint8Array(await readFile(path))
   }
   const { mtime } = await stat(find(MANIFEST_NAME) ?? join(directories[0], MANIFEST_NAME))
-  return { read, has, date: mtime.toISOString(), url: null }
+  return { read, date: mtime.toISOString(), url: null }
 }
 
 export async function install(source, target) {
@@ -51,8 +48,8 @@ export async function install(source, target) {
   if (source) {
     const readJson = async (name) => JSON.parse(new TextDecoder().decode(await source.read(name)))
     const manifest = checkManifest(await readJson(MANIFEST_NAME))
-    const card = (await source.has(CARD_NAME)) ? checkCard(await readJson(CARD_NAME)) : null
-    const all = [...manifest.parts, ...(card?.files ?? [])]
+    const card = checkCard(await readJson(CARD_NAME))
+    const all = [...manifest.parts, ...card.files]
     const twice = all.find((part, index) => all.findIndex((other) => other.file === part.file) !== index)
     if (twice) throw new Error(`the release has two files called ${twice.file}`)
     for (const part of all) {
@@ -62,7 +59,7 @@ export async function install(source, target) {
     }
     release = { version: manifest.version, date: source.date, url: source.url, manifest, card }
   }
-  await writeFile(join(next, 'release.json'), JSON.stringify(release ?? { manifest: null }))
+  await writeFile(join(next, 'release.json'), JSON.stringify(release))
   await rm(target, { recursive: true, force: true })
   await rename(next, target)
   return release
@@ -76,7 +73,7 @@ async function main([option, ...directories]) {
   const release = await install(source, join(website, 'public/firmware'))
   console.log(
     release
-      ? `Firmware ${release.version} is in public/firmware, ${release.card ? 'with' : 'without'} the files for the SD card`
+      ? `Firmware ${release.version} and the files for the SD card are in public/firmware`
       : `${repository.url} has no release that can be seen. The flasher will say that there is no firmware yet.`,
   )
 }

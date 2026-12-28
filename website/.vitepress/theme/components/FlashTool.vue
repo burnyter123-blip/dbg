@@ -8,6 +8,7 @@ import { downloadParts, loadRelease } from '../../../flasher/release.mjs'
 import { repository } from '../../../site.config.mjs'
 import { boards, TESTED, UNTESTED } from '../boards.mjs'
 import BoardForm from './BoardForm.vue'
+import CardOptions from './CardOptions.vue'
 import CardSetup from './CardSetup.vue'
 
 const STEPS = ['Board', 'Pins', 'Connect', 'Write', 'Card', 'Done']
@@ -24,7 +25,7 @@ const releaseState = ref('loading')
 const chosen = ref(boards[0].id)
 const entry = computed(() => boards.find((candidate) => candidate.id === chosen.value))
 const board = ref(structuredClone(boards[0].board))
-const isEditing = ref(false)
+const isEditing = computed(() => chosen.value === CUSTOM)
 const pins = computed(() => listPins(board.value))
 
 const device = shallowRef(null)
@@ -45,10 +46,9 @@ const cardResult = ref(null)
 const isCardOnly = ref(false)
 const hasForgottenDevices = ref(false)
 
-const megabytes = (files) => Math.ceil(files.reduce((sum, file) => sum + file.size, 0) / 1e6)
-const allCardFiles = computed(() => release.value?.card?.files ?? [])
+const allCardFiles = computed(() => release.value?.card.files ?? [])
 const cardFiles = computed(() => allCardFiles.value.filter((file) => wantsRescue.value || !isRescue(file)))
-const canFillCard = computed(() => allCardFiles.value.length > 0 && Boolean(board.value.sd))
+const canFillCard = computed(() => Boolean(release.value && board.value.sd))
 const fillsCard = computed(() => target.value === 'firmware' && canFillCard.value && wantsCard.value)
 
 const date = computed(() => (release.value?.date ? new Date(release.value.date).toLocaleDateString('en-GB', { dateStyle: 'long' }) : ''))
@@ -85,13 +85,8 @@ async function fail(error) {
 
 function choose() {
   isCardOnly.value = false
-  isEditing.value = chosen.value === CUSTOM
   if (!isEditing.value) board.value = structuredClone(entry.value.board)
   go(1)
-}
-function editPins() {
-  chosen.value = CUSTOM
-  isEditing.value = true
 }
 
 async function disconnect() {
@@ -169,7 +164,7 @@ const writeLabel = computed(() => {
 
 const doneTitle = computed(() => {
   if (cardResult.value) return 'The dongle is ready'
-  return { firmware: 'The firmware is written', settings: 'The settings are written' }[written.value]
+  return written.value === 'settings' ? 'The settings are written' : 'The firmware is written'
 })
 
 function finishCard(result) {
@@ -194,15 +189,13 @@ function startAgain() {
 }
 
 const currentSettings = computed(() => {
-  const { board: present, hasSettings, hasDefaults } = device.value?.info ?? {}
+  const { board: present, hasSettings, hasDefaults } = device.value.info
   if (present) return present.name || 'Without a name'
   if (hasDefaults) return 'None, so the firmware uses those of the LILYGO T-Dongle-S3'
   return hasSettings ? 'Not readable' : 'None, the board has other firmware'
 })
 
-const canWrite = computed(
-  () => device.value && !isWriting.value && !checkBoard(board.value).errors.length && { firmware: Boolean(release.value), settings: device.value.info.hasSettings }[target.value],
-)
+const canWrite = computed(() => !checkBoard(board.value).errors.length && (target.value === 'firmware' || device.value.info.hasSettings))
 </script>
 
 <template>
@@ -279,7 +272,7 @@ const canWrite = computed(
         <div class="end">
           <button type="button" class="plain" @click="go(0)">Back</button>
           <button type="button" class="main" @click="go(2)">Continue</button>
-          <button type="button" class="plain" @click="editPins">Change settings</button>
+          <button type="button" class="plain" @click="chosen = CUSTOM">Change settings</button>
         </div>
       </template>
     </section>
@@ -307,7 +300,7 @@ const canWrite = computed(
       <form v-else-if="device" @submit.prevent="write">
         <dl class="summary">
           <dt>Connected</dt>
-          <dd>{{ device.info.chip }}, {{ device.info.flashSize / 1024 / 1024 }} MB of flash</dd>
+          <dd>ESP32-S3, {{ device.info.flashSize / 1024 / 1024 }} MB of flash</dd>
           <dt>Settings on it now</dt>
           <dd>{{ currentSettings }}</dd>
           <dt>New settings</dt>
@@ -331,19 +324,10 @@ const canWrite = computed(
         <fieldset v-if="target === 'firmware' && board.sd" class="targets">
           <legend class="hidden">SD card</legend>
           <label class="check">
-            <input v-model="wantsCard" type="checkbox" :disabled="!canFillCard" />
-            <span><strong>Fill the SD card</strong><br />{{ canFillCard ? 'The card must be in the board now.' : 'This release has no files for the card.' }}</span>
+            <input v-model="wantsCard" type="checkbox" />
+            <span><strong>Fill the SD card</strong><br />The card must be in the board now.</span>
           </label>
-          <template v-if="fillsCard">
-            <label class="check">
-              <input v-model="wantsRescue" type="checkbox" />
-              <span><strong>With the rescue system</strong><br />{{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
-            </label>
-            <label class="check">
-              <input v-model="eraseCard" type="checkbox" />
-              <span><strong>Erase the card first</strong><br />Deletes everything on it.</span>
-            </label>
-          </template>
+          <CardOptions v-if="fillsCard" v-model:rescue="wantsRescue" v-model:erase="eraseCard" :files="allCardFiles" />
         </fieldset>
         <label v-if="target === 'firmware'" class="check erase">
           <input v-model="eraseAll" type="checkbox" />
@@ -364,14 +348,7 @@ const canWrite = computed(
       <CardSetup :files="cardFiles" :erase="eraseCard" :only="isCardOnly" @done="finishCard" @skip="leaveCard">
         <fieldset v-if="isCardOnly" class="targets">
           <legend class="hidden">SD card</legend>
-          <label class="check">
-            <input v-model="wantsRescue" type="checkbox" />
-            <span><strong>With the rescue system</strong><br />{{ megabytes(allCardFiles) }} MB in all, without it {{ megabytes(allCardFiles.filter((file) => !isRescue(file))) }} MB.</span>
-          </label>
-          <label class="check">
-            <input v-model="eraseCard" type="checkbox" />
-            <span><strong>Erase the card first</strong><br />Deletes everything on it.</span>
-          </label>
+          <CardOptions v-model:rescue="wantsRescue" v-model:erase="eraseCard" :files="allCardFiles" />
         </fieldset>
       </CardSetup>
     </section>
@@ -426,12 +403,6 @@ const canWrite = computed(
 .tool section > p {
   max-width: 44em;
   margin: 12px 0;
-}
-.tool a {
-  text-decoration: underline;
-  text-decoration-color: var(--brand-yellow);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
 }
 .tool strong {
   font-weight: 600;
@@ -521,12 +492,10 @@ const canWrite = computed(
   outline: none;
 }
 .tool .choice .picture {
-  display: grid;
-  place-items: center;
   height: 200px;
   margin: 3px 3px 0;
   border-radius: 6px 6px 0 0;
-  background: #fff;
+  box-shadow: none;
 }
 .tool .choice img {
   max-width: 76%;
@@ -630,10 +599,6 @@ const canWrite = computed(
 .tool .link {
   display: inline;
   font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--brand-yellow);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
   cursor: pointer;
 }
 .tool .link:disabled {

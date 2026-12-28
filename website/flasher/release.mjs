@@ -9,6 +9,7 @@ const SAVED = { start: 0x9000, end: 0xf000 }
 export const FLASH_MINIMUM = 4 * 1024 * 1024
 
 const isSize = (value) => Number.isInteger(value) && value > 0
+const isFile = ({ file, size, sha256 }) => typeof file === 'string' && /^[\w.-]+$/.test(file) && isSize(size) && /^[0-9a-f]{64}$/.test(sha256)
 const isOffset = (value) => Number.isInteger(value) && value >= 0 && value % 0x1000 === 0
 
 export function checkManifest(manifest) {
@@ -19,9 +20,9 @@ export function checkManifest(manifest) {
   if (!manifest.board || !isOffset(manifest.board.offset) || manifest.board.size !== 0x1000)
     throw broken('it has no place for the board settings.')
   const ranges = [{ name: 'the board settings', start: manifest.board.offset, end: manifest.board.offset + manifest.board.size }]
-  for (const { file, offset, size, sha256 } of manifest.parts) {
-    if (typeof file !== 'string' || !/^[\w.-]+$/.test(file) || !isOffset(offset) || !isSize(size) || !/^[0-9a-f]{64}$/.test(sha256))
-      throw broken(`the entry for ${file} is incomplete.`)
+  for (const part of manifest.parts) {
+    const { file, offset, size } = part
+    if (!isFile(part) || !isOffset(offset)) throw broken(`the entry for ${file} is incomplete.`)
     const range = { name: file, start: offset, end: offset + size }
     if (range.start < SAVED.end && range.end > SAVED.start) throw broken(`${file} would overwrite the paired devices.`)
     const other = ranges.find((taken) => range.start < taken.end && range.end > taken.start)
@@ -38,11 +39,12 @@ export function checkCard(card) {
   const broken = (why) => new Error(`The files for the SD card cannot be used: ${why}`)
   if (!Array.isArray(card?.files) || !card.files.length) throw broken('there are none.')
   const seen = new Set()
-  for (const { path, file, size, sha256 } of card.files) {
+  for (const entry of card.files) {
+    const { path, file } = entry
     const parts = typeof path === 'string' ? path.split('/') : []
     if (!parts.length || path.length > PATH_MAX || parts.some((part) => !/^[\w.-]+$/.test(part) || part === '.' || part === '..'))
       throw broken(`the path ${path} is not allowed.`)
-    if (typeof file !== 'string' || !/^[\w.-]+$/.test(file) || !isSize(size) || !/^[0-9a-f]{64}$/.test(sha256)) throw broken(`the entry for ${path} is incomplete.`)
+    if (!isFile(entry)) throw broken(`the entry for ${path} is incomplete.`)
     for (const name of [`path ${path.toLowerCase()}`, `file ${file}`]) {
       if (seen.has(name)) throw broken(`it has two entries for ${name}.`)
       seen.add(name)
@@ -68,7 +70,7 @@ export async function loadRelease(base, fetchFile = fetch) {
   const release = await response.json().catch(() => null)
   if (!release?.manifest) return null
   checkManifest(release.manifest)
-  if (release.card) checkCard(release.card)
+  checkCard(release.card)
   return release
 }
 

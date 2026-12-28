@@ -24,20 +24,21 @@ const isShown = (family) => family.systems.some((system) => found.value.has(syst
       {{ family.name }}
       <a class="header-anchor" :href="`#${family.id}`" :aria-label="`Link to ${family.name}`">&#8203;</a>
     </h3>
-    <ul class="systems">
+    <ul>
       <li v-for="system in family.systems" v-show="found.has(system.id)" :key="system.id">
         <strong>{{ system.name }}</strong>
         <div>
           <p v-if="system.desktops.length">{{ list.format(system.desktops) }}</p>
           <p v-if="system.note" class="more">{{ system.note }}</p>
           <p v-for="test in system.tested" :key="test" class="tested">Tested: {{ test }}</p>
-          <p v-if="!system.tested.length" class="more">From documentation<template v-if="system.read.length">: <SourceLinks :urls="system.read" :of="system.name" /></template></p>
+          <SourceLinks v-if="!system.tested.length" :urls="system.read" :of="system.name" />
         </div>
       </li>
     </ul>
   </section>
 </template>
 
+<style scoped src="./rows.css"></style>
 <style scoped>
 .search {
   display: grid;
@@ -62,34 +63,12 @@ const isShown = (family) => family.systems.some((system) => found.value.has(syst
   color: var(--vp-c-text-2);
   font-size: 15px;
 }
-.systems {
+ul {
   margin: 12px 0;
-  padding: 0;
-  list-style: none;
 }
-li {
-  display: grid;
-  grid-template-columns: 13em 1fr;
-  gap: 2px 20px;
-  margin: 0;
-  padding: 10px 0;
-  border-top: 1px solid var(--vp-c-divider);
-}
-li p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.more {
-  color: var(--vp-c-text-2);
-  font-size: 15px;
-}
-.tested {
-  color: var(--state-ok);
-  font-size: 15px;
-}
-@media (max-width: 760px) {
+@media (min-width: 761px) {
   li {
-    grid-template-columns: 1fr;
+    grid-template-columns: 13em 1fr;
   }
 }
 </style>

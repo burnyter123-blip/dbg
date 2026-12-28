@@ -5,12 +5,11 @@ const PERIOD = 4
 const BUSY = 1
 const DONE = 2
 
-export const ERRORS = ['ok', 'silent', 'refused', 'wrongChip', 'locked', 'mismatch', 'misused']
-export const PHASES = ['resting', 'connecting', 'reading', 'erasing', 'writing', 'checking', 'restarting']
+const ERRORS = ['ok', 'silent', 'refused', 'wrongChip', 'locked', 'mismatch', 'misused']
+const PHASES = ['resting', 'connecting', 'reading', 'erasing', 'writing', 'checking', 'restarting']
 
-export const CARD_ERRORS = ['ok', 'silent', 'refused', 'garbled', 'misused']
+const CARD_ERRORS = ['ok', 'silent', 'refused', 'garbled', 'misused']
 const CARD_KINDS = ['none', 'unreadable', 'ready']
-const NO_NEXT = 0xffffffff
 const CARD_CHUNK = 16 * 1024
 const TEXT_ROOM = 512
 
@@ -31,18 +30,54 @@ export class CoreError extends Error {
   }
 }
 
-async function instantiate(source) {
-  if (source === undefined) source = fetch(new URL('./flasher.wasm', import.meta.url))
-  source = await source
-  if (typeof Response !== 'undefined' && source instanceof Response) {
-    if (!source.ok) throw new Error(`The flasher could not be loaded (HTTP ${source.status}).`)
-    source = await source.arrayBuffer()
-  }
-  return (await WebAssembly.instantiate(source, {})).instance.exports
+async function download() {
+  const response = await fetch(new URL('./flasher.wasm', import.meta.url))
+  if (!response.ok) throw new Error(`The flasher could not be loaded (HTTP ${response.status}).`)
+  return response.arrayBuffer()
 }
 
-export async function loadCore(source) {
-  const x = await instantiate(source)
+function createJobs(pump, busy) {
+  let job = null
+  let broken = null
+  let timer = null
+
+  function end(error) {
+    const { resolve, reject, result } = job
+    job = null
+    clearInterval(timer)
+    if (error) reject(error)
+    else resolve(result?.())
+  }
+
+  return {
+    current: () => job,
+    end,
+
+    fail(error) {
+      broken ??= error
+      if (job) end(broken)
+    },
+
+    run(begin, options) {
+      if (broken) return Promise.reject(broken)
+      if (job) return Promise.reject(new Error(busy))
+      return new Promise((resolve, reject) => {
+        job = { ...options, resolve, reject }
+        try {
+          begin()
+        } catch (error) {
+          job = null
+          return reject(error)
+        }
+        timer = setInterval(pump, PERIOD)
+        pump()
+      })
+    },
+  }
+}
+
+export async function loadCore(source = download()) {
+  const x = (await WebAssembly.instantiate(await source, {})).instance.exports
   const align = (value) => (value + 7) & ~7
   const start = align(x.__heap_base.value)
   let top = start
@@ -103,32 +138,27 @@ export async function loadCore(source) {
     return places
   }
 
-  function openCard({ send, now = () => performance.now() }) {
+  const receiver = (receive, pump) => (data) => {
+    for (let at = 0; at < data.length; at += CHUNK) {
+      const piece = data.subarray(at, at + CHUNK)
+      bytes().set(piece, incoming)
+      receive(incoming, piece.length)
+      pump()
+    }
+  }
+
+  function openCard({ send }) {
     if (isCardOpen) throw new Error('The card is already in use.')
     isCardOpen = true
     x.card_init(card)
 
-    let job = null
-    let broken = null
+    const { current, end, fail, run } = createJobs(pump, 'The card is busy.')
     let isSending = false
-    let timer = null
-
-    function end(error) {
-      const { resolve, reject, result } = job
-      job = null
-      clearInterval(timer)
-      if (error) reject(error)
-      else resolve(result?.())
-    }
-
-    function fail(error) {
-      broken ??= error
-      if (job) end(broken)
-    }
 
     function pump() {
+      const job = current()
       if (!job) return
-      x.card_tick(card, Math.floor(now()) >>> 0)
+      x.card_tick(card, Math.floor(performance.now()) >>> 0)
       const feed = job.feed
       while (feed?.piece && x.card_room(card) > 0) {
         job.hasBegun = true
@@ -154,7 +184,6 @@ export async function loadCore(source) {
             }, fail)
         }
       }
-      if (!job) return
       job.onProgress?.(x.card_progress(card))
       const state = x.card_state(card)
       if (state === BUSY) return
@@ -162,72 +191,21 @@ export async function loadCore(source) {
       else end(new CardCoreError(CARD_ERRORS[x.card_error(card)], text(x.card_problem(card)), Boolean(job.hasBegun)))
     }
 
-    function run(begin, { onProgress, result, feed } = {}) {
-      if (broken) return Promise.reject(broken)
-      if (job) return Promise.reject(new Error('The card is busy.'))
-      return new Promise((resolve, reject) => {
-        job = { resolve, reject, onProgress, result, feed }
-        try {
-          begin()
-        } catch (error) {
-          job = null
-          return reject(error)
-        }
-        timer = setInterval(pump, PERIOD)
-        pump()
-      })
-    }
-
-    const listPage = (path, from) =>
-      run(() => x.card_list(card, words(path)[0], from), {
-        result: () => ({
-          entries: Array.from({ length: x.card_entry_count(card) }, (_, index) => ({
-            name: text(x.card_entry_name(card, index)),
-            size: x.card_entry_size(card, index) >>> 0,
-            isDirectory: Boolean(x.card_entry_is_directory(card, index)),
-          })),
-          next: x.card_next(card) >>> 0,
-        }),
-      })
-
     return {
-      receive(data) {
-        for (let at = 0; at < data.length; at += CHUNK) {
-          const piece = data.subarray(at, at + CHUNK)
-          bytes().set(piece, incoming)
-          x.card_receive(card, incoming, piece.length)
-          pump()
-        }
-      },
-
+      receive: receiver((at, length) => x.card_receive(card, at, length), pump),
       fail,
 
       info: () =>
         run(() => x.card_info(card), {
-          result: () => {
-            const boardProblem = text(x.card_board_problem(card))
-            return {
-              protocol: x.card_protocol(card) >>> 0,
-              firmware: text(x.card_firmware(card)),
-              board: text(x.card_board(card)),
-              card: CARD_KINDS[x.card_kind(card)],
-              size: Number(x.card_bytes(card)),
-              free: Number(x.card_free_bytes(card)),
-              locked: Boolean(x.card_is_locked(card)),
-              ...(boardProblem ? { board_problem: boardProblem } : {}),
-            }
-          },
+          result: () => ({
+            card: CARD_KINDS[x.card_kind(card)],
+            size: Number(x.card_bytes(card)),
+            locked: Boolean(x.card_is_locked(card)),
+            boardProblem: text(x.card_board_problem(card)),
+          }),
         }),
 
-      async list(path) {
-        const entries = []
-        for (let from = 0; from !== NO_NEXT; ) {
-          const page = await listPage(path, from)
-          entries.push(...page.entries)
-          from = page.next
-        }
-        return entries
-      },
+      askForButton: () => run(() => x.card_list(card, words('')[0], 0)),
 
       hash: (path, size, onProgress) =>
         run(() => x.card_hash(card, words(path)[0], size), {
@@ -265,7 +243,6 @@ export async function loadCore(source) {
         }
       },
 
-      remove: (path) => run(() => x.card_remove(card, words(path)[0])),
       format: () => run(() => x.card_format(card)),
       finish: () => run(() => x.card_finish(card)),
 
@@ -277,14 +254,6 @@ export async function loadCore(source) {
   }
 
   return {
-    sha256: (data) =>
-      within(() => {
-        const at = place(data)
-        const hash = take(32)
-        x.flasher_sha256(at, data.length, hash)
-        return bytes().slice(hash, hash + 32)
-      }),
-
     fitBootloader: (image, flashBytes) =>
       within(() => {
         const at = place(image)
@@ -307,24 +276,15 @@ export async function loadCore(source) {
       isOpen = true
       x.flasher_init(flasher)
 
-      let job = null
-      let broken = null
+      const { current, end, fail, run: runJob } = createJobs(pump, 'The flasher is busy.')
       let sending = Promise.resolve()
       let baud = 0
-      let timer = null
 
-      function end(error, value) {
-        const { resolve, reject, result } = job
-        job = null
-        clearInterval(timer)
-        top = room
-        if (error) reject(error)
-        else resolve(value ?? result?.())
-      }
-
-      function fail(error) {
-        broken ??= error
-        if (job) end(broken)
+      function run(begin, options) {
+        return runJob(() => {
+          top = room
+          begin()
+        }, options)
       }
 
       function later(work) {
@@ -332,6 +292,7 @@ export async function loadCore(source) {
       }
 
       function pump() {
+        const job = current()
         if (!job) return
         x.flasher_tick(flasher, Math.floor(now()) >>> 0)
         for (;;) {
@@ -357,33 +318,8 @@ export async function loadCore(source) {
         else end(new CoreError(ERRORS[x.flasher_error(flasher)], x.flasher_detail(flasher)))
       }
 
-      function run(begin, { onProgress, result } = {}) {
-        if (broken) return Promise.reject(broken)
-        if (job) return Promise.reject(new Error('The flasher is busy.'))
-        return new Promise((resolve, reject) => {
-          job = { resolve, reject, onProgress, result }
-          try {
-            begin()
-          } catch (error) {
-            job = null
-            top = room
-            return reject(error)
-          }
-          timer = setInterval(pump, PERIOD)
-          pump()
-        })
-      }
-
       return {
-        receive(data) {
-          for (let at = 0; at < data.length; at += CHUNK) {
-            const piece = data.subarray(at, at + CHUNK)
-            bytes().set(piece, incoming)
-            x.flasher_receive(flasher, incoming, piece.length)
-            pump()
-          }
-        },
-
+        receive: receiver((at, length) => x.flasher_receive(flasher, at, length), pump),
         fail,
 
         connect(wantedBaud = 0) {
@@ -428,4 +364,14 @@ export async function loadCore(source) {
       }
     },
   }
+}
+
+let loading
+
+export function sharedCore() {
+  loading ??= loadCore().catch((error) => {
+    loading = undefined
+    throw error
+  })
+  return loading
 }

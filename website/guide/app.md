@@ -14,7 +14,7 @@ Windows hides the question for administrator rights and the lock screen from all
 
 ## Terminal
 
-“Open shell” is a full terminal on the PC, in which programs such as htop and vim work. On a phone, a row above the keyboard has Esc, Tab, Ctrl, Alt and the arrow keys. Copy with Ctrl+Shift+C and paste with Ctrl+Shift+V. If there are no colours, the agent on the SD card is older than 0.3.11: [update the card](/guide/getting-started#update).
+“Open shell” is a full terminal on the PC, in which programs such as htop and vim work. On a phone, a row above the keyboard has Esc, Tab, Ctrl, Alt and the arrow keys. Copy with Ctrl+Shift+C and paste with Ctrl+Shift+V.
 
 “Single commands” runs one command after the other and shows how each one ended.
 
