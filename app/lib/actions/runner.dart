@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../assistant/model_api.dart';
 import '../core/backend.dart';
+import '../core/problem.dart';
 import '../platform/platform_services.dart';
 import 'action.dart';
 import 'keys.dart';
@@ -31,8 +32,9 @@ class StepProgress {
   Object? result;
 
   int parts = 0;
-  int part = 0;
   final partOutputs = <String>[];
+
+  int get part => partOutputs.length;
 }
 
 enum _Reply { proceed, retry, skip }
@@ -181,9 +183,7 @@ class ActionRun extends ChangeNotifier {
           ..phase = StepPhase.done
           ..duration = DateTime.now().difference(progress.started!);
         return;
-      } on BackendException catch (problem) {
-        _fail(progress, problem.message);
-      } on ActionFormatException catch (problem) {
+      } on Problem catch (problem) {
         _fail(progress, problem.message);
       }
       if (await _wait() == _Reply.skip) {
@@ -281,12 +281,8 @@ class ActionRun extends ChangeNotifier {
       final items = values[each]! as List;
       final outputs = progress.partOutputs;
       progress.parts = items.length;
-      for (var index = outputs.length; index < items.length; index++) {
-        progress
-          ..part = index
-          ..output = outputs.where((text) => text.isNotEmpty).join('\n');
+      for (final Object item in items.skip(outputs.length)) {
         notifyListeners();
-        final item = items[index] as Object;
         try {
           outputs.add(await execute(item: item));
         } on BackendException catch (problem) {
@@ -295,9 +291,7 @@ class ActionRun extends ChangeNotifier {
         }
         _checkStopped();
       }
-      progress
-        ..part = items.length
-        ..output = outputs.where((text) => text.isNotEmpty).join('\n');
+      progress.output = outputs.where((text) => text.isNotEmpty).join('\n');
       if (step.saveAs case final name?) values[name] = [...outputs];
       return;
     }
@@ -358,7 +352,8 @@ class ActionRun extends ChangeNotifier {
     for (final input in step.inputs) {
       if (input.hasOptions) input.optionsIn(values);
     }
-    await _ask(progress, null);
+    final text = step.text;
+    await _ask(progress, text == null ? null : fillIn(text, values));
     if (step.inputs.any((input) => values[input.id] is PickedFile)) {
       progress.phase = StepPhase.running;
       notifyListeners();
@@ -435,8 +430,6 @@ class ActionRun extends ChangeNotifier {
       answer = (await assistant.answer(prompt, stop: halt.future)).trim();
     } on AssistantStopped {
       throw _Stopped();
-    } on AssistantException catch (problem) {
-      throw BackendException(problem.message);
     } finally {
       _halt = null;
     }
@@ -493,8 +486,7 @@ class ActionRun extends ChangeNotifier {
     if (!isRunning || _isStopped) return;
     _isStopped = true;
     _call?.stop();
-    final halt = _halt;
-    if (halt != null && !halt.isCompleted) halt.complete();
+    _halt?.complete();
     final reply = _reply;
     if (reply != null && !reply.isCompleted) reply.complete(_Reply.skip);
   }

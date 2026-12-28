@@ -146,7 +146,7 @@ class _SecretDialogState extends State<SecretDialog> {
       ],
     ),
     actions: [
-      SideButton('Cancel', () => Navigator.pop(context)),
+      const CancelButton(),
       FilledButton(
         onPressed: _isBusy ? null : _act,
         child: _isBusy ? const Busy() : FitText(widget.action),

@@ -103,7 +103,7 @@ class _RescueRepairPageState extends RescueToolState<RescueRepairPage> {
       PageIntro(title: title, text: text),
       NumberedSteps.of(job),
       if (job.isRunning && records.newest('step') == null)
-        BusyLine(module.busy),
+        Waiting(module.busy, top: 20),
       if (records.newest('line') != null) const Heading('What its tools wrote'),
       for (final line in records.texts('line')) ConsoleLine(line),
       if (!job.isRunning) buildDone(),

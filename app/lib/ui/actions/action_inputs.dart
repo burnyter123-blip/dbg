@@ -11,6 +11,14 @@ import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+Future<void> scrollTo(BuildContext place, {double alignment = 0.3}) =>
+    Scrollable.ensureVisible(
+      place,
+      alignment: alignment,
+      duration: place.motion(Motion.medium),
+      curve: Motion.curve,
+    );
+
 class Answers extends ChangeNotifier {
   Answers(this.inputs, this._known) {
     for (final input in inputs) {
@@ -73,13 +81,7 @@ class Answers extends ChangeNotifier {
     if (missing != null) {
       showsProblems = true;
       notifyListeners();
-      final place = keys[missing.id]!.currentContext!;
-      Scrollable.ensureVisible(
-        place,
-        alignment: 0.3,
-        duration: place.motion(Motion.medium),
-        curve: Motion.curve,
-      );
+      scrollTo(keys[missing.id]!.currentContext!);
       return null;
     }
     final answers = {for (final input in inputs) input.id: _finished(input)};

@@ -47,13 +47,10 @@ class InputDraft {
     ..from = input.optionsFrom?.name ?? ''
     ..valueField = input.optionsFrom?.valueField ?? ''
     ..labelField = input.optionsFrom?.labelField ?? ''
-    ..columns = [...input.columns]
+    ..columns = input.columns
     ..yes = input.yes
     ..no = input.no
-    ..initial = switch (input.initial) {
-      final List<String> values => [...values],
-      final other => other,
-    }
+    ..initial = input.initial
     ..isRequired = input.isRequired
     ..condition = conditionText(input.condition);
 
@@ -90,13 +87,10 @@ class InputDraft {
     ..from = from
     ..valueField = valueField
     ..labelField = labelField
-    ..columns = [...columns]
+    ..columns = columns
     ..yes = yes
     ..no = no
-    ..initial = switch (initial) {
-      final List<String> values => [...values],
-      final other => other,
-    }
+    ..initial = initial
     ..isRequired = isRequired
     ..condition = condition;
 }
@@ -113,7 +107,7 @@ class StepDraft {
           ..saveAs = step.saveAs ?? ''
           ..format = step.format
           ..each = step.each ?? ''
-          ..timeout = step.timeout == defaultTimeout
+          ..timeout = step.timeout == RunStep.defaultTimeout
               ? ''
               : '${step.timeout.inMinutes}'
           ..mayFail = step.mayFail,
@@ -122,7 +116,7 @@ class StepDraft {
       )..strokes = [...step.strokes.map(StrokeDraft.of)],
       AskStep() =>
         StepDraft(StepKind.ask)
-          ..intro = step.text ?? ''
+          ..text = step.text ?? ''
           ..inputs = [for (final input in step.inputs) InputDraft.of(input)],
       PauseStep() => StepDraft(StepKind.pause)..text = step.text,
       AssistantStep() =>
@@ -130,7 +124,7 @@ class StepDraft {
           ..text = step.prompt
           ..saveAs = step.saveAs ?? ''
           ..format = step.format
-          ..choices = [...step.choices],
+          ..choices = step.choices,
       ShowStep(:final content) => switch (content) {
         ShowText(:final text) => StepDraft(StepKind.show)..text = text,
         ShowList(:final name) =>
@@ -141,16 +135,13 @@ class StepDraft {
           StepDraft(StepKind.show)
             ..showKind = ShowKind.table
             ..shown = name
-            ..columns = [...columns],
+            ..columns = columns,
       },
     };
     return draft
       ..name = step.name == draft.kind.defaultName ? '' : step.name
       ..condition = conditionText(step.condition);
   }
-
-  static const defaultTimeout = RunStep.defaultTimeout;
-  static const shells = RunStep.shells;
 
   final StepKind kind;
   String name = '';
@@ -167,7 +158,6 @@ class StepDraft {
 
   List<StrokeDraft> strokes = [];
 
-  String intro = '';
   List<InputDraft> inputs = [];
 
   ShowKind showKind = ShowKind.text;
@@ -176,12 +166,11 @@ class StepDraft {
 
   List<String> choices = [];
 
-  SavedKind? get saves {
-    if (saveAs.isEmpty) return null;
-    if (kind != StepKind.run && kind != StepKind.assistant) return null;
-    if (kind == StepKind.run && each.isNotEmpty) return SavedKind.list;
-    return format.saves;
-  }
+  SavedKind? get saves => saveAs.isEmpty
+      ? null
+      : each.isNotEmpty
+      ? SavedKind.list
+      : format.saves;
 
   StepDraft copy() => StepDraft(kind)
     ..name = name
@@ -197,12 +186,11 @@ class StepDraft {
       for (final stroke in strokes)
         StrokeDraft(stroke.kind, value: stroke.value),
     ]
-    ..intro = intro
     ..inputs = [for (final input in inputs) input.copy()]
     ..showKind = showKind
     ..shown = shown
-    ..columns = [...columns]
-    ..choices = [...choices];
+    ..columns = columns
+    ..choices = choices;
 }
 
 class ActionDraft {
@@ -214,7 +202,7 @@ class ActionDraft {
     ..icon = action.icon ?? ''
     ..category = action.category ?? ''
     ..author = action.author ?? ''
-    ..systems = [...action.systems]
+    ..systems = action.systems
     ..needsAdmin = action.needsAdmin
     ..inputs = [for (final input in action.inputs) InputDraft.of(input)]
     ..steps = [for (final step in action.steps) StepDraft.of(step)];

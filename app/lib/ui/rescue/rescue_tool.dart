@@ -124,7 +124,7 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     if (problem case final problem?) Inset(top: 18, child: Note(problem)),
     const SizedBox(height: 12),
     if (isAsking)
-      BusyLine(busy)
+      Waiting(busy, top: 20)
     else if (none != null && problem == null)
       QuietLine(none),
     ...choices,
@@ -150,7 +150,7 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     required String needed,
     required Widget back,
   }) {
-    if (isAsking) return [PageIntro(title: title), BusyLine(busy)];
+    if (isAsking) return [PageIntro(title: title), Waiting(busy, top: 20)];
     if (problem == null && records!.newest(needed) != null) return null;
     return [
       PageIntro(

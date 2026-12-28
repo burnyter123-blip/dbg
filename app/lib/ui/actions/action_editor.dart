@@ -10,6 +10,7 @@ import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'action_form.dart';
+import 'action_inputs.dart';
 
 const _example = r'''
 name: Say hello
@@ -103,13 +104,7 @@ class _ActionEditorState extends State<ActionEditor> {
 
   void _reveal() {
     final place = _problemKey.currentContext;
-    if (place == null) return;
-    Scrollable.ensureVisible(
-      place,
-      alignment: 0.2,
-      duration: place.motion(Motion.medium),
-      curve: Motion.curve,
-    );
+    if (place != null) scrollTo(place, alignment: 0.2);
   }
 
   void _save() {

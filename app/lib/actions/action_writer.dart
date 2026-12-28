@@ -66,14 +66,11 @@ DraftProblem? findProblem(WrittenAction written) {
 
 WrittenAction writeAction(ActionDraft draft) => WrittenAction(
   [
-    _entry('', 'name', draft.name, isTrimmed: true),
-    if (draft.description.trim().isNotEmpty)
-      _entry('', 'description', draft.description, isTrimmed: true),
-    if (draft.icon.isNotEmpty) _entry('', 'icon', draft.icon, isTrimmed: true),
-    if (draft.category.trim().isNotEmpty)
-      _entry('', 'category', draft.category, isTrimmed: true),
-    if (draft.author.trim().isNotEmpty)
-      _entry('', 'author', draft.author, isTrimmed: true),
+    _entry('', 'name', draft.name),
+    _optional('', 'description', draft.description),
+    if (draft.icon.isNotEmpty) _entry('', 'icon', draft.icon),
+    _optional('', 'category', draft.category),
+    _optional('', 'author', draft.author),
     if (draft.systems.isNotEmpty) 'systems: ${_list(draft.systems)}\n',
     if (draft.needsAdmin) 'admin: true\n',
   ].join(),
@@ -137,11 +134,11 @@ String _entry(
   String indent,
   String key,
   String value, {
-  bool isTrimmed = false,
+  bool isExact = false,
   String block = '|-',
 }) {
-  final text = isTrimmed ? value.trimRight() : value;
-  if (isTrimmed && text.contains('\n')) {
+  final text = isExact ? value : value.trimRight();
+  if (!isExact && text.contains('\n')) {
     String lines(String indent) => [
       for (final line in text.split('\n')) line.isEmpty ? '' : '$indent$line',
     ].join('\n');
@@ -156,29 +153,28 @@ String _entry(
   return '$indent$key: ${_plain(text)}\n';
 }
 
+String _optional(String indent, String key, String value) =>
+    value.trim().isEmpty ? '' : _entry(indent, key, value);
+
 String _listItem(String indent, List<String> entries) =>
     '$indent- ${entries.join().substring(indent.length + 2)}';
 
 String _input(InputDraft input, String indent) {
   final inner = '$indent  ';
   return _listItem(indent, [
-    _entry(inner, 'id', input.id, isTrimmed: true),
-    _entry(inner, 'label', input.label, isTrimmed: true),
+    _entry(inner, 'id', input.id),
+    _entry(inner, 'label', input.label),
     if (input.type != InputType.text) '${inner}type: ${input.type.name}\n',
-    if (input.condition.trim().isNotEmpty)
-      _entry(inner, 'when', input.condition.trim()),
-    if (input.hint.trim().isNotEmpty)
-      _entry(inner, 'hint', input.hint, isTrimmed: true),
+    _optional(inner, 'when', input.condition.trim()),
+    _optional(inner, 'hint', input.hint),
     ?_initial(input, inner),
     if (!input.isRequired) '${inner}required: false\n',
     if (input.hasOptions) _options(input, inner),
     if (input.type == InputType.table && input.columns.isNotEmpty)
       '${inner}columns: ${_list(input.columns)}\n',
     if (input.type == InputType.confirm) ...[
-      if (input.yes != ActionInput.defaultYes)
-        _entry(inner, 'yes', input.yes, isTrimmed: true),
-      if (input.no != ActionInput.defaultNo)
-        _entry(inner, 'no', input.no, isTrimmed: true),
+      if (input.yes != ActionInput.defaultYes) _entry(inner, 'yes', input.yes),
+      if (input.no != ActionInput.defaultNo) _entry(inner, 'no', input.no),
     ],
   ]);
 }
@@ -190,18 +186,18 @@ String? _initial(InputDraft input, String indent) =>
       (_, final List<String> values) => '${indent}default: ${_list(values)}\n',
       (InputType.number, final String text) =>
         '${indent}default: ${_number(text)}\n',
-      (_, final value) => _entry(indent, 'default', '$value'),
+      (_, final value) => _entry(indent, 'default', '$value', isExact: true),
     };
 
 String _options(InputDraft input, String indent) {
   if (input.takesSaved) {
     return [
       '${indent}options:\n',
-      _entry('$indent  ', 'from', input.from, isTrimmed: true),
+      _entry('$indent  ', 'from', input.from),
       if (input.valueField.isNotEmpty)
-        _entry('$indent  ', 'value', input.valueField, isTrimmed: true),
+        _entry('$indent  ', 'value', input.valueField),
       if (input.labelField.isNotEmpty)
-        _entry('$indent  ', 'label', input.labelField, isTrimmed: true),
+        _entry('$indent  ', 'label', input.labelField),
     ].join();
   }
   if (input.options.every((option) => option.label.isEmpty)) {
@@ -219,46 +215,45 @@ String _options(InputDraft input, String indent) {
 String _step(StepDraft step) {
   const inner = '    ';
   String saved() => [
-    if (step.saveAs.isNotEmpty)
-      _entry(inner, 'save', step.saveAs, isTrimmed: true),
+    if (step.saveAs.isNotEmpty) _entry(inner, 'save', step.saveAs),
     if (step.format != OutputFormat.text) '${inner}as: ${step.format.name}\n',
   ].join();
   return _listItem('  ', [
-    if (step.name.trim().isNotEmpty)
-      _entry(inner, 'name', step.name, isTrimmed: true),
-    if (step.condition.trim().isNotEmpty)
-      _entry(inner, 'when', step.condition.trim()),
+    _optional(inner, 'name', step.name),
+    _optional(inner, 'when', step.condition.trim()),
     ...switch (step.kind) {
       StepKind.run => [
-        if (step.each.isNotEmpty)
-          _entry(inner, 'each', step.each, isTrimmed: true),
+        if (step.each.isNotEmpty) _entry(inner, 'each', step.each),
         if (step.timeout.trim().isNotEmpty)
           '${inner}timeout: ${_number(step.timeout)}\n',
         if (step.mayFail) '${inner}may_fail: true\n',
         saved(),
         if (step.shell.isNotEmpty) '${inner}shell: ${step.shell}\n',
-        _entry(inner, 'run', step.text, isTrimmed: true, block: '|'),
+        _entry(inner, 'run', step.text, block: '|'),
       ],
       StepKind.type => [
         if (step.strokes.isEmpty) '${inner}type: []\n' else '${inner}type:\n',
         for (final stroke in step.strokes)
           _listItem('$inner  ', [
             switch (stroke.kind) {
-              StrokeKind.keys => _entry('$inner    ', 'keys', stroke.value),
-              StrokeKind.text => _entry('$inner    ', 'text', stroke.value),
+              StrokeKind.keys || StrokeKind.text => _entry(
+                '$inner    ',
+                stroke.kind.name,
+                stroke.value,
+                isExact: true,
+              ),
               StrokeKind.delay => '$inner    delay: ${_number(stroke.value)}\n',
             },
           ]),
       ],
       StepKind.ask => [
-        if (step.intro.trim().isNotEmpty)
-          _entry(inner, 'text', step.intro, isTrimmed: true),
+        _optional(inner, 'text', step.text),
         if (step.inputs.isEmpty) '${inner}ask: []\n' else '${inner}ask:\n',
         for (final input in step.inputs) _input(input, '$inner  '),
       ],
       StepKind.show => [
         switch (step.showKind) {
-          ShowKind.text => _entry(inner, 'show', step.text, isTrimmed: true),
+          ShowKind.text => _entry(inner, 'show', step.text),
           ShowKind.list =>
             '${inner}show:\n${_entry('$inner  ', 'list', step.shown)}',
           ShowKind.table => [
@@ -272,9 +267,9 @@ String _step(StepDraft step) {
       StepKind.assistant => [
         saved(),
         if (step.choices.isNotEmpty) '${inner}choose: ${_list(step.choices)}\n',
-        _entry(inner, 'ai', step.text, isTrimmed: true),
+        _entry(inner, 'ai', step.text),
       ],
-      StepKind.pause => [_entry(inner, 'pause', step.text, isTrimmed: true)],
+      StepKind.pause => [_entry(inner, 'pause', step.text)],
     },
   ]);
 }

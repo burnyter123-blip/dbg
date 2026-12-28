@@ -83,11 +83,7 @@ class ActionSource {
       url: url,
       fetched: fetched,
       hashes: hashes,
-      actions: actions
-        ..sort(
-          (left, right) =>
-              left.name.toLowerCase().compareTo(right.name.toLowerCase()),
-        ),
+      actions: actions..sort(PcAction.byName),
       broken: broken,
     );
   }

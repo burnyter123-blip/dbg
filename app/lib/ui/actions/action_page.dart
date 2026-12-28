@@ -365,7 +365,7 @@ class _Explained extends StatelessWidget {
         ShowStep() => const ['Shows a result'],
       },
       if (usesAnswer) 'Uses what the assistant answered',
-    ].join('. ').nullIfEmpty,
+    ].join('. '),
     wraps: true,
     child: Inset(top: 2, bottom: 12, child: _Code(_contentOf(step))),
   );
@@ -406,12 +406,7 @@ class _RunViewState extends State<_RunView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final step = _currentKey.currentContext;
       if (step == null || !step.mounted) return;
-      Scrollable.ensureVisible(
-        step,
-        alignment: 0.3,
-        duration: step.motion(Motion.medium),
-        curve: Motion.curve,
-      );
+      scrollTo(step);
     });
   }
 
@@ -802,12 +797,7 @@ class _QuestionState extends State<_Question> {
 
   @override
   Widget build(BuildContext context) {
-    final step = widget.progress.step;
-    final text = switch (step) {
-      AskStep(:final text?) => fillIn(text, widget.run.values),
-      AskStep() => null,
-      _ => widget.progress.request,
-    };
+    final text = widget.progress.request;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -822,8 +812,4 @@ class _QuestionState extends State<_Question> {
       ],
     );
   }
-}
-
-extension on String {
-  String? get nullIfEmpty => isEmpty ? null : this;
 }

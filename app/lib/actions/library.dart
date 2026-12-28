@@ -28,9 +28,6 @@ class ActionLibrary extends ChangeNotifier {
     _readOwn();
   }
 
-  static int _byName(PcAction left, PcAction right) =>
-      left.name.toLowerCase().compareTo(right.name.toLowerCase());
-
   static String _withoutEnding(String path) =>
       path.split('/').last.replaceFirst(RegExp(r'\.\w+$'), '');
 
@@ -51,7 +48,7 @@ class ActionLibrary extends ChangeNotifier {
         }
       }
     }
-    own = actions..sort(_byName);
+    own = actions..sort(PcAction.byName);
     broken = problems;
     notifyListeners();
   }
@@ -70,26 +67,32 @@ class ActionLibrary extends ChangeNotifier {
       find(id)?.source ?? _file(id).readAsStringSync();
 
   PcAction save(String source, {String? id}) {
-    final short = _short(PcAction.parse(source, id: '').name, 'action');
-    var free = short;
-    for (var number = 2; id == null && _file(free).existsSync(); number++) {
-      free = '$short-$number';
-    }
-    final file = _file(id ?? free);
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync(source);
+    final name = PcAction.parse(source, id: '').name;
+    id ??= _freeId(name, 'action', _file);
+    _file(id)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(source);
     _readOwn();
-    return find(id ?? free)!;
+    return find(id)!;
   }
 
-  static String _short(String name, String fallback) {
-    final base = name
+  static String _freeId(
+    String name,
+    String fallback,
+    FileSystemEntity Function(String id) placeOf,
+  ) {
+    final words = name
         .toLowerCase()
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    return base.isEmpty
+    final short = words.isEmpty
         ? fallback
-        : base.substring(0, base.length.clamp(0, 48));
+        : words.substring(0, words.length.clamp(0, 48));
+    var id = short;
+    for (var number = 2; placeOf(id).existsSync(); number++) {
+      id = '$short-$number';
+    }
+    return id;
   }
 
   void delete(String id) {
@@ -174,11 +177,7 @@ class ActionLibrary extends ChangeNotifier {
       throw const ActionFormatException('This source is already added.');
     }
     final content = await SourceContent.fetch(remote, folder);
-    final short = _short(content.name, 'source');
-    var id = short;
-    for (var number = 2; _folder(id).existsSync(); number++) {
-      id = '$short-$number';
-    }
+    final id = _freeId(content.name, 'source', _folder);
     ActionSource.write(_folder(id), content, DateTime.now());
     _readSources();
     return sources.firstWhere((source) => source.id == id);
