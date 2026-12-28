@@ -117,13 +117,9 @@ static void write_state(const char *name, const struct state *state)
     }
 }
 
-static bool is_locked(const char *name)
+static bool is_running(const char *name)
 {
-    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
-    int file = open(place(name, "lock"), O_RDONLY | O_CLOEXEC);
-    bool locked = file >= 0 && fcntl(file, F_OFD_GETLK, &lock) == 0 && lock.l_type != F_UNLCK;
-    close(file);
-    return locked;
+    return is_locked(place(name, "lock"));
 }
 
 static bool look_at(const char *name, struct state *state)
@@ -131,7 +127,7 @@ static bool look_at(const char *name, struct state *state)
     if (!read_state(name, state)) {
         return false;
     }
-    if (!strcmp(state->word, "running") && !is_locked(name)) {
+    if (!strcmp(state->word, "running") && !is_running(name)) {
         read_state(name, state);
         if (!strcmp(state->word, "running")) {
             strcpy(state->word, "failed");
@@ -195,7 +191,7 @@ static const char *wrong_arguments(const struct module *module, char **arguments
 static const char *other_writer(const struct module *module)
 {
     for (int i = 0; i < module_count && find_tool(module); i++) {
-        if (&modules[i] != module && find_tool(&modules[i]) && is_locked(modules[i].name)) {
+        if (&modules[i] != module && find_tool(&modules[i]) && is_running(modules[i].name)) {
             return modules[i].words;
         }
     }
@@ -320,7 +316,7 @@ static int start(const struct module *module, char **arguments, int count)
     }
     make_place(module->name);
     if (!take_lock(module->name)) {
-        if (!is_locked(module->name)) {
+        if (!is_running(module->name)) {
             return refuse("The job cannot be started. The memory of the rescue system may be full; restart it.");
         }
         printf("running\t%s\n", module->name);

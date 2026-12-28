@@ -241,8 +241,7 @@ static int list(const char *path)
 {
     DIR *directory = opendir(path);
     if (directory == NULL) {
-        printf("error\tThis folder cannot be read.\n");
-        return 1;
+        return refuse("This folder cannot be read.");
     }
     struct dirent *entry;
     while ((entry = readdir(directory)) != NULL) {

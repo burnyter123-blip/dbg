@@ -85,11 +85,7 @@ static bool is_mounted(const struct pack *pack)
 
 static bool is_waited_for(const struct pack *pack)
 {
-    struct flock lock = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
-    int file = open(path_of(STATE "/%s.wanted", pack->name), O_RDWR | O_CLOEXEC);
-    bool waited = file >= 0 && fcntl(file, F_OFD_GETLK, &lock) == 0 && lock.l_type != F_UNLCK;
-    close(file);
-    return waited;
+    return is_locked(path_of(STATE "/%s.wanted", pack->name));
 }
 
 static void write_states(void)
