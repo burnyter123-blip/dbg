@@ -1,4 +1,4 @@
-use crate::{Core, catalog};
+use crate::{Core, catalog, text_field};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -19,26 +19,19 @@ fn check(text: &str, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn field<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
-    params[name].as_str().ok_or_else(|| format!("missing `{name}`"))
-}
-
 impl Core {
-    pub(crate) async fn console_request(&self, method: &str, params: &Value) -> Result<Value, String> {
+    pub(crate) async fn on_console(
+        &self,
+        method: &str,
+        params: &Value,
+        work: impl Future<Output = Result<(), String>>,
+    ) -> Result<Value, String> {
         let shown: Value = ["console", "user"]
             .into_iter()
             .filter_map(|key| Some((key.to_string(), params.get(key)?.clone())))
             .collect::<serde_json::Map<_, _>>()
             .into();
-        let work = async {
-            match method {
-                "console_open" => self.console_open(params).await,
-                "console_sign_in" => self.console_sign_in(params).await,
-                "console_password" => self.type_password(field(params, "password")?).await,
-                _ => Err(format!("unknown method `{method}`")),
-            }
-            .map(|()| "Typed.".to_string())
-        };
+        let work = async { work.await.map(|()| "Typed.") };
         self.activity.run("operator", method, &shown, work).await.map(|_| Value::Null)
     }
 
@@ -51,7 +44,7 @@ impl Core {
         self.press_keys(&["enter"]).await
     }
 
-    async fn console_open(&self, params: &Value) -> Result<(), String> {
+    pub(crate) async fn console_open(&self, params: &Value) -> Result<(), String> {
         let console = params["console"].as_u64().filter(|n| (1..=LAST_CONSOLE).contains(n));
         let console = console.ok_or("bad `console`")?;
         self.press_keys(&["ctrl", "alt", &format!("f{console}")]).await?;
@@ -66,8 +59,8 @@ impl Core {
         self.device_request("inject_hid", json!({"text": PROBE})).await.map(|_| ())
     }
 
-    async fn console_sign_in(&self, params: &Value) -> Result<(), String> {
-        let (user, password) = (field(params, "user")?, field(params, "password")?);
+    pub(crate) async fn console_sign_in(&self, params: &Value) -> Result<(), String> {
+        let (user, password) = (text_field(params, "user")?, text_field(params, "password")?);
         check(user, "user name")?;
         check(password, "password")?;
         self.press_keys(&["ctrl", "u"]).await?;
@@ -79,6 +72,10 @@ impl Core {
         self.type_steps(&json!([{"text": command}])).await?;
         tokio::time::sleep(PAUSE).await;
         self.press_keys(&["enter"]).await
+    }
+
+    pub(crate) async fn console_password(&self, params: &Value) -> Result<(), String> {
+        self.type_password(text_field(params, "password")?).await
     }
 
     async fn type_password(&self, password: &str) -> Result<(), String> {

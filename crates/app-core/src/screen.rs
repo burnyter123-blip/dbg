@@ -1,9 +1,9 @@
 use crate::client::{Client, View, ViewEvent, unexpected};
-use crate::tools::{Image, Output, tool};
+use crate::tools::{Output, tool};
 use crate::{Core, Outgoing, Sink};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use rdbg_proto::{Area, Picture, Request, Response, ScreenInfo, ScreenUpdate, Size};
+use rdbg_proto::{Area, Picture, Request, Response, ScreenInfo, Size};
 use rdbg_screen::Decoder;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -288,7 +288,7 @@ impl Core {
             session: client.session.clone(),
             picture,
         });
-        Ok(Output { text, images: vec![Image { media_type: "image/jpeg", base64: STANDARD.encode(jpeg) }] })
+        Ok(Output { text, jpeg: Some(STANDARD.encode(jpeg)) })
     }
 
     pub(crate) async fn pointer(&self, source: &str, arguments: &Value) -> Result<String, String> {
@@ -346,19 +346,12 @@ impl Drop for Watching {
     }
 }
 
-#[derive(Default)]
-struct Report {
-    pointer: Option<(u32, u32)>,
-    hidden: bool,
-    bytes: usize,
-    pictures: usize,
-}
-
 async fn show(client: Arc<Client>, mut view: View, mut decoder: Decoder, sink: Sink) {
     const PERIOD: Duration = Duration::from_secs(1);
     let size = view.picture.size;
-    let mut report = Report::default();
-    let mut rates = json!({"bytes_per_second": 0, "frames_per_second": 0});
+    let (mut pointer, mut hidden) = (None, false);
+    let (mut bytes, mut pictures) = (0, 0);
+    let (mut bytes_per_second, mut frames_per_second) = (0, 0.0);
     let mut since = Instant::now();
     let ended = |reason: String| {
         sink(Outgoing::Event(json!({"event": "screen_ended", "reason": reason})));
@@ -372,23 +365,23 @@ async fn show(client: Arc<Client>, mut view: View, mut decoder: Decoder, sink: S
             Err(_) => None,
         };
         let mut changed = false;
-        while let Some(ScreenUpdate { seq, pointer, hidden, parts, .. }) = next.take() {
-            for part in &parts {
+        while let Some(update) = next.take() {
+            for part in &update.parts {
                 if let Err(problem) = decoder.apply(part) {
                     let _ = client.stop_watching().await;
                     return ended(problem);
                 }
-                report.bytes += part.data.len();
+                bytes += part.data.len();
             }
-            changed |= !parts.is_empty();
-            (report.pointer, report.hidden) = (pointer, hidden);
-            client.confirm(view.number, seq).await;
+            changed |= !update.parts.is_empty();
+            (pointer, hidden) = (update.pointer, update.hidden);
+            client.confirm(view.number, update.seq).await;
             if let Ok(ViewEvent::Update(update)) = view.events.try_recv() {
                 next = Some(update);
             }
         }
         if changed {
-            report.pictures += 1;
+            pictures += 1;
             sink(Outgoing::Picture {
                 width: size.width,
                 height: size.height,
@@ -398,18 +391,16 @@ async fn show(client: Arc<Client>, mut view: View, mut decoder: Decoder, sink: S
         let elapsed = since.elapsed();
         if elapsed >= PERIOD {
             let seconds = elapsed.as_secs_f64();
-            rates = json!({
-                "bytes_per_second": (report.bytes as f64 / seconds) as u64,
-                "frames_per_second": (report.pictures as f64 / seconds * 10.0).round() / 10.0,
-            });
-            (report.bytes, report.pictures, since) = (0, 0, Instant::now());
+            bytes_per_second = (bytes as f64 / seconds) as u64;
+            frames_per_second = (f64::from(pictures) / seconds * 10.0).round() / 10.0;
+            (bytes, pictures, since) = (0, 0, Instant::now());
         }
         sink(Outgoing::Event(json!({
             "event": "screen",
-            "pointer": report.pointer.map(|(x, y)| json!({"x": x, "y": y})),
-            "hidden": report.hidden,
-            "bytes_per_second": rates["bytes_per_second"],
-            "frames_per_second": rates["frames_per_second"],
+            "pointer": pointer.map(|(x, y)| json!({"x": x, "y": y})),
+            "hidden": hidden,
+            "bytes_per_second": bytes_per_second,
+            "frames_per_second": frames_per_second,
         })));
     }
 }

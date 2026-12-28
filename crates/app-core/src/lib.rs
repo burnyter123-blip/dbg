@@ -199,26 +199,19 @@ impl Core {
     }
 
     pub async fn request(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, String> {
-        let text = |key: &str| params[key].as_str().ok_or_else(|| format!("missing `{key}`"));
+        let text = |key: &str| text_field(&params, key);
         let number = |key: &str| params[key].as_u64().ok_or_else(|| format!("missing `{key}`"));
         let size = |key: &str| number(key).map(|n| n.clamp(2, 500) as u16);
+        let session = || number("session").map(|n| n as u32);
         match method {
             "call_tool" => {
                 let output = self.call_tool(text("source")?, text("name")?, &params["arguments"]).await?;
-                if output.images.is_empty() {
+                let Some(jpeg) = output.jpeg else {
                     return Ok(Value::from(output.text));
-                }
-                let images: Value = output
-                    .images
-                    .into_iter()
-                    .map(|image| json!({"media_type": image.media_type, "data": image.base64}))
-                    .collect();
-                Ok(json!({"text": output.text, "images": images}))
+                };
+                Ok(json!({"text": output.text, "images": [{"media_type": "image/jpeg", "data": jpeg}]}))
             }
             "live_input" => self.inject_hid(&params).await.map(Value::from),
-            "screens" | "screen_start" | "screen_stop" | "screen_pointer" | "set_screen_access" => {
-                self.screen_request(method, &params).await
-            }
             "release_mouse" => self.release_mouse().await.map(|()| Value::Null),
             "refresh_status" => self.refresh_status().await,
             "set_network" | "scan_wifi" | "join_wifi" | "forget_wifi" => {
@@ -227,9 +220,9 @@ impl Core {
             "list_images" => self.list_images().await,
             "catalog" => Ok(catalog::all().clone()),
             "choose_system" => self.choose_system(&params).await.map(|()| Value::Null),
-            "console_open" | "console_sign_in" | "console_password" => {
-                self.console_request(method, &params).await
-            }
+            "console_open" => self.on_console(method, &params, self.console_open(&params)).await,
+            "console_sign_in" => self.on_console(method, &params, self.console_sign_in(&params)).await,
+            "console_password" => self.on_console(method, &params, self.console_password(&params)).await,
             "share_open" => self.open_share(&params).await,
             "unlock_volume" => self.unlock_volume(&params).await,
             "reset_password" => self.reset_password(&params).await,
@@ -278,7 +271,7 @@ impl Core {
                 self.activity.run("operator", "session_open", &arguments, open).await.map(Value::from)
             }
             "session_write" => {
-                let session = number("session")? as u32;
+                let session = session()?;
                 let input = text("input")?.as_bytes();
                 let client = self.hub.client()?;
                 for line in client.typed_lines(session, input) {
@@ -290,20 +283,15 @@ impl Core {
                 client.request(Request::SessionWrite { session, data }).await.map(|_| Value::Null)
             }
             "session_resize" => {
-                let session = number("session")? as u32;
                 let client = self.hub.client()?;
-                client.resize_session(session, size("cols")?, size("rows")?).await.map(|()| Value::Null)
+                client.resize_session(session()?, size("cols")?, size("rows")?).await.map(|()| Value::Null)
             }
             "session_read" => {
-                let session = number("session")? as u32;
                 let wait = Duration::from_millis(number("wait_ms")?);
-                let out = self.hub.client()?.read_session(session, TERMINAL_PAUSE, wait).await?;
+                let out = self.hub.client()?.read_session(session()?, TERMINAL_PAUSE, wait).await?;
                 Ok(json!({"data": STANDARD.encode(&out.data), "ended": out.exited.is_some()}))
             }
-            "session_close" => {
-                let session = number("session")? as u32;
-                self.hub.client()?.close_session(session).await.map(|()| Value::Null)
-            }
+            "session_close" => self.hub.client()?.close_session(session()?).await.map(|()| Value::Null),
             "stop_all" => {
                 self.activity.stop_all();
                 self.release_mouse().await?;
@@ -331,9 +319,13 @@ impl Core {
                 }
                 Ok(Value::Null)
             }
-            other => Err(format!("unknown method `{other}`")),
+            _ => self.screen_request(method, &params).await,
         }
     }
+}
+
+fn text_field<'a>(params: &'a Value, key: &str) -> Result<&'a str, String> {
+    params[key].as_str().ok_or_else(|| format!("missing `{key}`"))
 }
 
 #[cfg(feature = "http")]

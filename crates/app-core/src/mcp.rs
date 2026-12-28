@@ -85,12 +85,12 @@ impl Server {
             };
             let (output, is_error) = match result {
                 Ok(output) => (output, false),
-                Err(problem) => (Output { text: problem, images: Vec::new() }, true),
+                Err(problem) => (Output { text: problem, jpeg: None }, true),
             };
             let mut content = vec![json!({"type": "text", "text": output.text})];
-            content.extend(output.images.into_iter().map(|image| {
-                json!({"type": "image", "mimeType": image.media_type, "data": image.base64})
-            }));
+            if let Some(jpeg) = output.jpeg {
+                content.push(json!({"type": "image", "mimeType": "image/jpeg", "data": jpeg}));
+            }
             Some(json!({"jsonrpc": "2.0", "id": id, "result": {
                 "content": content,
                 "isError": is_error,

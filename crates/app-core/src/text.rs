@@ -28,10 +28,6 @@ impl Capture {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.total == 0
-    }
-
     pub fn render(&self) -> String {
         let tail: Vec<u8> = self.tail.iter().copied().collect();
         let omitted = self.total - self.head.len() - tail.len();
