@@ -49,7 +49,6 @@ function setNumber(target, field, text) {
   else target[field.key] = Number(text)
 }
 const shownNumber = (value) => (value === NO_PIN || typeof value !== 'number' ? '' : value)
-const optionValue = (field, key) => (field.key === 'backlight_on' ? Number(key) : key)
 
 function togglePart({ part, kinds, value }) {
   board.value[part] = value ? null : emptyPart(part, kinds[0])
@@ -164,7 +163,7 @@ async function submit() {
             <template v-else>
               <label :for="id(field.path)">{{ field.label }}<span v-if="field.unit"> ({{ field.unit }})</span></label>
               <select v-if="field.type === 'choice'" :id="id(field.path)" v-model="section.value[field.key]" :aria-invalid="hasError(field.path)">
-                <option v-for="(label, key) in field.options" :key="key" :value="optionValue(field, key)">{{ label }}</option>
+                <option v-for="[value, label] in field.options" :key="value" :value="value">{{ label }}</option>
               </select>
               <input
                 v-else

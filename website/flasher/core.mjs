@@ -205,8 +205,6 @@ export async function loadCore(source = download()) {
           }),
         }),
 
-      askForButton: () => run(() => x.card_list(card, words('')[0], 0)),
-
       hash: (path, size, onProgress) =>
         run(() => x.card_hash(card, words(path)[0], size), {
           onProgress,

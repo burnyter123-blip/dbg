@@ -5,7 +5,6 @@ const base = process.env.DOCS_BASE || '/'
 
 export default defineConfig({
   base,
-  lang: 'en-US',
   title: 'rdbg',
   description: 'Plug in the dongle and get the screen, terminal, files, keyboard and mouse of the PC on your phone. For IT support on computers you may maintain.',
   cleanUrls: true,
@@ -17,11 +16,10 @@ export default defineConfig({
     ['meta', { property: 'og:title', content: 'rdbg: fix the PC from your phone' }],
     ['meta', { property: 'og:type', content: 'website' }],
   ],
-  markdown: { theme: { light: 'github-light', dark: 'github-dark' } },
   themeConfig: {
-    logo: { light: '/images/mark-ink.svg', dark: '/images/mark-paper.svg', alt: '' },
+    logo: { light: '/images/mark-ink.svg', dark: '/images/mark-paper.svg' },
     search: { provider: 'local' },
-    outline: { level: [2, 3], label: 'On this page' },
+    outline: [2, 3],
     docFooter: { prev: 'Previous', next: 'Next' },
     nav: [
       { text: 'Documentation', link: '/guide/getting-started', activeMatch: '^/(guide|development)/' },

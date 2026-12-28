@@ -13,7 +13,7 @@ const flag = (key, label, hint) => ({ key, label, type: 'flag', hint })
 const choice = (key, label, options) => ({ key, label, type: 'choice', options })
 
 const DISPLAY = [
-  choice('driver', 'Controller', { st7735: 'ST7735', st7789: 'ST7789' }),
+  choice('driver', 'Controller', [['st7735', 'ST7735'], ['st7789', 'ST7789']]),
   number('width', 'Width', 160, 320, 'px'),
   number('height', 'Height', 80, 320, 'px'),
   number('clock_mhz', 'SPI clock', 1, 80, 'MHz'),
@@ -30,7 +30,7 @@ const DISPLAY = [
   pin('dc', 'Data/command'),
   optionalPin('reset', 'Reset'),
   optionalPin('backlight', 'Backlight'),
-  choice('backlight_on', 'Backlight is on at', { 0: 'Low', 1: 'High' }),
+  choice('backlight_on', 'Backlight is on at', [[0, 'Low'], [1, 'High']]),
 ]
 
 export const PARTS = {
@@ -132,9 +132,8 @@ export function checkBoard(board) {
         if (typeof value !== 'boolean') fail(path, `"${path}" must be true or false.`)
         return
       case 'choice': {
-        const isNumeric = field.key === 'backlight_on'
-        if (typeof value !== (isNumeric ? 'number' : 'string') || !Object.hasOwn(field.options, value))
-          fail(path, `"${path}" must be ${Object.keys(field.options).join(' or ')}.`)
+        const options = field.options.map(([option]) => option)
+        if (!options.includes(value)) fail(path, `"${path}" must be ${options.join(' or ')}.`)
       }
     }
   }
@@ -240,8 +239,8 @@ export function emptyPart(part, type, previous = {}) {
     else if (field.type === 'pin') value[field.key] = field.optional ? NO_PIN : null
     else if (field.type === 'flag') value[field.key] = false
     else if (field.type === 'number') value[field.key] = field.minimum
-    else value[field.key] = field.key === 'backlight_on' ? 1 : Object.keys(field.options)[0]
+    else value[field.key] = field.options[0][0]
   }
-  if (part === 'display') value.clock_mhz = 40
+  if (part === 'display') Object.assign(value, { clock_mhz: 40, backlight_on: 1 })
   return value
 }
