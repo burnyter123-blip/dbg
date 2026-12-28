@@ -4,17 +4,14 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/problem.dart';
+
 const flashPage = 'https://burnyter123-blip.github.io/dbg/flash';
 
 const firmwareFiles = 'https://github.com/burnyter123-blip/dbg/releases';
 
-class FirmwareProblem implements Exception {
-  const FirmwareProblem(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+class FirmwareProblem extends Problem {
+  const FirmwareProblem(super.message);
 }
 
 class FirmwareFile {

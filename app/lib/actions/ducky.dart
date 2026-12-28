@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'action.dart';
+import 'action_draft.dart';
+import 'action_writer.dart';
 import 'keys.dart';
 
 bool looksLikeDucky(String text) => RegExp(
@@ -12,16 +14,18 @@ String actionFromDucky(String script, {required String name}) =>
     _Converter(name).convert(script);
 
 class _Converter {
-  _Converter(this._name);
+  _Converter(String name) {
+    _action
+      ..name = name
+      ..icon = 'keyboard'
+      ..category = 'Keystrokes';
+  }
 
-  String _name;
-  String? _author;
+  final _action = ActionDraft();
   final _description = <String>[];
-  final _inputs = <({String id, String label, String value})>[];
 
   final _constants = <String, String>{};
   final _variables = <String, String>{};
-  final _steps = <({String? name, String? pause, List<Stroke> strokes})>[];
   String? _comment;
   List<Stroke> _last = const [];
   int _defaultDelay = 0;
@@ -160,10 +164,15 @@ class _Converter {
         ]);
       }
     }
-    if (_steps.isEmpty) {
+    if (_action.steps.isEmpty) {
       throw const ActionFormatException('The script does not type anything.');
     }
-    return _write(script);
+    _action
+      ..description = _description.isEmpty
+          ? 'Imported from DuckyScript.'
+          : _description.join(' ')
+      ..systems = [?_systemOf(script)];
+    return writeAction(_action).text;
   }
 
   static const _enter = KeyStroke(['enter']);
@@ -210,7 +219,7 @@ class _Converter {
             ],
           ]);
         }
-        _strokes.addAll([for (var i = 0; i < times; i++) ..._last]);
+        _type([for (var i = 0; i < times; i++) ..._last]);
       case final wait when wait.startsWith('WAIT_FOR_'):
         _pause(
           wait == 'WAIT_FOR_BUTTON_PRESS'
@@ -255,9 +264,9 @@ class _Converter {
       if (value.isEmpty) return;
       switch (field[1]!.toLowerCase()) {
         case 'title':
-          _name = value;
+          _action.name = value;
         case 'author':
-          _author = value;
+          _action.author = value;
         case 'description':
           _description.add(value);
       }
@@ -282,12 +291,14 @@ class _Converter {
     var id = RegExp('^[a-z]').hasMatch(words) ? words : 'value_$words';
     id = '${id}_text';
     _variables[name] = id;
-    _inputs.removeWhere((input) => input.id == id);
-    _inputs.add((
-      id: id,
-      label: _sentence(name.replaceAll(RegExp(r'[#_-]+'), ' ').trim()),
-      value: value,
-    ));
+    _action.inputs
+      ..removeWhere((input) => input.id == id)
+      ..add(
+        InputDraft()
+          ..id = id
+          ..label = _sentence(name.replaceAll(RegExp(r'[#_-]+'), ' ').trim())
+          ..initial = value.isEmpty ? null : value,
+      );
     _comment = null;
   }
 
@@ -313,12 +324,12 @@ class _Converter {
     return text.isEmpty ? const [] : [TextStroke(text)];
   }
 
-  List<Stroke> get _strokes {
-    if (_steps.isEmpty || _steps.last.pause != null || _comment != null) {
-      _steps.add((name: _comment, pause: null, strokes: []));
+  void _type(List<Stroke> strokes) {
+    if (_action.steps.lastOrNull?.kind != StepKind.type || _comment != null) {
+      _action.steps.add(StepDraft(StepKind.type)..name = _comment ?? '');
       _comment = null;
     }
-    return _steps.last.strokes;
+    _action.steps.last.strokes.addAll(strokes.map(StrokeDraft.of));
   }
 
   void _add(List<Stroke> strokes, {bool isDelay = false}) {
@@ -327,11 +338,11 @@ class _Converter {
       ...strokes,
       if (_defaultDelay > 0 && !isDelay) DelayStroke(_defaultDelay),
     ];
-    _strokes.addAll(_last);
+    _type(_last);
   }
 
   void _pause(String text) {
-    _steps.add((name: null, pause: text, strokes: const []));
+    _action.steps.add(StepDraft(StepKind.pause)..text = text);
     _comment = null;
   }
 
@@ -340,62 +351,15 @@ class _Converter {
     'Do this at the PC, then continue.',
   );
 
-  String _write(String script) {
-    final system =
-        RegExp(
-          r'powershell|cmd(\.exe)?\b|^\s*(GUI|WINDOWS)[ -]r\s*$',
-          multiLine: true,
-          caseSensitive: false,
-        ).hasMatch(script)
-        ? 'windows'
-        : RegExp(
-            r'^\s*(CTRL[ -]ALT|ALT[ -]CTRL)[ -]t\s*$|\bsudo\b|/bin/(ba)?sh',
-            multiLine: true,
-            caseSensitive: false,
-          ).hasMatch(script)
-        ? 'linux'
-        : null;
-    final out = StringBuffer()
-      ..writeln('name: ${jsonEncode(_name)}')
-      ..writeln(
-        'description: ${jsonEncode(_description.isEmpty ? 'Imported from DuckyScript.' : _description.join(' '))}',
-      );
-    if (_author case final author?) {
-      out.writeln('author: ${jsonEncode(author)}');
+  static String? _systemOf(String script) {
+    bool has(String pattern) =>
+        RegExp(pattern, multiLine: true, caseSensitive: false).hasMatch(script);
+    if (has(r'powershell|cmd(\.exe)?\b|^\s*(GUI|WINDOWS)[ -]r\s*$')) {
+      return 'windows';
     }
-    out
-      ..writeln('icon: keyboard')
-      ..writeln('category: Keystrokes');
-    if (system != null) out.writeln('systems: [$system]');
-    if (_inputs.isNotEmpty) {
-      out.writeln('inputs:');
-      for (final input in _inputs) {
-        out
-          ..writeln('  - id: ${input.id}')
-          ..writeln('    label: ${jsonEncode(input.label)}');
-        if (input.value.isNotEmpty) {
-          out.writeln('    default: ${jsonEncode(input.value)}');
-        }
-      }
-    }
-    out.writeln('steps:');
-    for (final step in _steps) {
-      if (step.pause case final pause?) {
-        out.writeln('  - pause: ${jsonEncode(pause)}');
-        continue;
-      }
-      if (step.strokes.isEmpty) continue;
-      final name = step.name;
-      out.writeln(name == null ? '  - type:' : '  - name: ${jsonEncode(name)}');
-      if (name != null) out.writeln('    type:');
-      for (final stroke in step.strokes) {
-        out.writeln(switch (stroke) {
-          TextStroke(:final text) => '      - text: ${jsonEncode(text)}',
-          DelayStroke(:final milliseconds) => '      - delay: $milliseconds',
-          KeyStroke() => '      - keys: $stroke',
-        });
-      }
-    }
-    return out.toString();
+    final isLinux = has(
+      r'^\s*(CTRL[ -]ALT|ALT[ -]CTRL)[ -]t\s*$|\bsudo\b|/bin/(ba)?sh',
+    );
+    return isLinux ? 'linux' : null;
   }
 }

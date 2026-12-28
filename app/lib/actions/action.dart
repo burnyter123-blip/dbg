@@ -2,33 +2,68 @@ import 'dart:convert';
 
 import 'package:yaml/yaml.dart';
 
+import '../core/problem.dart';
 import 'keys.dart';
 
-class ActionFormatException implements Exception {
-  const ActionFormatException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+class ActionFormatException extends Problem {
+  const ActionFormatException(super.message);
 }
 
 typedef Record = Map<String, String>;
 
+enum SavedKind { text, flag, list, records, json, secret }
+
 enum InputType {
-  text,
-  multiline,
-  number,
-  checkbox,
-  select,
-  multiselect,
-  password,
-  file,
-  confirm,
-  table,
+  text(SavedKind.text),
+  multiline(SavedKind.text),
+  number(SavedKind.text),
+  checkbox(SavedKind.flag),
+  select(SavedKind.text),
+  multiselect(SavedKind.list),
+  password(SavedKind.secret),
+  file(SavedKind.text),
+  confirm(SavedKind.flag),
+  table(SavedKind.list);
+
+  const InputType(this.saves);
+
+  final SavedKind saves;
+
+  bool get hasOptions => this == select || this == multiselect || this == table;
 }
 
-enum OutputFormat { text, lines, json, table }
+enum OutputFormat {
+  text(SavedKind.text),
+  lines(SavedKind.list),
+  json(SavedKind.json),
+  table(SavedKind.records);
+
+  const OutputFormat(this.saves);
+
+  final SavedKind saves;
+}
+
+enum StepKind {
+  run('run', 'Run a command', {
+    'shell',
+    'save',
+    'as',
+    'each',
+    'timeout',
+    'may_fail',
+  }),
+  type('type', 'Type on the PC'),
+  ask('ask', 'Answer a question', {'text'}),
+  show('show', 'Show a result'),
+  assistant('ai', 'Ask the assistant', {'save', 'as', 'choose'}),
+  pause('pause', 'Continue when ready');
+
+  const StepKind(this.key, this.defaultName, [this.extras = const {}]);
+
+  final String key;
+  final String defaultName;
+  final Set<String> extras;
+}
 
 class InputOption {
   const InputOption(this.value, this.label);
@@ -54,12 +89,15 @@ class ActionInput {
     this.options = const [],
     this.optionsFrom,
     this.columns = const [],
-    this.yes = 'Yes',
-    this.no = 'No',
+    this.yes = defaultYes,
+    this.no = defaultNo,
     this.initial,
     this.isRequired = true,
     this.condition,
   });
+
+  static const defaultYes = 'Yes';
+  static const defaultNo = 'No';
 
   final String id;
   final String label;
@@ -76,14 +114,11 @@ class ActionInput {
   final bool isRequired;
   final Condition? condition;
 
-  bool get hasOptions =>
-      type == InputType.select ||
-      type == InputType.multiselect ||
-      type == InputType.table;
+  bool get hasOptions => type.hasOptions;
 
-  Object get empty => switch (type) {
-    InputType.checkbox || InputType.confirm => false,
-    InputType.multiselect || InputType.table => const <String>[],
+  Object get empty => switch (type.saves) {
+    SavedKind.flag => false,
+    SavedKind.list => const <String>[],
     _ => '',
   };
 
@@ -230,9 +265,12 @@ class RunStep extends ActionStep {
     this.saveAs,
     this.format = OutputFormat.text,
     this.each,
-    this.timeout = const Duration(minutes: 10),
+    this.timeout = defaultTimeout,
     this.mayFail = false,
   });
+
+  static const shells = ['powershell', 'cmd', 'pwsh', 'bash', 'sh'];
+  static const defaultTimeout = Duration(minutes: 10);
 
   final String script;
   final String? shell;
@@ -337,12 +375,6 @@ class PcAction {
     if (document is! YamlMap || !document.containsKey('steps')) {
       throw const ActionFormatException(
         'This is not an action. It needs a name and steps.',
-      );
-    }
-    if (document.containsKey('system')) {
-      throw const ActionFormatException(
-        'This action is in an earlier format: "system" is now "systems" with '
-        'a list, such as systems: [windows].',
       );
     }
     final fields = _Fields('the action', document, const {
@@ -467,10 +499,8 @@ class _Fields {
   };
 }
 
-enum _Kind { text, flag, list, records, json, secret }
-
 class _Reader {
-  final _kinds = <String, _Kind>{};
+  final _kinds = <String, SavedKind>{};
 
   static final _name = RegExp(r'^[a-z][a-zA-Z0-9_]*$');
 
@@ -493,7 +523,7 @@ class _Reader {
     'true',
   };
 
-  void _add(String name, _Kind kind) {
+  void _add(String name, SavedKind kind) {
     if (!_name.hasMatch(name)) {
       throw ActionFormatException(
         '"$name" cannot be a variable: use letters, digits and _, and begin '
@@ -519,7 +549,7 @@ class _Reader {
 
   String? _shown(String? text) {
     for (final match in _placeholder.allMatches(text ?? '')) {
-      if (_kinds[match[1]] == _Kind.secret) {
+      if (_kinds[match[1]] == SavedKind.secret) {
         throw ActionFormatException(
           'The password "${match[1]}" cannot be shown or sent to the '
           'assistant.',
@@ -529,7 +559,12 @@ class _Reader {
     return text;
   }
 
-  _Kind _saved(String place, String name, Set<_Kind> allowed, String need) {
+  SavedKind _saved(
+    String place,
+    String name,
+    Set<SavedKind> allowed,
+    String need,
+  ) {
     final kind = _kinds[name];
     if (kind == null) {
       throw ActionFormatException(
@@ -573,10 +608,7 @@ class _Reader {
       fields.oneOf('type', [for (final type in InputType.values) type.name]) ??
           'text',
     );
-    final hasOptions =
-        type == InputType.select ||
-        type == InputType.multiselect ||
-        type == InputType.table;
+    final hasOptions = type.hasOptions;
     if (hasOptions != item.containsKey('options')) {
       throw ActionFormatException(
         hasOptions
@@ -611,12 +643,7 @@ class _Reader {
         }
       }
     }
-    _add(id, switch (type) {
-      InputType.checkbox || InputType.confirm => _Kind.flag,
-      InputType.multiselect || InputType.table => _Kind.list,
-      InputType.password => _Kind.secret,
-      _ => _Kind.text,
-    });
+    _add(id, type.saves);
     return ActionInput(
       id: id,
       label: fields.text('label'),
@@ -625,8 +652,8 @@ class _Reader {
       options: options,
       optionsFrom: from,
       columns: fields.texts('columns'),
-      yes: fields.optionalText('yes') ?? 'Yes',
-      no: fields.optionalText('no') ?? 'No',
+      yes: fields.optionalText('yes') ?? ActionInput.defaultYes,
+      no: fields.optionalText('no') ?? ActionInput.defaultNo,
       initial: initial,
       isRequired: fields.flag('required', otherwise: true),
       condition: condition,
@@ -652,12 +679,17 @@ class _Reader {
         'The input "$id"',
         from,
         isTable
-            ? const {_Kind.records, _Kind.json}
-            : const {_Kind.text, _Kind.list, _Kind.records, _Kind.json},
+            ? const {SavedKind.records, SavedKind.json}
+            : const {
+                SavedKind.text,
+                SavedKind.list,
+                SavedKind.records,
+                SavedKind.json,
+              },
         isTable ? 'a list of records' : 'text or a list',
       );
-      final needsValue = kind == _Kind.records || isTable;
-      final takesValue = needsValue || kind == _Kind.json;
+      final needsValue = kind == SavedKind.records || isTable;
+      final takesValue = needsValue || kind == SavedKind.json;
       if (needsValue && value == null) {
         throw ActionFormatException(
           'The options of "$id" come from records, so they need "value" '
@@ -732,44 +764,29 @@ class _Reader {
     return [for (final (index, item) in list.indexed) _step(index + 1, item)];
   }
 
-  static const _stepKinds = {
-    'run': {'shell', 'save', 'as', 'each', 'timeout', 'may_fail'},
-    'type': <String>{},
-    'ask': {'text'},
-    'pause': <String>{},
-    'ai': {'save', 'as', 'choose'},
-    'show': <String>{},
-  };
-
-  static const _lists = {_Kind.list, _Kind.records, _Kind.json};
+  static const _lists = {SavedKind.list, SavedKind.records, SavedKind.json};
 
   ActionStep _step(int number, Object? item) {
     final kinds = item is YamlMap
-        ? _stepKinds.keys.where(item.containsKey).toList()
-        : const <String>[];
+        ? StepKind.values.where((kind) => item.containsKey(kind.key)).toList()
+        : const <StepKind>[];
     if (item is! YamlMap || kinds.length != 1) {
       throw ActionFormatException(
-        'Step $number needs exactly one of ${_stepKinds.keys.join(', ')}.',
+        'Step $number needs exactly one of run, type, ask, pause, ai, show.',
       );
     }
     final kind = kinds.single;
     final fields = _Fields('step $number', item, {
       'name',
       'when',
-      kind,
-      ..._stepKinds[kind]!,
+      kind.key,
+      ...kind.extras,
     });
     final condition = _check(fields.condition);
-    final name = fields.optionalText('name');
+    final name = fields.optionalText('name') ?? kind.defaultName;
     switch (kind) {
-      case 'run':
-        final shell = fields.oneOf('shell', const [
-          'powershell',
-          'cmd',
-          'pwsh',
-          'bash',
-          'sh',
-        ]);
+      case StepKind.run:
+        final shell = fields.oneOf('shell', RunStep.shells);
         final each = fields.optionalText('each');
         if (each != null) {
           _saved('Step $number', each, _lists, 'a list');
@@ -785,14 +802,14 @@ class _Reader {
           fields,
           isRepeated: each != null,
         );
-        final minutes = item['timeout'] ?? 10;
+        final minutes = item['timeout'] ?? RunStep.defaultTimeout.inMinutes;
         if (minutes is! int || minutes < 1 || minutes > 60) {
           throw ActionFormatException(
             'The timeout of step $number must be 1 to 60 minutes.',
           );
         }
         return RunStep(
-          name ?? 'Run a command',
+          name,
           condition,
           script: fields.text('run'),
           shell: shell,
@@ -802,20 +819,16 @@ class _Reader {
           timeout: Duration(minutes: minutes),
           mayFail: fields.flag('may_fail'),
         );
-      case 'type':
-        return TypeStep(
-          name ?? 'Type on the PC',
-          condition,
-          _strokes(number, item['type']),
-        );
-      case 'ask':
+      case StepKind.type:
+        return TypeStep(name, condition, _strokes(number, item['type']));
+      case StepKind.ask:
         return AskStep(
-          name ?? 'Answer a question',
+          name,
           condition,
           inputs(item['ask']),
           text: _shown(fields.optionalText('text')),
         );
-      case 'ai':
+      case StepKind.assistant:
         final prompt = _shown(fields.text('ai'))!;
         final choices = fields.texts('choose');
         if (choices.isNotEmpty && item.containsKey('as')) {
@@ -825,25 +838,17 @@ class _Reader {
         }
         final (saveAs, format) = _save(number, fields, isRepeated: false);
         return AssistantStep(
-          name ?? 'Ask the assistant',
+          name,
           condition,
           prompt: prompt,
           saveAs: saveAs,
           format: format,
           choices: choices,
         );
-      case 'show':
-        return ShowStep(
-          name ?? 'Show a result',
-          condition,
-          _show(number, item['show']),
-        );
-      default:
-        return PauseStep(
-          name ?? 'Continue when ready',
-          condition,
-          _shown(fields.text('pause'))!,
-        );
+      case StepKind.show:
+        return ShowStep(name, condition, _show(number, item['show']));
+      case StepKind.pause:
+        return PauseStep(name, condition, _shown(fields.text('pause'))!);
     }
   }
 
@@ -869,17 +874,7 @@ class _Reader {
       );
     }
     if (saveAs != null) {
-      _add(
-        saveAs,
-        isRepeated
-            ? _Kind.list
-            : switch (format) {
-                OutputFormat.text => _Kind.text,
-                OutputFormat.lines => _Kind.list,
-                OutputFormat.json => _Kind.json,
-                OutputFormat.table => _Kind.records,
-              },
-      );
+      _add(saveAs, isRepeated ? SavedKind.list : format.saves);
     }
     return (saveAs, format);
   }
@@ -891,14 +886,17 @@ class _Reader {
         return ShowText(_shown('$given'.trimRight())!);
       case YamlMap(length: 1) when given['list'] is String:
         final name = given['list'] as String;
-        _saved(place, name, const {_Kind.list, _Kind.json}, 'a list of text');
+        _saved(place, name, const {
+          SavedKind.list,
+          SavedKind.json,
+        }, 'a list of text');
         return ShowList(name);
       case final YamlMap map when map['table'] is String:
         final fields = _Fields(place, map, const {'table', 'columns'});
         final name = map['table'] as String;
         _saved(place, name, const {
-          _Kind.records,
-          _Kind.json,
+          SavedKind.records,
+          SavedKind.json,
         }, 'a list of records');
         return ShowTable(name, fields.texts('columns'));
       default:

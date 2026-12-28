@@ -175,9 +175,9 @@ String _input(InputDraft input, String indent) {
     if (input.type == InputType.table && input.columns.isNotEmpty)
       '${inner}columns: ${_list(input.columns)}\n',
     if (input.type == InputType.confirm) ...[
-      if (input.yes != InputDraft.defaultYes)
+      if (input.yes != ActionInput.defaultYes)
         _entry(inner, 'yes', input.yes, isTrimmed: true),
-      if (input.no != InputDraft.defaultNo)
+      if (input.no != ActionInput.defaultNo)
         _entry(inner, 'no', input.no, isTrimmed: true),
     ],
   ]);

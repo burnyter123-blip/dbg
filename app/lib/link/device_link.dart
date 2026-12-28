@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../core/problem.dart';
+
 abstract final class DeviceUuid {
   static const service = '7d1a0001-5c3e-4b8a-9f21-64b7e0d5a310';
   static const control = '7d1a0002-5c3e-4b8a-9f21-64b7e0d5a310';
@@ -11,13 +13,8 @@ const deviceNamePrefix = 'rdbg-';
 
 const maxWriteLength = 495;
 
-class LinkException implements Exception {
-  const LinkException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+class LinkException extends Problem {
+  const LinkException(super.message);
 }
 
 const pairingRefused =

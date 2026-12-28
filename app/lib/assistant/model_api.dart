@@ -4,13 +4,10 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-class AssistantException implements Exception {
-  const AssistantException(this.message);
+import '../core/problem.dart';
 
-  final String message;
-
-  @override
-  String toString() => message;
+class AssistantException extends Problem {
+  const AssistantException(super.message);
 }
 
 class AssistantStopped implements Exception {
