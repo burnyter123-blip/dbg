@@ -11,7 +11,18 @@ class ActionFormatException extends Problem {
 
 typedef Record = Map<String, String>;
 
-enum SavedKind { text, flag, list, records, json, secret }
+enum SavedKind {
+  text,
+  flag,
+  list,
+  records,
+  json,
+  secret;
+
+  static const lists = {list, records, json};
+  static const plainLists = {list, json};
+  static const tables = {records, json};
+}
 
 enum InputType {
   text(SavedKind.text),
@@ -416,6 +427,9 @@ class PcAction {
 
   static const knownSystems = ['windows', 'linux'];
 
+  static int byName(PcAction left, PcAction right) =>
+      left.name.toLowerCase().compareTo(right.name.toLowerCase());
+
   final String id;
   final String name;
   final String description;
@@ -678,14 +692,7 @@ class _Reader {
       final kind = _saved(
         'The input "$id"',
         from,
-        isTable
-            ? const {SavedKind.records, SavedKind.json}
-            : const {
-                SavedKind.text,
-                SavedKind.list,
-                SavedKind.records,
-                SavedKind.json,
-              },
+        isTable ? SavedKind.tables : const {SavedKind.text, ...SavedKind.lists},
         isTable ? 'a list of records' : 'text or a list',
       );
       final needsValue = kind == SavedKind.records || isTable;
@@ -764,8 +771,6 @@ class _Reader {
     return [for (final (index, item) in list.indexed) _step(index + 1, item)];
   }
 
-  static const _lists = {SavedKind.list, SavedKind.records, SavedKind.json};
-
   ActionStep _step(int number, Object? item) {
     final kinds = item is YamlMap
         ? StepKind.values.where((kind) => item.containsKey(kind.key)).toList()
@@ -789,7 +794,7 @@ class _Reader {
         final shell = fields.oneOf('shell', RunStep.shells);
         final each = fields.optionalText('each');
         if (each != null) {
-          _saved('Step $number', each, _lists, 'a list');
+          _saved('Step $number', each, SavedKind.lists, 'a list');
           if (shell == 'cmd') {
             throw ActionFormatException(
               'Step $number repeats for "$each", which the shell cmd cannot '
@@ -886,18 +891,12 @@ class _Reader {
         return ShowText(_shown('$given'.trimRight())!);
       case YamlMap(length: 1) when given['list'] is String:
         final name = given['list'] as String;
-        _saved(place, name, const {
-          SavedKind.list,
-          SavedKind.json,
-        }, 'a list of text');
+        _saved(place, name, SavedKind.plainLists, 'a list of text');
         return ShowList(name);
       case final YamlMap map when map['table'] is String:
         final fields = _Fields(place, map, const {'table', 'columns'});
         final name = map['table'] as String;
-        _saved(place, name, const {
-          SavedKind.records,
-          SavedKind.json,
-        }, 'a list of records');
+        _saved(place, name, SavedKind.tables, 'a list of records');
         return ShowTable(name, fields.texts('columns'));
       default:
         throw ActionFormatException(

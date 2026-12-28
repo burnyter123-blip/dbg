@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../actions/action.dart';
 import '../../actions/action_draft.dart';
 import '../../actions/action_writer.dart';
+import '../format.dart';
 import '../icons.dart';
 import '../scope.dart';
 import '../theme.dart';
@@ -50,12 +51,6 @@ const _formats = {
   OutputFormat.json: 'JSON',
   OutputFormat.table: 'Table with a header (CSV)',
 };
-
-const _systems = {'windows': 'Windows', 'linux': 'Linux'};
-
-const _lists = {SavedKind.list, SavedKind.records, SavedKind.json};
-const _tables = {SavedKind.records, SavedKind.json};
-const _plainLists = {SavedKind.list, SavedKind.json};
 
 String _placeholder(String name) => '{{$name}}';
 
@@ -107,7 +102,7 @@ class _ActionFormState extends State<ActionForm> {
     if (!_open.remove(card)) _open.add(card);
   });
 
-  String _freeName(String base) {
+  InputDraft _newInput() {
     final taken = {
       for (final input in _draft.inputs) input.id,
       for (final step in _draft.steps) ...[
@@ -115,14 +110,12 @@ class _ActionFormState extends State<ActionForm> {
         for (final input in step.inputs) input.id,
       ],
     };
-    var name = base;
+    var name = 'answer';
     for (var number = 2; taken.contains(name); number++) {
-      name = '$base$number';
+      name = 'answer$number';
     }
-    return name;
+    return InputDraft()..id = name;
   }
-
-  InputDraft _newInput() => InputDraft()..id = _freeName('answer');
 
   void _addInput() => _change(() {
     final input = _newInput();
@@ -204,9 +197,7 @@ class _ActionFormState extends State<ActionForm> {
                 what: 'question',
                 copy: (input) => input.copy(),
               ),
-              child: _Fields(
-                _input(input, _draft.savedBefore(input: index), isFirst: true),
-              ),
+              child: _Fields(_input(input, _draft.savedBefore(input: index))),
             ),
           ),
         Inset.start(
@@ -364,20 +355,17 @@ class _ActionFormState extends State<ActionForm> {
         child: Wrap(
           spacing: 8,
           children: [
-            for (final MapEntry(key: system, value: title) in _systems.entries)
+            for (final system in PcAction.knownSystems)
               Pill(
-                label: title,
+                label: systemNames([system]),
                 isHeld: _draft.systems.contains(system),
-                onPressed: () => _change(() {
-                  final chosen = {..._draft.systems};
-                  if (!chosen.remove(system)) chosen.add(system);
-                  _draft.systems = [
-                    for (final known in _systems.keys)
-                      if (chosen.contains(known)) known,
-                    for (final other in chosen)
-                      if (!_systems.containsKey(other)) other,
-                  ];
-                }),
+                onPressed: () => _change(
+                  () => _draft.systems = [
+                    for (final known in PcAction.knownSystems)
+                      if (_draft.systems.contains(known) != (known == system))
+                        known,
+                  ],
+                ),
               ),
           ],
         ),
@@ -456,11 +444,7 @@ class _ActionFormState extends State<ActionForm> {
     ),
   );
 
-  List<Widget> _input(
-    InputDraft input,
-    Map<String, SavedKind> saved, {
-    bool isFirst = false,
-  }) => [
+  List<Widget> _input(InputDraft input, Map<String, SavedKind> saved) => [
     _Pair([
       DraftField(
         label: 'Label',
@@ -532,8 +516,8 @@ class _ActionFormState extends State<ActionForm> {
         input.from,
         saved,
         input.type == InputType.table
-            ? _tables
-            : const {SavedKind.text, ..._lists},
+            ? SavedKind.tables
+            : const {SavedKind.text, ...SavedKind.lists},
         (name) => input.from = name,
       ),
       _Pair([
@@ -645,265 +629,237 @@ class _ActionFormState extends State<ActionForm> {
 
   List<Widget> _step(StepDraft step, int index) {
     final saved = _draft.savedBefore(step: index);
-    final shown = [
-      for (final MapEntry(key: name, value: kind) in saved.entries)
-        if (kind != SavedKind.secret) name,
-    ];
-    final name = DraftField(
-      label: 'Name',
-      hint: step.kind.defaultName,
-      value: step.name,
-      onChanged: (text) => _change(() => step.name = text),
-    );
-    final condition = _condition(
-      step.condition,
-      saved,
-      (text) => step.condition = text,
-    );
-    Widget prompt(
-      String label,
-      String value,
-      ValueChanged<String> onChanged, {
-      required int lines,
-    }) => DraftField(
-      label: label,
-      value: value,
-      lines: lines,
-      offered: shown,
-      wrap: _placeholder,
-      onChanged: (text) => _change(() => onChanged(text)),
-    );
-    Widget saveAs() => _Pair([
+    final isDetailed =
+        _detailed.contains(step) ||
+        step.shell.isNotEmpty ||
+        step.each.isNotEmpty ||
+        step.timeout.isNotEmpty ||
+        step.mayFail ||
+        step.condition.isNotEmpty;
+    return [
       DraftField(
-        label: 'Save the result as',
-        hint: 'Not saved. Or a name, such as found',
-        value: step.saveAs,
-        isCode: true,
-        onChanged: (text) => _change(() => step.saveAs = text),
+        label: 'Name',
+        hint: step.kind.defaultName,
+        value: step.name,
+        onChanged: (text) => _change(() => step.name = text),
       ),
-      if (step.saveAs.isNotEmpty && step.each.isEmpty && step.choices.isEmpty ||
-          step.format != OutputFormat.text)
-        _choice(
-          'Read it as',
-          step.format,
-          _formats,
-          (format) => step.format = format,
-        ),
-    ]);
-    switch (step.kind) {
-      case StepKind.run:
-        final isDetailed =
-            _detailed.contains(step) ||
-            step.shell.isNotEmpty ||
-            step.each.isNotEmpty ||
-            step.timeout.isNotEmpty ||
-            step.mayFail ||
-            step.condition.isNotEmpty;
-        return [
-          name,
-          DraftField(
-            label: 'Script',
-            value: step.text,
-            isCode: true,
-            lines: 4,
-            offered: step.shell == 'cmd'
-                ? const []
-                : [...saved.keys, if (step.each.isNotEmpty) itemName],
-            wrap: _variable,
-            onChanged: (text) => _change(() => step.text = text),
-          ),
-          saveAs(),
-          if (!isDetailed)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Pill(
-                label: 'More settings',
-                trailing: Lucide.chevronDown,
-                onPressed: () => setState(() => _detailed.add(step)),
-              ),
-            )
-          else ...[
-            _Pair([
-              _choice('Shell', step.shell, {
-                '': 'The usual one of the PC',
-                for (final shell in StepDraft.shells) shell: shell,
-              }, (shell) => step.shell = shell),
-              _saved(
-                'Repeat for each of',
-                step.each,
-                saved,
-                _lists,
-                (name) => step.each = name,
-                none: 'Not repeated',
-              ),
-            ]),
-            _Pair([
-              DraftField(
-                label: 'Stop it after (minutes)',
-                hint: '${StepDraft.defaultTimeout.inMinutes}',
-                value: step.timeout,
-                keyboard: TextInputType.number,
-                onChanged: (text) => _change(() => step.timeout = text),
-              ),
-              _Tick(
-                label: 'Go on when it fails',
-                isOn: step.mayFail,
-                onChanged: (isOn) => _change(() => step.mayFail = isOn),
-              ),
-            ]),
-            condition,
-          ],
-        ];
-      case StepKind.type:
-        return [
-          name,
-          for (final (position, stroke) in step.strokes.indexed)
-            Row(
-              key: ObjectKey(stroke),
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Choice<StrokeKind>(
-                  tooltip: 'Kind of keystroke ${position + 1}',
-                  value: stroke.kind,
-                  options: const {
-                    StrokeKind.keys: 'Keys',
-                    StrokeKind.text: 'Text',
-                    StrokeKind.delay: 'Wait',
-                  },
-                  onChanged: (kind) => _change(() => stroke.kind = kind),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DraftField(
-                    name: 'Keystroke ${position + 1}',
-                    hint: switch (stroke.kind) {
-                      StrokeKind.keys => 'Such as win+r or enter',
-                      StrokeKind.text => 'What is typed',
-                      StrokeKind.delay => 'Milliseconds',
-                    },
-                    value: stroke.value,
-                    isCode: stroke.kind != StrokeKind.delay,
-                    keyboard: stroke.kind == StrokeKind.delay
-                        ? TextInputType.number
-                        : null,
-                    onChanged: (text) => _change(() => stroke.value = text),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Remove the keystroke',
-                  icon: const Icon(Lucide.x),
-                  onPressed: () =>
-                      _change(() => step.strokes.removeAt(position)),
-                ),
-              ],
-            ),
-          _addPill(
-            'Add a keystroke',
-            () => step.strokes.add(StrokeDraft(StrokeKind.keys)),
-          ),
-          condition,
-        ];
-      case StepKind.ask:
-        return [
-          name,
-          prompt(
-            'Text above the questions',
-            step.intro,
-            lines: 2,
-            (text) => step.intro = text,
-          ),
-          for (final (position, input) in step.inputs.indexed)
-            _Part(
-              key: ObjectKey(input),
-              title: 'Question ${position + 1}',
-              controls: _controls(
-                step.inputs,
-                position,
-                what: 'question',
-                copy: (input) => input.copy(),
-              ),
-              child: _Fields(
-                _input(input, _draft.savedBefore(step: index, input: position)),
-              ),
-            ),
-          _addPill('Add a question', () => step.inputs.add(_newInput())),
-          condition,
-        ];
-      case StepKind.show:
-        return [
-          name,
-          Segments<ShowKind>(
-            options: const {
-              ShowKind.text: 'Text',
-              ShowKind.list: 'A list',
-              ShowKind.table: 'A table',
-            },
-            selected: step.showKind,
-            onSelected: (kind) => _change(() => step.showKind = kind),
-          ),
-          switch (step.showKind) {
-            ShowKind.text => prompt(
-              'Text',
-              step.text,
-              lines: 2,
-              (text) => step.text = text,
-            ),
-            ShowKind.list => _saved(
-              'Saved list',
-              step.shown,
-              saved,
-              _plainLists,
-              (name) => step.shown = name,
-            ),
-            ShowKind.table => _Pair([
-              _saved(
-                'Saved table',
-                step.shown,
-                saved,
-                _tables,
-                (name) => step.shown = name,
-              ),
-              _ListField(
-                label: 'Columns',
-                hint: 'All. Or names, separated by commas',
-                values: step.columns,
-                onChanged: (columns) => _change(() => step.columns = columns),
-              ),
-            ]),
-          },
-          condition,
-        ];
-      case StepKind.assistant:
-        return [
-          name,
-          prompt(
-            'What the assistant is asked',
-            step.text,
-            lines: 3,
-            (text) => step.text = text,
-          ),
-          saveAs(),
+      ...switch (step.kind) {
+        StepKind.run => _run(step, saved, isDetailed: isDetailed),
+        StepKind.type => _type(step),
+        StepKind.ask => _ask(step, index, saved),
+        StepKind.show => _show(step, saved),
+        StepKind.assistant => [
+          _prompt('What the assistant is asked', step, saved, lines: 3),
+          _saveAs(step),
           _ListField(
             label: 'Answers it may choose from',
             hint: 'Any answer. Or answers, separated by commas',
             values: step.choices,
             onChanged: (choices) => _change(() => step.choices = choices),
           ),
-          condition,
-        ];
-      case StepKind.pause:
-        return [
-          name,
-          prompt(
-            'What to do before going on',
-            step.text,
-            lines: 2,
-            (text) => step.text = text,
-          ),
-          condition,
-        ];
-    }
+        ],
+        StepKind.pause => [_prompt('What to do before going on', step, saved)],
+      },
+      if (step.kind != StepKind.run || isDetailed)
+        _condition(step.condition, saved, (text) => step.condition = text),
+    ];
   }
+
+  Widget _prompt(
+    String label,
+    StepDraft step,
+    Map<String, SavedKind> saved, {
+    int lines = 2,
+  }) => DraftField(
+    label: label,
+    value: step.text,
+    lines: lines,
+    offered: [
+      for (final MapEntry(key: name, value: kind) in saved.entries)
+        if (kind != SavedKind.secret) name,
+    ],
+    wrap: _placeholder,
+    onChanged: (text) => _change(() => step.text = text),
+  );
+
+  Widget _saveAs(StepDraft step) => _Pair([
+    DraftField(
+      label: 'Save the result as',
+      hint: 'Not saved. Or a name, such as found',
+      value: step.saveAs,
+      isCode: true,
+      onChanged: (text) => _change(() => step.saveAs = text),
+    ),
+    if (step.saveAs.isNotEmpty && step.each.isEmpty && step.choices.isEmpty ||
+        step.format != OutputFormat.text)
+      _choice(
+        'Read it as',
+        step.format,
+        _formats,
+        (format) => step.format = format,
+      ),
+  ]);
+
+  List<Widget> _run(
+    StepDraft step,
+    Map<String, SavedKind> saved, {
+    required bool isDetailed,
+  }) => [
+    DraftField(
+      label: 'Script',
+      value: step.text,
+      isCode: true,
+      lines: 4,
+      offered: step.shell == 'cmd'
+          ? const []
+          : [...saved.keys, if (step.each.isNotEmpty) itemName],
+      wrap: _variable,
+      onChanged: (text) => _change(() => step.text = text),
+    ),
+    _saveAs(step),
+    if (!isDetailed)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Pill(
+          label: 'More settings',
+          trailing: Lucide.chevronDown,
+          onPressed: () => setState(() => _detailed.add(step)),
+        ),
+      )
+    else ...[
+      _Pair([
+        _choice('Shell', step.shell, {
+          '': 'The usual one of the PC',
+          for (final shell in RunStep.shells) shell: shell,
+        }, (shell) => step.shell = shell),
+        _saved(
+          'Repeat for each of',
+          step.each,
+          saved,
+          SavedKind.lists,
+          (name) => step.each = name,
+          none: 'Not repeated',
+        ),
+      ]),
+      _Pair([
+        DraftField(
+          label: 'Stop it after (minutes)',
+          hint: '${RunStep.defaultTimeout.inMinutes}',
+          value: step.timeout,
+          keyboard: TextInputType.number,
+          onChanged: (text) => _change(() => step.timeout = text),
+        ),
+        _Tick(
+          label: 'Go on when it fails',
+          isOn: step.mayFail,
+          onChanged: (isOn) => _change(() => step.mayFail = isOn),
+        ),
+      ]),
+    ],
+  ];
+
+  List<Widget> _type(StepDraft step) => [
+    for (final (position, stroke) in step.strokes.indexed)
+      Row(
+        key: ObjectKey(stroke),
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Choice<StrokeKind>(
+            tooltip: 'Kind of keystroke ${position + 1}',
+            value: stroke.kind,
+            options: const {
+              StrokeKind.keys: 'Keys',
+              StrokeKind.text: 'Text',
+              StrokeKind.delay: 'Wait',
+            },
+            onChanged: (kind) => _change(() => stroke.kind = kind),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: DraftField(
+              name: 'Keystroke ${position + 1}',
+              hint: switch (stroke.kind) {
+                StrokeKind.keys => 'Such as win+r or enter',
+                StrokeKind.text => 'What is typed',
+                StrokeKind.delay => 'Milliseconds',
+              },
+              value: stroke.value,
+              isCode: stroke.kind != StrokeKind.delay,
+              keyboard: stroke.kind == StrokeKind.delay
+                  ? TextInputType.number
+                  : null,
+              onChanged: (text) => _change(() => stroke.value = text),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove the keystroke',
+            icon: const Icon(Lucide.x),
+            onPressed: () => _change(() => step.strokes.removeAt(position)),
+          ),
+        ],
+      ),
+    _addPill(
+      'Add a keystroke',
+      () => step.strokes.add(StrokeDraft(StrokeKind.keys)),
+    ),
+  ];
+
+  List<Widget> _ask(StepDraft step, int index, Map<String, SavedKind> saved) =>
+      [
+        _prompt('Text above the questions', step, saved),
+        for (final (position, input) in step.inputs.indexed)
+          _Part(
+            key: ObjectKey(input),
+            title: 'Question ${position + 1}',
+            controls: _controls(
+              step.inputs,
+              position,
+              what: 'question',
+              copy: (input) => input.copy(),
+            ),
+            child: _Fields(
+              _input(input, _draft.savedBefore(step: index, input: position)),
+            ),
+          ),
+        _addPill('Add a question', () => step.inputs.add(_newInput())),
+      ];
+
+  List<Widget> _show(StepDraft step, Map<String, SavedKind> saved) => [
+    Segments<ShowKind>(
+      options: const {
+        ShowKind.text: 'Text',
+        ShowKind.list: 'A list',
+        ShowKind.table: 'A table',
+      },
+      selected: step.showKind,
+      onSelected: (kind) => _change(() => step.showKind = kind),
+    ),
+    switch (step.showKind) {
+      ShowKind.text => _prompt('Text', step, saved),
+      ShowKind.list => _saved(
+        'Saved list',
+        step.shown,
+        saved,
+        SavedKind.plainLists,
+        (name) => step.shown = name,
+      ),
+      ShowKind.table => _Pair([
+        _saved(
+          'Saved table',
+          step.shown,
+          saved,
+          SavedKind.tables,
+          (name) => step.shown = name,
+        ),
+        _ListField(
+          label: 'Columns',
+          hint: 'All. Or names, separated by commas',
+          values: step.columns,
+          onChanged: (columns) => _change(() => step.columns = columns),
+        ),
+      ]),
+    },
+  ];
 }
 
 class _Fields extends StatelessWidget {

@@ -207,9 +207,6 @@ class _ActionsPageState extends State<ActionsPage> with AddsActions {
   static String _keyOf(PcAction action) =>
       action.category?.trim().toLowerCase() ?? _uncategorised;
 
-  static int _byName(PcAction left, PcAction right) =>
-      left.name.toLowerCase().compareTo(right.name.toLowerCase());
-
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -250,7 +247,7 @@ class _ActionsPageState extends State<ActionsPage> with AddsActions {
               origins[action],
             ].nonNulls.join('\n').toLowerCase().contains(words))
           action,
-    ]..sort(_byName);
+    ]..sort(PcAction.byName);
     String titleOf(String key) => key == _uncategorised ? 'Other' : names[key]!;
     final chips = [
       Pill(

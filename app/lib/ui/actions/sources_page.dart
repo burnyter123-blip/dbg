@@ -29,20 +29,6 @@ Future<void> addSource(BuildContext context, RemoteFolder folder) async {
   );
 }
 
-Future<bool> confirmOfficialActions(
-  BuildContext context,
-  RemoteFolder folder,
-) async {
-  final count = folder.actions.length;
-  return count == 0 ||
-      await confirm(
-        context,
-        title: 'Add the actions of rdbg?',
-        text: '${countOfActions(count)} from ${folder.url}',
-        action: 'Add',
-      );
-}
-
 class OfficialActions extends StatelessWidget {
   const OfficialActions({super.key, required this.onAdd});
 
@@ -92,7 +78,16 @@ mixin AddsActions<T extends StatefulWidget> on State<T> {
     final library = AppScope.read(context).actions;
     final folder = await busily(() => library.lookAtSource(officialActions));
     if (folder == null || !mounted) return;
-    if (!await confirmOfficialActions(context, folder) || !mounted) return;
+    final count = folder.actions.length;
+    if (count > 0) {
+      final isSure = await confirm(
+        context,
+        title: 'Add the actions of rdbg?',
+        text: '${countOfActions(count)} from ${folder.url}',
+        action: 'Add',
+      );
+      if (!isSure || !mounted) return;
+    }
     await busily(() => addSource(context, folder));
   }
 }
