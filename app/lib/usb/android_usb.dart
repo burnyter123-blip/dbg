@@ -21,8 +21,6 @@ class AndroidDongles implements UsbDongles {
       if (was) _requests.add(null);
     } on PlatformException {
       return;
-    } on MissingPluginException {
-      return;
     }
   }
 
@@ -53,8 +51,6 @@ class AndroidDongles implements UsbDongles {
     try {
       devices = await _channel.invokeListMethod<Map<Object?, Object?>>('list');
     } on PlatformException {
-      return const [];
-    } on MissingPluginException {
       return const [];
     }
     return [
