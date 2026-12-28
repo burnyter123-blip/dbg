@@ -22,6 +22,7 @@ const MOVE: Duration = Duration::from_millis(450);
 const ALIVE: Duration = Duration::from_secs(4);
 const WATCHDOG_EVERY: Duration = Duration::from_secs(2);
 const SETTLE: Duration = Duration::from_secs(1);
+
 struct Interface {
     window: Window,
     layout: InterfaceWindow,

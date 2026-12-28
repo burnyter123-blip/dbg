@@ -201,9 +201,9 @@ impl Modules {
         if record.is("loading") {
             self.loading = Some(record.field(5)).filter(|words| !words.is_empty()).map(|words| Tools {
                 words: words.to_string(),
-                percent: record.field(3).parse().unwrap_or(0.0),
+                percent: record.number(3) as f32,
                 is_waiting: record.field(2) == "waiting",
-                seconds: record.field(4).parse().unwrap_or(0),
+                seconds: record.number(4) as u32,
             });
             return;
         }
@@ -236,14 +236,12 @@ impl Modules {
         let module = &mut self.list[number];
         let run = record.field(4).parse().unwrap_or(0);
         if run != module.run {
-            let seconds = record.field(3).parse().unwrap_or(0.0);
             module.run = run;
             module.dropped = false;
             module.now = Run {
                 running: true,
-                failed: false,
-                started: Instant::now().checked_sub(Duration::from_secs_f64(seconds)),
-                output: Output::default(),
+                started: Instant::now().checked_sub(Duration::from_secs_f64(record.number(3))),
+                ..Run::default()
             };
         }
         if record.field(2) != "running" && module.now.running {
@@ -272,11 +270,7 @@ impl Modules {
 
 fn take_output(module: &mut Module, line: &str) {
     if let Some(output) = line.splitn(4, '\t').nth(3) {
-        let run = if module.now.running {
-            &mut module.now
-        } else {
-            &mut module.last
-        };
+        let run = if module.now.running { &mut module.now } else { &mut module.last };
         run.output.add(output);
     }
 }

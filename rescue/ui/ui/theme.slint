@@ -91,11 +91,11 @@ export component Paragraph {
 
 export enum State { none, good, care, fail, unknown }
 
-export enum Tone { ink, mute, faint, good, warn, bad }
+export enum Tone { ink, mute, faint, warn, bad }
 
 export global Tones {
     pure public function of(tone: Tone) -> color {
-        return tone == Tone.mute ? Theme.mute : tone == Tone.faint ? Theme.faint : tone == Tone.good ? Theme.good : tone == Tone.warn ? Theme.warn : tone == Tone.bad ? Theme.bad : Theme.ink;
+        return tone == Tone.mute ? Theme.mute : tone == Tone.faint ? Theme.faint : tone == Tone.warn ? Theme.warn : tone == Tone.bad ? Theme.bad : Theme.ink;
     }
     pure public function of-state(state: State) -> color {
         return state == State.fail ? Theme.bad : state == State.care ? Theme.warn : state == State.good ? Theme.good : Theme.faint;

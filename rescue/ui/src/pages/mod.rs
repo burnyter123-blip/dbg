@@ -433,16 +433,19 @@ fn progress_of(module: &Module) -> String {
     if !module.now.running {
         return String::new();
     }
-    let output = &module.now.output;
+    let (output, kind) = (&module.now.output, module.kind.as_str());
     let number = |kind| output.text(kind).and_then(|text| text.parse::<f64>().ok());
-    let part_of = |done: f64, all: f64| (100.0 * done / all.max(1.0)).min(100.0);
     let all = number("total");
-    let told = number("progress").filter(|_| module.kind != "erase" || all.is_none());
-    let tested = number("now").zip(number("mode")).map(|(now, length)| part_of(now, length));
-    let copied = all.map(|all| part_of(number("done").unwrap_or(0.0), all));
+    let told = number("progress").filter(|_| kind == "recover" || (kind == "erase" && all.is_none()));
+    let tested = number("now").zip(number("mode")).map(|(now, length)| (100.0 * now / length.max(1.0)).min(100.0));
+    let copied = match (all, number("done")) {
+        (Some(all), Some(done)) if all > 0.0 => Some(100.0 * done / all),
+        (None, _) if kind != "files" && kind != "clone" => None,
+        _ => Some(0.0),
+    };
     match told.or(tested).or(copied) {
+        Some(percent) if kind == "clone" => format!("{:.0}%", percent.min(100.0)),
         Some(percent) => format!("{percent:.0}%"),
-        None if module.kind == "files" || module.kind == "clone" => "0%".to_string(),
         None => "Runs".to_string(),
     }
 }
