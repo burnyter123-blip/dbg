@@ -171,6 +171,7 @@ class _Input extends StatelessWidget {
     final options = input.hasOptions
         ? answers.optionsOf(input)
         : const <InputOption>[];
+    final isSingle = input.type == InputType.select;
     final isEmpty = input.hasOptions && options.isEmpty;
     final chosen = value is List<String> ? value : const <String>[];
     final isAll = options.isNotEmpty && chosen.length == options.length;
@@ -200,23 +201,17 @@ class _Input extends StatelessWidget {
           )
         else
           ...switch (input.type) {
-            InputType.select => [
+            InputType.select || InputType.multiselect => [
               for (final option in options)
                 TickLine(
-                  isOn: option.value == value,
-                  isOneOfMany: true,
+                  isOn: isSingle
+                      ? option.value == value
+                      : chosen.contains(option.value),
+                  isOneOfMany: isSingle,
                   title: option.label,
                   wraps: true,
-                  onTap: () => set(option.value),
-                ),
-            ],
-            InputType.multiselect => [
-              for (final option in options)
-                TickLine(
-                  isOn: chosen.contains(option.value),
-                  title: option.label,
-                  wraps: true,
-                  onTap: () => set(_toggled(option.value)),
+                  onTap: () =>
+                      set(isSingle ? option.value : _toggled(option.value)),
                 ),
             ],
             InputType.table => [
@@ -409,7 +404,7 @@ class RecordTable extends StatelessWidget {
   }
 }
 
-class _Field extends StatefulWidget {
+class _Field extends StatelessWidget {
   const _Field({
     required this.input,
     required this.initial,
@@ -421,26 +416,13 @@ class _Field extends StatefulWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  late final _text = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final type = widget.input.type;
+    final type = input.type;
     final isLong = type == InputType.multiline;
     return Semantics(
-      label: widget.input.label,
-      child: TextField(
-        controller: _text,
+      label: input.label,
+      child: TextFormField(
+        initialValue: initial,
         autocorrect: false,
         enableSuggestions: false,
         obscureText: type == InputType.password,
@@ -454,7 +436,7 @@ class _FieldState extends State<_Field> {
         },
         scrollPadding: const EdgeInsets.all(96),
         style: context.text.bodyLarge,
-        onChanged: widget.onChanged,
+        onChanged: onChanged,
       ),
     );
   }
@@ -483,7 +465,7 @@ class TickLine extends StatelessWidget {
     checked: isOn,
     inMutuallyExclusiveGroup: isOneOfMany ? true : null,
     child: LineButton(
-      leading: isOneOfMany ? _RadioMark(isOn: isOn) : TickMark(isOn: isOn),
+      leading: TickMark(isOn: isOn, isRound: isOneOfMany),
       title: title,
       subtitle: subtitle,
       wraps: wraps,
@@ -494,68 +476,46 @@ class TickLine extends StatelessWidget {
 }
 
 class TickMark extends StatelessWidget {
-  const TickMark({super.key, required this.isOn});
+  const TickMark({super.key, required this.isOn, this.isRound = false});
 
   final bool isOn;
-
-  @override
-  Widget build(BuildContext context) => _Mark(
-    isOn: isOn,
-    radius: BorderRadius.circular(6),
-    child: Icon(
-      Lucide.check,
-      size: context.isTouch ? 15 : 12,
-      color: context.palette.onMain,
-    ),
-  );
-}
-
-class _RadioMark extends StatelessWidget {
-  const _RadioMark({required this.isOn});
-
-  final bool isOn;
-
-  @override
-  Widget build(BuildContext context) => _Mark(
-    isOn: isOn,
-    radius: BorderRadius.circular(20),
-    child: FractionallySizedBox(
-      widthFactor: 0.42,
-      heightFactor: 0.42,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.palette.onMain,
-          shape: BoxShape.circle,
-        ),
-      ),
-    ),
-  );
-}
-
-class _Mark extends StatelessWidget {
-  const _Mark({required this.isOn, required this.radius, required this.child});
-
-  final bool isOn;
-  final BorderRadius radius;
-  final Widget child;
+  final bool isRound;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final size = context.isTouch ? 22.0 : 17.0;
     return AnimatedContainer(
       duration: context.motion(Motion.fast),
-      width: context.isTouch ? 22 : 17,
-      height: context.isTouch ? 22 : 17,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: isOn ? palette.main : Colors.transparent,
-        borderRadius: radius,
+        borderRadius: BorderRadius.circular(isRound ? 20 : 6),
         border: Border.all(
           color: isOn ? palette.main : palette.faint,
           width: 1.5,
         ),
       ),
-      child: isOn ? child : null,
+      child: !isOn
+          ? null
+          : isRound
+          ? FractionallySizedBox(
+              widthFactor: 0.42,
+              heightFactor: 0.42,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.onMain,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            )
+          : Icon(
+              Lucide.check,
+              size: context.isTouch ? 15 : 12,
+              color: palette.onMain,
+            ),
     );
   }
 }

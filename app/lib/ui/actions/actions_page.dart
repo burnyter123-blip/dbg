@@ -363,20 +363,12 @@ class _ActionsPageState extends State<ActionsPage> with AddsActions {
             const Heading('Cannot be read'),
             for (final MapEntry(key: id, value: problem)
                 in library.broken.entries)
-              LineButton(
-                icon: Lucide.circleAlert,
-                color: context.palette.bad,
-                title: id,
-                subtitle: problem,
-                onTap: () => _edit(id),
-              ),
+              UnreadableLine(id, problem, onTap: () => _edit(id)),
             for (final source in library.sources)
               if (source.broken.isNotEmpty)
-                LineButton(
-                  icon: Lucide.circleAlert,
-                  color: context.palette.bad,
-                  title: source.name,
-                  subtitle: source.broken.length == 1
+                UnreadableLine(
+                  source.name,
+                  source.broken.length == 1
                       ? '1 file of this source cannot be read'
                       : '${source.broken.length} files of this source cannot '
                             'be read',

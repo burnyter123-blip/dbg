@@ -29,6 +29,25 @@ Future<void> addSource(BuildContext context, RemoteFolder folder) async {
   );
 }
 
+class UnreadableLine extends StatelessWidget {
+  const UnreadableLine(this.name, this.problem, {super.key, this.onTap});
+
+  final String name;
+  final String problem;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => LineButton(
+    icon: Lucide.circleAlert,
+    color: context.palette.bad,
+    title: name,
+    subtitle: problem,
+    trailing: onTap == null ? null : Lucide.chevronRight,
+    wraps: onTap == null,
+    onTap: onTap,
+  );
+}
+
 class OfficialActions extends StatelessWidget {
   const OfficialActions({super.key, required this.onAdd});
 
@@ -238,14 +257,7 @@ class _Source extends StatelessWidget {
       if (source.broken.isNotEmpty) ...[
         const Heading('Cannot be read', top: 18),
         for (final MapEntry(key: path, value: problem) in source.broken.entries)
-          LineButton(
-            icon: Lucide.circleAlert,
-            color: context.palette.bad,
-            title: path,
-            subtitle: problem,
-            trailing: null,
-            wraps: true,
-          ),
+          UnreadableLine(path, problem),
       ],
       Inset(
         top: 16,

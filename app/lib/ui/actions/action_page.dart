@@ -243,33 +243,27 @@ class _PreparationState extends State<_Preparation> {
               ],
             ),
           ),
-          if (obstacle case (final text, final way))
-            Inset(top: 18, child: Note(text, isProblem: false, action: way)),
-          if (_risks.isNotEmpty)
-            Inset(
-              top: 18,
-              child: Note(
+          for (final note in [
+            if (obstacle case (final text, final way))
+              Note(text, isProblem: false, action: way),
+            if (_risks.isNotEmpty)
+              Note(
                 'Look at the steps before you run this.\n${_risks.join('\n')}',
               ),
-            ),
-          if (action.needsAssistant && state.settings.isAssistantReady)
-            Inset(
-              top: 18,
-              child: Note(
+            if (action.needsAssistant && state.settings.isAssistantReady)
+              Note(
                 'A step sends its question and what was read on the PC to '
                 '${state.settings.provider.title}.',
                 isProblem: false,
               ),
-            ),
-          if (types && obstacle == null)
-            Inset(
-              top: 18,
-              child: Note(
+            if (types && obstacle == null)
+              Note(
                 'Unlock the PC and do not touch its keyboard meanwhile. Typed '
                 'with the layout ${state.keyboardName}.',
                 isProblem: false,
               ),
-            ),
+          ])
+            Inset(top: 18, child: note),
           ActionInputs(answers: _answers),
           const Heading('What it does', top: 30),
           for (final step in action.steps)
@@ -303,44 +297,49 @@ Set<ActionStep> _usesOfAnswers(PcAction action) {
   return steps;
 }
 
-String _contentOf(ActionStep step) => switch (step) {
-  RunStep(:final script) => script,
-  AssistantStep(:final prompt, :final choices) => [
-    prompt,
-    if (choices.isNotEmpty) 'The answer is one of: ${choices.join(', ')}',
-  ].join('\n\n'),
-  ShowStep(:final content) => switch (content) {
-    ShowText(:final text) => text,
-    ShowList(:final name) => 'The list $name',
-    ShowTable(:final name, :final columns) => [
-      'The table $name',
-      if (columns.isNotEmpty) 'Columns: ${columns.join(', ')}',
+(IconData, String?, String) _explain(ActionStep step) => switch (step) {
+  RunStep(:final script, :final each) => (
+    Lucide.squareTerminal,
+    each == null ? null : 'Runs once for each of $each',
+    script,
+  ),
+  TypeStep(:final strokes) => (
+    Lucide.keyboard,
+    'Types on the PC',
+    [
+      for (final stroke in strokes)
+        switch (stroke) {
+          TextStroke(:final text) => 'Type  $text',
+          KeyStroke() => 'Press $stroke',
+          DelayStroke(:final milliseconds) => 'Wait  $milliseconds ms',
+        },
     ].join('\n'),
-  },
-  TypeStep(:final strokes) => [
-    for (final stroke in strokes)
-      switch (stroke) {
-        TextStroke(:final text) => 'Type  $text',
-        KeyStroke() => 'Press $stroke',
-        DelayStroke(:final milliseconds) => 'Wait  $milliseconds ms',
-      },
-  ].join('\n'),
-  AskStep(:final inputs) => [
-    for (final input in inputs) input.label,
-  ].join('\n'),
-  PauseStep(:final text) => text,
-};
-
-IconData _iconOf(ActionStep step) => switch (step) {
-  RunStep() => Lucide.squareTerminal,
-  TypeStep() => Lucide.keyboard,
-  AskStep() => Lucide.messageCircle,
-  PauseStep() => Lucide.circleStop,
-  AssistantStep() => Lucide.sparkles,
+  ),
+  AskStep(:final inputs) => (
+    Lucide.messageCircle,
+    'Asks you',
+    [for (final input in inputs) input.label].join('\n'),
+  ),
+  PauseStep(:final text) => (Lucide.circleStop, 'Waits for you', text),
+  AssistantStep(:final prompt, :final choices) => (
+    Lucide.sparkles,
+    'Asks the assistant',
+    [
+      prompt,
+      if (choices.isNotEmpty) 'The answer is one of: ${choices.join(', ')}',
+    ].join('\n\n'),
+  ),
   ShowStep(:final content) => switch (content) {
-    ShowText() => Lucide.eye,
-    ShowList() => Lucide.list,
-    ShowTable() => Lucide.table,
+    ShowText(:final text) => (Lucide.eye, 'Shows a result', text),
+    ShowList(:final name) => (Lucide.list, 'Shows a result', 'The list $name'),
+    ShowTable(:final name, :final columns) => (
+      Lucide.table,
+      'Shows a result',
+      [
+        'The table $name',
+        if (columns.isNotEmpty) 'Columns: ${columns.join(', ')}',
+      ].join('\n'),
+    ),
   },
 };
 
@@ -351,24 +350,19 @@ class _Explained extends StatelessWidget {
   final bool usesAnswer;
 
   @override
-  Widget build(BuildContext context) => UnfoldLine(
-    icon: _iconOf(step),
-    title: step.name,
-    subtitle: [
-      ...switch (step) {
-        RunStep(each: final each?) => ['Runs once for each of $each'],
-        RunStep() => const <String>[],
-        TypeStep() => const ['Types on the PC'],
-        AskStep() => const ['Asks you'],
-        PauseStep() => const ['Waits for you'],
-        AssistantStep() => const ['Asks the assistant'],
-        ShowStep() => const ['Shows a result'],
-      },
-      if (usesAnswer) 'Uses what the assistant answered',
-    ].join('. '),
-    wraps: true,
-    child: Inset(top: 2, bottom: 12, child: _Code(_contentOf(step))),
-  );
+  Widget build(BuildContext context) {
+    final (icon, what, content) = _explain(step);
+    return UnfoldLine(
+      icon: icon,
+      title: step.name,
+      subtitle: [
+        ?what,
+        if (usesAnswer) 'Uses what the assistant answered',
+      ].join('. '),
+      wraps: true,
+      child: Inset(top: 2, bottom: 12, child: _Code(content)),
+    );
+  }
 }
 
 class _Code extends StatelessWidget {
