@@ -9,7 +9,6 @@ import '../navigation.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'hid_input.dart';
 import 'keyboard_input.dart';
 import 'keyboard_picker.dart';
 import 'touchpad.dart';
@@ -23,40 +22,15 @@ class InputPage extends StatefulWidget {
   State<InputPage> createState() => _InputPageState();
 }
 
-class _InputPageState extends State<InputPage> {
-  late final _sender = HidSender(
-    AppScope.read(context).backend,
-    onProblem: (message) {
-      if (mounted) showMessage(context, message);
-    },
-  );
-  late final KeyboardModel _keyboard;
-  final _captureFocus = FocusNode(debugLabel: 'keyboard capture');
+class _InputPageState extends State<InputPage> with KeyboardOwner {
+  @override
+  bool get isVisible => widget.isVisible;
 
   final _padKey = GlobalKey();
 
   static const _keysHeight = 224.0;
   static const _gap = 14.0;
   static const _smallestPad = 140.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _keyboard = KeyboardModel(_sender);
-  }
-
-  @override
-  void didUpdateWidget(InputPage old) {
-    super.didUpdateWidget(old);
-    if (!widget.isVisible && _captureFocus.hasFocus) _captureFocus.unfocus();
-  }
-
-  @override
-  void dispose() {
-    _captureFocus.dispose();
-    _keyboard.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,11 +49,11 @@ class _InputPageState extends State<InputPage> {
           ? null
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TypeLine(model: _keyboard),
+              child: TypeLine(model: keyboard),
             ),
       child: KeyCapture(
-        focusNode: _captureFocus,
-        sender: _sender,
+        focusNode: captureFocus,
+        sender: sender,
         child: context.isWide
             ? _buildWide(context, state)
             : LayoutBuilder(builder: _buildNarrow),
@@ -92,7 +66,7 @@ class _InputPageState extends State<InputPage> {
         context.edges(vertical: 0) + const EdgeInsets.fromLTRB(16, 12, 16, 16);
     final height = size.maxHeight - padding.vertical;
     final pad = _buildPad(context);
-    final keys = KeyPad(model: _keyboard);
+    final keys = KeyPad(model: keyboard);
     final left = height - _keysHeight - _gap;
     if (left < _smallestPad && size.maxWidth >= 560) {
       return SingleChildScrollView(
@@ -128,27 +102,27 @@ class _InputPageState extends State<InputPage> {
 
   Widget _buildPad(BuildContext context) => ListenableBuilder(
     key: _padKey,
-    listenable: _captureFocus,
+    listenable: captureFocus,
     builder: (context, _) => Touchpad(
-      sender: _sender,
-      notice: _captureFocus.hasPrimaryFocus && !context.isWide
-          ? _CaptureNotice(_captureFocus)
+      sender: sender,
+      notice: captureFocus.hasPrimaryFocus && !context.isWide
+          ? _CaptureNotice(captureFocus)
           : null,
     ),
   );
 
   Widget _buildWide(BuildContext context, AppState state) => LayoutBuilder(
     builder: (context, size) {
-      final keyboard = Column(
+      final keys = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TypeLine(model: _keyboard),
+          TypeLine(model: keyboard),
           const SizedBox(height: 10),
           const Align(alignment: Alignment.centerLeft, child: KeyboardButton()),
           const SizedBox(height: 22),
-          AllKeys(model: _keyboard),
+          AllKeys(model: keyboard),
           const SizedBox(height: 28),
-          _Capture(focusNode: _captureFocus),
+          _Capture(focusNode: captureFocus),
           if (state.isSimulated) ...[
             const SizedBox(height: 28),
             const _SimulatorLog(),
@@ -164,11 +138,11 @@ class _InputPageState extends State<InputPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
             child: size.maxWidth < 760
-                ? Column(children: [pad, const SizedBox(height: 28), keyboard])
+                ? Column(children: [pad, const SizedBox(height: 28), keys])
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: keyboard),
+                      Expanded(child: keys),
                       const SizedBox(width: 32),
                       Expanded(child: pad),
                     ],
@@ -194,7 +168,7 @@ class _InputPageState extends State<InputPage> {
         if (state.isSimulated) const Inset(top: 24, child: _SimulatorLog()),
       ],
     );
-    if (captures ?? false) _captureFocus.requestFocus();
+    if (captures ?? false) captureFocus.requestFocus();
   }
 }
 
