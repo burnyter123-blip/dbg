@@ -293,7 +293,7 @@ void display_device_status(screen_t *screen, led_color_t *color)
             screen_compose_card_lock(screen);
             *color = (led_color_t){160, 100, 0};
         } else {
-            screen_compose_setup(&setup, device_firmware_version(), screen);
+            screen_compose_setup(&setup, screen);
             *color = screen_setup_led(&setup);
         }
         return;
@@ -301,9 +301,6 @@ void display_device_status(screen_t *screen, led_color_t *color)
     control_network_t network;
     net_get(&network);
     const screen_status_t status = {
-        .os = device_os(),
-        .layout = device_layout(),
-        .firmware = device_firmware_version(),
         .device_name = ble_device_name(),
         .ble = ble_state(),
         .pairing_open = ble_pairing_open(),

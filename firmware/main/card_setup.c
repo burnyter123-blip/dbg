@@ -104,7 +104,7 @@ static void get_card(setup_card_info_t *info)
 static const char *format_raw(sdmmc_card_t *card, FATFS *fs)
 {
     if (card->csd.capacity < SMALLEST_CARD_SECTORS) {
-        return "The SD card is too small for FAT32. It needs at least 64 MB";
+        return "The SD card is too small. It needs 64 MB";
     }
     ff_diskio_register_sdmmc(DRIVE_NUMBER, card);
     const MKFS_PARM options = {.fmt = FM_FAT32, .n_fat = 2, .align = ALIGNMENT_SECTORS};
@@ -203,7 +203,7 @@ static const char *create_file(const char *path, uint32_t size)
     bool is_directory = result == FR_OK && f_stat(on_card(path), existing) == FR_OK && (existing->fattrib & AM_DIR) != 0;
     free(existing);
     if (is_directory) {
-        return "There is a directory of that name on the SD card";
+        return "A directory on the SD card has that name";
     }
     DWORD clusters = 0;
     FATFS *fs = NULL;

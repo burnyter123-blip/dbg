@@ -11,7 +11,7 @@ FONTS = REPO / "app/assets/fonts"
 TARGET = HERE.parent / "components/core"
 
 FIRST, LAST = 32, 126
-TEXT_FONTS = {"SMALL": (11, 500), "LARGE": (19, 600)}
+TEXT_FONTS = {"SMALL": (11, 500), "MEDIUM": (16, 600), "LARGE": (19, 600)}
 ICONS = {
     "bluetooth": "bluetooth",
     "monitor": "monitor",
@@ -26,9 +26,8 @@ ICONS = {
     "download": "download",
     "globe": "globe",
 }
-ICON_SIZES = {"": 14, "big": 30}
+ICON_SIZES = {"": 14, "big": 24}
 MARK_SIZES = {"mark": 15, "mark_big": 34}
-WINDOWS = 9
 
 
 def levels(image):
@@ -55,7 +54,7 @@ class Store:
 
 
 def text_font(size, weight):
-    font = ImageFont.truetype(str(FONTS / "Geist.ttf"), size)
+    font = ImageFont.truetype(str(FONTS / "Geist.ttf"), size, layout_engine=ImageFont.Layout.BASIC)
     font.set_variation_by_axes([weight])
     return font
 
@@ -100,16 +99,6 @@ def mark(size):
     return square.resize((size, size), Image.LANCZOS)
 
 
-def windows(size):
-    image = Image.new("L", (size, size), 0)
-    half = (size - 1) // 2
-    draw = ImageDraw.Draw(image)
-    for x in (0, half + 1):
-        for y in (0, half + 1):
-            draw.rectangle((x, y, x + half - 1, y + half - 1), fill=255)
-    return image
-
-
 def main():
     store = Store()
     header = [
@@ -151,7 +140,6 @@ def main():
             images["_".join(part for part in (name, suffix) if part)] = icon(codes[lucide], size)
     for name, size in MARK_SIZES.items():
         images[name] = mark(size)
-    images["windows"] = windows(WINDOWS)
     for name, image in images.items():
         offset = store.add(levels(image))
         header.append(f"extern const asset_image_t ASSET_{name.upper()};")

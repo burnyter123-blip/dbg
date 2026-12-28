@@ -53,16 +53,6 @@ input_activity_t device_input_activity(void)
     return visible ? activity : INPUT_NONE;
 }
 
-os_mode_t device_os(void)
-{
-    return current_os;
-}
-
-const char *device_layout(void)
-{
-    return current_layout;
-}
-
 const char *device_firmware_version(void)
 {
     return esp_app_get_description()->version;

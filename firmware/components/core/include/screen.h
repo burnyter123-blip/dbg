@@ -1,6 +1,5 @@
 #pragma once
 
-#include "device_types.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -27,9 +26,6 @@ typedef enum {
 } ble_state_t;
 
 typedef struct {
-    os_mode_t os;
-    const char *layout;
-    const char *firmware;
     const char *device_name;
     ble_state_t ble;
     bool pairing_open;
@@ -111,9 +107,8 @@ typedef struct {
     uint8_t tone;
     uint8_t sign;
     uint8_t percent;
-    bool shows_windows;
+    bool fills;
     char name[SCREEN_SHORT_TEXT];
-    char corner[SCREEN_SHORT_TEXT];
     char headline[SCREEN_SHORT_TEXT];
     char detail[SCREEN_LONG_TEXT];
     screen_slot_t slots[SCREEN_SLOTS];
@@ -127,7 +122,7 @@ typedef struct {
 
 void screen_compose(const screen_status_t *status, screen_t *screen);
 led_color_t screen_led(const screen_status_t *status);
-void screen_compose_setup(const setup_status_t *status, const char *firmware, screen_t *screen);
+void screen_compose_setup(const setup_status_t *status, screen_t *screen);
 void screen_compose_splash(const char *firmware, screen_t *screen);
 void screen_compose_card_lock(screen_t *screen);
 led_color_t screen_setup_led(const setup_status_t *status);

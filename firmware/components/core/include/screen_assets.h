@@ -24,6 +24,7 @@ typedef struct {
 
 extern const uint8_t ASSET_DATA[];
 extern const asset_font_t ASSET_FONT_SMALL;
+extern const asset_font_t ASSET_FONT_MEDIUM;
 extern const asset_font_t ASSET_FONT_LARGE;
 extern const asset_image_t ASSET_BLUETOOTH;
 extern const asset_image_t ASSET_MONITOR;
@@ -51,4 +52,3 @@ extern const asset_image_t ASSET_DOWNLOAD_BIG;
 extern const asset_image_t ASSET_GLOBE_BIG;
 extern const asset_image_t ASSET_MARK;
 extern const asset_image_t ASSET_MARK_BIG;
-extern const asset_image_t ASSET_WINDOWS;
