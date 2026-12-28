@@ -27,17 +27,13 @@ class CardInfo {
     required this.kind,
     required this.bytes,
     required this.free,
-    required this.protocol,
     required this.isLocked,
   });
 
   final CardKind kind;
   final int bytes;
   final int free;
-  final int protocol;
   final bool isLocked;
-
-  bool get canList => protocol >= 2;
 }
 
 class CardEntry {
@@ -96,7 +92,6 @@ class CardSession extends UsbSession {
       kind: CardKind.values[_native.kind(object)],
       bytes: _native.bytes(object),
       free: _native.freeBytes(object),
-      protocol: _native.protocol(object),
       isLocked: _native.isLocked(object),
     );
   }

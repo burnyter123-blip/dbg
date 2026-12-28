@@ -185,14 +185,7 @@ class _NetworkPageState extends State<NetworkPage> {
       child: PageScroll(
         maxWidth: 520,
         children: network == null
-            ? const [
-                Inset(
-                  child: Note(
-                    'The firmware of this dongle is too old for this.',
-                    isProblem: false,
-                  ),
-                ),
-              ]
+            ? const []
             : [
                 _Switch(
                   isOn: network.isEnabled,

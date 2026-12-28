@@ -8,7 +8,6 @@
 #define SETUP_PATH_MAX 64
 #define SETUP_HASH_SIZE 32
 #define SETUP_TEMPORARY "rdbg-setup.tmp"
-#define SETUP_PROTOCOL 2
 #define SETUP_PAGE 8
 
 typedef enum {
@@ -54,8 +53,6 @@ typedef struct {
 
 typedef struct {
     setup_operations_t operations;
-    const char *firmware;
-    const char *board;
     const char *board_problem;
     uint8_t *buffer;
     size_t buffer_size;

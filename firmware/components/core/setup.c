@@ -159,12 +159,8 @@ static void get_info(setup_t *setup, long id)
         show_problem(setup, "There is no SD card");
     }
     json_writer_t writer = begin_message(setup);
-    json_write(&writer, "{\"id\":%ld,\"result\":{\"protocol\":%d,\"firmware\":", id, SETUP_PROTOCOL);
-    json_write_string(&writer, setup->firmware);
-    json_write(&writer, ",\"board\":");
-    json_write_string(&writer, setup->board);
-    json_write(&writer, ",\"card\":\"%s\",\"size\":%" PRIu64 ",\"free\":%" PRIu64 ",\"locked\":%s", CARDS[info.card],
-               info.size, info.free, setup->operations.locked() ? "true" : "false");
+    json_write(&writer, "{\"id\":%ld,\"result\":{\"card\":\"%s\",\"size\":%" PRIu64 ",\"free\":%" PRIu64 ",\"locked\":%s", id,
+               CARDS[info.card], info.size, info.free, setup->operations.locked() ? "true" : "false");
     if (setup->board_problem[0] != '\0') {
         json_write(&writer, ",\"board_problem\":");
         json_write_string(&writer, setup->board_problem);

@@ -358,7 +358,6 @@ look_at_return() {
 }
 plan() {
     look_at_return "$@"
-    tell name "$(name_of "$mapper")"
     [ -n "$table" ] || tell step "Make a new partition table on $(disk_name "$disk"), because it has none"
     tell step "Add “$(name_of "$mapper")” to the partition table, exactly where it was found"
     tell note "This can be undone until the rescue system restarts."

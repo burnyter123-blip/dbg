@@ -32,7 +32,6 @@ export_from_c! {
     flasher_phase(flasher: *const c_void) -> i32;
     flasher_done(flasher: *const c_void) -> u32;
     flasher_total(flasher: *const c_void) -> u32;
-    flasher_part(flasher: *const c_void) -> u32;
     flasher_flash_size(flasher: *const c_void) -> u32;
     flasher_fit_bootloader(image: *mut u8, length: u32, flash_bytes: u32) -> bool;
     flasher_find_board(table: *const u8, length: u32, offset: *mut u32, size: *mut u32) -> bool;
@@ -56,11 +55,7 @@ export_from_c! {
     card_kind(card: *const c_void) -> i32;
     card_bytes(card: *const c_void) -> u64;
     card_free_bytes(card: *const c_void) -> u64;
-    card_protocol(card: *const c_void) -> u32;
     card_is_locked(card: *const c_void) -> bool;
-    card_firmware(card: *const c_void) -> *const c_char;
-    card_board(card: *const c_void) -> *const c_char;
-    card_board_problem(card: *const c_void) -> *const c_char;
     card_entry_count(card: *const c_void) -> u32;
     card_entry_name(card: *const c_void, index: u32) -> *const c_char;
     card_entry_size(card: *const c_void, index: u32) -> u32;

@@ -21,7 +21,6 @@ enum {
 #define OUT_LENGTH (16 * 1024)
 #define REQUEST_ROOM 512
 #define TEXT_LENGTH 160
-#define SHORT_LENGTH 48
 #define HASH_LENGTH 64
 
 #define QUIET_TIME 30000
@@ -50,11 +49,8 @@ struct card {
     bool is_greeted;
     bool is_locked;
     uint8_t kind;
-    uint32_t protocol;
     uint64_t bytes;
     uint64_t free_bytes;
-    char firmware[SHORT_LENGTH];
-    char board[SHORT_LENGTH];
     char board_problem[TEXT_LENGTH];
 
     entry_t entries[CARD_ENTRIES];
@@ -325,18 +321,13 @@ static bool is_word(const char *value, const char *end, const char *word)
 static bool take_info(card_t *c, const char *result, const char *end)
 {
     char kind[16];
-    uint64_t protocol;
     if (!text_of(member(result, end, "card"), end, kind, sizeof(kind)) ||
-        !number_of(member(result, end, "protocol"), end, &protocol) ||
         !number_of(member(result, end, "size"), end, &c->bytes) ||
         !number_of(member(result, end, "free"), end, &c->free_bytes)) {
         return false;
     }
-    c->protocol = (uint32_t)protocol;
     c->is_locked = is_word(member(result, end, "locked"), end, "true");
     c->kind = same(kind, "ready") ? CARD_READY : same(kind, "unreadable") ? CARD_UNREADABLE : CARD_MISSING;
-    text_of(member(result, end, "firmware"), end, c->firmware, sizeof(c->firmware));
-    text_of(member(result, end, "board"), end, c->board, sizeof(c->board));
     text_of(member(result, end, "board_problem"), end, c->board_problem, sizeof(c->board_problem));
     return true;
 }
@@ -569,10 +560,7 @@ uint32_t card_progress(const card_t *c) { return c->progress; }
 int card_kind(const card_t *c) { return c->kind; }
 uint64_t card_bytes(const card_t *c) { return c->bytes; }
 uint64_t card_free_bytes(const card_t *c) { return c->free_bytes; }
-uint32_t card_protocol(const card_t *c) { return c->protocol; }
 bool card_is_locked(const card_t *c) { return c->is_locked; }
-const char *card_firmware(const card_t *c) { return c->firmware; }
-const char *card_board(const card_t *c) { return c->board; }
 const char *card_board_problem(const card_t *c) { return c->board_problem; }
 uint32_t card_entry_count(const card_t *c) { return c->entry_count; }
 const char *card_entry_name(const card_t *c, uint32_t index) { return index < c->entry_count ? c->entries[index].name : ""; }

@@ -66,7 +66,6 @@ class CardNative extends UsbCore {
   late final kind = library.int32('rdbg_card_kind');
   late final bytes = library.uint64('rdbg_card_bytes');
   late final freeBytes = library.uint64('rdbg_card_free_bytes');
-  late final protocol = library.uint32('rdbg_card_protocol');
   late final entryCount = library.uint32('rdbg_card_entry_count');
   late final next = library.uint32('rdbg_card_next');
   late final found = library.flag('rdbg_card_found');

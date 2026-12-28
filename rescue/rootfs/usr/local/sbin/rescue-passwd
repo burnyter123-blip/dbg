@@ -23,16 +23,15 @@ windows_sam() {
 }
 
 linux_accounts() {
-    awk -F: '($3 == 0 || ($3 >= 1000 && $3 < 65000)) && $7 !~ /(nologin|false|sync|shutdown|halt)$/ {print $1 "\t" ($3 == 0 ? "yes" : "no")}' "$1/etc/passwd"
+    awk -F: '($3 == 0 || ($3 >= 1000 && $3 < 65000)) && $7 !~ /(nologin|false|sync|shutdown|halt)$/ {print $1 "\t" ($3 == 0 ? " administrator" : "")}' "$1/etc/passwd"
 }
 
 windows_accounts() {
     chntpw -l "$1" 2>/dev/null | awk -F'|' '
         /^\| [0-9a-fA-F]+ \|/ {
             name = $3; gsub(/^ +| +$/, "", name)
-            admin = ($4 ~ /ADMIN/) ? "yes" : "no"
             locked = ($5 ~ /dis\/lock|locked/) ? " (disabled)" : ""
-            if (name != "") print name "\t" admin "\t" locked}'
+            if (name != "") print name "\t" locked}'
 }
 
 look_at() {
@@ -41,14 +40,14 @@ look_at() {
     place=$(open_volume "$device") || return
     if sam=$(windows_sam "$place"); then
         tell system "$device" "Windows" windows "disk $number, ${device##*/}, $size"
-        windows_accounts "$sam" | while IFS=$'\t' read -r user admin note; do
-            tell account "$device" "$user" "Windows account$note" windows "$admin"
+        windows_accounts "$sam" | while IFS=$'\t' read -r user note; do
+            tell account "$device" "$user" "Windows account$note" windows
         done
     elif inner=$(root_in "$place" etc/shadow); then
         name=$(os_value "$place/$inner" PRETTY_NAME)
         tell system "$device" "${name:-Linux}" linux "disk $number, ${device##*/}, $size"
-        linux_accounts "$place/$inner" | while IFS=$'\t' read -r user admin; do
-            tell account "$device" "$user" "${name:-Linux}${admin:+ }$([ "$admin" = yes ] && echo "administrator")" linux "$admin"
+        linux_accounts "$place/$inner" | while IFS=$'\t' read -r user role; do
+            tell account "$device" "$user" "${name:-Linux}$role" linux
         done
     fi
     close_volume "$device"
@@ -83,17 +82,13 @@ inspect() {
 plan() {
     trap 'close_volume "$device" 2>/dev/null' EXIT
     inspect "$@"
-    tell account "$account"
     if [ "$kind" = windows ]; then
-        tell kind windows
         step "Clear the password of \"$account\", so you can sign in with no password"
         tell note "Sign in with an empty password afterwards, then set a new one in Windows."
         tell warning "Files encrypted by Windows (EFS), saved Wi-Fi and browser passwords, and other saved secrets (Credential Manager, DPAPI) become unreadable."
         tell note "If \"$account\" signs in with a Microsoft account, this may not help. Reset it at account.microsoft.com."
         tell confirm "Clear the password of \"$account\" on this Windows?"
     else
-        tell kind linux
-        tell needs-password 1
         step "Set a new password for \"$account\" on ${name:-this Linux}"
         tell note "A locked account is unlocked too."
         tell warning "If the home folder of \"$account\" is encrypted with the login password (ecryptfs), it can no longer be opened after this."

@@ -160,33 +160,29 @@ List<Widget> _buildManager(
       ),
     ),
     const Heading('Images the PC can start from'),
-    if (!info.canList)
-      const Inset(child: Text('Update the firmware to see them.'))
-    else ...[
-      if (card.found.isEmpty)
-        Inset(child: Text('None yet.', style: context.text.bodyMedium)),
-      for (final image in card.found)
-        LineButton(
-          icon: image.isDisc ? Lucide.disc : Lucide.hardDrive,
-          title: image.name,
-          subtitle: formatSize(image.size),
-          trailing: Lucide.trash2,
-          onTap: card.isBusy ? null : () => _remove(context, card, image),
-        ),
-      Inset.start(
-        top: 12,
-        child: Pill(
-          label: 'Add an image',
-          icon: Lucide.plus,
-          onPressed: card.isBusy ? null : () => _add(context, card),
-        ),
+    if (card.found.isEmpty)
+      Inset(child: Text('None yet.', style: context.text.bodyMedium)),
+    for (final image in card.found)
+      LineButton(
+        icon: image.isDisc ? Lucide.disc : Lucide.hardDrive,
+        title: image.name,
+        subtitle: formatSize(image.size),
+        trailing: Lucide.trash2,
+        onTap: card.isBusy ? null : () => _remove(context, card, image),
       ),
-      Remark(
-        'ISO (.iso) or raw disk image (.img). 1 GB takes about 15 '
-        'minutes.',
-        top: 10,
+    Inset.start(
+      top: 12,
+      child: Pill(
+        label: 'Add an image',
+        icon: Lucide.plus,
+        onPressed: card.isBusy ? null : () => _add(context, card),
       ),
-    ],
+    ),
+    Remark(
+      'ISO (.iso) or raw disk image (.img). 1 GB takes about 15 '
+      'minutes.',
+      top: 10,
+    ),
     const Heading('Everything'),
     LineButton(
       icon: Lucide.eraser,

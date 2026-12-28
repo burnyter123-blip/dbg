@@ -124,7 +124,7 @@ class CardManager extends ChangeNotifier {
         if (refusal.error != CardError.refused) rethrow;
       }
     }
-    if (info.isLocked || info.kind != CardKind.ready || !info.canList) {
+    if (info.isLocked || info.kind != CardKind.ready) {
       found = const [];
       others = const [];
       return;

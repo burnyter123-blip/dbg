@@ -261,7 +261,7 @@ class _UsbPageState extends State<UsbPage> {
         Inset(child: Note(problem)),
       if (!facts.hasSettings) ...[
         const Heading('Which board is it?'),
-        if (update.boards case final boards? when release?.boardOffset != null)
+        if (update.boards case final boards?)
           for (final board in boards)
             LineButton(
               icon: Lucide.cpu,

@@ -671,7 +671,6 @@ int flasher_phase(const flasher_t *f)
     }
 }
 
-void flasher_sha256(const uint8_t *data, uint32_t length, uint8_t hash[FLASHER_HASH_LENGTH]) { hash_sha256(data, length, hash); }
 
 #define IMAGE_MAGIC 0xe9
 #define IMAGE_HEADER 24

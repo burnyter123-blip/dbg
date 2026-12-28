@@ -69,14 +69,12 @@ class _MediaPageState extends State<MediaPage> {
         ].where((image) => image.name != 'rescue.iso').toList();
       }
     } on BackendException catch (found) {
-      problem = found.message.contains('unknown method')
-          ? 'The firmware of this dongle is too old for this.'
-          : switch (found.message) {
-              'there is no SD card' => 'There is no SD card in the dongle.',
-              'the SD card is open over USB' =>
-                'The SD card is open over USB. Finish there first.',
-              final other => other,
-            };
+      problem = switch (found.message) {
+        'there is no SD card' => 'There is no SD card in the dongle.',
+        'the SD card is open over USB' =>
+          'The SD card is open over USB. Finish there first.',
+        final other => other,
+      };
     }
     if (!mounted) return;
     setState(() {

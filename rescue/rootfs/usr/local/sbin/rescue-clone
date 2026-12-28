@@ -500,7 +500,6 @@ compare() {
     [ -e "$work/differ" ] || failed "The target cannot be read again. It may be damaged."
     read -r places different <"$work/differ"
     [ "$places" = 0 ] || failed "The target does not keep what was written: $(bytes_words "$different") in $places places differ. Do not use it; it may be damaged."
-    tell same
 }
 
 keep_head() {

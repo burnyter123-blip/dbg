@@ -443,8 +443,6 @@ bool card_setup_open(void)
         .hash_update = hash_update,
         .hash_finish = hash_finish,
     };
-    state->setup.firmware = device_firmware_version();
-    state->setup.board = board->name;
     state->setup.board_problem = board->problem;
     alive = true;
     if (xTaskCreatePinnedToCore(setup_task, "setup", TASK_STACK, NULL, 5, NULL, 0) != pdPASS) {

@@ -169,8 +169,7 @@ List<Widget> toolLines(BuildContext context, AppState state) {
   };
   return [
     for (final page in AppPage.tools)
-      if (!(page == AppPage.screen && state.rescue.isReady) &&
-          !(page == AppPage.network && network == null))
+      if (!(page == AppPage.screen && state.rescue.isReady))
         LineButton(
           icon: page.icon,
           title: page.title,

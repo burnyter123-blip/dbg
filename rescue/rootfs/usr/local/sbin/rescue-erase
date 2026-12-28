@@ -228,7 +228,6 @@ run() {
     trap '' PIPE
     tell step "Looking at the disk"
     inspect "$1"
-    tell mode "$disk" "$(clear_name "$disk")" "$way"
     [ "$(agreed_word)" = "$agreed" ] || refuse "The disk is not the one of the plan any more. Nothing was changed. Make a new plan."
     [ "${typed^^}" = "${word:-ERASE}" ] || refuse "What was typed does not fit this disk. Nothing was changed."
     rescue-wipe remember "$disk" "$work/before" || refuse "The disk cannot be read. Nothing was changed."

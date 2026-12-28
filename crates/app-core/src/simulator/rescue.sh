@@ -430,32 +430,28 @@ list_unlock() {
 
 passwd_find() {
     say system /dev/nvme0n1p2 Windows windows "disk 1, nvme0n1p2, 300 GB"
-    say account /dev/nvme0n1p2 Administrator "Windows account" windows yes
-    say account /dev/nvme0n1p2 Anna "Windows account" windows no
+    say account /dev/nvme0n1p2 Administrator "Windows account" windows
+    say account /dev/nvme0n1p2 Anna "Windows account" windows
     say system /dev/nvme0n1p3 "Debian GNU/Linux 13 (trixie)" linux "disk 1, nvme0n1p3, 180 GB"
-    say account /dev/nvme0n1p3 root "Debian GNU/Linux 13 (trixie) administrator" linux yes
-    say account /dev/nvme0n1p3 anna "Debian GNU/Linux 13 (trixie)" linux no
+    say account /dev/nvme0n1p3 root "Debian GNU/Linux 13 (trixie) administrator" linux
+    say account /dev/nvme0n1p3 anna "Debian GNU/Linux 13 (trixie)" linux
     if [ -e "$here/unlocked" ]; then
         say system /dev/mapper/rescue-sda1 Windows windows "disk 2, rescue-sda1, 1 TB"
-        say account /dev/mapper/rescue-sda1 Felix "Windows account" windows no
+        say account /dev/mapper/rescue-sda1 Felix "Windows account" windows
     else
         say note /dev/sda1 "Open it with its key to see its accounts."
     fi
 }
 
 passwd_plan() {
-    say account "$2"
     case $1 in
         *nvme0n1p2 | *mapper*)
-            say kind windows
             say step "Clear the password of \"$2\", so you can sign in with no password"
             say note "Sign in with an empty password afterwards, then set a new one in Windows."
             say warning "Files encrypted by Windows (EFS), saved Wi-Fi and browser passwords, and other saved secrets (Credential Manager, DPAPI) become unreadable."
             say note "If \"$2\" signs in with a Microsoft account, this may not help. Reset it at account.microsoft.com."
             say confirm "Clear the password of \"$2\" on this Windows?" ;;
         *)
-            say kind linux
-            say needs-password 1
             say step "Set a new password for \"$2\" on this Linux"
             say note "A locked account is unlocked too."
             say warning "If the home folder of \"$2\" is encrypted with the login password (ecryptfs), it can no longer be opened after this."
@@ -628,7 +624,6 @@ case ${0##*/}.$1 in
         [ "$2" = lost ] || say note "SSDs usually erase deleted files within minutes: ${internal[0]}, 512 GB." ;;
     rescue-recover.list) list_deleted "$3" "$4" ;;
     rescue-recover.plan)
-        say name Photos
         say step "Add “Photos” to the partition table, exactly where it was found"
         say note "This can be undone until the rescue system restarts."
         say warning "If the files matter, copy them to another disk first."
@@ -637,7 +632,6 @@ case ${0##*/}.$1 in
         say system /dev/nvme0n1p3 "Debian GNU/Linux 13 (trixie)" "disk 1, nvme0n1p3, 180 GB"
         say note "sda1 is locked, so it was not looked into." ;;
     rescue-repair.plan)
-        say name "Debian GNU/Linux 13 (trixie)"
         say step "Write GRUB to the EFI partition nvme0n1p1 on the disk Example SSD, 512 GB, nvme0n1"
         say step "Put Debian GNU/Linux 13 (trixie) first in the start list of the PC"
         say step "Write the menu of GRUB again" ;;

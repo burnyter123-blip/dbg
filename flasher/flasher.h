@@ -11,7 +11,6 @@
 
 #define FLASHER_PARTS 8
 #define FLASHER_CHIP_ESP32S3 9
-#define FLASHER_HASH_LENGTH 32
 
 enum {
     FLASHER_IDLE,
@@ -67,6 +66,5 @@ FLASHER_API uint32_t flasher_baud(const flasher_t *flasher);
 FLASHER_API uint32_t flasher_flash_size(const flasher_t *flasher);
 FLASHER_API bool flasher_is_usb(const flasher_t *flasher);
 
-FLASHER_API void flasher_sha256(const uint8_t *data, uint32_t length, uint8_t hash[FLASHER_HASH_LENGTH]);
 FLASHER_API bool flasher_fit_bootloader(uint8_t *image, uint32_t length, uint32_t flash_bytes);
 FLASHER_API bool flasher_find_board(const uint8_t *table, uint32_t length, uint32_t *offset, uint32_t *size);

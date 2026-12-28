@@ -134,7 +134,6 @@ choose_tools() {
 tell_disk() { echo "$(disk_name "$1"), ${1##*/}"; }
 
 show_plan() {
-    tell name "$name"
     if [ "$firmware" = bios ]; then
         step "Write GRUB to the start of the disk $(tell_disk "$disk")"
         tell warning "Whatever starts from this disk now is replaced by the menu of $name."

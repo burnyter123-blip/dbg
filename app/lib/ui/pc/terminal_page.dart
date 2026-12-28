@@ -447,7 +447,6 @@ class _ShellSession extends ChangeNotifier {
             await _backend.call('session_read', {
                   'session': id,
                   'wait_ms': 1000,
-                  'raw': true,
                 })
                 as Map<String, Object?>;
         if (_isDisposed) return;
@@ -484,7 +483,7 @@ class _ShellSession extends ChangeNotifier {
     if (held != null) hold(null);
     _sending = _sending.then(
       (_) => _backend
-          .call('session_write', {'session': id, 'input': input, 'keys': true})
+          .call('session_write', {'session': id, 'input': input})
           .then((_) {}, onError: (_) {}),
     );
   }
