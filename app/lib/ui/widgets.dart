@@ -337,13 +337,15 @@ class Pill extends StatelessWidget {
         ),
       ),
     );
-    final button = height < touchTarget && context.isTouch
+    final button = isMonospaced && context.isTouch
         ? GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             onTap: onPressed,
             child: Padding(
-              padding: EdgeInsets.symmetric(vertical: (touchTarget - 40) / 2),
+              padding: EdgeInsets.symmetric(
+                vertical: (touchTarget - height) / 2,
+              ),
               child: body,
             ),
           )
@@ -407,6 +409,7 @@ class LineButton extends StatelessWidget {
         ? 2
         : 1;
     final overflow = wraps ? null : TextOverflow.ellipsis;
+    final trailing = isSelected ? Lucide.check : this.trailing;
     final leading =
         this.leading ??
         (icon == null ? null : Icon(icon, size: iconSize, color: ink));
@@ -826,21 +829,20 @@ class Choice<T> extends StatelessWidget {
   final bool hasArrow;
   final bool hasLabel;
 
-  Future<void> _choose(BuildContext context) async {
-    final entries = [
-      for (final MapEntry(:key, :value) in options.entries)
-        MenuEntry(value, () => onChanged(key), isChosen: key == this.value),
-    ];
-    await showMenuOf(context, title: tooltip, entries: entries);
-  }
-
   @override
   Widget build(BuildContext context) => Pill(
     icon: icon,
     label: hasLabel ? options[value] : null,
     tooltip: tooltip,
     trailing: hasArrow ? Lucide.chevronDown : null,
-    onPressed: () => _choose(context),
+    onPressed: () => showMenuOf(
+      context,
+      title: tooltip,
+      entries: [
+        for (final MapEntry(:key, :value) in options.entries)
+          MenuEntry(value, () => onChanged(key), isChosen: key == this.value),
+      ],
+    ),
   );
 }
 

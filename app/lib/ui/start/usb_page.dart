@@ -90,24 +90,25 @@ class _UsbPageState extends State<UsbPage> {
         title: 'Firmware ${update.written} is on the dongle',
         text: update.cardWasChecked ? 'You can unplug it now.' : null,
       ),
-      if (update.cardNote case final note?)
+      if (update.cardNote case final note?) ...[
         Inset(
           top: 18,
           child: Note('The files on the SD card were not updated. $note'),
         ),
-      if (update.cardNote != null && update.canOpenCard)
-        Inset.start(
-          top: 12,
-          child: Pill(
-            label: 'Open the SD card',
-            icon: Lucide.hardDrive,
-            isMain: true,
-            onPressed: () {
-              update.again();
-              update.openCard();
-            },
+        if (update.canOpenCard)
+          Inset.start(
+            top: 12,
+            child: Pill(
+              label: 'Open the SD card',
+              icon: Lucide.hardDrive,
+              isMain: true,
+              onPressed: () {
+                update.again();
+                update.openCard();
+              },
+            ),
           ),
-        ),
+      ],
       Inset.start(
         top: 18,
         child: Pill(label: 'Update another dongle', onPressed: update.again),
@@ -144,11 +145,10 @@ class _UsbPageState extends State<UsbPage> {
     DongleUpdate update, {
     required bool isPlugged,
   }) {
-    final host = context.isPhone ? 'this phone' : 'this computer';
     final steps = [
       if (isPlugged) 'Unplug the dongle.',
       'Hold the button of the dongle. On most boards it is called BOOT.',
-      'Plug the dongle into $host while you hold the button.',
+      'Plug the dongle into this ${context.host} while you hold the button.',
       'Let go of the button. This page goes on by itself.',
     ];
     return [
@@ -311,10 +311,7 @@ class _UsbPageState extends State<UsbPage> {
     Inset(
       top: 18,
       child: LinearProgressIndicator(
-        value: switch (update.phase) {
-          FlasherPhase.restarting => null,
-          _ => update.progress,
-        },
+        value: update.phase == FlasherPhase.restarting ? null : update.progress,
       ),
     ),
     Inset(

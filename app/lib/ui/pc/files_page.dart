@@ -290,6 +290,7 @@ class _FilesPageState extends State<FilesPage> {
       icon: const Icon(Lucide.arrowUp),
       onPressed: () => _go(_path.parent),
     );
+    final crumbs = _Crumbs(path: _path, onOpen: _go);
     return InnerBack(
       page: AppPage.files,
       onBack: _trail.isEmpty ? null : _goBack,
@@ -312,9 +313,7 @@ class _FilesPageState extends State<FilesPage> {
         ),
         bar: [
           up,
-          Expanded(
-            child: _Crumbs(path: _path, onOpen: _go),
-          ),
+          Expanded(child: crumbs),
           Pill(
             icon: Lucide.folderPlus,
             label: 'New folder',
@@ -338,9 +337,7 @@ class _FilesPageState extends State<FilesPage> {
           padding: EdgeInsets.only(right: context.gutter - 15),
           child: Row(
             children: [
-              Expanded(
-                child: _Crumbs(path: _path, onOpen: _go),
-              ),
+              Expanded(child: crumbs),
               up,
             ],
           ),
@@ -377,19 +374,22 @@ class _FilesPageState extends State<FilesPage> {
         physics: onlyWhenLonger,
         padding: context.edges(vertical: 10),
         itemCount: entries.length + 1,
-        itemBuilder: (context, index) => index == 0
-            ? const _Columns(
-                height: 36,
-                name: Text('Name'),
-                size: Text('Size'),
-                changed: Text('Changed'),
-              )
-            : _WideEntry(
-                entry: entries[index - 1],
-                onOpen: () => open(entries[index - 1]),
-                onAskAction: (context) =>
-                    _showActions(context, entries[index - 1]),
-              ),
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return const _Columns(
+              height: 36,
+              name: Text('Name'),
+              size: Text('Size'),
+              changed: Text('Changed'),
+            );
+          }
+          final entry = entries[index - 1];
+          return _WideEntry(
+            entry: entry,
+            onOpen: () => open(entry),
+            onAskAction: (context) => _showActions(context, entry),
+          );
+        },
       );
     }
     return ListView.builder(

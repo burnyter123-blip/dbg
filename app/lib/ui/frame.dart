@@ -95,15 +95,14 @@ class PageFrame extends StatelessWidget {
                 child: Material(type: MaterialType.transparency, child: top),
               ),
             ),
-      bottomNavigationBar: switch (bottom) {
-        final bottom? => Padding(
-          padding: EdgeInsets.only(
-            bottom: context.isTouch ? max(bars.bottom + 2, 12) : 14,
-          ),
-          child: Material(type: MaterialType.transparency, child: bottom),
-        ),
-        null => null,
-      },
+      bottomNavigationBar: bottom == null
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom: context.isTouch ? max(bars.bottom + 2, 12) : 14,
+              ),
+              child: Material(type: MaterialType.transparency, child: bottom),
+            ),
       body: _Edges(hasBlur: hasBlur, hasBottom: bottom != null, child: child),
     );
   }
@@ -236,9 +235,7 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
               icon: rescueIcon(module),
               title: module.name,
               isSelected: module.isOpen(current, state.rescue),
-              trailing: module.isOpen(current, state.rescue)
-                  ? Lucide.check
-                  : null,
+              trailing: null,
               onTap: () {
                 state.rescue.show(module);
                 Navigator.pop(context, module.page);
@@ -254,7 +251,7 @@ Future<void> _choosePage(BuildContext context, AppPage current) async {
               title: page.titleIn(state),
               isSelected: page == current,
               isMuted: !page.isUsefulIn(state),
-              trailing: page == current ? Lucide.check : null,
+              trailing: null,
               onTap: () => Navigator.pop(context, page),
             ),
       ];
@@ -312,7 +309,7 @@ class _WideBar extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          if (pages.isFullScreen) ...[
+          if (pages.isFullScreen)
             for (final part in const [
               ConnectionLine(isCentered: true),
               StopPill(),
@@ -321,7 +318,6 @@ class _WideBar extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 260),
                 child: part,
               ),
-          ],
           if (tools case final tools?)
             ...tools
           else

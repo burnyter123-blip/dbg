@@ -78,12 +78,11 @@ class _StartPageState extends State<StartPage> {
                       'The PC starts from the dongle. Its disks stay untouched '
                       'until you work on them.',
                 )
-              : state.choice?.system.needsSignIn ?? false
-              ? const PageIntro(title: 'Start the agent')
-              : const PageIntro(
+              : PageIntro(
                   title: 'Start the agent',
-                  text:
-                      'The desktop of the PC has to be unlocked and in front.',
+                  text: state.choice?.system.needsSignIn ?? false
+                      ? null
+                      : 'The desktop of the PC has to be unlocked and in front.',
                 ),
           for (final (text, isProblem) in [
             (state.problem, true),
@@ -91,7 +90,9 @@ class _StartPageState extends State<StartPage> {
           ])
             if (text != null)
               Inset(top: 20, child: Note(text, isProblem: isProblem)),
-          if (imageIn != null)
+          if (isBootDrive)
+            const RescueView()
+          else if (imageIn != null)
             Inset(
               top: 20,
               child: Note(
@@ -102,18 +103,15 @@ class _StartPageState extends State<StartPage> {
                   onPressed: () => context.pages.open(AppPage.media),
                 ),
               ),
-            ),
-          if (isBootDrive)
-            const RescueView()
-          else if (imageIn != null)
-            ...const <Widget>[]
+            )
           else if (state.agentIsConnecting)
             const Waiting('The agent is starting.', top: 34)
           else if (status == null)
             const Waiting('Waiting for the dongle to answer.', top: 34)
           else
             ..._buildChoices(context, state, status),
-          if (widget.isFirst) ..._buildOthers(context, state),
+          if (widget.isFirst && !context.isWide)
+            ..._buildOthers(context, state),
         ],
       ),
     );
@@ -160,7 +158,15 @@ class _StartPageState extends State<StartPage> {
     final choice = state.choice;
     return [
       const Heading('System of the PC', top: 30),
-      if (choice != null) ...[
+      if (choice == null)
+        Inset(
+          top: 4,
+          child: MainButton(
+            'Choose the system',
+            () => context.pages.open(AppPage.systems),
+          ),
+        )
+      else ...[
         LineButton(
           leading: SystemLogo(choice.system),
           title: choice.system.name,
@@ -169,15 +175,8 @@ class _StartPageState extends State<StartPage> {
         ),
         if (choice.system.note ?? choice.desktop?.note case final note?)
           Remark(note, top: 4),
-      ] else
-        Inset(
-          top: 4,
-          child: MainButton(
-            'Choose the system',
-            () => context.pages.open(AppPage.systems),
-          ),
-        ),
-      if (choice != null) ..._buildStart(context, state, status, choice),
+        ..._buildStart(context, state, status, choice),
+      ],
       if (status.cardPresent) ...[
         const Heading('If the system does not start', top: 34),
         LineButton(
@@ -244,20 +243,18 @@ class _StartPageState extends State<StartPage> {
   }
 
   List<Widget> _buildOthers(BuildContext context, AppState state) => [
-    if (!context.isWide) ...[
-      const Heading('Tools', top: 34),
-      ...toolLines(context, state),
-      for (final (page, subtitle) in const [
-        (AppPage.assistant, 'Can start the agent and use the keyboard'),
-        (AppPage.device, 'Dongle, drive and connection'),
-        (AppPage.activity, 'What was done so far'),
-      ])
-        LineButton(
-          icon: page.icon,
-          title: page.titleIn(state),
-          subtitle: subtitle,
-          onTap: () => context.pages.open(page),
-        ),
-    ],
+    const Heading('Tools', top: 34),
+    ...toolLines(context, state),
+    for (final (page, subtitle) in const [
+      (AppPage.assistant, 'Can start the agent and use the keyboard'),
+      (AppPage.device, 'Dongle, drive and connection'),
+      (AppPage.activity, 'What was done so far'),
+    ])
+      LineButton(
+        icon: page.icon,
+        title: page.titleIn(state),
+        subtitle: subtitle,
+        onTap: () => context.pages.open(page),
+      ),
   ];
 }

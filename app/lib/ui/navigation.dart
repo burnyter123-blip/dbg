@@ -163,24 +163,24 @@ class InnerBack extends StatefulWidget {
 }
 
 class _InnerBackState extends State<InnerBack> {
-  PageControl? _control;
+  late final PageControl _control;
 
   @override
   void initState() {
     super.initState();
-    _control = context.getInheritedWidgetOfExactType<Pages>()?.control;
-    _control?.setInner(widget.page, widget.onBack);
+    _control = context.pages;
+    _control.setInner(widget.page, widget.onBack);
   }
 
   @override
   void didUpdateWidget(InnerBack old) {
     super.didUpdateWidget(old);
-    _control?.setInner(widget.page, widget.onBack);
+    _control.setInner(widget.page, widget.onBack);
   }
 
   @override
   void dispose() {
-    _control?.setInner(widget.page, null);
+    _control.setInner(widget.page, null);
     super.dispose();
   }
 

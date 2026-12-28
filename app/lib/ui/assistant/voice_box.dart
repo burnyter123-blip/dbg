@@ -3,8 +3,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../assistant/voice.dart';
-import '../../platform/speech.dart';
-import '../../settings.dart';
 import '../icons.dart';
 import '../scope.dart';
 import '../theme.dart';
@@ -43,23 +41,16 @@ class VoiceText extends StatelessWidget {
 }
 
 class VoiceFooter extends StatelessWidget {
-  const VoiceFooter({
-    super.key,
-    required this.voice,
-    required this.speech,
-    required this.settings,
-    required this.onLanguage,
-  });
+  const VoiceFooter({super.key, required this.voice, required this.onLanguage});
 
   final VoiceInput voice;
-  final SpeechInput speech;
-  final Settings settings;
   final ValueChanged<String?> onLanguage;
 
   Future<void> _chooseLanguage(BuildContext context) async {
-    final languages = await speech.languages();
+    final state = AppScope.read(context);
+    final languages = await state.platform.speech!.languages();
     if (!context.mounted) return;
-    final current = settings.speechLanguage;
+    final current = state.settings.speechLanguage;
     final own = languages.own.map((language) => language.name).join(', ');
     final chosen = await showSheet<(String?,)>(
       context,
@@ -70,14 +61,14 @@ class VoiceFooter extends StatelessWidget {
           title: 'Automatic',
           subtitle: own.isEmpty ? null : 'The languages of this phone: $own',
           isSelected: current == null,
-          trailing: current == null ? Lucide.check : null,
+          trailing: null,
           onTap: () => Navigator.pop(context, (null,)),
         ),
         for (final language in languages.all)
           LineButton(
             title: language.name,
             isSelected: current == language.tag,
-            trailing: current == language.tag ? Lucide.check : null,
+            trailing: null,
             onTap: () => Navigator.pop(context, (language.tag,)),
           ),
       ],
@@ -102,7 +93,7 @@ class VoiceFooter extends StatelessWidget {
         else ...[
           Pill(
             icon: Lucide.languages,
-            label: settings.speechLanguage ?? 'Automatic',
+            label: AppScope.of(context).settings.speechLanguage ?? 'Automatic',
             tooltip: 'Language you speak',
             onPressed: () => _chooseLanguage(context),
           ),

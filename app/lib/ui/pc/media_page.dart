@@ -25,7 +25,6 @@ class StartImage {
   final bool isDiskToo;
 
   bool get isIso => name.endsWith('.iso');
-  bool get fitsDisk => !isIso || isDiskToo;
   bool get isDiscByItself => isIso && !isDiskToo;
 }
 
@@ -143,9 +142,6 @@ class _MediaPageState extends State<MediaPage> {
                       '${formatSize(image.size)}, '
                       '${image.isIso ? 'ISO' : 'Image'}',
                   isSelected: image.name == inserted?.image,
-                  trailing: image.name == inserted?.image
-                      ? Lucide.check
-                      : Lucide.chevronRight,
                   onTap: _isChanging ? null : () => _choose(image),
                 ),
           ],
@@ -248,7 +244,7 @@ Future<bool?> _askHow(BuildContext context, StartImage image) {
                 wraps: true,
                 isMuted: obstacle != null,
                 isSelected: isDisc == asDisc,
-                trailing: isDisc == asDisc ? Lucide.check : null,
+                trailing: null,
                 onTap: obstacle != null
                     ? null
                     : () {
@@ -265,7 +261,9 @@ Future<bool?> _askHow(BuildContext context, StartImage image) {
               ),
               way(
                 asDisc: false,
-                obstacle: image.fitsDisk ? null : 'Not possible with this ISO',
+                obstacle: image.isDiscByItself
+                    ? 'Not possible with this ISO'
+                    : null,
               ),
               Inset(
                 top: 14,

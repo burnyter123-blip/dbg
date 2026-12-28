@@ -36,26 +36,24 @@ List<Widget> buildCard(BuildContext context, DongleUpdate update) {
   final card = update.card;
   if (card == null) {
     final problem = update.cardProblem;
+    if (problem == null) {
+      return const [
+        PageIntro(title: 'Opening the SD card'),
+        Inset(top: 18, child: LinearProgressIndicator()),
+      ];
+    }
     return [
-      PageIntro(
-        title: problem == null
-            ? 'Opening the SD card'
-            : 'The SD card cannot be reached',
-        text: problem,
-      ),
-      if (problem == null)
-        const Inset(top: 18, child: LinearProgressIndicator())
-      else
-        Inset(
-          top: 18,
-          child: Row(
-            spacing: 8,
-            children: [
-              MainButton('Try again', update.retryCard),
-              Pill(label: 'Back', onPressed: update.again),
-            ],
-          ),
+      PageIntro(title: 'The SD card cannot be reached', text: problem),
+      Inset(
+        top: 18,
+        child: Row(
+          spacing: 8,
+          children: [
+            MainButton('Try again', update.retryCard),
+            Pill(label: 'Back', onPressed: update.again),
+          ],
         ),
+      ),
     ];
   }
   return [
@@ -76,9 +74,8 @@ List<Widget> _buildManager(
 ) {
   final info = card.info;
   final activity = [
-    if (card.activity case final activity?) ...[
+    if (card.activity case final activity?)
       Progress(activity, value: card.progress),
-    ],
     if (card.problem case final problem?) Inset(top: 14, child: Note(problem)),
   ];
   if (info == null) {

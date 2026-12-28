@@ -252,6 +252,9 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
   );
   WidgetStateProperty<Color?> unlessDisabled(Color color, Color disabled) =>
       either(WidgetState.disabled, disabled, color);
+  final smallest = WidgetStatePropertyAll(
+    Size.square(touch ? touchTarget : 32),
+  );
   final faded = palette.ink.withValues(alpha: 0.4);
   OutlineInputBorder field(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(touch ? 16 : 11),
@@ -299,9 +302,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: buttonStyle.copyWith(
-        minimumSize: WidgetStatePropertyAll(
-          Size(touch ? touchTarget : 32, touch ? touchTarget : 32),
-        ),
+        minimumSize: smallest,
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 12),
         ),
@@ -314,9 +315,7 @@ ThemeData _buildTheme(Brightness brightness, bool touch, bool contrast) {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
-        minimumSize: WidgetStatePropertyAll(
-          Size.square(touch ? touchTarget : 32),
-        ),
+        minimumSize: smallest,
         padding: const WidgetStatePropertyAll(EdgeInsets.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         iconSize: WidgetStatePropertyAll(touch ? 20 : 17),

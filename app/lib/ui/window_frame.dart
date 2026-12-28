@@ -48,7 +48,10 @@ class WindowFrame extends StatelessWidget {
               top: 0,
               right: isWide ? 14 : 10,
               height: height,
-              child: _Controls(window, isMaximized: shape.isMaximized),
+              child: _Controls(
+                window,
+                isMaximized: shape == WindowShape.maximized,
+              ),
             ),
           ],
         ),
@@ -68,10 +71,6 @@ class WindowFrame extends StatelessWidget {
       ),
     );
   }
-}
-
-extension on WindowShape {
-  bool get isMaximized => this == WindowShape.maximized;
 }
 
 class _DragArea extends StatefulWidget {
