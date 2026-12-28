@@ -180,8 +180,7 @@ impl App {
 
     fn value_area(&self, layout: &Layout, row: usize) -> Rect {
         let x = layout.card.x + 172.0;
-        let right = if row == 2 && !self.elevated { layout.admin.x - 8.0 } else { layout.card.x + layout.card.w - 16.0 };
-        Rect::new(x, layout.card.y + row as f32 * ROW, right - x, ROW)
+        Rect::new(x, layout.card.y + row as f32 * ROW, layout.card.x + layout.card.w - 16.0 - x, ROW)
     }
 
     fn status_text(&self) -> String {
