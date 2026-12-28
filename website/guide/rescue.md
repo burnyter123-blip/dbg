@@ -54,8 +54,6 @@ The first page of the app shows the same health and checks while the PC runs the
 
 You can start something in the app and watch it on the PC, or the other way round. A copy or a clone goes on when the app loses the connection. There is no “Screen”, because the rescue system has no desktop.
 
-If the app says that the rescue system is older than the app, [update the SD card with the flasher](/guide/getting-started#update).
-
 ## Rescue files
 
 Copies folders of the PC to a USB disk or a [network share](#network-shares), into a new folder called “Rescued files”. The disk of the PC is only read. Files that cannot be read are left out and listed.

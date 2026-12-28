@@ -131,7 +131,7 @@ steps:
 | `inputs` | Questions before the first step |
 | `steps` | What is done, in this order. It is required. |
 
-An unknown key is an error. The earlier key `system` is refused: write `systems: [windows]`.
+An unknown key is an error.
 
 The icons are those that the icon chooser of the form lists, with their names from [Lucide](https://lucide.dev/icons/), such as `printer` or `refresh-cw`. Without a known icon, the category decides: `accounts`, `cleanup`, `information`, `install`, `keystrokes`, `network`, `printing`, `repair`, `security`, `software`, `system` and `updates` have one.
 

@@ -86,7 +86,7 @@ The signs at the bottom stand for the app (Bluetooth), the agent on the PC, the 
 
 ### Wrong characters are typed
 
-Choose the keyboard layout that the PC uses in the app. If only German and US are offered, update the firmware and the SD card files of the dongle.
+Choose the keyboard layout that the PC uses in the app.
 
 These layouts are available: Belgian, Brazilian (ABNT2), Czech, Danish, French, German, Hungarian, Italian, Latin American, Norwegian, Polish (Programmers), Portuguese, Spanish, Swedish and Finnish, Swiss French, Swiss German, Turkish (Q), UK, US and US International. For any other, add one of them on the PC and switch to it while you work.
 
