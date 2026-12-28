@@ -149,6 +149,11 @@ String leftWords(RescueJob job, double part) {
   return part > 0.01 && took >= 5 ? ', ${_timeLeft(took / part - took)}' : '';
 }
 
+String failureOf(
+  RescueJob job, [
+  String otherwise = 'It ended in the middle. Start it again.',
+]) => job.records.newest('error')?[0] ?? otherwise;
+
 const lastFiles = 'The last files go to the target. Keep it plugged in.';
 
 String filesInWords(int count) => count == 1 ? '1 file' : '$count files';
@@ -158,6 +163,51 @@ String _timeLeft(num seconds) => seconds < 60
     : seconds < 5400
     ? 'about ${(seconds / 60).round()} min left'
     : 'about ${(seconds / 3600).toStringAsFixed(1)} hours left';
+
+TextStyle bigNumber(BuildContext context, Color color) =>
+    context.text.headlineLarge!.copyWith(
+      fontFamily: 'Geist Mono',
+      fontSize: 42,
+      height: 1,
+      letterSpacing: 0,
+      fontWeight: FontWeight.w500,
+      color: color,
+    );
+
+class SignRow extends StatelessWidget {
+  const SignRow({
+    super.key,
+    required this.sign,
+    required this.gap,
+    this.isCentered = false,
+    required this.lines,
+    this.end = const [],
+  });
+
+  final Widget sign;
+  final double gap;
+  final bool isCentered;
+  final List<Widget> lines;
+  final List<Widget> end;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: isCentered
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start,
+    children: [
+      sign,
+      SizedBox(width: gap),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: lines,
+        ),
+      ),
+      ...end,
+    ],
+  );
+}
 
 class QuietLine extends StatelessWidget {
   const QuietLine(this.text, {super.key});

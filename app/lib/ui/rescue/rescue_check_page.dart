@@ -47,7 +47,7 @@ class RescueCheckPage extends StatelessWidget {
         key: ValueKey(module.id),
         children: [
           if (isRunning && module.kind != RescueKind.score)
-            _Running(module, job!),
+            _running(context, module, job!),
           if (!isRunning && job != null && job.state != 'ended')
             Inset(
               bottom: 20,
@@ -76,37 +76,29 @@ class RescueCheckPage extends StatelessWidget {
   }
 }
 
-class _Running extends StatelessWidget {
-  const _Running(this.module, this.job);
-
-  final RescueModule module;
-  final RescueJob job;
-
-  @override
-  Widget build(BuildContext context) {
-    final rescue = AppScope.read(context).rescue;
-    return Inset(
-      bottom: 20,
-      child: Row(
-        children: [
-          const Busy(),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Ticking(
-              every: const Duration(seconds: 1),
-              builder: (context) => Text(
-                '${module.busy}, ${formatSeconds(job.elapsed)}',
-                style: context.text.bodyLarge,
-              ),
+Widget _running(BuildContext context, RescueModule module, RescueJob job) {
+  final rescue = AppScope.read(context).rescue;
+  return Inset(
+    bottom: 20,
+    child: Row(
+      children: [
+        const Busy(),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Ticking(
+            every: const Duration(seconds: 1),
+            builder: (context) => Text(
+              '${module.busy}, ${formatSeconds(job.elapsed)}',
+              style: context.text.bodyLarge,
             ),
           ),
-          const SizedBox(width: 10),
-          Pill(
-            label: 'Stop',
-            onPressed: () => onPc(context, rescue.stop(module)),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+        const SizedBox(width: 10),
+        Pill(
+          label: 'Stop',
+          onPressed: () => onPc(context, rescue.stop(module)),
+        ),
+      ],
+    ),
+  );
 }

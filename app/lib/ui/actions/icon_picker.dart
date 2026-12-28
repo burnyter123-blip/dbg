@@ -97,7 +97,8 @@ class _IconPickerState extends State<_IconPicker> {
               crossAxisSpacing: 2,
               children: [
                 for (final name in names)
-                  _Cell(
+                  _cell(
+                    context,
                     name: name,
                     isChosen: name == widget.current,
                     onTap: () => _choose(name),
@@ -111,42 +112,34 @@ class _IconPickerState extends State<_IconPicker> {
   }
 }
 
-class _Cell extends StatelessWidget {
-  const _Cell({
-    required this.name,
-    required this.isChosen,
-    required this.onTap,
-  });
-
-  final String name;
-  final bool isChosen;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final radius = BorderRadius.circular(12);
-    return Semantics(
-      button: true,
-      selected: isChosen ? true : null,
-      label: name,
-      child: Tooltip(
-        message: name,
-        excludeFromSemantics: true,
-        child: Material(
-          color: isChosen ? palette.main : Colors.transparent,
+Widget _cell(
+  BuildContext context, {
+  required String name,
+  required bool isChosen,
+  required VoidCallback onTap,
+}) {
+  final palette = context.palette;
+  final radius = BorderRadius.circular(12);
+  return Semantics(
+    button: true,
+    selected: isChosen ? true : null,
+    label: name,
+    child: Tooltip(
+      message: name,
+      excludeFromSemantics: true,
+      child: Material(
+        color: isChosen ? palette.main : Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(
           borderRadius: radius,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: Icon(
-              lucideByName[name],
-              size: context.isTouch ? 22 : 19,
-              color: isChosen ? palette.onMain : palette.ink,
-            ),
+          onTap: onTap,
+          child: Icon(
+            lucideByName[name],
+            size: context.isTouch ? 22 : 19,
+            color: isChosen ? palette.onMain : palette.ink,
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

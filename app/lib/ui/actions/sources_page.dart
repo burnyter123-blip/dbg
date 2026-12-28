@@ -29,6 +29,25 @@ Future<void> addSource(BuildContext context, RemoteFolder folder) async {
   );
 }
 
+class UnreadableLine extends StatelessWidget {
+  const UnreadableLine(this.name, this.problem, {super.key, this.onTap});
+
+  final String name;
+  final String problem;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => LineButton(
+    icon: Lucide.circleAlert,
+    color: context.palette.bad,
+    title: name,
+    subtitle: problem,
+    trailing: onTap == null ? null : Lucide.chevronRight,
+    wraps: onTap == null,
+    onTap: onTap,
+  );
+}
+
 class OfficialActions extends StatelessWidget {
   const OfficialActions({super.key, required this.onAdd});
 
@@ -193,7 +212,8 @@ class _SourcesPageState extends State<SourcesPage> with AddsActions {
           : PageScroll(
               children: [
                 for (final (index, source) in sources.indexed)
-                  _Source(
+                  _source(
+                    context,
                     source: source,
                     isFirst: index == 0,
                     isChecking: busyWith == source.id,
@@ -207,57 +227,40 @@ class _SourcesPageState extends State<SourcesPage> with AddsActions {
   }
 }
 
-class _Source extends StatelessWidget {
-  const _Source({
-    required this.source,
-    required this.isFirst,
-    required this.isChecking,
-    required this.onCheck,
-    required this.onRemove,
-  });
-
-  final ActionSource source;
-  final bool isFirst;
-  final bool isChecking;
-  final VoidCallback? onCheck;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Inset(
-        top: isFirst ? 0 : 36,
-        bottom: 6,
-        child: HeaderText(source.name, style: context.text.titleLarge),
-      ),
-      if (source.url.isNotEmpty) Fact('Address', source.url),
-      Fact('Actions', '${source.actions.length}'),
-      if (source.fetched case final fetched?)
-        Fact('Fetched', formatDateTime(fetched.toLocal())),
-      if (source.broken.isNotEmpty) ...[
-        const Heading('Cannot be read', top: 18),
-        for (final MapEntry(key: path, value: problem) in source.broken.entries)
-          LineButton(
-            icon: Lucide.circleAlert,
-            color: context.palette.bad,
-            title: path,
-            subtitle: problem,
-            trailing: null,
-            wraps: true,
-          ),
-      ],
-      Inset(
-        top: 16,
-        child: ButtonRow([
-          if (source.url.isNotEmpty)
-            SideButton(isChecking ? 'Checking' : 'Check for changes', onCheck),
-          SideButton('Remove', onRemove, isDestructive: true),
-        ]),
-      ),
+Widget _source(
+  BuildContext context, {
+  required ActionSource source,
+  required bool isFirst,
+  required bool isChecking,
+  required VoidCallback? onCheck,
+  required VoidCallback? onRemove,
+}) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    Inset(
+      top: isFirst ? 0 : 36,
+      bottom: 6,
+      child: HeaderText(source.name, style: context.text.titleLarge),
+    ),
+    if (source.url.isNotEmpty) Fact('Address', source.url),
+    Fact('Actions', '${source.actions.length}'),
+    if (source.fetched case final fetched?)
+      Fact('Fetched', formatDateTime(fetched.toLocal())),
+    if (source.broken.isNotEmpty) ...[
+      const Heading('Cannot be read', top: 18),
+      for (final MapEntry(key: path, value: problem) in source.broken.entries)
+        UnreadableLine(path, problem),
     ],
-  );
-}
+    Inset(
+      top: 16,
+      child: ButtonRow([
+        if (source.url.isNotEmpty)
+          SideButton(isChecking ? 'Checking' : 'Check for changes', onCheck),
+        SideButton('Remove', onRemove, isDestructive: true),
+      ]),
+    ),
+  ],
+);
 
 class _Changes extends StatelessWidget {
   const _Changes(this.changes);

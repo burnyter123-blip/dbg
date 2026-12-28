@@ -34,8 +34,6 @@ enum _Way {
   final IconData icon;
 }
 
-enum _Step { ways, sources, list, kinds, targets, volume, plan }
-
 const _everyKind = 'all';
 
 class RescueRecoverPage extends StatefulWidget {
@@ -47,7 +45,6 @@ class RescueRecoverPage extends StatefulWidget {
 
 class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     with RescueFolders, RescueCopying {
-  var _step = _Step.ways;
   var _way = _Way.deleted;
 
   List<RescueRecord> _kinds = const [];
@@ -61,26 +58,13 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
   RescueKind get kind => RescueKind.recover;
 
   @override
-  Object? get step => (_step, folder, _filter, job?.isRunning);
-
-  @override
-  VoidCallback? get stepBack => switch (_step) {
-    _Step.ways => null,
-    _Step.sources || _Step.volume => begin,
-    _Step.list => folderUp,
-    _Step.kinds => leaveFolders,
-    _Step.targets =>
-      _way == _Way.content
-          ? () => _goTo(_Step.kinds)
-          : () => showFolder(folder),
-    _Step.plan => () => _goTo(_Step.volume),
-  };
+  Object? get place => (folder, _filter, job?.isRunning);
 
   @override
   RescueJob? get job {
     final job = super.job;
     final looksAtFound =
-        (_step == _Step.volume || _step == _Step.plan) &&
+        (isAt(_lostVolume) || isAt(_plan)) &&
         job != null &&
         !job.isRunning &&
         _modeOf(job) == 'lost';
@@ -108,11 +92,9 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
   }
 
   void _showList(RescueJob job) {
-    setState(() {
-      _device = job.records.newest('mode')![1];
-      _way = _Way.deleted;
-      _showKind(_everyKind);
-    });
+    _device = job.records.newest('mode')![1];
+    _way = _Way.deleted;
+    _showKind(_everyKind);
     rescue.putAway(module);
   }
 
@@ -124,7 +106,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
 
   @override
   void begin() {
-    _goTo(_Step.ways);
+    show(_ways);
     if (_kinds.isEmpty) unawaited(_askKinds());
   }
 
@@ -137,45 +119,46 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     }
   }
 
-  void _goTo(_Step step) {
-    _step = step;
-    forgetAnswer();
-  }
-
   void _showSources(_Way way) {
-    _step = _Step.sources;
     _way = way;
-    ask('rescue-recover sources ${way.name}');
+    show(_sources, back: begin, command: 'rescue-recover sources ${way.name}');
   }
 
   @override
   void leaveFolders() => _showSources(_way);
 
   @override
-  void showFolder(String folder) {
-    _step = _Step.list;
-    this.folder = folder;
-    ask(Rescue.command(['rescue-recover', 'list', _device, _filter, folder]));
-  }
+  void showFolder(String folder) => listFolder(
+    folder,
+    _list,
+    bottom: _saveButton,
+    command: Rescue.command([
+      'rescue-recover',
+      'list',
+      _device,
+      _filter,
+      folder,
+    ]),
+  );
+
+  void _showKinds() => show(_kindsToFind, back: leaveFolders, bottom: _next);
 
   @override
-  void showTargets() {
-    _step = _Step.targets;
-    askTargets(_device);
-  }
+  void showTargets() => askTargets(
+    _device,
+    _targets,
+    back: _way == _Way.content ? _showKinds : () => showFolder(folder),
+  );
 
-  void _showPlan() {
-    _step = _Step.plan;
-    ask(
-      Rescue.command([
-        'rescue-recover',
-        'plan',
-        _volume[4],
-        _volume[5],
-        _volume[6],
-      ]),
-    );
-  }
+  void _showVolume() => show(_lostVolume, back: begin);
+
+  List<String> get _entry => [_volume[4], _volume[5], _volume[6]];
+
+  void _showPlan() => show(
+    _plan,
+    back: _showVolume,
+    command: Rescue.command(['rescue-recover', 'plan', ..._entry]),
+  );
 
   Future<void> _chooseSource(RescueRecord source) async {
     if (_way == _Way.content) return _searchByContent(source[0]);
@@ -183,11 +166,11 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     await start([_way.name, _device]);
   }
 
-  void _searchByContent(String device) => setState(() {
+  void _searchByContent(String device) {
     _device = device;
     _way = _Way.content;
-    _goTo(_Step.kinds);
-  });
+    _showKinds();
+  }
 
   void _searchAfter(String device) {
     _searchByContent(device);
@@ -229,31 +212,18 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     context.pages.jump(AppPage.rescueFiles);
   }
 
-  @override
-  Widget? buildBottom() => switch (_step) {
-    _Step.list when all('folder').isNotEmpty || all('file').isNotEmpty =>
-      BottomButton(switch (chosen.length) {
-        0 => 'Save all',
-        1 => 'Save 1 item',
-        final count => 'Save $count items',
-      }, () => setState(showTargets)),
-    _Step.kinds => BottomButton(
-      'Continue',
-      _wantedKinds.isEmpty ? null : () => setState(showTargets),
-    ),
-    _ => null,
-  };
+  Widget? _saveButton() => all('folder').isEmpty && all('file').isEmpty
+      ? null
+      : BottomButton(switch (chosen.length) {
+          0 => 'Save all',
+          1 => 'Save 1 item',
+          final count => 'Save $count items',
+        }, showTargets);
 
-  @override
-  List<Widget> buildStep() => switch (_step) {
-    _Step.ways => _ways(),
-    _Step.sources => _sources(),
-    _Step.list => _list(),
-    _Step.kinds => _kindsToFind(),
-    _Step.targets => buildTargets('Where to save them?'),
-    _Step.volume => _lostVolume(),
-    _Step.plan => _plan(),
-  };
+  Widget _next() =>
+      BottomButton('Continue', _wantedKinds.isEmpty ? null : showTargets);
+
+  List<Widget> _targets() => buildTargets('Where to save them?');
 
   List<Widget> _ways() => [
     PageIntro(title: module.title, text: '${module.about} What happened?'),
@@ -264,7 +234,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
         icon: way.icon,
         title: way.title,
         subtitle: way.hint,
-        onTap: () => setState(() => _showSources(way)),
+        onTap: () => _showSources(way),
       ),
     const Remark(
       'Do not use the disk until its files are saved, or they can '
@@ -313,7 +283,6 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
           ),
         ...notesOf(all('note'), top: 16),
       ],
-      again: leaveFolders,
     );
   }
 
@@ -338,10 +307,10 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
                 child: Pill(
                   label: name,
                   isHeld: _filter == kind,
-                  onPressed: () => setState(() {
+                  onPressed: () {
                     context.tick();
                     _showKind(kind);
-                  }),
+                  },
                 ),
               ),
           ],
@@ -439,7 +408,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
           icon: Lucide.rotateCcw,
           title: 'Put it back',
           subtitle: 'So that the PC lists it again',
-          onTap: () => setState(_showPlan),
+          onTap: _showPlan,
         )
       else
         Remark(reason, top: 16),
@@ -448,48 +417,37 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
           'It is encrypted. Put it back, then open it with its key.',
           top: 16,
         ),
-      QuietButton('Back', () => setState(begin)),
+      QuietButton('Back', begin),
     ];
   }
 
   List<Widget> _plan() {
     final title = 'Put “${_volume[1]}” back';
-    final back = QuietButton(
-      'Back',
-      () => setState(() => _goTo(_Step.volume)),
-      top: 0,
-    );
-    final noPlan = buildWithoutPlan(
+    return buildPlan(
       title: title,
       busy: 'Looking at the disk',
       refusal: 'It cannot be put back',
       needed: 'agree',
-      back: back,
+      back: QuietButton('Back', _showVolume, top: 0),
+      plan: (plan) => [
+        PageIntro(title: title, text: 'This writes to the disk:'),
+        NumberedSteps(plan.texts('step')),
+        ...warningsOf(plan, top: 22),
+        ...notesOf(plan, top: 16),
+        StepButton(
+          'Put it back',
+          () => start(['back', ..._entry, plan.newest('agree')![0]]),
+        ),
+        const SizedBox(height: 14),
+      ],
     );
-    if (noPlan != null) return noPlan;
-    final plan = records!;
-    final agreed = plan.newest('agree')![0];
-    return [
-      PageIntro(title: title, text: 'This writes to the disk:'),
-      NumberedSteps(plan.texts('step')),
-      ...warningsOf(plan, top: 22),
-      ...notesOf(plan, top: 16),
-      StepButton(
-        'Put it back',
-        () => start(['back', _volume[4], _volume[5], _volume[6], agreed]),
-      ),
-      const SizedBox(height: 14),
-      back,
-    ];
   }
 
   Widget get _done => buildDone(top: 24);
   Widget get _quietDone => QuietButton('Done', finish);
 
-  List<Widget> _whileRunning(String title, String text) => [
-    const Remark('It goes on without this app.', top: 16),
-    buildStop(title, text, top: 14),
-  ];
+  List<Widget> _whileRunning(String title, String text) =>
+      buildStop(title, text, top: 16, gap: 14);
 
   @override
   List<Widget> buildRun(RescueJob job) => switch (_modeOf(job)) {
@@ -506,8 +464,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
   };
 
   static String _errorOf(RescueJob job) =>
-      job.records.newest('error')?[0] ??
-      'It ended in the middle. Try it again.';
+      failureOf(job, 'It ended in the middle. Try it again.');
 
   static String _place(RescueJob job) {
     final folder = job.records.newest('folder');
@@ -532,29 +489,26 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
         ),
       ];
     }
-    final byContent = StepButton(
-      'Search by content',
-      () => _searchAfter(records.newest('mode')![1]),
-      top: 24,
-    );
-    if (records.newest('unnamed') case final unnamed?) {
+    final unnamed = records.newest('unnamed');
+    final found = records.newest('found');
+    if (unnamed != null || found != null) {
+      final gone = found?.number(1) ?? 0;
       return [
-        PageIntro(title: 'The names are gone', text: unnamed[0]),
-        byContent,
-        _quietDone,
-      ];
-    }
-    if (records.newest('found') case final found?) {
-      final gone = found.number(1);
-      return [
-        PageIntro(
-          title: 'Nothing to recover here',
-          text: gone == 0
-              ? 'A search by content may still find some.'
-              : '${filesInWords(gone)} were found, but overwritten or '
-                    'erased. A search by content may still find others.',
+        if (unnamed != null)
+          PageIntro(title: 'The names are gone', text: unnamed[0])
+        else
+          PageIntro(
+            title: 'Nothing to recover here',
+            text: gone == 0
+                ? 'A search by content may still find some.'
+                : '${filesInWords(gone)} were found, but overwritten or '
+                      'erased. A search by content may still find others.',
+          ),
+        StepButton(
+          'Search by content',
+          () => _searchAfter(records.newest('mode')![1]),
+          top: 24,
         ),
-        byContent,
         _quietDone,
       ];
     }
@@ -596,11 +550,9 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
       return [
         PageIntro(title: 'The files were not all saved', text: _errorOf(job)),
         StepButton('Other target', () {
-          setState(() {
-            _device = records.newest('mode')![1];
-            _way = _Way.deleted;
-            showTargets();
-          });
+          _device = records.newest('mode')![1];
+          _way = _Way.deleted;
+          showTargets();
           rescue.putAway(module);
         }, top: 24),
         _quietDone,
@@ -744,15 +696,10 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
       ),
       const SizedBox(height: 12),
       for (final volume in volumes)
-        LineButton(
-          icon: volume[3] == 'locked' ? Lucide.lock : Lucide.hardDrive,
-          title: volume[1],
-          subtitle: volume[2],
-          onTap: () => setState(() {
-            _volume = volume;
-            _goTo(_Step.volume);
-          }),
-        ),
+        buildChoice(volume, () {
+          _volume = volume;
+          _showVolume();
+        }, icon: volume[3] == 'locked' ? Lucide.lock : Lucide.hardDrive),
       if (records.newest('unlisted') != null)
         const Remark('This disk has no partition table at all.', top: 16),
       if (isDeep || volumes.isNotEmpty) _done,

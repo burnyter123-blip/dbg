@@ -10,8 +10,6 @@ import 'rescue_folders.dart';
 import 'rescue_parts.dart';
 import 'rescue_tool.dart';
 
-enum _Step { volumes, folders, targets }
-
 class RescueFilesPage extends StatefulWidget {
   const RescueFilesPage({super.key});
 
@@ -21,21 +19,10 @@ class RescueFilesPage extends StatefulWidget {
 
 class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
     with RescueFolders, RescueCopying {
-  var _step = _Step.volumes;
   late RescueRecord _volume;
 
   @override
   RescueKind get kind => RescueKind.files;
-
-  @override
-  Object? get step => (_step, folder);
-
-  @override
-  VoidCallback? get stepBack => switch (_step) {
-    _Step.volumes => null,
-    _Step.folders => folderUp,
-    _Step.targets => _backToFolder,
-  };
 
   @override
   void didChangeDependencies() {
@@ -46,17 +33,19 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
     scheduleMicrotask(() {
       if (!mounted) return;
       chosen.clear();
-      _step = _Step.volumes;
+      if (!isAt(_volumes)) _showVolumes(asks: false);
       _open(wanted);
     });
   }
 
   @override
   void begin() {
-    _step = _Step.volumes;
     chosen.clear();
-    ask('rescue-files volumes');
+    _showVolumes();
   }
+
+  void _showVolumes({bool asks = true}) =>
+      show(_volumes, command: 'rescue-files volumes', asks: asks);
 
   void _open(RescueRecord volume) {
     _volume = volume;
@@ -64,10 +53,8 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
   }
 
   @override
-  void showFolder(String folder) {
-    _step = _Step.folders;
-    listFolder(folder);
-  }
+  void showFolder(String folder) =>
+      listFolder(folder, _folders, bottom: _copyButton);
 
   void _backToFolder() => showFolder(folder);
 
@@ -75,10 +62,7 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
   void leaveFolders() => begin();
 
   @override
-  void showTargets() {
-    _step = _Step.targets;
-    askTargets(_volume[0]);
-  }
+  void showTargets() => askTargets(_volume[0], _targets, back: _backToFolder);
 
   @override
   Future<void> copyTo(String target, String name) async {
@@ -91,23 +75,17 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
     if (sure && mounted) await start([_volume[0], target, ...chosen]);
   }
 
-  @override
-  Widget? buildBottom() => _step == _Step.folders && chosen.isNotEmpty
-      ? BottomButton(
+  Widget? _copyButton() => chosen.isEmpty
+      ? null
+      : BottomButton(
           chosen.length == 1 ? 'Copy 1 item' : 'Copy ${chosen.length} items',
-          () => setState(showTargets),
-        )
-      : null;
+          showTargets,
+        );
 
-  @override
-  List<Widget> buildStep() => switch (_step) {
-    _Step.volumes => _volumes(),
-    _Step.folders => _folders(),
-    _Step.targets => buildTargets(
-      'Where to?',
-      more: [buildBack('Back to the folders', _backToFolder)],
-    ),
-  };
+  List<Widget> _targets() => buildTargets(
+    'Where to?',
+    more: [buildBack('Back to the folders', _backToFolder)],
+  );
 
   List<Widget> _volumes() {
     final readable = all('volume').where((volume) => volume[3] == 'readable');
@@ -117,13 +95,7 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
       busy: 'Looking at the volumes',
       none: readable.isEmpty ? 'No volume can be read here.' : null,
       choices: [
-        for (final volume in readable)
-          LineButton(
-            icon: Lucide.hardDrive,
-            title: volume[1],
-            subtitle: volume[2],
-            onTap: () => _open(volume),
-          ),
+        for (final volume in readable) buildChoice(volume, () => _open(volume)),
         for (final volume in all('volume'))
           if (volume[3] == 'locked')
             LineButton(
@@ -134,7 +106,6 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
               trailing: null,
             ),
       ],
-      again: begin,
     );
   }
 
@@ -204,8 +175,10 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
       if (job.isRunning) ...[
         CopyBar(isSaving ? 1 : part ?? 0),
         CopiedFile(job),
-        const Remark('It goes on without this app.', top: 20),
-        buildStop('Stop copying?', 'What has been copied stays on the target.'),
+        ...buildStop(
+          'Stop copying?',
+          'What has been copied stays on the target.',
+        ),
       ] else
         buildDone(top: 24),
       ...leftOutOf(job),

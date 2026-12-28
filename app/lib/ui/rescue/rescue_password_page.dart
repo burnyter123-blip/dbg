@@ -18,7 +18,7 @@ class RescuePasswordPage extends StatefulWidget {
 }
 
 class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
-  RescueRecord? _account;
+  late RescueRecord _account;
   String? _mistake;
 
   final _new = TextEditingController();
@@ -29,9 +29,6 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
 
   @override
   RescueKind get kind => RescueKind.password;
-
-  @override
-  Object? get step => (_account?[0], _account?[1]);
 
   @override
   void dispose() {
@@ -56,16 +53,23 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
 
   @override
   void begin() {
-    _account = null;
     _forgetPassword();
-    ask('rescue-passwd find');
+    show(_accounts, command: 'rescue-passwd find');
   }
 
   void _choose(RescueRecord account) {
     _account = account;
     _forgetPassword();
     _showSecret(account[3] == 'linux');
-    ask(Rescue.command(['rescue-passwd', 'plan', account[0], account[1]]));
+    show(
+      _plan,
+      command: Rescue.command([
+        'rescue-passwd',
+        'plan',
+        account[0],
+        account[1],
+      ]),
+    );
   }
 
   Future<void> _unlock(String device) async {
@@ -88,11 +92,14 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
         },
       ),
     );
-    if (done == true && mounted) setState(begin);
+    if (done == true && mounted) begin();
   }
 
-  Future<void> _reset(RescueRecord account, String question) async {
-    final isLinux = account[3] == 'linux';
+  bool get _isLinux => _account[3] == 'linux';
+
+  Future<void> _reset(String question) async {
+    final account = _account;
+    final isLinux = _isLinux;
     final password = _new.text;
     if (isLinux) {
       if (password.isEmpty) {
@@ -113,12 +120,6 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
     await onPc(context, rescue.resetPassword(account[0], account[1], password));
   }
 
-  @override
-  List<Widget> buildStep() => switch (_account) {
-    final account? => _plan(account),
-    null => _accounts(),
-  };
-
   List<Widget> _accounts() => buildChoices(
     title: module.title,
     text: module.about,
@@ -132,13 +133,12 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
         Inset(bottom: 2, child: Text(system[3], style: context.text.bodySmall)),
         for (final account in all('account'))
           if (account[0] == system[0])
-            LineButton(
+            buildChoice(
+              account,
+              () => _choose(account),
               icon: account[3] == 'windows'
                   ? logos['windows']!
                   : Lucide.hardDrive,
-              title: account[1],
-              subtitle: account[2],
-              onTap: () => setState(() => _choose(account)),
             ),
       ],
       for (final note in all('note'))
@@ -149,27 +149,20 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
           onTap: () => _unlock(note[0]),
         ),
     ],
-    again: begin,
   );
 
-  List<Widget> _plan(RescueRecord account) {
-    final back = QuietButton('Back', () => setState(begin), top: 10);
-    final noPlan = buildWithoutPlan(
-      title: account[1],
-      busy: 'Looking at the account',
-      refusal: 'This account cannot be reset here',
-      needed: 'step',
-      back: back,
-    );
-    if (noPlan != null) return noPlan;
-    final plan = records!;
-    final isLinux = account[3] == 'linux';
-    return [
-      PageIntro(title: account[1], text: 'This is what will be done:'),
+  List<Widget> _plan() => buildPlan(
+    title: _account[1],
+    busy: 'Looking at the account',
+    refusal: 'This account cannot be reset here',
+    needed: 'step',
+    back: QuietButton('Back', begin, top: 10),
+    plan: (plan) => [
+      PageIntro(title: _account[1], text: 'This is what will be done:'),
       NumberedSteps(plan.texts('step')),
       ...notesOf(plan, top: 16),
       ...warningsOf(plan, top: 16),
-      if (isLinux) ...[
+      if (_isLinux) ...[
         const SizedBox(height: 20),
         SecretField(_new, 'New password', isFirst: true),
         SecretField(_repeat, 'Repeat the password', isLast: true),
@@ -178,32 +171,24 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
       if (_mistake case final mistake?)
         Inset(top: 14, child: SecretProblem(mistake)),
       StepButton(
-        isLinux ? 'Reset password' : 'Clear password',
-        () => _reset(account, plan.newest('confirm')![0]),
+        _isLinux ? 'Reset password' : 'Clear password',
+        () => _reset(plan.newest('confirm')![0]),
         top: 24,
       ),
-      back,
-    ];
-  }
+    ],
+  );
 
   @override
-  List<Widget> buildRun(RescueJob job) {
-    final records = job.records;
-    final (title, text) = job.isRunning
+  List<Widget> buildRun(RescueJob job) => buildSteps(
+    job,
+    intro: job.isRunning
         ? ('Resetting', 'Do not switch off the PC now.')
-        : switch (records.newest('ready')) {
+        : switch (job.records.newest('ready')) {
             final ready? => ('Done', ready[0]),
             null => (
               'The reset did not work',
-              records.newest('error')?[0] ?? 'It ended without a reason.',
+              failureOf(job, 'It ended without a reason.'),
             ),
-          };
-    return [
-      PageIntro(title: title, text: text),
-      NumberedSteps.of(job),
-      if (job.isRunning && records.newest('step') == null)
-        Waiting(module.busy, top: 20),
-      if (!job.isRunning) buildDone(),
-    ];
-  }
+          },
+  );
 }

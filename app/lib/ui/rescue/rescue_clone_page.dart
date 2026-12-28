@@ -11,8 +11,6 @@ import 'rescue_parts.dart';
 import 'rescue_shares.dart';
 import 'rescue_tool.dart';
 
-enum _Step { sources, targets, places, folders, plan }
-
 class RescueClonePage extends StatefulWidget {
   const RescueClonePage({super.key});
 
@@ -22,8 +20,6 @@ class RescueClonePage extends StatefulWidget {
 
 class _RescueClonePageState extends RescueToolState<RescueClonePage>
     with RescueFolders {
-  var _step = _Step.sources;
-
   String _source = '';
   String _target = '';
 
@@ -36,74 +32,58 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
   @override
   RescueKind get kind => RescueKind.clone;
 
-  @override
-  Object? get step => (_step, folder);
-
-  @override
-  VoidCallback? get stepBack => switch (_step) {
-    _Step.sources => null,
-    _Step.targets => begin,
-    _Step.places => _leavePlaces,
-    _Step.folders => folderUp,
-    _Step.plan => _leavePlan,
-  };
-
   static bool _isDisk(String path) => path.startsWith('/dev/');
 
   @override
-  void begin() {
-    _step = _Step.sources;
-    ask('rescue-clone sources');
-  }
+  void begin() => show(_sources, command: 'rescue-clone sources');
 
   String get _targetsCommand => 'rescue-clone targets ${Rescue.quote(_source)}';
 
-  void _showTargets() {
-    _step = _Step.targets;
-    ask(_targetsCommand);
-  }
+  void _showTargets() => show(_targets, back: begin, command: _targetsCommand);
 
   void _showPlaces({required bool forTarget}) {
-    _step = _Step.places;
     _isForTarget = forTarget;
     final volumes = forTarget ? _targetsCommand : 'rescue-files volumes';
-    ask('$volumes; rescue-share list');
+    show(_places, back: _leavePlaces, command: '$volumes; rescue-share list');
   }
 
   void _leavePlaces() => _isForTarget ? _showTargets() : begin();
 
   @override
-  void showFolder(String folder) {
-    _step = _Step.folders;
-    listFolder(folder);
-  }
+  void showFolder(String folder) =>
+      listFolder(folder, _folders, bottom: _isForTarget ? _putHere : null);
 
   @override
   void leaveFolders() => _showPlaces(forTarget: _isForTarget);
 
-  void _showPlan() {
-    _step = _Step.plan;
-    ask(
-      Rescue.command(['rescue-clone', 'plan', _source, _target, ..._options]),
-    );
-  }
+  void _showPlan() => show(
+    _plan,
+    back: _leavePlan,
+    command: Rescue.command([
+      'rescue-clone',
+      'plan',
+      _source,
+      _target,
+      ..._options,
+    ]),
+  );
 
   void _leavePlan() => _isDisk(_target) ? _showTargets() : showFolder(folder);
 
-  void _chooseSource(String source) => setState(() {
+  void _chooseSource(String source) {
     _source = source;
     _showTargets();
-  });
+  }
 
-  void _chooseTarget(String target) => setState(() {
+  void _chooseTarget(String target) {
     _target = target;
     _options.clear();
     _showPlan();
-  });
+  }
 
   Future<void> _askShare() async {
     final address = await openShare(context);
-    if (address != null && mounted) setState(leaveFolders);
+    if (address != null && mounted) leaveFolders();
   }
 
   Future<void> _nameImage() async {
@@ -119,11 +99,11 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
     _chooseTarget('$folder/${name.endsWith('.img') ? name : '$name.img'}');
   }
 
-  void _toggle(String option) => setState(() {
+  void _toggle(String option) {
     context.tick();
     if (!_options.remove(option)) _options.add(option);
     _showPlan();
-  });
+  }
 
   Future<void> _clone(List<RescueRecord> plan) async {
     final lost = plan.newest('lost')!;
@@ -139,35 +119,18 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
     await start([_source, _target, plan.newest('agree')![0], ..._options]);
   }
 
-  @override
-  Widget? buildBottom() => _step == _Step.folders && _isForTarget
-      ? BottomButton('Put the image here', records == null ? null : _nameImage)
-      : null;
-
-  @override
-  List<Widget> buildStep() => switch (_step) {
-    _Step.sources => _sources(),
-    _Step.targets => _targets(),
-    _Step.places => _places(),
-    _Step.folders => _folders(),
-    _Step.plan => _plan(),
-  };
+  Widget _putHere() =>
+      BottomButton('Put the image here', records == null ? null : _nameImage);
 
   List<Widget> _disks(void Function(String device) onDisk) => [
-    for (final disk in all('disk'))
-      LineButton(
-        icon: Lucide.hardDrive,
-        title: disk[1],
-        subtitle: disk[2],
-        onTap: () => onDisk(disk[0]),
-      ),
+    for (final disk in all('disk')) buildChoice(disk, () => onDisk(disk[0])),
   ];
 
   Widget _imageLine(String text, {required bool forTarget}) => LineButton(
     icon: Lucide.file,
     title: 'Image file',
     subtitle: text,
-    onTap: () => setState(() => _showPlaces(forTarget: forTarget)),
+    onTap: () => _showPlaces(forTarget: forTarget),
   );
 
   List<Widget> _sources() => buildChoices(
@@ -183,7 +146,6 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
         ),
       for (final note in all('note')) Inset(top: 18, child: Note(note[0])),
     ],
-    again: begin,
   );
 
   List<Widget> _targets() {
@@ -202,7 +164,6 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
         buildBack('Another source', begin),
         ...notesOf(all('note')),
       ],
-      again: _showTargets,
     );
   }
 
@@ -215,21 +176,16 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
     choices: [
       for (final volume in all('volume'))
         if (volume[3] == 'readable')
-          LineButton(
-            icon: Lucide.hardDrive,
-            title: volume[1],
-            subtitle: volume[2],
-            onTap: () {
-              _place = volume[1];
-              openVolume(volume[0]);
-            },
-          ),
+          buildChoice(volume, () {
+            _place = volume[1];
+            openVolume(volume[0]);
+          }),
       ...shareLines(
         all('share'),
-        onShare: (share) => setState(() {
+        onShare: (share) {
           _place = share[0];
           openPlace(share[1]);
-        }),
+        },
         onOpen: _askShare,
       ),
       buildBack(
@@ -238,7 +194,6 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
       ),
       if (_isForTarget) ...notesOf(all('note')),
     ],
-    again: leaveFolders,
   );
 
   List<Widget> _folders() => [
@@ -254,7 +209,7 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
       busy: 'Reading the folder',
       none: 'This folder is empty.',
       line: (entry, path) => entry.kind == 'folder'
-          ? buildEntry(entry, onTap: () => setState(() => showFolder(path)))
+          ? buildEntry(entry, onTap: () => showFolder(path))
           : buildEntry(
               entry,
               subtitle: formatDiskSize(entry.number(1)),
@@ -264,31 +219,17 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
     ),
   ];
 
-  List<Widget> _plan() {
-    final another = buildBack('Another target', _leavePlan);
-    final noPlan = buildWithoutPlan(
-      title: 'Plan',
-      busy: 'Looking at both',
-      refusal: 'This does not work',
-      subject: 'The disks',
-      needed: 'agree',
-      back: another,
-    );
-    if (noPlan != null) return noPlan;
-    final plan = records!;
-    final lost = plan.newest('lost')![0];
-    final grow = plan.newest('grow');
-    return [
-      const PageIntro(title: 'Plan'),
-      if (lost.isNotEmpty)
-        Inset(top: 18, bottom: 22, child: Note(lost))
-      else
-        const SizedBox(height: 22),
-      RescueReport(plan),
-      const SizedBox(height: 8),
-      NumberedSteps(plan.texts('do')),
+  List<Widget> _plan() => buildPlan(
+    title: 'Plan',
+    busy: 'Looking at both',
+    refusal: 'This does not work',
+    subject: 'The disks',
+    needed: 'agree',
+    back: buildBack('Another target', _leavePlan),
+    plan: (plan) => [
+      ...diskPlan(plan),
       const SizedBox(height: 18),
-      if (grow != null)
+      if (plan.newest('grow') case final grow?)
         _option('keep-size', grow[0], grow[1], isOnWithout: true),
       _option('check', 'Compare afterwards', 'Reads both once more'),
       _option(
@@ -299,9 +240,8 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
       ...warningsOf(plan),
       ...notesOf(plan),
       StepButton(module.button, () => _clone(plan), bottom: 6),
-      another,
-    ];
-  }
+    ],
+  );
 
   Widget _option(
     String option,
@@ -323,61 +263,38 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
   @override
   List<Widget> buildRun(RescueJob job) {
     final records = job.records;
-    final ready = records.newest('ready');
-    final incomplete = records.newest('incomplete');
-    final part = job.isFinal ? null : copiedPart(job);
-    final unread = records.newest('done')?.number(3) ?? 0;
-    final (title, text) = job.isRunning
-        ? (
-            records.newest('step')?[0] ?? module.busy,
-            job.isFinal
-                ? 'This part cannot be stopped. Do not switch off the PC now.'
-                : part == null
-                ? 'The source is only read.'
-                : speedWords(job),
-          )
-        : ready != null
-        ? (ready[0], null)
-        : (
-            incomplete == null
-                ? 'Nothing was cloned'
-                : 'The clone is not complete',
-            records.newest('error')?[0] ??
-                'It ended in the middle. Start it again.',
-          );
-    return [
-      PageIntro(title: title, text: text),
-      if (job.isRunning && part != null) CopyBar(part),
-      if (job.isRunning && unread > 0)
-        Inset(
-          top: 14,
-          child: Note('${formatSize(unread)} could not be read so far.'),
-        ),
-      if (incomplete != null) Inset(top: 18, child: Note(incomplete[0])),
-      NumberedSteps.of(job),
-      if (records.newest('bad') != null)
-        const Heading('Could not be read', top: 32),
-      for (final bad in records.of('bad'))
-        LineButton(
-          icon: Lucide.circleAlert,
-          title: bad[0],
-          subtitle:
-              '${formatSize(bad.number(2))} in ${bad[1]} '
-              '${bad.number(1) == 1 ? 'place' : 'places'}',
-          wraps: true,
-          trailing: null,
-        ),
-      ...warningsOf(records),
-      ...notesOf(records),
-      if (!job.isRunning)
-        buildDone()
-      else if (!job.isFinal) ...[
-        const Remark('It goes on without this app.', top: 20),
-        buildStop(
-          'Stop cloning?',
-          'What is on the target then is not complete and cannot be used.',
-        ),
+    return buildDiskRun(
+      job,
+      waiting: job.isFinal
+          ? 'This part cannot be stopped. Do not switch off the PC now.'
+          : 'The source is only read.',
+      part: job.isFinal ? null : copiedPart(job),
+      partLabel: 'Copied',
+      missed: 'read',
+      nothing: 'Nothing was cloned',
+      incomplete: 'The clone is not complete',
+      more: [
+        if (records.newest('bad') != null)
+          const Heading('Could not be read', top: 32),
+        for (final bad in records.of('bad'))
+          LineButton(
+            icon: Lucide.circleAlert,
+            title: bad[0],
+            subtitle:
+                '${formatSize(bad.number(2))} in ${bad[1]} '
+                '${bad.number(1) == 1 ? 'place' : 'places'}',
+            wraps: true,
+            trailing: null,
+          ),
+        ...warningsOf(records),
+        ...notesOf(records),
       ],
-    ];
+      whileRunning: job.isFinal
+          ? const []
+          : buildStop(
+              'Stop cloning?',
+              'What is on the target then is not complete and cannot be used.',
+            ),
+    );
   }
 }

@@ -243,37 +243,31 @@ class _PreparationState extends State<_Preparation> {
               ],
             ),
           ),
-          if (obstacle case (final text, final way))
-            Inset(top: 18, child: Note(text, isProblem: false, action: way)),
-          if (_risks.isNotEmpty)
-            Inset(
-              top: 18,
-              child: Note(
+          for (final note in [
+            if (obstacle case (final text, final way))
+              Note(text, isProblem: false, action: way),
+            if (_risks.isNotEmpty)
+              Note(
                 'Look at the steps before you run this.\n${_risks.join('\n')}',
               ),
-            ),
-          if (action.needsAssistant && state.settings.isAssistantReady)
-            Inset(
-              top: 18,
-              child: Note(
+            if (action.needsAssistant && state.settings.isAssistantReady)
+              Note(
                 'A step sends its question and what was read on the PC to '
                 '${state.settings.provider.title}.',
                 isProblem: false,
               ),
-            ),
-          if (types && obstacle == null)
-            Inset(
-              top: 18,
-              child: Note(
+            if (types && obstacle == null)
+              Note(
                 'Unlock the PC and do not touch its keyboard meanwhile. Typed '
                 'with the layout ${state.keyboardName}.',
                 isProblem: false,
               ),
-            ),
+          ])
+            Inset(top: 18, child: note),
           ActionInputs(answers: _answers),
           const Heading('What it does', top: 30),
           for (final step in action.steps)
-            _Explained(step, usesAnswer: _answered.contains(step)),
+            _explained(context, step, usesAnswer: _answered.contains(step)),
         ],
       ),
     );
@@ -303,71 +297,67 @@ Set<ActionStep> _usesOfAnswers(PcAction action) {
   return steps;
 }
 
-String _contentOf(ActionStep step) => switch (step) {
-  RunStep(:final script) => script,
-  AssistantStep(:final prompt, :final choices) => [
-    prompt,
-    if (choices.isNotEmpty) 'The answer is one of: ${choices.join(', ')}',
-  ].join('\n\n'),
-  ShowStep(:final content) => switch (content) {
-    ShowText(:final text) => text,
-    ShowList(:final name) => 'The list $name',
-    ShowTable(:final name, :final columns) => [
-      'The table $name',
-      if (columns.isNotEmpty) 'Columns: ${columns.join(', ')}',
+(IconData, String?, String) _explain(ActionStep step) => switch (step) {
+  RunStep(:final script, :final each) => (
+    Lucide.squareTerminal,
+    each == null ? null : 'Runs once for each of $each',
+    script,
+  ),
+  TypeStep(:final strokes) => (
+    Lucide.keyboard,
+    'Types on the PC',
+    [
+      for (final stroke in strokes)
+        switch (stroke) {
+          TextStroke(:final text) => 'Type  $text',
+          KeyStroke() => 'Press $stroke',
+          DelayStroke(:final milliseconds) => 'Wait  $milliseconds ms',
+        },
     ].join('\n'),
-  },
-  TypeStep(:final strokes) => [
-    for (final stroke in strokes)
-      switch (stroke) {
-        TextStroke(:final text) => 'Type  $text',
-        KeyStroke() => 'Press $stroke',
-        DelayStroke(:final milliseconds) => 'Wait  $milliseconds ms',
-      },
-  ].join('\n'),
-  AskStep(:final inputs) => [
-    for (final input in inputs) input.label,
-  ].join('\n'),
-  PauseStep(:final text) => text,
-};
-
-IconData _iconOf(ActionStep step) => switch (step) {
-  RunStep() => Lucide.squareTerminal,
-  TypeStep() => Lucide.keyboard,
-  AskStep() => Lucide.messageCircle,
-  PauseStep() => Lucide.circleStop,
-  AssistantStep() => Lucide.sparkles,
+  ),
+  AskStep(:final inputs) => (
+    Lucide.messageCircle,
+    'Asks you',
+    [for (final input in inputs) input.label].join('\n'),
+  ),
+  PauseStep(:final text) => (Lucide.circleStop, 'Waits for you', text),
+  AssistantStep(:final prompt, :final choices) => (
+    Lucide.sparkles,
+    'Asks the assistant',
+    [
+      prompt,
+      if (choices.isNotEmpty) 'The answer is one of: ${choices.join(', ')}',
+    ].join('\n\n'),
+  ),
   ShowStep(:final content) => switch (content) {
-    ShowText() => Lucide.eye,
-    ShowList() => Lucide.list,
-    ShowTable() => Lucide.table,
+    ShowText(:final text) => (Lucide.eye, 'Shows a result', text),
+    ShowList(:final name) => (Lucide.list, 'Shows a result', 'The list $name'),
+    ShowTable(:final name, :final columns) => (
+      Lucide.table,
+      'Shows a result',
+      [
+        'The table $name',
+        if (columns.isNotEmpty) 'Columns: ${columns.join(', ')}',
+      ].join('\n'),
+    ),
   },
 };
 
-class _Explained extends StatelessWidget {
-  const _Explained(this.step, {required this.usesAnswer});
-
-  final ActionStep step;
-  final bool usesAnswer;
-
-  @override
-  Widget build(BuildContext context) => UnfoldLine(
-    icon: _iconOf(step),
+Widget _explained(
+  BuildContext context,
+  ActionStep step, {
+  required bool usesAnswer,
+}) {
+  final (icon, what, content) = _explain(step);
+  return UnfoldLine(
+    icon: icon,
     title: step.name,
     subtitle: [
-      ...switch (step) {
-        RunStep(each: final each?) => ['Runs once for each of $each'],
-        RunStep() => const <String>[],
-        TypeStep() => const ['Types on the PC'],
-        AskStep() => const ['Asks you'],
-        PauseStep() => const ['Waits for you'],
-        AssistantStep() => const ['Asks the assistant'],
-        ShowStep() => const ['Shows a result'],
-      },
+      ?what,
       if (usesAnswer) 'Uses what the assistant answered',
     ].join('. '),
     wraps: true,
-    child: Inset(top: 2, bottom: 12, child: _Code(_contentOf(step))),
+    child: Inset(top: 2, bottom: 12, child: _Code(content)),
   );
 }
 
@@ -516,7 +506,7 @@ class _Step extends StatelessWidget {
                 children: [
                   SizedBox(
                     height: 24,
-                    child: Center(child: _StepMark(progress.phase)),
+                    child: Center(child: _stepMark(context, progress.phase)),
                   ),
                   if (!isLast)
                     Expanded(
@@ -545,7 +535,7 @@ class _Step extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _StepContent(run: run, progress: progress),
+                    _stepContent(context, run: run, progress: progress),
                   ],
                 ),
               ),
@@ -557,179 +547,154 @@ class _Step extends StatelessWidget {
   }
 }
 
-class _StepMark extends StatelessWidget {
-  const _StepMark(this.phase);
-
-  final StepPhase phase;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return switch (phase) {
-      StepPhase.waiting ||
-      StepPhase.skipped => Icon(Lucide.circle, size: 20, color: palette.faint),
-      StepPhase.running => const Busy(size: 20),
-      StepPhase.asking => Container(
-        width: 20,
-        height: 20,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: palette.ink, shape: BoxShape.circle),
-        child: Dot(palette.page),
-      ),
-      StepPhase.done => const Icon(Lucide.circleCheck, size: 20),
-      StepPhase.failed => Icon(Lucide.circleX, size: 20, color: palette.bad),
-      StepPhase.stopped => const Icon(Lucide.circleStop, size: 20),
-    };
-  }
+Widget _stepMark(BuildContext context, StepPhase phase) {
+  final palette = context.palette;
+  return switch (phase) {
+    StepPhase.waiting ||
+    StepPhase.skipped => Icon(Lucide.circle, size: 20, color: palette.faint),
+    StepPhase.running => const Busy(size: 20),
+    StepPhase.asking => Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: palette.ink, shape: BoxShape.circle),
+      child: Dot(palette.page),
+    ),
+    StepPhase.done => const Icon(Lucide.circleCheck, size: 20),
+    StepPhase.failed => Icon(Lucide.circleX, size: 20, color: palette.bad),
+    StepPhase.stopped => const Icon(Lucide.circleStop, size: 20),
+  };
 }
 
-class _StepContent extends StatelessWidget {
-  const _StepContent({required this.run, required this.progress});
-
-  final ActionRun run;
-  final StepProgress progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final small = context.text.bodySmall!;
-    final output = progress.output;
-    return switch (progress.phase) {
-      StepPhase.waiting => const SizedBox.shrink(),
-      StepPhase.skipped => Text('Skipped', style: small),
-      StepPhase.stopped => Text('Stopped', style: small),
-      StepPhase.running => Column(
+Widget _stepContent(
+  BuildContext context, {
+  required ActionRun run,
+  required StepProgress progress,
+}) {
+  final small = context.text.bodySmall!;
+  final output = progress.output;
+  return switch (progress.phase) {
+    StepPhase.waiting => const SizedBox.shrink(),
+    StepPhase.skipped => Text('Skipped', style: small),
+    StepPhase.stopped => Text('Stopped', style: small),
+    StepPhase.running => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _elapsed(
+          context,
+          progress.started!,
+          doing: run.copying != null
+              ? 'Copying ${run.copying} to the PC'
+              : progress.parts > 0
+              ? '${progress.part + 1} of ${progress.parts}'
+              : 'Running',
+        ),
+        if (progress.parts > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(
+              value: progress.part / progress.parts,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+      ],
+    ),
+    StepPhase.done => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (progress.step is RunStep && progress.duration!.inSeconds > 0)
+          Text(formatDuration(progress.duration!), style: small),
+        if (progress.step case final ShowStep step)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _result(context, step, progress.result!),
+          )
+        else if (progress.step is AssistantStep)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SelectableText(output, style: context.text.bodyMedium),
+          )
+        else if (output.isNotEmpty)
+          _Output(output),
+      ],
+    ),
+    StepPhase.asking => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: _Question(run: run, progress: progress),
+    ),
+    StepPhase.failed => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Elapsed(
-            progress.started!,
-            doing: run.copying != null
-                ? 'Copying ${run.copying} to the PC'
-                : progress.parts > 0
-                ? '${progress.part + 1} of ${progress.parts}'
-                : 'Running',
-          ),
-          if (progress.parts > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: LinearProgressIndicator(
-                value: progress.part / progress.parts,
-                borderRadius: BorderRadius.circular(2),
+          _Code(output),
+          if (run.current == progress) ...[
+            const SizedBox(height: 12),
+            ButtonRow([
+              SideButton('Skip', run.skip),
+              MainButton('Try again', run.retry),
+            ]),
+          ],
+        ],
+      ),
+    ),
+  };
+}
+
+Widget _result(BuildContext context, ShowStep step, Object result) {
+  final nothing = Text(nothingFound, style: context.quietMedium);
+  return switch (result) {
+    final String text => SelectableText(text, style: context.text.bodyLarge),
+    final List<Record> records =>
+      records.isEmpty
+          ? nothing
+          : RecordTable(
+              records: records,
+              columns: switch (step.content) {
+                ShowTable(:final columns) when columns.isNotEmpty => columns,
+                _ => records.first.keys.toList(),
+              },
+            ),
+    final List<String> items when items.isNotEmpty => Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: context.palette.outline,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, item) in items.indexed)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                border: index == 0
+                    ? null
+                    : Border(top: BorderSide(color: context.palette.line)),
               ),
+              child: Text(item, style: context.text.bodyMedium),
             ),
         ],
       ),
-      StepPhase.done => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (progress.step is RunStep && progress.duration!.inSeconds > 0)
-            Text(formatDuration(progress.duration!), style: small),
-          if (progress.step case final ShowStep step)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: _Result(step, progress.result!),
-            )
-          else if (progress.step is AssistantStep)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: SelectableText(output, style: context.text.bodyMedium),
-            )
-          else if (output.isNotEmpty)
-            _Output(output),
-        ],
-      ),
-      StepPhase.asking => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: _Question(run: run, progress: progress),
-      ),
-      StepPhase.failed => Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Code(output),
-            if (run.current == progress) ...[
-              const SizedBox(height: 12),
-              ButtonRow([
-                SideButton('Skip', run.skip),
-                MainButton('Try again', run.retry),
-              ]),
-            ],
-          ],
-        ),
-      ),
-    };
-  }
+    ),
+    _ => nothing,
+  };
 }
 
-class _Result extends StatelessWidget {
-  const _Result(this.step, this.result);
-
-  final ShowStep step;
-  final Object result;
-
-  @override
-  Widget build(BuildContext context) {
-    final nothing = Text(nothingFound, style: context.quietMedium);
-    return switch (result) {
-      final String text => SelectableText(text, style: context.text.bodyLarge),
-      final List<Record> records =>
-        records.isEmpty
-            ? nothing
-            : RecordTable(
-                records: records,
-                columns: switch (step.content) {
-                  ShowTable(:final columns) when columns.isNotEmpty => columns,
-                  _ => records.first.keys.toList(),
-                },
-              ),
-      final List<String> items when items.isNotEmpty => Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: context.palette.outline,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, item) in items.indexed)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  border: index == 0
-                      ? null
-                      : Border(top: BorderSide(color: context.palette.line)),
-                ),
-                child: Text(item, style: context.text.bodyMedium),
-              ),
-          ],
-        ),
-      ),
-      _ => nothing,
-    };
-  }
-}
-
-class _Elapsed extends StatelessWidget {
-  const _Elapsed(this.since, {required this.doing});
-
-  final DateTime since;
-  final String doing;
-
-  @override
-  Widget build(BuildContext context) => Ticking(
-    every: const Duration(seconds: 1),
-    builder: (context) {
-      final time = DateTime.now().difference(since);
-      return Text(
-        time.inSeconds < 2 ? doing : '$doing, ${formatDuration(time)}',
-        style: context.text.bodySmall,
-      );
-    },
-  );
-}
+Widget _elapsed(
+  BuildContext context,
+  DateTime since, {
+  required String doing,
+}) => Ticking(
+  every: const Duration(seconds: 1),
+  builder: (context) {
+    final time = DateTime.now().difference(since);
+    return Text(
+      time.inSeconds < 2 ? doing : '$doing, ${formatDuration(time)}',
+      style: context.text.bodySmall,
+    );
+  },
+);
 
 class _Output extends StatefulWidget {
   const _Output(this.text);

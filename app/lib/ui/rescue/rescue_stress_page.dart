@@ -28,6 +28,9 @@ String _lengthWords(int seconds) => switch ((seconds / 60).round()) {
 String _clock(int seconds) =>
     '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
+RescueRecord _row(String name, String value) =>
+    RescueRecord('row', [name, value]);
+
 class _Tick {
   _Tick(this.record);
 
@@ -59,10 +62,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
   RescueKind get kind => RescueKind.stress;
 
   @override
-  Object? get step => null;
-
-  @override
-  void begin() => ask('rescue-stress about');
+  void begin() => show(_about, command: 'rescue-stress about');
 
   Future<void> _start(int minutes, String length) async {
     final sure = await confirm(
@@ -89,8 +89,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
     );
   }
 
-  @override
-  List<Widget> buildStep() {
+  List<Widget> _about() {
     if (rescue.cutTest case final cut?) {
       return [_Cut(cut, onDone: rescue.forgetCutTest)];
     }
@@ -104,17 +103,10 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
       const SizedBox(height: 18),
       RescueReport([
         if (processor != null)
-          RescueRecord('row', [
-            'Processor',
-            '${processor[0]}, ${processor[1]} threads',
-          ]),
-        if (memory != null)
-          RescueRecord('row', ['Memory', '${memory[0]} are tested']),
+          _row('Processor', '${processor[0]}, ${processor[1]} threads'),
+        if (memory != null) _row('Memory', '${memory[0]} are tested'),
         if (heat != null)
-          RescueRecord('row', [
-            'Heat',
-            '${heat[0]} °C now, its limit is ${heat[1]} °C',
-          ]),
+          _row('Heat', '${heat[0]} °C now, its limit is ${heat[1]} °C'),
       ]),
       ...warningsOf(about),
       ...notesOf(about),
@@ -143,16 +135,12 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
         final found => ('$found problems found', null),
       };
     }
-    return (
-      'The test did not work',
-      job.records.newest('error')?[0] ??
-          'It ended in the middle. Start it again.',
-    );
+    return ('The test did not work', failureOf(job));
   }
 
   static RescueRecord _speed(String name, int percent) => percent < 80
       ? RescueRecord('care', [name, '$percent% of its best, it slows down'])
-      : RescueRecord('row', [name, '$percent% of its best']);
+      : _row(name, '$percent% of its best');
 
   RescueRecord _faults(RescueJob job) {
     final faults = job.records.newest('faults');
@@ -173,15 +161,11 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
     if (now != null && job.isRunning) ...[
       _speed('Speed', now.speed),
       if (now.clock > 0)
-        RescueRecord('row', [
-          'Clock',
-          '${(now.clock / 1000).toStringAsFixed(1)} GHz',
-        ]),
-      if (now.fan.isNotEmpty)
-        RescueRecord('row', ['Fan', '${now.fan} turns per minute']),
+        _row('Clock', '${(now.clock / 1000).toStringAsFixed(1)} GHz'),
+      if (now.fan.isNotEmpty) _row('Fan', '${now.fan} turns per minute'),
       _faults(job),
     ] else if (now != null) ...[
-      RescueRecord('row', ['Tested', '${_clock(now.second)} minutes']),
+      _row('Tested', '${_clock(now.second)} minutes'),
       _speed(
         'Slowest',
         job.records
@@ -189,10 +173,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
             .fold(100, (least, point) => min(least, point.number(2))),
       ),
     ],
-    if (mode != null) ...[
-      RescueRecord('row', ['Processor', mode[1]]),
-      RescueRecord('row', ['Memory', mode[3]]),
-    ],
+    if (mode != null) ...[_row('Processor', mode[1]), _row('Memory', mode[3])],
   ];
 
   @override
@@ -203,7 +184,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
     final (title, text) = _heading(job, mode?.number(0) ?? 0, now);
     return [
       PageIntro(title: title, text: text),
-      for (final finding in records.of('finding')) _Finding(finding),
+      for (final finding in records.of('finding')) _finding(context, finding),
       if (now != null && now.highest > 0)
         _Heat(records, now, isRunning: job.isRunning)
       else if (job.isRunning)
@@ -212,7 +193,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
       RescueReport(_facts(job, now, mode)),
       ...notesOf(records),
       job.isRunning
-          ? buildStop(
+          ? buildStopButton(
               'Stop the test?',
               'It tells what it found until now.',
               isDestructive: false,
@@ -266,42 +247,27 @@ class _Cut extends StatelessWidget {
   }
 }
 
-class _Finding extends StatelessWidget {
-  const _Finding(this.finding);
-
-  final RescueRecord finding;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: 20,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(
-            Lucide.circleAlert,
-            size: 20,
-            color: finding[0] == 'fail'
-                ? context.palette.bad
-                : context.palette.warn,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(finding[1], style: context.text.bodyLarge),
-              const SizedBox(height: 4),
-              Text(finding[2], style: context.text.bodySmall),
-            ],
-          ),
-        ),
-      ],
+Widget _finding(BuildContext context, RescueRecord finding) => Inset(
+  top: 20,
+  child: SignRow(
+    sign: Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Icon(
+        Lucide.circleAlert,
+        size: 20,
+        color: finding[0] == 'fail'
+            ? context.palette.bad
+            : context.palette.warn,
+      ),
     ),
-  );
-}
+    gap: 12,
+    lines: [
+      Text(finding[1], style: context.text.bodyLarge),
+      const SizedBox(height: 4),
+      Text(finding[2], style: context.text.bodySmall),
+    ],
+  ),
+);
 
 class _Heat extends StatelessWidget {
   const _Heat(this.records, this.now, {required this.isRunning});
@@ -329,13 +295,9 @@ class _Heat extends StatelessWidget {
               Text(
                 '${shown ?? '–'}',
                 textScaler: TextScaler.noScaling,
-                style: context.text.headlineLarge!.copyWith(
-                  fontFamily: 'Geist Mono',
-                  fontSize: 42,
-                  height: 1,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w500,
-                  color: isAtLimit ? palette.warn : palette.ink,
+                style: bigNumber(
+                  context,
+                  isAtLimit ? palette.warn : palette.ink,
                 ),
               ),
               const SizedBox(width: 6),

@@ -32,7 +32,7 @@ String _wordOf(String state) => switch (state) {
   _ => 'unknown',
 };
 
-double? _part(String percent) => switch (int.tryParse(percent)) {
+double? _fraction(String percent) => switch (int.tryParse(percent)) {
   final number? => (number / 100).clamp(0, 1),
   null => null,
 };
@@ -90,14 +90,7 @@ class ScoreRing extends StatelessWidget {
     final color = number == null || score.state == 'unknown'
         ? palette.mute
         : _colorOf(context, score.state);
-    final style = context.text.headlineLarge!.copyWith(
-      fontFamily: 'Geist Mono',
-      fontSize: 42,
-      height: 1,
-      letterSpacing: 0,
-      fontWeight: FontWeight.w500,
-      color: color,
-    );
+    final style = bigNumber(context, color);
     return Semantics(
       label: number == null
           ? 'Health of this PC: not known yet'
@@ -169,7 +162,7 @@ class RescueHealth extends StatelessWidget {
                     children: [
                       for (final area
                           in score.areas.skip(column * lines).take(lines))
-                        _AreaName(area),
+                        _areaName(context, area),
                     ],
                   ),
                 ),
@@ -201,49 +194,42 @@ class RescueHealth extends StatelessWidget {
   }
 }
 
-class _AreaName extends StatelessWidget {
-  const _AreaName(this.area);
-
-  final RescueArea area;
-
-  @override
-  Widget build(BuildContext context) {
-    final module = AppScope.of(context).rescue.module(area.module);
-    return Semantics(
-      button: module != null,
-      label:
-          '${area.name}, ${_wordOf(area.state)}'
-          '${area.cost > 0 ? ', ${area.cost} points less' : ''}',
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9),
-        onTap: module == null ? null : () => openRescue(context, module),
-        child: Container(
-          constraints: BoxConstraints(minHeight: context.isTouch ? 48 : 34),
-          child: Row(
-            children: [
-              Icon(
-                _signOf(area.state),
-                size: 18,
-                color: _colorOf(context, area.state),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: OneLine(
-                  area.name,
-                  style: context.text.bodyMedium!.copyWith(
-                    color: area.isKnown ? null : context.palette.faint,
-                  ),
+Widget _areaName(BuildContext context, RescueArea area) {
+  final module = AppScope.of(context).rescue.module(area.module);
+  return Semantics(
+    button: module != null,
+    label:
+        '${area.name}, ${_wordOf(area.state)}'
+        '${area.cost > 0 ? ', ${area.cost} points less' : ''}',
+    excludeSemantics: true,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: module == null ? null : () => openRescue(context, module),
+      child: Container(
+        constraints: BoxConstraints(minHeight: context.isTouch ? 48 : 34),
+        child: Row(
+          children: [
+            Icon(
+              _signOf(area.state),
+              size: 18,
+              color: _colorOf(context, area.state),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: OneLine(
+                area.name,
+                style: context.text.bodyMedium!.copyWith(
+                  color: area.isKnown ? null : context.palette.faint,
                 ),
               ),
-              if (area.cost > 0)
-                Text('−${area.cost}', style: context.text.bodyMedium),
-            ],
-          ),
+            ),
+            if (area.cost > 0)
+              Text('−${area.cost}', style: context.text.bodyMedium),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class ScoreDetails extends StatelessWidget {
@@ -316,293 +302,248 @@ class ScoreDetails extends StatelessWidget {
   }
 }
 
-class RescueReport extends StatefulWidget {
+List<Widget> diskPlan(List<RescueRecord> plan) {
+  final lost = plan.newest('lost')![0];
+  return [
+    const PageIntro(title: 'Plan'),
+    if (lost.isEmpty)
+      const SizedBox(height: 22)
+    else
+      Inset(top: 18, bottom: 22, child: Note(lost)),
+    RescueReport(plan),
+    const SizedBox(height: 8),
+    NumberedSteps(plan.texts('do')),
+  ];
+}
+
+class RescueReport extends StatelessWidget {
   const RescueReport(this.records, {super.key, this.isRunning = false});
 
   final List<RescueRecord> records;
   final bool isRunning;
 
   @override
-  State<RescueReport> createState() => _RescueReportState();
-}
-
-class _RescueReportState extends State<RescueReport> {
-  final _open = <int>{};
-
-  @override
   Widget build(BuildContext context) {
     final children = <Widget>[];
-    var hidden = -1;
-    final records = widget.records;
+    var hidden = 0;
     for (var i = 0; i < records.length; i++) {
       final record = records[i];
+      final isFirst = i <= 1;
 
-      List<RescueRecord> run(String kind, int from) =>
-          records.skip(from).takeWhile((next) => next.kind == kind).toList();
-
-      switch (record.kind) {
-        case 'map':
-          final pieces = run('piece', i + 1);
-          children.add(_DiskMap(pieces));
-          i += pieces.length;
-        case 'hop':
-          final hops = run('hop', i);
-          children.add(_Way(hops));
-          i += hops.length - 1;
-        case 'more':
-          final place = ++hidden;
-          final values = run('raw', i + 1);
-          children.add(
-            _More(
-              record[0],
-              values,
-              isOpen: _open.contains(place),
-              onTap: () => setState(() {
-                if (!_open.remove(place)) _open.add(place);
-              }),
-            ),
-          );
-          i += values.length;
-        case 'event':
-          children.add(
-            _Event(
-              record,
-              hasNext: i + 1 < records.length && records[i + 1].kind == 'event',
-            ),
-          );
-        case 'progress':
-          if (widget.isRunning) children.add(_Progress(record));
-        default:
-          if (_line(context, record, isFirst: i <= 1) case final line?) {
-            children.add(line);
-          }
+      List<RescueRecord> following(String kind) {
+        final run = records
+            .skip(i + 1)
+            .takeWhile((next) => next.kind == kind)
+            .toList();
+        i += run.length;
+        return run;
       }
+
+      children.addAll([
+        ?switch (record.kind) {
+          'map' => _DiskMap(following('piece')),
+          'hop' => _way(context, [record, ...following('hop')]),
+          'more' => _More(record[0], following('raw'), key: ValueKey(hidden++)),
+          'event' => _event(
+            context,
+            record,
+            hasNext: records.elementAtOrNull(i + 1)?.kind == 'event',
+          ),
+          'progress' when isRunning => _progress(context, record),
+          'part' => _part(context, record, isFirst: isFirst),
+          'row' || 'good' => Fact(record[0], record[1]),
+          'care' || 'fail' => Fact(
+            record[0],
+            record[1],
+            color: _colorOf(context, record.kind),
+          ),
+          'meter' => _meter(context, record),
+          'scale' => _meter(context, record, isComparison: true),
+          'condition' => _condition(context, record),
+          'entry' => _entry(context, record),
+          'group' => _group(context, record, isFirst: isFirst),
+          'hint' => Remark(record[0], top: 16),
+          _ => null,
+        },
+      ]);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
   }
-
-  Widget? _line(
-    BuildContext context,
-    RescueRecord record, {
-    required bool isFirst,
-  }) => switch (record.kind) {
-    'part' => _Part(record, isFirst: isFirst),
-    'row' || 'good' => Fact(record[0], record[1]),
-    'care' ||
-    'fail' => Fact(record[0], record[1], color: _colorOf(context, record.kind)),
-    'meter' => _Meter(record),
-    'scale' => _Meter(record, isComparison: true),
-    'condition' => _Condition(record),
-    'entry' => _Entry(record),
-    'group' => _Group(record, isFirst: isFirst),
-    'hint' => Remark(record[0], top: 16),
-    _ => null,
-  };
 }
 
-class _Part extends StatelessWidget {
-  const _Part(this.record, {required this.isFirst});
-
-  final RescueRecord record;
-  final bool isFirst;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: isFirst ? 0 : 30,
-    bottom: 8,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (partIcon(record[2]) case final icon?)
-          Padding(
-            padding: const EdgeInsets.only(top: 1, right: 11),
-            child: Icon(icon, size: 19, color: context.palette.mute),
-          ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              HeaderText(record[0], style: context.text.titleSmall),
-              if (record[1].isNotEmpty)
-                Text(record[1], style: context.text.bodySmall),
-            ],
-          ),
+Widget _part(
+  BuildContext context,
+  RescueRecord record, {
+  required bool isFirst,
+}) => Inset(
+  top: isFirst ? 0 : 30,
+  bottom: 8,
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (partIcon(record[2]) case final icon?)
+        Padding(
+          padding: const EdgeInsets.only(top: 1, right: 11),
+          child: Icon(icon, size: 19, color: context.palette.mute),
         ),
-      ],
-    ),
-  );
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar(this.part, this.color);
-
-  final double part;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(3),
-    child: ColoredBox(
-      color: context.palette.chosen,
-      child: SizedBox(
-        height: 6,
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FractionallySizedBox(
-            widthFactor: max(part, 0.008),
-            heightFactor: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _Meter extends StatelessWidget {
-  const _Meter(this.record, {this.isComparison = false});
-
-  final RescueRecord record;
-  final bool isComparison;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final state = record[3];
-    final value = Text(record[1], style: context.text.bodyMedium);
-    final name = Text(record[0], style: context.quietMedium);
-    final sign = _isBad(state)
-        ? Icon(
-            _signOf(state),
-            size: 17,
-            color: _colorOf(context, state),
-            semanticLabel: _wordOf(state),
-          )
-        : null;
-    return Inset(
-      top: 9,
-      bottom: 9,
-      child: MergeSemantics(
+      Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 16,
-              children: [
-                name,
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    ?sign,
-                    Flexible(child: value),
-                  ],
-                ),
-              ],
-            ),
-            if (_part(record[2]) case final part?)
-              Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: _Bar(
-                  part,
-                  isComparison
-                      ? palette.faint.withValues(alpha: 0.6)
-                      : state.isEmpty
-                      ? palette.mute
-                      : _colorOf(context, state),
-                ),
-              ),
-            if (record[4].isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Text(record[4], style: context.text.bodySmall),
-              ),
+            HeaderText(record[0], style: context.text.titleSmall),
+            if (record[1].isNotEmpty)
+              Text(record[1], style: context.text.bodySmall),
           ],
         ),
       ),
-    );
-  }
-}
+    ],
+  ),
+);
 
-class _Condition extends StatelessWidget {
-  const _Condition(this.record);
-
-  final RescueRecord record;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = record[1];
-    final color = _colorOf(context, state);
-    final part = _part(record[0]);
-    return Inset(
-      top: 6,
-      bottom: 12,
-      child: MergeSemantics(
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: 64,
-              child: CustomPaint(
-                painter: _RingPainter(
-                  [(1, part == null ? color : context.palette.chosen)],
-                  color.withValues(alpha: 0.13),
-                  line: 4,
-                ),
-                foregroundPainter: part == null || part == 0
-                    ? null
-                    : _RingPainter(
-                        [(part, color), (1 - part, Colors.transparent)],
-                        Colors.transparent,
-                        line: 4,
-                        gap: -4,
-                      ),
-                child: Center(
-                  child: part == null
-                      ? Icon(
-                          _isBad(state)
-                              ? Lucide.circleAlert
-                              : state == 'good'
-                              ? Lucide.check
-                              : Lucide.circleDashed,
-                          size: 22,
-                          color: color,
-                        )
-                      : Text(
-                          record[0],
-                          textScaler: TextScaler.noScaling,
-                          semanticsLabel: '${record[0]} percent',
-                          style: context.text.titleMedium!.copyWith(
-                            color: color,
-                          ),
-                        ),
-                ),
-              ),
+Widget _bar(BuildContext context, double part, Color color) => ClipRRect(
+  borderRadius: BorderRadius.circular(3),
+  child: ColoredBox(
+    color: context.palette.chosen,
+    child: SizedBox(
+      height: 6,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FractionallySizedBox(
+          widthFactor: max(part, 0.008),
+          heightFactor: 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(3),
             ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+Widget _meter(
+  BuildContext context,
+  RescueRecord record, {
+  bool isComparison = false,
+}) {
+  final palette = context.palette;
+  final state = record[3];
+  final value = Text(record[1], style: context.text.bodyMedium);
+  final name = Text(record[0], style: context.quietMedium);
+  final sign = _isBad(state)
+      ? Icon(
+          _signOf(state),
+          size: 17,
+          color: _colorOf(context, state),
+          semanticLabel: _wordOf(state),
+        )
+      : null;
+  return Inset(
+    top: 9,
+    bottom: 9,
+    child: MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            children: [
+              name,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
                 children: [
-                  Text(record[2], style: context.text.titleMedium),
-                  if (record[3].isNotEmpty)
-                    Text(record[3], style: context.text.bodySmall),
+                  ?sign,
+                  Flexible(child: value),
                 ],
               ),
+            ],
+          ),
+          if (_fraction(record[2]) case final part?)
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: _bar(
+                context,
+                part,
+                isComparison
+                    ? palette.faint.withValues(alpha: 0.6)
+                    : state.isEmpty
+                    ? palette.mute
+                    : _colorOf(context, state),
+              ),
             ),
-          ],
-        ),
+          if (record[4].isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(record[4], style: context.text.bodySmall),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+Widget _condition(BuildContext context, RescueRecord record) {
+  final state = record[1];
+  final color = _colorOf(context, state);
+  final part = _fraction(record[0]);
+  return Inset(
+    top: 6,
+    bottom: 12,
+    child: MergeSemantics(
+      child: SignRow(
+        isCentered: true,
+        sign: SizedBox.square(
+          dimension: 64,
+          child: CustomPaint(
+            painter: _RingPainter(
+              [(1, part == null ? color : context.palette.chosen)],
+              color.withValues(alpha: 0.13),
+              line: 4,
+            ),
+            foregroundPainter: part == null || part == 0
+                ? null
+                : _RingPainter(
+                    [(part, color), (1 - part, Colors.transparent)],
+                    Colors.transparent,
+                    line: 4,
+                    gap: -4,
+                  ),
+            child: Center(
+              child: part == null
+                  ? Icon(
+                      _isBad(state)
+                          ? Lucide.circleAlert
+                          : state == 'good'
+                          ? Lucide.check
+                          : Lucide.circleDashed,
+                      size: 22,
+                      color: color,
+                    )
+                  : Text(
+                      record[0],
+                      textScaler: TextScaler.noScaling,
+                      semanticsLabel: '${record[0]} percent',
+                      style: context.text.titleMedium!.copyWith(color: color),
+                    ),
+            ),
+          ),
+        ),
+        gap: 18,
+        lines: [
+          Text(record[2], style: context.text.titleMedium),
+          if (record[3].isNotEmpty)
+            Text(record[3], style: context.text.bodySmall),
+        ],
+      ),
+    ),
+  );
 }
 
 class _DiskMap extends StatelessWidget {
@@ -626,7 +567,7 @@ class _DiskMap extends StatelessWidget {
     painter: _PiecePainter(
       _color(context, piece[2]),
       isLocked: piece[2] == 'locked',
-      used: _part(piece[4]),
+      used: _fraction(piece[4]),
     ),
     child: const SizedBox.expand(),
   );
@@ -670,7 +611,6 @@ class _DiskMap extends StatelessWidget {
   }
 
   Widget _line(BuildContext context, RescueRecord piece) {
-    final small = context.text.bodySmall;
     final title = piece[5].isNotEmpty ? piece[5] : piece[0];
     final words = [
       if (title.isNotEmpty) piece[3],
@@ -679,37 +619,31 @@ class _DiskMap extends StatelessWidget {
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: SizedBox.square(
-                dimension: 12,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: _piece(
-                    context,
-                    RescueRecord('piece', ['', '', piece[2]]),
-                  ),
+        child: SignRow(
+          sign: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SizedBox.square(
+              dimension: 12,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: _piece(
+                  context,
+                  RescueRecord('piece', ['', '', piece[2]]),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title.isEmpty ? piece[3] : title,
-                    style: context.text.bodyMedium!.copyWith(
-                      color: title.isEmpty ? context.palette.mute : null,
-                    ),
-                  ),
-                  if (words.isNotEmpty) Text(words, style: small),
-                ],
+          ),
+          gap: 12,
+          lines: [
+            Text(
+              title.isEmpty ? piece[3] : title,
+              style: context.text.bodyMedium!.copyWith(
+                color: title.isEmpty ? context.palette.mute : null,
               ),
             ),
+            if (words.isNotEmpty) Text(words, style: context.text.bodySmall),
+          ],
+          end: [
             if (piece[4].isNotEmpty) ...[
               const SizedBox(width: 12),
               Text('${piece[4]}% used', style: context.text.bodyMedium),
@@ -760,105 +694,91 @@ class _PiecePainter extends CustomPainter {
       old.color != color || old.used != used || old.isLocked != isLocked;
 }
 
-class _Way extends StatelessWidget {
-  const _Way(this.hops);
-
-  final List<RescueRecord> hops;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    Widget line(RescueRecord? hop) => Expanded(
-      child: hop == null
-          ? const SizedBox.shrink()
-          : CustomPaint(
-              size: const Size(double.infinity, 2),
-              painter: _LinePainter(
-                hop[1] == 'good' || hop[1] == 'care'
-                    ? palette.good
-                    : palette.faint,
-                isBroken: hop[1] == 'unknown' || hop[1] == 'fail',
-              ),
-            ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Inset(
-          top: 4,
-          bottom: 14,
-          child: ExcludeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (index, hop) in hops.indexed)
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Row(
-                          spacing: 5,
-                          children: [
-                            line(index == 0 ? null : hop),
-                            _Stop(hop[1]),
-                            line(hops.elementAtOrNull(index + 1)),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        FitText(
-                          hop[0],
-                          style: context.text.bodySmall!.copyWith(
-                            color: hop[1] == 'unknown'
-                                ? palette.faint
-                                : palette.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+Widget _way(BuildContext context, List<RescueRecord> hops) {
+  final palette = context.palette;
+  Widget line(RescueRecord? hop) => Expanded(
+    child: hop == null
+        ? const SizedBox.shrink()
+        : CustomPaint(
+            size: const Size(double.infinity, 2),
+            painter: _LinePainter(
+              hop[1] == 'good' || hop[1] == 'care'
+                  ? palette.good
+                  : palette.faint,
+              isBroken: hop[1] == 'unknown' || hop[1] == 'fail',
             ),
           ),
-        ),
-        for (final hop in hops)
-          if (hop[2].isNotEmpty)
-            Fact(
-              hop[0],
-              hop[2],
-              color: _isBad(hop[1]) ? _colorOf(context, hop[1]) : null,
-            ),
-      ],
-    );
-  }
-}
-
-class _Stop extends StatelessWidget {
-  const _Stop(this.state);
-
-  final String state;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _colorOf(context, state);
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color.withValues(alpha: 0.13),
-        border: Border.all(
-          color: state == 'unknown' ? context.palette.chosen : color,
-          width: 2,
+  );
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Inset(
+        top: 4,
+        bottom: 14,
+        child: ExcludeSemantics(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, hop) in hops.indexed)
+                Expanded(
+                  child: Column(
+                    children: [
+                      Row(
+                        spacing: 5,
+                        children: [
+                          line(index == 0 ? null : hop),
+                          _stop(context, hop[1]),
+                          line(hops.elementAtOrNull(index + 1)),
+                        ],
+                      ),
+                      const SizedBox(height: 7),
+                      FitText(
+                        hop[0],
+                        style: context.text.bodySmall!.copyWith(
+                          color: hop[1] == 'unknown'
+                              ? palette.faint
+                              : palette.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-      child: state == 'unknown'
-          ? null
-          : Icon(
-              _isBad(state) ? Lucide.circleAlert : Lucide.check,
-              size: 17,
-              color: color,
-            ),
-    );
-  }
+      for (final hop in hops)
+        if (hop[2].isNotEmpty)
+          Fact(
+            hop[0],
+            hop[2],
+            color: _isBad(hop[1]) ? _colorOf(context, hop[1]) : null,
+          ),
+    ],
+  );
+}
+
+Widget _stop(BuildContext context, String state) {
+  final color = _colorOf(context, state);
+  return Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: color.withValues(alpha: 0.13),
+      border: Border.all(
+        color: state == 'unknown' ? context.palette.chosen : color,
+        width: 2,
+      ),
+    ),
+    child: state == 'unknown'
+        ? null
+        : Icon(
+            _isBad(state) ? Lucide.circleAlert : Lucide.check,
+            size: 17,
+            color: color,
+          ),
+  );
 }
 
 class _LinePainter extends CustomPainter {
@@ -887,224 +807,186 @@ class _LinePainter extends CustomPainter {
       old.color != color || old.isBroken != isBroken;
 }
 
-class _Entry extends StatelessWidget {
-  const _Entry(this.record);
-
-  final RescueRecord record;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final isFirst = record[2] == 'good';
-    final isOff = record[2] == 'unknown';
-    return Inset(
-      top: 7,
-      bottom: 7,
-      child: MergeSemantics(
-        child: Row(
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isFirst
-                    ? palette.good.withValues(alpha: 0.13)
-                    : palette.fill,
-              ),
-              child: Text(
-                record[0],
-                textScaler: TextScaler.noScaling,
-                style: context.text.bodySmall!.copyWith(
-                  color: isFirst
-                      ? palette.good
-                      : isOff
-                      ? palette.faint
-                      : palette.ink,
-                ),
-              ),
+Widget _entry(BuildContext context, RescueRecord record) {
+  final palette = context.palette;
+  final isFirst = record[2] == 'good';
+  final isOff = record[2] == 'unknown';
+  return Inset(
+    top: 7,
+    bottom: 7,
+    child: MergeSemantics(
+      child: SignRow(
+        isCentered: true,
+        sign: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isFirst
+                ? palette.good.withValues(alpha: 0.13)
+                : palette.fill,
+          ),
+          child: Text(
+            record[0],
+            textScaler: TextScaler.noScaling,
+            style: context.text.bodySmall!.copyWith(
+              color: isFirst
+                  ? palette.good
+                  : isOff
+                  ? palette.faint
+                  : palette.ink,
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    record[1],
-                    style: context.text.bodyMedium!.copyWith(
-                      color: isOff ? palette.faint : null,
-                    ),
-                  ),
-                  if (record[3].isNotEmpty)
-                    Text(record[3], style: context.text.bodySmall),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Group extends StatelessWidget {
-  const _Group(this.record, {required this.isFirst});
-
-  final RescueRecord record;
-  final bool isFirst;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: isFirst ? 0 : 20,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          _isBad(record[2]) ? Lucide.circleAlert : Lucide.circleCheck,
-          size: 19,
-          color: _colorOf(context, record[2]),
-          semanticLabel: _isBad(record[2]) ? _wordOf(record[2]) : 'harmless',
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text.rich(
-                TextSpan(
-                  text: record[0],
-                  children: [
-                    TextSpan(
-                      text: record[1] == '1'
-                          ? '  once'
-                          : '  ${record[1]} times',
-                      style: context.text.bodySmall,
-                    ),
-                  ],
-                ),
-                style: context.text.titleSmall,
-              ),
-              Text(record[3], style: context.quietMedium),
-            ],
           ),
         ),
-      ],
+        gap: 14,
+        lines: [
+          Text(
+            record[1],
+            style: context.text.bodyMedium!.copyWith(
+              color: isOff ? palette.faint : null,
+            ),
+          ),
+          if (record[3].isNotEmpty)
+            Text(record[3], style: context.text.bodySmall),
+        ],
+      ),
     ),
   );
 }
 
-class _Event extends StatelessWidget {
-  const _Event(this.record, {required this.hasNext});
-
-  final RescueRecord record;
-  final bool hasNext;
-
-  @override
-  Widget build(BuildContext context) {
-    final small = context.text.bodySmall;
-    return Inset(
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+Widget _group(
+  BuildContext context,
+  RescueRecord record, {
+  required bool isFirst,
+}) => Inset(
+  top: isFirst ? 0 : 20,
+  child: SignRow(
+    sign: Icon(
+      _isBad(record[2]) ? Lucide.circleAlert : Lucide.circleCheck,
+      size: 19,
+      color: _colorOf(context, record[2]),
+      semanticLabel: _isBad(record[2]) ? _wordOf(record[2]) : 'harmless',
+    ),
+    gap: 12,
+    lines: [
+      Text.rich(
+        TextSpan(
+          text: record[0],
           children: [
-            SizedBox(
-              width: 11,
-              child: Column(
-                children: [
-                  const SizedBox(height: 6),
-                  Container(
-                    width: 11,
-                    height: 11,
-                    decoration: BoxDecoration(
-                      color: _colorOf(context, record[1]),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  if (hasNext)
-                    Expanded(
-                      child: Container(width: 1, color: context.palette.line),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 22),
-                child: MergeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(record[2], style: context.text.titleSmall),
-                      Text('${record[0]}, ${record[3]}', style: small),
-                      if (record[4].isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(record[4], style: context.quietMedium),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+            TextSpan(
+              text: record[1] == '1' ? '  once' : '  ${record[1]} times',
+              style: context.text.bodySmall,
             ),
           ],
         ),
+        style: context.text.titleSmall,
       ),
-    );
-  }
-}
+      Text(record[3], style: context.quietMedium),
+    ],
+  ),
+);
 
-class _Progress extends StatelessWidget {
-  const _Progress(this.record);
-
-  final RescueRecord record;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    bottom: 12,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Bar(_part(record[0]) ?? 0, context.palette.main),
-        const SizedBox(height: 8),
-        Text(record[1], style: context.text.bodySmall),
-      ],
+Widget _event(
+  BuildContext context,
+  RescueRecord record, {
+  required bool hasNext,
+}) {
+  final small = context.text.bodySmall;
+  return Inset(
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 11,
+            child: Column(
+              children: [
+                const SizedBox(height: 6),
+                Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: _colorOf(context, record[1]),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                if (hasNext)
+                  Expanded(
+                    child: Container(width: 1, color: context.palette.line),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 22),
+              child: MergeSemantics(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(record[2], style: context.text.titleSmall),
+                    Text('${record[0]}, ${record[3]}', style: small),
+                    if (record[4].isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(record[4], style: context.quietMedium),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
 
-class _More extends StatelessWidget {
-  const _More(
-    this.title,
-    this.values, {
-    required this.isOpen,
-    required this.onTap,
-  });
+Widget _progress(BuildContext context, RescueRecord record) => Inset(
+  bottom: 12,
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _bar(context, _fraction(record[0]) ?? 0, context.palette.main),
+      const SizedBox(height: 8),
+      Text(record[1], style: context.text.bodySmall),
+    ],
+  ),
+);
+
+class _More extends StatefulWidget {
+  const _More(this.title, this.values, {super.key});
 
   final String title;
   final List<RescueRecord> values;
-  final bool isOpen;
-  final VoidCallback onTap;
+
+  @override
+  State<_More> createState() => _MoreState();
+}
+
+class _MoreState extends State<_More> {
+  var _isOpen = false;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    expanded: isOpen,
+    expanded: _isOpen,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LineButton(
-          title: title,
+          title: widget.title,
           isMuted: true,
-          trailing: isOpen ? Lucide.chevronDown : Lucide.chevronRight,
-          onTap: onTap,
+          trailing: _isOpen ? Lucide.chevronDown : Lucide.chevronRight,
+          onTap: () => setState(() => _isOpen = !_isOpen),
         ),
         Unfold(
-          isOpen: isOpen,
+          isOpen: _isOpen,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final value in values)
+              for (final value in widget.values)
                 value[1].isEmpty
                     ? ConsoleLine(value[0])
                     : Fact(value[0], value[1]),
