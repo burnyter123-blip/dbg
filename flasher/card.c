@@ -327,7 +327,8 @@ static bool take_info(card_t *c, const char *result, const char *end)
     char kind[16];
     uint64_t protocol;
     if (!text_of(member(result, end, "card"), end, kind, sizeof(kind)) ||
-        !number_of(member(result, end, "protocol"), end, &protocol) || !number_of(member(result, end, "size"), end, &c->bytes) ||
+        !number_of(member(result, end, "protocol"), end, &protocol) ||
+        !number_of(member(result, end, "size"), end, &c->bytes) ||
         !number_of(member(result, end, "free"), end, &c->free_bytes)) {
         return false;
     }

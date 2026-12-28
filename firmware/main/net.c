@@ -78,8 +78,8 @@ static int find_saved(const char *ssid)
 
 static void remove_saved(int index)
 {
-    memmove(&saved.networks[index], &saved.networks[index + 1], (size_t)(saved.count - index - 1) * sizeof(credentials_t));
     saved.count--;
+    memmove(&saved.networks[index], &saved.networks[index + 1], (size_t)(saved.count - index) * sizeof(credentials_t));
     memset(&saved.networks[saved.count], 0, sizeof(credentials_t));
 }
 
