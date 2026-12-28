@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../rescue/rescue.dart';
-import 'connection_state.dart';
 import 'navigation.dart';
-import 'rescue_parts.dart';
+import 'rescue/rescue_parts.dart';
 import 'scope.dart';
+import 'start/connection_state.dart';
 import 'theme.dart';
 
 class SideList extends StatelessWidget {

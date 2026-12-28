@@ -4,11 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import 'connection_state.dart';
 import 'icons.dart';
 import 'navigation.dart';
-import 'rescue_parts.dart';
+import 'rescue/rescue_parts.dart';
 import 'scope.dart';
+import 'start/connection_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'window_frame.dart';
