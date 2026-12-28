@@ -35,23 +35,11 @@ class ActionsPage extends StatefulWidget {
 }
 
 class _ActionsPageState extends State<ActionsPage> with AddsActions {
-  final _search = TextEditingController();
+  String _search = '';
   bool _showsAllSystems = false;
   String? _category;
 
   static const _uncategorised = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _search.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
 
   void _open(PcAction action) {
     AppScope.read(context).showAction(action);
@@ -227,7 +215,7 @@ class _ActionsPageState extends State<ActionsPage> with AddsActions {
     final state = AppScope.of(context);
     final library = state.actions;
     final system = state.system;
-    final words = _search.text.trim().toLowerCase();
+    final words = _search.trim().toLowerCase();
     final origins = {
       for (final source in library.sources)
         for (final action in source.actions) action: source.name,
@@ -313,7 +301,10 @@ class _ActionsPageState extends State<ActionsPage> with AddsActions {
         children: [
           Inset(
             bottom: 6,
-            child: SearchField(controller: _search, hint: 'Search actions'),
+            child: SearchField(
+              onChanged: (text) => setState(() => _search = text),
+              hint: 'Search actions',
+            ),
           ),
           if (categories.length > 1)
             if (context.isTouch)
