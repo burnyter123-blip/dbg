@@ -25,13 +25,14 @@ The app and the agent encrypt what they send each other, so the dongle cannot re
 | `crates/app-core` | The library below the app: connection, tools, simulator. `catalog.json` lists the known systems and keyboards |
 | `crates/proto`, `crates/screen` | What app and agent share: the protocol with its encryption, and the live picture |
 | `crates/wayland` | Helper of the agent for the screen under Wayland |
+| `crates/dist` | Packs the firmware and the files of the SD card for a release |
 | `firmware/` | The dongle, an ESP32-S3. `components/core` does not depend on the chip, `main` does. `boards` has the settings of the known boards |
 | `flasher/` | Writes the firmware and the SD card. In C, because the app and the website both use it |
 | `rescue/` | The rescue system: `image` builds it, `rootfs` has its files and scripts, `tools` its small programs, `ui` its interface |
-| `sdcard/` | Puts the SD card together from the agent, the rescue system and `files` |
+| `sdcard/` | What is on the SD card besides the agent and the rescue system |
 | `actions/` | The actions of rdbg. Installed apps load them from this path, so it must not change |
 | `website/` | The website with the documentation and the flasher for the browser |
-| `release/` | Builds all parts and publishes them. Everything built goes to `dist/` |
+| `release/` | The Dockerfile for the agents, the firmware and the apps for Android and Linux. `.github/workflows/release.yml` builds all parts into `dist/` and publishes them |
 
 ## Licence
 
