@@ -266,9 +266,10 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
         subtitle: way.hint,
         onTap: () => setState(() => _showSources(way)),
       ),
-    const Hint(
+    const Remark(
       'Do not use the disk until its files are saved, or they can '
       'be overwritten.',
+      top: 16,
     ),
   ];
 
@@ -441,9 +442,12 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
           onTap: () => setState(_showPlan),
         )
       else
-        Hint(reason),
+        Remark(reason, top: 16),
       if (state == 'locked')
-        const Hint('It is encrypted. Put it back, then open it with its key.'),
+        const Remark(
+          'It is encrypted. Put it back, then open it with its key.',
+          top: 16,
+        ),
       QuietButton('Back', () => setState(begin)),
     ];
   }
@@ -470,7 +474,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
       NumberedSteps(plan.texts('step')),
       ...warningsOf(plan, top: 22),
       ...notesOf(plan, top: 16),
-      MainButton(
+      StepButton(
         'Put it back',
         () => start(['back', _volume[4], _volume[5], _volume[6], agreed]),
       ),
@@ -483,7 +487,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
   Widget get _quietDone => QuietButton('Done', finish);
 
   List<Widget> _whileRunning(String title, String text) => [
-    const Hint('It goes on without this app.'),
+    const Remark('It goes on without this app.', top: 16),
     buildStop(title, text, top: 14),
   ];
 
@@ -528,7 +532,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
         ),
       ];
     }
-    final byContent = MainButton(
+    final byContent = StepButton(
       'Search by content',
       () => _searchAfter(records.newest('mode')![1]),
       top: 24,
@@ -591,7 +595,7 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
     if (records.newest('error') != null || end == null) {
       return [
         PageIntro(title: 'The files were not all saved', text: _errorOf(job)),
-        MainButton('Other target', () {
+        StepButton('Other target', () {
           setState(() {
             _device = records.newest('mode')![1];
             _way = _Way.deleted;
@@ -753,11 +757,11 @@ class _RescueRecoverPageState extends RescueToolState<RescueRecoverPage>
           }),
         ),
       if (records.newest('unlisted') != null)
-        const Hint('This disk has no partition table at all.'),
+        const Remark('This disk has no partition table at all.', top: 16),
       if (isDeep || volumes.isNotEmpty) _done,
       if (!isDeep)
         volumes.isEmpty
-            ? MainButton('Search more thoroughly', searchDeeper, top: 24)
+            ? StepButton('Search more thoroughly', searchDeeper, top: 24)
             : QuietButton('Search more thoroughly', searchDeeper),
       if (!isDeep && volumes.isEmpty) _quietDone,
     ];

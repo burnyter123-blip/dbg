@@ -173,11 +173,11 @@ class _RescuePasswordPageState extends RescueToolState<RescuePasswordPage> {
         const SizedBox(height: 20),
         SecretField(_new, 'New password', isFirst: true),
         SecretField(_repeat, 'Repeat the password', isLast: true),
-        const Hint('The assistant does not see the new password.', top: 10),
+        const Remark('The assistant does not see the new password.', top: 10),
       ],
       if (_mistake case final mistake?)
         Inset(top: 14, child: SecretProblem(mistake)),
-      MainButton(
+      StepButton(
         isLinux ? 'Reset password' : 'Clear password',
         () => _reset(account, plan.newest('confirm')![0]),
         top: 24,

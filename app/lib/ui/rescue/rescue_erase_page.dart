@@ -107,7 +107,7 @@ class _RescueErasePageState extends RescueToolState<RescueErasePage> {
       ...warningsOf(plan),
       ...notesOf(plan),
       Inset(top: 28, child: Text(asked[1], style: context.text.bodyLarge)),
-      Hint(asked[2], top: 4),
+      Remark(asked[2], top: 4),
       Inset(
         top: 14,
         child: TextField(
@@ -120,7 +120,7 @@ class _RescueErasePageState extends RescueToolState<RescueErasePage> {
           onChanged: (_) => setState(() {}),
         ),
       ),
-      MainButton(
+      StepButton(
         'Erase for good',
         _isConfirmed(asked) ? () => _erase(plan) : null,
         top: 18,
@@ -179,12 +179,12 @@ class _RescueErasePageState extends RescueToolState<RescueErasePage> {
       if (!job.isRunning)
         buildDone()
       else if (job.isFinal)
-        const Hint(
+        const Remark(
           'This part cannot be stopped. It goes on without this app.',
           top: 20,
         )
       else ...[
-        const Hint('It goes on without this app.', top: 20),
+        const Remark('It goes on without this app.', top: 20),
         buildStop(
           'Stop erasing?',
           'The disk is then only partly erased, and some files can '

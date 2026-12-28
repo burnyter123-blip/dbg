@@ -90,7 +90,7 @@ class RescueCheckPage extends StatelessWidget {
                 ),
               ),
             ),
-            MainButton(module.button, start, top: 24),
+            StepButton(module.button, start, top: 24),
           ],
         ],
       ),

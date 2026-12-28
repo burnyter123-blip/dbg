@@ -260,7 +260,7 @@ class _Cut extends StatelessWidget {
             style: context.text.bodyLarge,
           ),
         ),
-        if (onDone case final onDone?) MainButton('Done', onDone),
+        if (onDone case final onDone?) StepButton('Done', onDone),
       ],
     );
   }
@@ -348,7 +348,7 @@ class _Heat extends StatelessWidget {
                 child: Text(
                   isRunning ? 'Highest ${now.highest} °C' : 'Highest heat',
                   textAlign: TextAlign.end,
-                  style: context.text.bodyMedium!.copyWith(color: palette.mute),
+                  style: context.quietMedium,
                 ),
               ),
             ],

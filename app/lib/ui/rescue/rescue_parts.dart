@@ -183,30 +183,12 @@ class QuietLine extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Inset(
-    top: 20,
-    child: Text(
-      text,
-      style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
-    ),
-  );
-}
-
-class Hint extends StatelessWidget {
-  const Hint(this.text, {super.key, this.top = 16});
-
-  final String text;
-  final double top;
-
-  @override
-  Widget build(BuildContext context) => Inset(
-    top: top,
-    child: Text(text, style: context.text.bodySmall),
-  );
+  Widget build(BuildContext context) =>
+      Inset(top: 20, child: Text(text, style: context.quietLarge));
 }
 
 List<Widget> notesOf(Iterable<RescueRecord> records, {double top = 14}) => [
-  for (final note in records.of('note')) Hint(note[0], top: top),
+  for (final note in records.of('note')) Remark(note[0], top: top),
 ];
 
 List<Widget> warningsOf(Iterable<RescueRecord> records, {double top = 18}) => [
@@ -214,8 +196,8 @@ List<Widget> warningsOf(Iterable<RescueRecord> records, {double top = 18}) => [
     Inset(top: top, child: Note(warning[0])),
 ];
 
-class MainButton extends StatelessWidget {
-  const MainButton(
+class StepButton extends StatelessWidget {
+  const StepButton(
     this.label,
     this.onPressed, {
     super.key,
@@ -229,11 +211,8 @@ class MainButton extends StatelessWidget {
   final double bottom;
 
   @override
-  Widget build(BuildContext context) => Inset(
-    top: top,
-    bottom: bottom,
-    child: FilledButton(onPressed: onPressed, child: FitText(label)),
-  );
+  Widget build(BuildContext context) =>
+      Inset(top: top, bottom: bottom, child: MainButton(label, onPressed));
 }
 
 class QuietButton extends StatelessWidget {
@@ -244,10 +223,8 @@ class QuietButton extends StatelessWidget {
   final double top;
 
   @override
-  Widget build(BuildContext context) => Inset(
-    top: top,
-    child: OutlinedButton(onPressed: onPressed, child: FitText(label)),
-  );
+  Widget build(BuildContext context) =>
+      Inset(top: top, child: SideButton(label, onPressed));
 }
 
 class BottomButton extends StatelessWidget {
@@ -264,7 +241,7 @@ class BottomButton extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: FilledButton(onPressed: onPressed, child: FitText(label)),
+        child: MainButton(label, onPressed),
       ),
     ),
   );
@@ -367,10 +344,7 @@ class RescueFrame extends StatelessWidget {
           isBusy: isChecking,
           actions: [
             if (state.rescue.phase == RescuePhase.failed)
-              FilledButton(
-                onPressed: state.rescue.look,
-                child: const FitText('Try again'),
-              ),
+              MainButton('Try again', state.rescue.look),
           ],
         ),
       );
@@ -383,9 +357,9 @@ class RescueFrame extends StatelessWidget {
           title: 'Not now',
           text: '${other.name} is running. Wait for its end.',
           actions: [
-            FilledButton(
-              onPressed: () => context.pages.jump(other.page),
-              child: FitText('Show ${other.name}'),
+            MainButton(
+              'Show ${other.name}',
+              () => context.pages.jump(other.page),
             ),
           ],
         ),
@@ -438,7 +412,7 @@ class LoadingTools extends StatelessWidget {
                 : loading.seconds > 1
                 ? '$percent, about ${loading.seconds} seconds left'
                 : '$percent, almost done',
-            style: context.text.bodyMedium!.copyWith(color: palette.mute),
+            style: context.quietMedium,
           ),
         ],
       ),

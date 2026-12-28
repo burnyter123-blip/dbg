@@ -298,7 +298,7 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
       ),
       ...warningsOf(plan),
       ...notesOf(plan),
-      MainButton(module.button, () => _clone(plan), bottom: 6),
+      StepButton(module.button, () => _clone(plan), bottom: 6),
       another,
     ];
   }
@@ -372,7 +372,7 @@ class _RescueClonePageState extends RescueToolState<RescueClonePage>
       if (!job.isRunning)
         buildDone()
       else if (!job.isFinal) ...[
-        const Hint('It goes on without this app.', top: 20),
+        const Remark('It goes on without this app.', top: 20),
         buildStop(
           'Stop cloning?',
           'What is on the target then is not complete and cannot be used.',

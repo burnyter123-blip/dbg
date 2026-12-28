@@ -82,7 +82,7 @@ class _RescueRepairPageState extends RescueToolState<RescueRepairPage> {
           PageIntro(title: system[1], text: 'This is what will be done:'),
           NumberedSteps(records!.texts('step')),
           ...warningsOf(records!, top: 22),
-          MainButton(module.button, () => _repair(system)),
+          StepButton(module.button, () => _repair(system)),
           back,
         ];
   }

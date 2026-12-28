@@ -314,7 +314,7 @@ class ScoreDetails extends StatelessWidget {
               null => null,
             },
           ),
-        for (final hint in score.hints) Hint(hint),
+        for (final hint in score.hints) Remark(hint, top: 16),
       ],
     );
   }
@@ -402,7 +402,7 @@ class _RescueReportState extends State<RescueReport> {
     'condition' => _Condition(record),
     'entry' => _Entry(record),
     'group' => _Group(record, isFirst: isFirst),
-    'hint' => Hint(record[0]),
+    'hint' => Remark(record[0], top: 16),
     _ => null,
   };
 }
@@ -485,10 +485,7 @@ class _Meter extends StatelessWidget {
     final palette = context.palette;
     final state = record[3];
     final value = Text(record[1], style: context.text.bodyMedium);
-    final name = Text(
-      record[0],
-      style: context.text.bodyMedium!.copyWith(color: palette.mute),
-    );
+    final name = Text(record[0], style: context.quietMedium);
     final sign = _isBad(state)
         ? Icon(
             _signOf(state),

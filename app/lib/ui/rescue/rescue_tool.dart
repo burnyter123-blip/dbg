@@ -181,5 +181,5 @@ abstract class RescueToolState<T extends StatefulWidget> extends State<T> {
     double top = 20,
   }) => QuietButton('Stop', () => _stop(title, text, isDestructive), top: top);
 
-  Widget buildDone({double top = 28}) => MainButton('Done', finish, top: top);
+  Widget buildDone({double top = 28}) => StepButton('Done', finish, top: top);
 }

@@ -126,10 +126,7 @@ class _SecretDialogState extends State<SecretDialog> {
     content: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          widget.text,
-          style: context.text.bodyLarge!.copyWith(color: context.palette.mute),
-        ),
+        Text(widget.text, style: context.quietLarge),
         for (final (index, (name, initial)) in widget.fields.indexed)
           SecretField(
             _texts[index],
@@ -149,10 +146,7 @@ class _SecretDialogState extends State<SecretDialog> {
       ],
     ),
     actions: [
-      OutlinedButton(
-        onPressed: () => Navigator.pop(context),
-        child: const FitText('Cancel'),
-      ),
+      SideButton('Cancel', () => Navigator.pop(context)),
       FilledButton(
         onPressed: _isBusy ? null : _act,
         child: _isBusy ? const Busy() : FitText(widget.action),

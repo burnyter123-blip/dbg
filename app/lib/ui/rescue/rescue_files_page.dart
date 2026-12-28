@@ -204,7 +204,7 @@ class _RescueFilesPageState extends RescueToolState<RescueFilesPage>
       if (job.isRunning) ...[
         CopyBar(isSaving ? 1 : part ?? 0),
         CopiedFile(job),
-        const Hint('It goes on without this app.', top: 20),
+        const Remark('It goes on without this app.', top: 20),
         buildStop('Stop copying?', 'What has been copied stays on the target.'),
       ] else
         buildDone(top: 24),

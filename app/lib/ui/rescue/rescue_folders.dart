@@ -199,7 +199,8 @@ List<Widget> leftOutOf(RescueJob job) {
         wraps: true,
         trailing: null,
       ),
-    if (count > _mostLeftOut) Hint('and ${count - _mostLeftOut} more', top: 8),
+    if (count > _mostLeftOut)
+      Remark('and ${count - _mostLeftOut} more', top: 8),
   ];
 }
 
