@@ -268,6 +268,26 @@ const char *layout_character(uint32_t character, const pc_keyboard_t *pc, keystr
     return NULL;
 }
 
+const char *layout_type(const char *text, const pc_keyboard_t *pc, press_t press)
+{
+    while (*text != '\0') {
+        uint32_t character;
+        if (!utf8_next(&text, &character)) {
+            return "text is not valid UTF-8";
+        }
+        keystroke_t strokes[LAYOUT_MAX_STROKES];
+        size_t count;
+        const char *error = layout_character(character, pc, strokes, &count);
+        for (size_t i = 0; press != NULL && error == NULL && i < count; i++) {
+            error = press(strokes[i]);
+        }
+        if (error != NULL) {
+            return error;
+        }
+    }
+    return NULL;
+}
+
 uint8_t layout_letter_usage(char letter, const pc_keyboard_t *pc)
 {
     const entry_t *entry = load(pc) == NULL ? find(entries, entry_count, (uint8_t)letter) : NULL;

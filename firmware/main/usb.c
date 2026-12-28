@@ -181,7 +181,7 @@ static void reconnect(void)
     tud_connect();
 }
 
-void usb_start_controller(void)
+static void start_controller(void)
 {
     const usb_phy_config_t phy = {
         .controller = USB_PHY_CTRL_OTG,
@@ -197,7 +197,7 @@ void usb_start_controller(void)
 
 static void usb_task(void *argument)
 {
-    usb_start_controller();
+    start_controller();
     while (true) {
         tud_task_ext(TASK_PERIOD_MS, false);
         if (usb_descriptors_mode() != USB_MODE_NET) {

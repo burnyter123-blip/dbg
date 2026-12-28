@@ -4,14 +4,12 @@
 #include "bridge.h"
 #include "clock.h"
 #include "esp_app_desc.h"
-#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "net.h"
-#include "nvs.h"
+#include "settings.h"
 #include "storage.h"
 #include "usb.h"
-#include "utf8.h"
 #include <stdatomic.h>
 #include <string.h>
 
@@ -20,11 +18,9 @@
 #define ACTIVITY_VISIBLE_MS 1000
 #define WAIT_STEP_MS 20
 #define LED_CAPS_LOCK 0x02
-#define NVS_NAMESPACE "device"
-#define NVS_LAYOUT "layout"
+#define LAYOUT_SETTING "layout"
 #define USUAL_LAYOUT "de"
 
-static const char *const TAG = "device";
 static const char *const APP_GONE = "the app disconnected";
 
 static const board_t *board;
@@ -75,32 +71,11 @@ static void set_mode(os_mode_t os)
     }
 }
 
-static void remember_layout(const char *name)
-{
-    nvs_handle_t nvs;
-    ESP_ERROR_CHECK(nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs));
-    esp_err_t error = nvs_set_str(nvs, NVS_LAYOUT, name);
-    if (error == ESP_OK) {
-        error = nvs_commit(nvs);
-    }
-    if (error != ESP_OK) {
-        ESP_LOGE(TAG, "the keyboard layout was not saved: %s", esp_err_to_name(error));
-    }
-    nvs_close(nvs);
-}
-
 void device_recall_layout(void)
 {
     char name[LAYOUT_NAME_SIZE] = USUAL_LAYOUT;
-    size_t size = sizeof(name);
-    nvs_handle_t nvs;
+    settings_load(LAYOUT_SETTING, name, sizeof(name));
     const char *error;
-    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) == ESP_OK) {
-        if (nvs_get_str(nvs, NVS_LAYOUT, name, &size) != ESP_OK) {
-            strlcpy(name, USUAL_LAYOUT, sizeof(name));
-        }
-        nvs_close(nvs);
-    }
     const char *layout = layout_find(name, &error);
     if (layout != NULL) {
         current_layout = layout;
@@ -116,7 +91,7 @@ static const char *set_layout(const char *name)
     }
     if (strcmp(layout, current_layout) != 0) {
         current_layout = layout;
-        remember_layout(layout);
+        settings_save(LAYOUT_SETTING, layout, strlen(layout) + 1);
         queue_mode_changed();
     }
     return NULL;
@@ -202,38 +177,18 @@ static const char *fire_payload(json_t *json, int steps)
     return error;
 }
 
-static const char *each_character(const char *text, bool type)
-{
-    pc_keyboard_t pc = pc_keyboard();
-    while (*text != '\0') {
-        uint32_t character;
-        if (!utf8_next(&text, &character)) {
-            return "text is not valid UTF-8";
-        }
-        keystroke_t strokes[LAYOUT_MAX_STROKES];
-        size_t count;
-        const char *error = layout_character(character, &pc, strokes, &count);
-        for (size_t i = 0; type && error == NULL && i < count; i++) {
-            error = press_stroke(strokes[i]);
-        }
-        if (error != NULL) {
-            return error;
-        }
-    }
-    return NULL;
-}
-
 static const char *type_text(const char *text)
 {
+    pc_keyboard_t pc = pc_keyboard();
     const char *error = check_caps_lock();
     if (error == NULL) {
-        error = each_character(text, false);
+        error = layout_type(text, &pc, NULL);
     }
     if (error != NULL) {
         return error;
     }
     begin_activity(INPUT_TYPING);
-    error = each_character(text, true);
+    error = layout_type(text, &pc, press_stroke);
     end_activity();
     return error;
 }

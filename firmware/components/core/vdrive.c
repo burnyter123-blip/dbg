@@ -65,11 +65,10 @@ static uint32_t clusters_needed(const vdrive_t *drive, uint32_t cluster_sectors)
     return total;
 }
 
-void vdrive_begin(vdrive_t *drive, vdrive_read_file_t read_file, void *context)
+void vdrive_begin(vdrive_t *drive, vdrive_read_file_t read_file)
 {
     memset(drive, 0, sizeof(*drive));
     drive->read_file = read_file;
-    drive->context = context;
 }
 
 bool vdrive_add(vdrive_t *drive, const char *name, uint32_t size)
@@ -245,7 +244,7 @@ static bool data_sectors(vdrive_t *drive, uint32_t sector, uint8_t *buffer, uint
         uint32_t offset = (sector - first) * VDRIVE_SECTOR_SIZE;
         size_t length = (size_t)*done * VDRIVE_SECTOR_SIZE;
         size_t stored = offset >= file->size ? 0 : file->size - offset < length ? file->size - offset : length;
-        return stored == 0 || drive->read_file(drive->context, i, offset, buffer, stored);
+        return stored == 0 || drive->read_file(i, offset, buffer, stored);
     }
     *done = 1;
     return true;

@@ -13,7 +13,6 @@
 #include "tusb.h"
 #include "usb.h"
 #include "usb_descriptors.h"
-#include <assert.h>
 #include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -39,11 +38,6 @@ static QueueHandle_t to_pc;
 static packet_t *waiting;
 static atomic_bool uplink, uplink_told;
 uint8_t tud_network_mac_address[6];
-
-const uint8_t *usb_net_card_address(void)
-{
-    return tud_network_mac_address;
-}
 
 static bool active(void)
 {

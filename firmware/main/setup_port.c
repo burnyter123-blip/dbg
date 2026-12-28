@@ -4,7 +4,6 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "tusb.h"
-#include <assert.h>
 #include <stdatomic.h>
 
 #define RECEIVE_BUFFER (4 * 1024)

@@ -4,7 +4,6 @@
 #include <stdbool.h>
 
 void usb_start(void);
-void usb_start_controller(void);
 void usb_wake(void);
 void usb_apply_mode(void);
 void usb_reconnect(void);

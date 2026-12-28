@@ -1,7 +1,6 @@
 #include "image.h"
 
 #include <ctype.h>
-#include <stdlib.h>
 #include <string.h>
 
 bool image_as_parse(const char *text, image_as_t *as)
@@ -36,29 +35,10 @@ bool image_file_name(const char *name, char file[IMAGE_NAME_SIZE])
     return true;
 }
 
-bool image_is_disc_file(const char *file)
+static bool is_disc_file(const char *file)
 {
     size_t length = strlen(file);
     return length > 4 && strcmp(file + length - 4, ".iso") == 0;
-}
-
-bool image_part_number(const char *entry, char file[IMAGE_NAME_SIZE], unsigned *number)
-{
-    const char *dot = strrchr(entry, '.');
-    size_t length = dot == NULL ? 0 : (size_t)(dot - entry);
-    if (length < 5 || length >= IMAGE_NAME_SIZE || dot[1] == '\0' || dot[1] == '0' || strlen(dot + 1) > 2) {
-        return false;
-    }
-    for (const char *digit = dot + 1; *digit != '\0'; digit++) {
-        if (!isdigit((unsigned char)*digit)) {
-            return false;
-        }
-    }
-    memcpy(file, entry, length);
-    file[length] = '\0';
-    char checked[IMAGE_NAME_SIZE];
-    *number = (unsigned)atoi(dot + 1);
-    return image_file_name(file, checked) && strcmp(file, checked) == 0 && *number < IMAGE_PARTS_MAX;
 }
 
 bool image_starts_as_disk(const uint8_t first[IMAGE_SECTOR_SIZE])
@@ -76,7 +56,7 @@ bool image_starts_as_disk(const uint8_t first[IMAGE_SECTOR_SIZE])
 
 const char *image_choose(const char *file, bool starts_as_disk, uint64_t size, image_as_t as, bool *as_disc)
 {
-    bool is_iso = image_is_disc_file(file);
+    bool is_iso = is_disc_file(file);
     *as_disc = as == IMAGE_AS_DISC || (as == IMAGE_AS_AUTO && is_iso && !starts_as_disk);
     if (*as_disc && !is_iso) {
         return "only an .iso file can be a DVD drive";

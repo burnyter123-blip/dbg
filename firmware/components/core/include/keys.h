@@ -1,6 +1,7 @@
 #pragma once
 
 #include "device_types.h"
+#include "json.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -21,3 +22,4 @@ typedef struct {
 typedef uint8_t (*letter_usage_t)(char letter);
 
 const char *keys_add(key_chord_t *chord, const char *name, letter_usage_t letter_usage);
+const char *keys_read(json_t *json, int list, letter_usage_t letter_usage, key_chord_t *chord);

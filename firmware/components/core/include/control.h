@@ -91,6 +91,5 @@ typedef struct {
     json_t json;
 } control_t;
 
-void control_write_network(json_writer_t *writer, const control_network_t *network);
 size_t control_network_event(const control_network_t *network, char *event, size_t capacity);
 size_t control_handle(control_t *control, char *request, size_t length, char *reply, size_t capacity);

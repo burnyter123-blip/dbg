@@ -78,7 +78,6 @@ static const lcd_command_t START_ST7789[] = {
 
 static const board_display_t *display;
 static const board_led_t *led;
-static display_source_t source;
 static screen_area_t area;
 static esp_lcd_panel_io_handle_t lcd;
 static SemaphoreHandle_t pixels_sent;
@@ -146,6 +145,9 @@ static void clear_lcd(void)
 
 static void start_lcd(void)
 {
+    if (display->backlight != BOARD_NO_PIN) {
+        set_output(display->backlight, !display->backlight_on);
+    }
     pixels_sent = xSemaphoreCreateBinary();
     const spi_bus_config_t bus = {
         .mosi_io_num = display->mosi,
@@ -284,7 +286,7 @@ static void set_ws2812(led_color_t color)
     rmt_transmit(ws2812, ws2812_encoder, frame, sizeof(frame), &once);
 }
 
-void display_device_status(screen_t *screen, led_color_t *color)
+static void device_status(screen_t *screen, led_color_t *color)
 {
     setup_status_t setup;
     bool locked;
@@ -327,7 +329,7 @@ static void display_task(void *argument)
     while (true) {
         static screen_t screen;
         led_color_t color;
-        source(&screen, &color);
+        device_status(&screen, &color);
         if (xTaskGetTickCount() < pdMS_TO_TICKS(SPLASH_MS)) {
             screen_compose_splash(device_firmware_version(), &screen);
         }
@@ -343,20 +345,16 @@ static void display_task(void *argument)
     }
 }
 
-void display_start(const board_display_t *board_display, const board_led_t *board_led, display_source_t new_source)
+void display_start(const board_display_t *board_display, const board_led_t *board_led)
 {
     display = board_display;
     led = board_led;
-    source = new_source;
-    if (display->driver != DISPLAY_NONE && display->backlight != BOARD_NO_PIN) {
-        set_output(display->backlight, !display->backlight_on);
+    if (display->driver == DISPLAY_NONE && led->type == LED_NONE) {
+        return;
     }
     start_led();
     if (display->driver != DISPLAY_NONE) {
         start_lcd();
-    }
-    if (display->driver == DISPLAY_NONE && led->type == LED_NONE) {
-        return;
     }
     static StaticTask_t tcb;
     static StackType_t stack[3584];

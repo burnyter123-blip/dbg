@@ -25,7 +25,7 @@ static void write_optional(json_writer_t *writer, const char *text)
     }
 }
 
-void control_write_network(json_writer_t *writer, const control_network_t *network)
+static void write_network(json_writer_t *writer, const control_network_t *network)
 {
     json_write(writer, "{\"enabled\":%s,\"state\":\"%s\",\"ssid\":", network->enabled ? "true" : "false", network->state);
     write_optional(writer, network->ssid);
@@ -51,7 +51,7 @@ size_t control_network_event(const control_network_t *network, char *event, size
 {
     json_writer_t writer = {.data = event, .capacity = capacity};
     json_write(&writer, "{\"event\":\"network_changed\",\"network\":");
-    control_write_network(&writer, network);
+    write_network(&writer, network);
     json_write(&writer, "}");
     return writer.overflow ? 0 : writer.length;
 }
@@ -79,7 +79,7 @@ static const char *get_status(control_t *control, int params, json_writer_t *res
     control_network_t network;
     control->operations.get_network(&network);
     json_write(result, ",\"network\":");
-    control_write_network(result, &network);
+    write_network(result, &network);
     json_write(result, "}");
     return NULL;
 }
@@ -121,21 +121,9 @@ static const char *inject_text(control_t *control, int token)
 
 static const char *inject_keys(control_t *control, int token)
 {
-    if (control->json.tokens[token].type != JSMN_ARRAY || control->json.tokens[token].size == 0) {
-        return "keys must be a list of key names";
-    }
     key_chord_t chord = {0};
-    for (int i = 0; i < control->json.tokens[token].size; i++) {
-        const char *name = json_string(&control->json, json_element(&control->json, token, i));
-        if (name == NULL) {
-            return "keys must be a list of key names";
-        }
-        const char *error = keys_add(&chord, name, control->operations.letter_usage);
-        if (error != NULL) {
-            return error;
-        }
-    }
-    return control->operations.press_keys(&chord);
+    const char *error = keys_read(&control->json, token, control->operations.letter_usage, &chord);
+    return error != NULL ? error : control->operations.press_keys(&chord);
 }
 
 static bool optional_integer(control_t *control, int object, const char *name, long minimum, long maximum, long *value)
@@ -211,9 +199,8 @@ static const char *set_msc_image(control_t *control, int params, json_writer_t *
 
 static const char *list_images(control_t *control, int params, json_writer_t *result)
 {
-    uint32_t from = 0;
-    int given = json_member(&control->json, params, "from");
-    if (given != JSON_NONE && !json_size(&control->json, given, &from)) {
+    uint32_t from;
+    if (!json_size(&control->json, json_member(&control->json, params, "from"), &from)) {
         return "from must be a whole number";
     }
     static control_image_t found[CONTROL_IMAGES];
@@ -241,17 +228,8 @@ static bool boolean_param(const control_t *control, int params, const char *name
 {
     int token = json_member(&control->json, params, name);
     *present = token != JSON_NONE;
-    if (!*present) {
-        return true;
-    }
-    const jsmntok_t *found = &control->json.tokens[token];
-    const char *text = control->json.text + found->start;
-    size_t length = (size_t)(found->end - found->start);
-    if (found->type != JSMN_PRIMITIVE || (length != 4 && length != 5)) {
-        return false;
-    }
-    *value = length == 4 && strncmp(text, "true", 4) == 0;
-    return *value || (length == 5 && strncmp(text, "false", 5) == 0);
+    *value = json_is(&control->json, token, "true");
+    return !*present || *value || json_is(&control->json, token, "false");
 }
 
 static const char *set_network(control_t *control, int params, json_writer_t *result)

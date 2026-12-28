@@ -9,11 +9,10 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "image.h"
-#include "nvs.h"
+#include "settings.h"
 #include "sdmmc_cmd.h"
 #include "tusb.h"
 #include "vdrive.h"
-#include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -27,8 +26,7 @@
 #define IMAGE_FOLDER "0:/images"
 #define IMAGE_PATH_SIZE (sizeof(IMAGE_FOLDER "/.99") + IMAGE_NAME_SIZE)
 #define CLUSTER_MAP_SIZE 64
-#define NVS_NAMESPACE "storage"
-#define NVS_BOOT_IMAGE "boot_image"
+#define BOOT_IMAGE_SETTING "boot_image"
 #define AGENT_FOLDER STORAGE_ROOT "/drive"
 #define TOOLS_FOLDER STORAGE_ROOT "/tools"
 
@@ -40,6 +38,11 @@ typedef enum {
     SHOWN_TOOLS,
     SHOWN_BOOT,
 } shown_t;
+
+typedef struct {
+    char name[IMAGE_NAME_SIZE];
+    image_as_t as;
+} boot_image_t;
 
 static sdmmc_card_t *card;
 static const board_sd_t *slot;
@@ -81,39 +84,9 @@ static int drive_file_index;
 
 static void remember_boot_image(const char *name)
 {
-    char kept[IMAGE_NAME_SIZE + 2];
-    if (name != NULL) {
-        snprintf(kept, sizeof(kept), "%c:%s", is_disc ? 'c' : 'd', name);
-    }
-    nvs_handle_t nvs;
-    ESP_ERROR_CHECK(nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs));
-    esp_err_t error = name != NULL ? nvs_set_str(nvs, NVS_BOOT_IMAGE, kept) : nvs_erase_key(nvs, NVS_BOOT_IMAGE);
-    if (error == ESP_OK) {
-        error = nvs_commit(nvs);
-    }
-    if (error != ESP_OK && error != ESP_ERR_NVS_NOT_FOUND) {
-        ESP_LOGE(TAG, "the boot mode was not saved: %s", esp_err_to_name(error));
-    }
-    nvs_close(nvs);
-}
-
-static bool recall_boot_image(char name[IMAGE_NAME_SIZE], image_as_t *as)
-{
-    nvs_handle_t nvs;
-    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs) != ESP_OK) {
-        return false;
-    }
-    char kept[IMAGE_NAME_SIZE + 2];
-    size_t size = sizeof(kept);
-    bool found = nvs_get_str(nvs, NVS_BOOT_IMAGE, kept, &size) == ESP_OK;
-    nvs_close(nvs);
-    if (!found) {
-        return false;
-    }
-    bool has_kind = kept[0] != '\0' && kept[1] == ':';
-    *as = !has_kind ? IMAGE_AS_AUTO : kept[0] == 'c' ? IMAGE_AS_DISC : IMAGE_AS_DISK;
-    strlcpy(name, has_kind ? kept + 2 : kept, IMAGE_NAME_SIZE);
-    return true;
+    boot_image_t kept = {.as = is_disc ? IMAGE_AS_DISC : IMAGE_AS_DISK};
+    strlcpy(kept.name, name, sizeof(kept.name));
+    settings_save(BOOT_IMAGE_SETTING, &kept, sizeof(kept));
 }
 
 static void close_files(void)
@@ -130,7 +103,7 @@ static void close_files(void)
     }
 }
 
-static bool read_drive_file(void *context, int index, uint32_t offset, void *buffer, size_t length)
+static bool read_drive_file(int index, uint32_t offset, void *buffer, size_t length)
 {
     if (drive_file == NO_FILE || drive_file_index != index) {
         if (drive_file != NO_FILE) {
@@ -147,7 +120,7 @@ static bool read_drive_file(void *context, int index, uint32_t offset, void *buf
 
 static int list_folder(const char *folder)
 {
-    vdrive_begin(&drive, read_drive_file, NULL);
+    vdrive_begin(&drive, read_drive_file);
     drive_folder = folder;
     DIR *directory = opendir(folder);
     if (directory == NULL) {
@@ -326,8 +299,6 @@ static const char *show_boot_image(const char *name, image_as_t as)
 
 const char *storage_list_images(uint32_t from, control_image_t *found, int capacity, int *count, bool *more)
 {
-    *count = 0;
-    *more = false;
     xSemaphoreTake(lock, portMAX_DELAY);
     FF_DIR folder;
     if (card == NULL || held || f_opendir(&folder, IMAGE_FOLDER) != FR_OK) {
@@ -389,14 +360,13 @@ void storage_init(const board_sd_t *sd, bool keeps_image)
         return;
     }
     show_agents();
-    char boot_image[IMAGE_NAME_SIZE];
-    image_as_t as;
+    boot_image_t kept;
     if (!keeps_image) {
-        remember_boot_image(NULL);
-    } else if (recall_boot_image(boot_image, &as)) {
-        const char *problem = show_boot_image(boot_image, as);
+        remember_boot_image("");
+    } else if (settings_load(BOOT_IMAGE_SETTING, &kept, sizeof(kept)) && kept.name[0] != '\0') {
+        const char *problem = show_boot_image(kept.name, kept.as);
         if (problem != NULL) {
-            ESP_LOGW(TAG, "%s: %s", boot_image, problem);
+            ESP_LOGW(TAG, "%s: %s", kept.name, problem);
         }
     }
     medium_reconnected(&medium);
@@ -483,12 +453,12 @@ const char *storage_set_image(const char *name, image_as_t as)
     } else if (strcmp(name, "none") == 0) {
         close_files();
         show(SHOWN_NONE, "none", 0);
-        remember_boot_image(NULL);
+        remember_boot_image("");
     } else if (card == NULL) {
         problem = "there is no SD card";
     } else if (strcmp(name, "agent") == 0) {
         show_agents();
-        remember_boot_image(NULL);
+        remember_boot_image("");
         problem = agents_missing ? "the SD card has no agents; fill it on the website" : NULL;
     } else {
         problem = show_boot_image(name, as);
@@ -517,7 +487,7 @@ static void show_next(void)
         show(SHOWN_NONE, "none", 0);
         break;
     }
-    remember_boot_image(NULL);
+    remember_boot_image("");
 }
 
 void storage_eject(void)

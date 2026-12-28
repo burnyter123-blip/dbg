@@ -24,6 +24,7 @@ bool json_parse(json_t *json, char *text, size_t length);
 int json_member(const json_t *json, int object, const char *name);
 int json_element(const json_t *json, int array, int index);
 char *json_string(json_t *json, int token);
+bool json_is(const json_t *json, int token, const char *literal);
 bool json_integer(const json_t *json, int token, long minimum, long maximum, long *value);
 bool json_size(const json_t *json, int token, uint32_t *value);
 

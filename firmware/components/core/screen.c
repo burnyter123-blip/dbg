@@ -1,7 +1,6 @@
 #include "screen.h"
 
 #include "screen_assets.h"
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -35,16 +34,14 @@
 #define SPLASH_MARK_LEFT 30
 #define SPLASH_TEXT_LEFT 74
 
-__attribute__((format(printf, 3, 4)))
-static void set_text(char *text, size_t size, const char *format, ...)
-{
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(text, size, format, arguments);
-    va_end(arguments);
-}
+#define SET(field, ...) snprintf(field, sizeof(field), __VA_ARGS__)
 
-#define SET(field, ...) set_text(field, sizeof(field), __VA_ARGS__)
+static void begin(screen_t *screen, screen_view_t view)
+{
+    memset(screen, 0, sizeof(*screen));
+    screen->percent = SCREEN_NO_PROGRESS;
+    screen->view = view;
+}
 
 static void say(screen_t *screen, screen_tone_t tone, const char *headline)
 {
@@ -140,12 +137,10 @@ static void compose_slots(const screen_status_t *status, screen_t *screen)
 
 void screen_compose(const screen_status_t *status, screen_t *screen)
 {
-    memset(screen, 0, sizeof(*screen));
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_STATUS);
     if (compose_takeover(status, screen)) {
         return;
     }
-    screen->view = VIEW_STATUS;
     SET(screen->name, "%s", status->device_name);
     if (status->ble == BLE_CONNECTED) {
         say(screen, TONE_PLAIN, status->app_attached ? "In session" : "Connected");
@@ -181,10 +176,7 @@ void screen_compose_setup(const setup_status_t *status, screen_t *screen)
         [SETUP_WRITING] = "Writing",
         [SETUP_CHECKING] = "Checking",
     };
-    static const char STAY[] = "Do not unplug";
-    memset(screen, 0, sizeof(*screen));
-    screen->view = VIEW_PROGRESS;
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_PROGRESS);
     SET(screen->name, "SD card");
     switch (status->step) {
     case SETUP_WAITING:
@@ -194,7 +186,7 @@ void screen_compose_setup(const setup_status_t *status, screen_t *screen)
         break;
     case SETUP_FORMATTING:
         say(screen, TONE_WARN, "Formatting");
-        SET(screen->detail, "%s", STAY);
+        SET(screen->detail, "Do not unplug");
         break;
     case SETUP_COMPARING:
     case SETUP_WRITING:
@@ -228,17 +220,14 @@ led_color_t screen_setup_led(const setup_status_t *status)
 
 void screen_compose_card_lock(screen_t *screen)
 {
-    memset(screen, 0, sizeof(*screen));
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_ALERT);
     alert(screen, TONE_WARN, SIGN_CARD, "SD card");
     SET(screen->detail, "Press the button to allow changes");
 }
 
 void screen_compose_splash(const char *firmware, screen_t *screen)
 {
-    memset(screen, 0, sizeof(*screen));
-    screen->view = VIEW_SPLASH;
-    screen->percent = SCREEN_NO_PROGRESS;
+    begin(screen, VIEW_SPLASH);
     SET(screen->headline, "rdbg");
     SET(screen->detail, "%s", firmware);
 }
@@ -247,7 +236,6 @@ screen_area_t screen_fit(int display_width, int display_height)
 {
     int across = display_width / SCREEN_WIDTH, down = display_height / SCREEN_HEIGHT;
     int scale = across < down ? across : down;
-    scale = scale > SCREEN_MAX_SCALE ? SCREEN_MAX_SCALE : scale;
     int width = SCREEN_WIDTH * scale, height = SCREEN_HEIGHT * scale;
     return (screen_area_t){.scale = scale,
                            .x = (display_width - width) / 2,
@@ -288,7 +276,7 @@ static void draw_levels(const line_t *line, int left, int top, int width, int he
     if (line->y < top || line->y >= top + height) {
         return;
     }
-    const uint8_t *row = ASSET_DATA + offset + (size_t)(line->y - top) * ((width + 1) / 2);
+    const uint8_t *row = ASSETS.levels + offset + (size_t)(line->y - top) * ((width + 1) / 2);
     for (int i = 0; i < width; i++) {
         int x = left + i;
         int level = i % 2 == 0 ? row[i / 2] >> 4 : row[i / 2] & 15;
@@ -367,7 +355,7 @@ static void draw_shortened(const line_t *line, const asset_font_t *font, const c
 
 static size_t wrapped_length(const char *text, int room)
 {
-    size_t whole = strlen(text), length = fitting(&ASSET_FONT_SMALL, text, whole, room);
+    size_t whole = strlen(text), length = fitting(&ASSETS.small, text, whole, room);
     if (length == whole) {
         return whole;
     }
@@ -395,11 +383,11 @@ static void draw_wrapped(const line_t *line, const char *text, int left, int top
     for (int row = 0; row < most && *text != '\0'; row++) {
         int row_top = top + row * DETAIL_PITCH;
         if (row == most - 1) {
-            draw_shortened(line, &ASSET_FONT_SMALL, text, left, row_top, color, limit);
+            draw_shortened(line, &ASSETS.small, text, left, row_top, color, limit);
             return;
         }
         size_t length = wrapped_length(text, limit - left);
-        draw_text(line, &ASSET_FONT_SMALL, text, length, left, row_top, color, limit);
+        draw_text(line, &ASSETS.small, text, length, left, row_top, color, limit);
         text += length;
         text += *text == ' ';
     }
@@ -427,47 +415,33 @@ static void draw_pill(const line_t *line, int left, int top, int width, int heig
     draw_rounded(line, left, top, width, height, height / 2, color);
 }
 
-static const asset_image_t *small_sign(uint8_t sign)
-{
-    switch (sign) {
-    case SIGN_BLUETOOTH: return &ASSET_BLUETOOTH;
-    case SIGN_MONITOR: return &ASSET_MONITOR;
-    case SIGN_CARD: return &ASSET_CARD;
-    case SIGN_WIFI: return &ASSET_WIFI;
-    default: return NULL;
-    }
-}
+static const asset_image_t *const SMALL_SIGNS[] = {
+    [SIGN_BLUETOOTH] = &ASSETS.bluetooth,
+    [SIGN_MONITOR] = &ASSETS.monitor,
+    [SIGN_CARD] = &ASSETS.card,
+    [SIGN_WIFI] = &ASSETS.wifi,
+};
 
-static const asset_image_t *big_sign(uint8_t sign)
-{
-    switch (sign) {
-    case SIGN_KEYBOARD: return &ASSET_KEYBOARD_BIG;
-    case SIGN_MOUSE: return &ASSET_MOUSE_BIG;
-    case SIGN_TRASH: return &ASSET_TRASH_BIG;
-    case SIGN_CHECK: return &ASSET_CHECK_BIG;
-    case SIGN_ALERT: return &ASSET_ALERT_BIG;
-    case SIGN_DOWNLOAD: return &ASSET_DOWNLOAD_BIG;
-    case SIGN_CARD: return &ASSET_CARD_BIG;
-    default: return NULL;
-    }
-}
-
-static void draw_bar(const line_t *line, const screen_t *screen)
-{
-    draw_image(line, &ASSET_MARK, MARGIN, BAR_TOP, YELLOW);
-    draw_shortened(line, &ASSET_FONT_SMALL, screen->name, NAME_LEFT, BAR_TOP, WHITE, SCREEN_WIDTH - MARGIN);
-}
+static const asset_image_t *const BIG_SIGNS[] = {
+    [SIGN_CARD] = &ASSETS.card_big,
+    [SIGN_KEYBOARD] = &ASSETS.keyboard_big,
+    [SIGN_MOUSE] = &ASSETS.mouse_big,
+    [SIGN_TRASH] = &ASSETS.trash_big,
+    [SIGN_CHECK] = &ASSETS.check_big,
+    [SIGN_ALERT] = &ASSETS.alert_big,
+};
 
 static void draw_status(const line_t *line, const screen_t *screen)
 {
-    draw_bar(line, screen);
-    draw_shortened(line, &ASSET_FONT_LARGE, screen->headline, MARGIN, HEADLINE_TOP, WHITE, SCREEN_WIDTH - MARGIN);
+    draw_image(line, &ASSETS.mark, MARGIN, BAR_TOP, YELLOW);
+    draw_shortened(line, &ASSETS.small, screen->name, NAME_LEFT, BAR_TOP, WHITE, SCREEN_WIDTH - MARGIN);
+    draw_shortened(line, &ASSETS.large, screen->headline, MARGIN, HEADLINE_TOP, WHITE, SCREEN_WIDTH - MARGIN);
     uint16_t detail = screen->tone == TONE_WARN ? YELLOW : GREY;
     if (screen->view == VIEW_PROGRESS) {
         if (screen->percent == SCREEN_NO_PROGRESS) {
             draw_wrapped(line, screen->detail, MARGIN, DETAIL_TOP, detail, 2);
         } else {
-            draw_shortened(line, &ASSET_FONT_SMALL, screen->detail, MARGIN, DETAIL_TOP, detail, SCREEN_WIDTH - MARGIN);
+            draw_shortened(line, &ASSETS.small, screen->detail, MARGIN, DETAIL_TOP, detail, SCREEN_WIDTH - MARGIN);
             int width = SCREEN_WIDTH - 2 * MARGIN;
             int done = width * (screen->percent > 100 ? 100 : screen->percent) / 100;
             draw_pill(line, MARGIN, PROGRESS_TOP, width, PROGRESS_HEIGHT, TRACK);
@@ -477,12 +451,9 @@ static void draw_status(const line_t *line, const screen_t *screen)
         }
         return;
     }
-    draw_shortened(line, &ASSET_FONT_SMALL, screen->detail, MARGIN, DETAIL_TOP, detail, SCREEN_WIDTH - MARGIN);
+    draw_shortened(line, &ASSETS.small, screen->detail, MARGIN, DETAIL_TOP, detail, SCREEN_WIDTH - MARGIN);
     for (int i = 0; i < SCREEN_SLOTS; i++) {
-        const asset_image_t *sign = small_sign(screen->slots[i].sign);
-        if (sign == NULL) {
-            continue;
-        }
+        const asset_image_t *sign = SMALL_SIGNS[screen->slots[i].sign];
         int middle = MARGIN + PILL_WIDTH / 2 + i * SLOT_PITCH;
         uint8_t lamp = screen->slots[i].lamp;
         if (lamp != LAMP_OFF) {
@@ -504,23 +475,21 @@ static void draw_alert(const line_t *line, const screen_t *screen)
         detail = WHITE;
     }
     draw_rounded(line, MARGIN, (SCREEN_HEIGHT - TILE_SIZE) / 2, TILE_SIZE, TILE_SIZE, TILE_RADIUS, tile);
-    const asset_image_t *sign = big_sign(screen->sign);
-    if (sign != NULL) {
-        draw_image(line, sign, MARGIN + (TILE_SIZE - sign->width) / 2, (SCREEN_HEIGHT - sign->height) / 2, ink);
-    }
+    const asset_image_t *sign = BIG_SIGNS[screen->sign];
+    draw_image(line, sign, MARGIN + (TILE_SIZE - sign->width) / 2, (SCREEN_HEIGHT - sign->height) / 2, ink);
     int limit = SCREEN_WIDTH - MARGIN;
     int lines = count_lines(screen->detail, limit - ALERT_TEXT_LEFT, DETAIL_LINES);
-    int headline = ASSET_FONT_MEDIUM.line_height;
+    int headline = ASSETS.medium.line_height;
     int top = (SCREEN_HEIGHT - headline - lines * DETAIL_PITCH) / 2;
-    draw_shortened(line, &ASSET_FONT_MEDIUM, screen->headline, ALERT_TEXT_LEFT, top, WHITE, limit);
+    draw_shortened(line, &ASSETS.medium, screen->headline, ALERT_TEXT_LEFT, top, WHITE, limit);
     draw_wrapped(line, screen->detail, ALERT_TEXT_LEFT, top + headline, detail, DETAIL_LINES);
 }
 
 static void draw_splash(const line_t *line, const screen_t *screen)
 {
-    draw_image(line, &ASSET_MARK_BIG, SPLASH_MARK_LEFT, (SCREEN_HEIGHT - ASSET_MARK_BIG.height) / 2, YELLOW);
-    draw_string(line, &ASSET_FONT_LARGE, screen->headline, SPLASH_TEXT_LEFT, HEADLINE_TOP, WHITE, SCREEN_WIDTH);
-    draw_string(line, &ASSET_FONT_SMALL, screen->detail, SPLASH_TEXT_LEFT + 1, DETAIL_TOP, GREY, SCREEN_WIDTH);
+    draw_image(line, &ASSETS.mark_big, SPLASH_MARK_LEFT, (SCREEN_HEIGHT - ASSETS.mark_big.height) / 2, YELLOW);
+    draw_string(line, &ASSETS.large, screen->headline, SPLASH_TEXT_LEFT, HEADLINE_TOP, WHITE, SCREEN_WIDTH);
+    draw_string(line, &ASSETS.small, screen->detail, SPLASH_TEXT_LEFT + 1, DETAIL_TOP, GREY, SCREEN_WIDTH);
 }
 
 void screen_draw_line(const screen_t *screen, int scale, int line, uint8_t *pixels)

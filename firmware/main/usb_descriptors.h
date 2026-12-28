@@ -11,12 +11,12 @@
 #define REPORT_ID_MOUSE 2
 #define REPORT_ID_POINTER 3
 
-void usb_descriptors_init(void);
 typedef enum {
     USB_MODE_NORMAL,
     USB_MODE_BOOT,
     USB_MODE_NET,
 } usb_mode_t;
 
+void usb_descriptors_init(void);
 void usb_descriptors_set_mode(usb_mode_t mode);
 usb_mode_t usb_descriptors_mode(void);

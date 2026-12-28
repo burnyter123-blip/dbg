@@ -4,7 +4,7 @@
 #include "layout.h"
 
 typedef struct {
-    const char *(*press)(keystroke_t stroke);
+    press_t press;
     const char *(*wait)(uint32_t milliseconds);
     letter_usage_t letter_usage;
 } bootstrap_keyboard_t;

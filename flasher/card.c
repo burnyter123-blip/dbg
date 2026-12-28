@@ -325,12 +325,13 @@ static bool is_word(const char *value, const char *end, const char *word)
 static bool take_info(card_t *c, const char *result, const char *end)
 {
     char kind[16];
-    uint64_t protocol = 1;
+    uint64_t protocol;
     if (!text_of(member(result, end, "card"), end, kind, sizeof(kind)) ||
-        !number_of(member(result, end, "size"), end, &c->bytes) || !number_of(member(result, end, "free"), end, &c->free_bytes)) {
+        !number_of(member(result, end, "protocol"), end, &protocol) ||
+        !number_of(member(result, end, "size"), end, &c->bytes) ||
+        !number_of(member(result, end, "free"), end, &c->free_bytes)) {
         return false;
     }
-    number_of(member(result, end, "protocol"), end, &protocol);
     c->protocol = (uint32_t)protocol;
     c->is_locked = is_word(member(result, end, "locked"), end, "true");
     c->kind = same(kind, "ready") ? CARD_READY : same(kind, "unreadable") ? CARD_UNREADABLE : CARD_MISSING;

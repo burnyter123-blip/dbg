@@ -6,7 +6,7 @@
 #define SCREEN_WIDTH 160
 #define SCREEN_HEIGHT 80
 #define SCREEN_BAND_HEIGHT 16
-#define SCREEN_MAX_SCALE 4
+#define SCREEN_MAX_SCALE 2
 #define SCREEN_SLOTS 4
 #define SCREEN_SHORT_TEXT 24
 #define SCREEN_LONG_TEXT 72
@@ -78,7 +78,6 @@ typedef enum {
 } screen_tone_t;
 
 typedef enum {
-    SIGN_NONE,
     SIGN_BLUETOOTH,
     SIGN_MONITOR,
     SIGN_CARD,
@@ -88,7 +87,6 @@ typedef enum {
     SIGN_TRASH,
     SIGN_CHECK,
     SIGN_ALERT,
-    SIGN_DOWNLOAD,
 } screen_sign_t;
 
 typedef enum {
