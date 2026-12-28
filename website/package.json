@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "flasher": "sh ../flasher/build-wasm.sh",
+    "flasher": "cd ../flasher && clang @wasm.flags -o ../website/flasher/flasher.wasm flasher.c hash.c card.c wasm.c",
     "firmware": "node scripts/fetch-firmware.mjs",
     "dev": "pnpm flasher && vitepress dev",
     "build": "pnpm flasher && vitepress build",

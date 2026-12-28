@@ -69,7 +69,7 @@ jobs:
           path: dist/agents
           merge-multiple: true
       - name: Build the rescue system
-        run: rescue/build.sh --no-cache
+        run: cargo run --locked -p rdbg-dist rescue
       - name: Collect the files of the SD card
         run: cargo run --locked -p rdbg-dist card
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

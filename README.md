@@ -25,7 +25,7 @@ The app and the agent encrypt what they send each other, so the dongle cannot re
 | `crates/app-core` | The library below the app: connection, tools, simulator. `catalog.json` lists the known systems and keyboards |
 | `crates/proto`, `crates/screen` | What app and agent share: the protocol with its encryption, and the live picture |
 | `crates/wayland` | Helper of the agent for the screen under Wayland |
-| `crates/dist` | Packs the firmware and the files of the SD card for a release |
+| `crates/dist` | Builds the rescue system, and packs the firmware and the files of the SD card for a release |
 | `firmware/` | The dongle, an ESP32-S3. `components/core` does not depend on the chip, `main` does. `boards` has the settings of the known boards |
 | `flasher/` | Writes the firmware and the SD card. In C, because the app and the website both use it |
 | `rescue/` | The rescue system: `image` builds it, `rootfs` has its files and scripts, `tools` its small programs, `ui` its interface |

@@ -97,14 +97,43 @@ RUN case "$TARGETARCH" in 386) agent=x86 ;; *) agent=x86_64 ;; esac \
         /usr/sbin/xfs_scrub* /usr/lib/*-linux-gnu/libicu* \
     && : > /etc/machine-id
 
+FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-trixie AS split
+COPY image/split.rs /
+RUN rustc --edition 2024 -O -o /usr/local/bin/split /split.rs
+
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS pack
 ENV DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        squashfs-tools console-setup xkb-data python3-minimal binutils
-COPY image/make_parts.sh image/split.py image/packs /
+        squashfs-tools console-setup xkb-data binutils
+COPY image/packs /
+COPY --from=split /usr/local/bin/split /usr/local/bin/split-system
 COPY --from=system / /system
-RUN sh /make_parts.sh "$TARGETARCH"
+RUN <<'SCRIPT'
+set -eu
+case "$TARGETARCH" in
+    386) prefix=rescue32 ;;
+    *) prefix=rescue ;;
+esac
+mkdir -p /out/live
+cp /system/boot/vmlinuz-* /out/live/vmlinuz
+cp /system/boot/initrd.img-* /out/live/initrd
+rm -rf /system/boot/* /system/.dockerenv /system/vmlinuz* /system/initrd.img*
+echo rescue > /system/etc/hostname
+echo '127.0.0.1 localhost rescue' > /system/etc/hosts
+: > /system/etc/resolv.conf
+ckbcomp -layout de -variant nodeadkeys > /system/etc/rescue.kmap
+mkdir -p /system/media/dongle
+squash() { mksquashfs "$1" "$2" -comp xz -b 1M -Xbcj x86 -processors 4 -mem 1G -no-progress -quiet; }
+
+split-system /system /packs /packed
+grep -v '^ ' /packs | while IFS="$(printf '\t')" read -r name words; do
+    pack=/out/$prefix-$name.pack
+    squash "/packed/$name" "$pack"
+    printf '%s\t%s\t%s\t%s\n' "$name" "$(stat -c %s "$pack")" "$(sha256sum "$pack" | cut -d' ' -f1)" "$words"
+done >/system/usr/local/share/rescue/packs
+squash /system /out/live/filesystem.squashfs
+SCRIPT
 COPY --from=ui /pictures/ /out/pictures/
 
 FROM scratch AS parts
@@ -118,9 +147,39 @@ RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-in
     && cd /tmp && apt-get download shim-signed:i386 grub-efi-ia32-signed:i386 \
     && for package in *.deb; do dpkg -x "$package" /i386; done
 COPY image/boot/ /boot-files/
-COPY image/make_disc.sh /
 COPY --from=systems / /parts
-RUN sh /make_disc.sh
+RUN <<'SCRIPT'
+set -eu
+mkdir -p /disc/boot /disc/EFI/debian /efi/EFI/BOOT /efi/EFI/debian /out
+mv /parts/amd64/live /disc/live64
+mv /parts/386/live /disc/live32
+cp /parts/*/*.pack /out/
+cp /parts/amd64/pictures/* /boot-files/grub.cfg /usr/share/grub/unicode.pf2 /disc/boot/
+for type in bin efi; do
+    cp "/boot/memtest86+x64.$type" "/disc/boot/memtest64.$type"
+    cp "/boot/memtest86+ia32.$type" "/disc/boot/memtest32.$type"
+done
+
+grub-mkimage -O i386-pc-eltorito -o /disc/boot/bios.img -p /boot \
+    biosdisk iso9660 normal configfile linux linux16 chain boot echo test font cpuid \
+    gfxterm gfxterm_background gfxmenu jpeg vbe vga video video_bochs video_cirrus all_video halt reboot
+
+cp /usr/lib/shim/shimx64.efi.signed /efi/EFI/BOOT/BOOTX64.EFI
+cp /usr/lib/shim/mmx64.efi.signed /efi/EFI/BOOT/mmx64.efi
+cp /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed /efi/EFI/BOOT/grubx64.efi
+cp /i386/usr/lib/shim/shimia32.efi.signed /efi/EFI/BOOT/BOOTIA32.EFI
+cp /i386/usr/lib/grub/i386-efi-signed/grubia32.efi.signed /efi/EFI/BOOT/grubia32.efi
+printf 'search --no-floppy --label --set=root RDBG-RESCUE\nconfigfile /boot/grub.cfg\n' | tee /disc/EFI/debian/grub.cfg > /efi/EFI/debian/grub.cfg
+efi=/disc/boot/efi.img
+truncate -s "$(($(du -sm /efi | cut -f1) + 1))M" $efi
+mkfs.vfat $efi >/dev/null
+mcopy -s -i $efi /efi/* ::
+
+xorriso -as mkisofs -quiet -V RDBG-RESCUE -r -o /out/rescue.iso \
+    -c boot/catalog -b boot/bios.img -no-emul-boot -boot-load-size 4 -boot-info-table \
+    -eltorito-alt-boot -e boot/efi.img -no-emul-boot /disc
+du -sh /disc/* /disc/live*/* /out/*
+SCRIPT
 
 FROM scratch
 COPY --from=image /out/ /

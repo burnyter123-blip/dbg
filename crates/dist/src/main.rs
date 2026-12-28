@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::{env, fs};
 
 const PROGRAMS: [&str; 9] = [
@@ -16,7 +17,8 @@ fn main() -> Result<()> {
     match env::args().nth(1).as_deref() {
         Some("firmware") => firmware(Path::new("target/firmware"), Path::new("dist/firmware")),
         Some("card") => card(Path::new("dist/sdcard")),
-        _ => bail!("usage: cargo run -p rdbg-dist firmware | card"),
+        Some("rescue") => rescue(Path::new("dist/rescue")),
+        _ => bail!("usage: cargo run -p rdbg-dist firmware | rescue | card"),
     }
 }
 
@@ -52,6 +54,25 @@ fn firmware(build: &Path, dist: &Path) -> Result<()> {
     boards.sort_by_key(|preset| preset["order"].as_u64());
     let boards: Vec<_> = boards.iter().map(|preset| json!({ "tested": preset["tested"], "board": preset["board"] })).collect();
     write_json(&dist.join("boards.json"), &json!({ "boards": boards }))
+}
+
+fn rescue(dist: &Path) -> Result<()> {
+    let parts = Path::new("target/rescue-parts");
+    empty(parts)?;
+    for system in ["amd64", "386"] {
+        docker(&parts.join(system), &[
+            "--platform", &format!("linux/{system}"), "--target", "parts",
+            "--build-context", "agent=dist/agents", "--build-context", "fonts=app/assets/fonts",
+        ])?;
+    }
+    empty(dist)?;
+    docker(dist, &["--build-context", &format!("systems={}", parts.display())])
+}
+
+fn docker(output: &Path, options: &[&str]) -> Result<()> {
+    let done = Command::new("docker").args(["build", "--pull", "--output"]).arg(output).args(options).arg("rescue").status()?;
+    ensure!(done.success(), "docker build failed");
+    Ok(())
 }
 
 fn card(dist: &Path) -> Result<()> {
