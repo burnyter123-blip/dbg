@@ -7,12 +7,7 @@ import '../platform/speech.dart';
 enum VoicePhase { idle, listening, sending }
 
 class VoiceInput extends ChangeNotifier {
-  VoiceInput(
-    this._speech, {
-    required this.onSay,
-    required this.onEdit,
-    this.grace = const Duration(seconds: 2),
-  });
+  VoiceInput(this._speech, {required this.onSay, required this.onEdit});
 
   final SpeechInput _speech;
 
@@ -20,7 +15,7 @@ class VoiceInput extends ChangeNotifier {
 
   final void Function(String text) onEdit;
 
-  final Duration grace;
+  static const _grace = Duration(seconds: 2);
 
   VoicePhase phase = VoicePhase.idle;
   String text = '';
@@ -67,7 +62,7 @@ class VoiceInput extends ChangeNotifier {
     }
     text = heard.trim();
     phase = VoicePhase.sending;
-    _sending = Timer(grace, sayNow);
+    _sending = Timer(_grace, sayNow);
   }
 
   void finish() {

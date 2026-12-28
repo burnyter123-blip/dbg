@@ -35,18 +35,7 @@ static void *room(size_t size)
 
 static bool put(int disk, const void *data, size_t length, uint64_t at)
 {
-    size_t done = 0;
-    while (done < length) {
-        ssize_t written = pwrite(disk, (const char *)data + done, length - done, at + done);
-        if (written < 0 && errno == EINTR) {
-            continue;
-        }
-        if (written <= 0) {
-            return false;
-        }
-        done += written;
-    }
-    return true;
+    return lseek(disk, at, SEEK_SET) == (off_t)at && write_all(disk, data, length);
 }
 
 static size_t put_pieces(int disk, const void *data, size_t length, uint64_t at)

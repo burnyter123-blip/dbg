@@ -1,5 +1,3 @@
-# What the kernel says about the hardware: a pattern of awk, NAME, STATE, COST for
-# the score, MEANING. The first that fits counts.
 Machine [Cc]heck|mce: .*(error|Error)|EDAC .*(CE|UE)	Processor or memory	fail	20	The processor or the memory reported a fault. Test the memory, and check heat and power supply.
 I/O error, dev|[Mm]edium [Ee]rror|failed command: (READ|WRITE)|exception Emask|UNC|nvme.*(timeout|controller is down)	Disk	care	10	A disk did not answer or could not read. Look at Disk health and check its cable.
 ata[0-9.]*:? .*(link|SRST|COMRESET|softreset|hardreset|limiting)	Cable of a disk	care	10	The connection to a disk is bad. Check its data cable and its power cable.

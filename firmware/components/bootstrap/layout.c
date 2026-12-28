@@ -180,7 +180,7 @@ static const char *add_line(const char *line, os_mode_t os)
 {
     entry_t entry;
     bool is_wanted;
-    if (line[0] == '\0' || strncmp(line, "//", 2) == 0) {
+    if (line[0] == '\0') {
         return NULL;
     }
     if (!read_entry(line, os, &entry, &is_wanted)) {

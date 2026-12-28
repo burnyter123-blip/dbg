@@ -33,7 +33,6 @@ rescue-files targets DEVICE                 where files can go; or the address o
 END
 }
 
-fail() { tell error "$1"; exit 1; }
 name_of() { if [ "$(value_of "$1" TYPE)" = disk ]; then disk_name "$1"; else volume_name "$1"; fi; }
 is_ssd() { [ "$(value_of "$1" ROTA)" = 0 ] && [ "$(value_of "$1" TRAN)" != usb ]; }
 
@@ -69,7 +68,7 @@ show_sources() {
 }
 
 read_only() {
-    from=$(losetup --find --show --read-only "$1" 2>/dev/null) || fail "It cannot be read. Is its disk still connected?"
+    from=$(losetup --find --show --read-only "$1" 2>/dev/null) || refuse "It cannot be read. Is its disk still connected?"
     trap 'losetup --detach "$from" 2>/dev/null' EXIT
 }
 
@@ -179,7 +178,7 @@ search_content() {
     fi
     [ $where = freespace ] || tell note "Files that were never deleted are found too."
     open_target "$device" "$to" "Recovered files"
-    from=$(losetup --find --show --read-only "$device" 2>/dev/null) || fail "It cannot be read. Is its disk still connected?"
+    from=$(losetup --find --show --read-only "$device" 2>/dev/null) || refuse "It cannot be read. Is its disk still connected?"
     prepare_screen
     cd "$work" || exit 1
     rm -f photorec.*
@@ -210,8 +209,7 @@ search_content() {
     if [ -n "$full" ]; then
         tell warning "The target is full, so the search ended early. Choose a larger disk to find the rest."
     elif [ -z "$stopping" ] && { [ $status != 0 ] || ! grep -q '^Pass ' photorec.log; }; then
-        tell error "The search ended early. The disk may have been unplugged or failed. Found files are on the target."
-        exit 1
+        refuse "The search ended early. The disk may have been unplugged or failed. Found files are on the target."
     fi
     if [ -n "$stopping" ]; then tell stopped "$count"; else tell finished "$count"; fi
     tell ready
@@ -270,8 +268,7 @@ search_lost() {
     [ "$(value_of "$disk" TYPE)" = disk ] || refuse "The disk is gone. Plug it in again."
     stopping=''
     forget_found "$disk"
-    from=$(losetup --find --show --read-only "$disk" 2>/dev/null) || fail "It cannot be read. Is it still connected?"
-    trap 'losetup --detach "$from" 2>/dev/null' EXIT
+    read_only "$disk"
     trap 'stopping=1' TERM INT
     number=$(disk_number "$disk") table=$(value_of "$disk" PTTYPE) each=$(($(value_of "$disk" LOG-SEC) / 512))
     cd "$work" || exit 1

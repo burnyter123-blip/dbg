@@ -399,7 +399,6 @@ static int list(const char *folder)
             first = i + 1;
         }
     }
-    printf("listed\n");
     return 0;
 }
 

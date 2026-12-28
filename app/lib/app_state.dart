@@ -47,12 +47,10 @@ class DeviceStatus {
 
   final NetworkStatus network;
 
-  bool get isBootDrive =>
-      image != 'agent' && image != 'tools' && image != 'none';
-
   bool get isRescueDrive => image == 'rescue';
 
-  bool get hasImageIn => isBootDrive && !isRescueDrive;
+  bool get hasImageIn =>
+      !const {'agent', 'tools', 'none', 'rescue'}.contains(image);
 }
 
 class AgentInfo {

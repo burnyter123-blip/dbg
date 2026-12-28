@@ -109,10 +109,6 @@ class RescueModule {
 
   String get hint =>
       title == name ? '${about.split('. ').first.replaceAll('.', '')}.' : title;
-
-  static bool isKnown(RescueRecord record) =>
-      record.kind == 'module' &&
-      RescueKind.values.any((kind) => kind.name == record[1]);
 }
 
 class RescueJob {
@@ -395,8 +391,7 @@ class Rescue extends ChangeNotifier {
     } else {
       final cutTest = _runningTest;
       modules = [
-        for (final record in records)
-          if (RescueModule.isKnown(record)) RescueModule(record),
+        for (final record in records.of('module')) RescueModule(record),
       ];
       final boot = records.newest('boot')?[0] ?? '';
       if (boot != this.boot) {
@@ -532,11 +527,4 @@ class Rescue extends ChangeNotifier {
   static String quote(String word) => RegExp(r'^[\w./:=-]+$').hasMatch(word)
       ? word
       : "'${word.replaceAll("'", r"'\''")}'";
-
-  @override
-  void dispose() {
-    _follow?.stop();
-    _timer?.cancel();
-    super.dispose();
-  }
 }

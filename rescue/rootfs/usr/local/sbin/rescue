@@ -265,7 +265,7 @@ memory_tests=18
 
 check_memory() {
     free=$(megabytes_to_test)
-    size=${1:-$((free < 1024 ? free : 1024))} done=-1
+    size=$((free < 1024 ? free : 1024)) done=-1
     title "Memory, a quick test of $size MB"
     log=/tmp/memtester
     memtester "${size}M" 1 >"$log" 2>&1 &
@@ -369,9 +369,9 @@ problems_of_the_pc() {
 message_groups() {
     awk -v known="$shared/kernel-messages" '
         BEGIN {
-            while ((getline line < known) > 0) if (line !~ /^#/) {
-                count = split(line, part, "\t")
-                if (count > 4) {groups++; pattern[groups] = part[1]; name[groups] = part[2]; state[groups] = part[3]; cost[groups] = part[4]; meaning[groups] = part[5]}
+            while ((getline line < known) > 0) {
+                split(line, part, "\t"); groups++
+                pattern[groups] = part[1]; name[groups] = part[2]; state[groups] = part[3]; cost[groups] = part[4]; meaning[groups] = part[5]
             }
             groups++; pattern[groups] = "."; name[groups] = "Other"; state[groups] = "row"; cost[groups] = 0
             meaning[groups] = "Mostly harmless. The text helps to search the web for it."
@@ -390,7 +390,7 @@ message_groups() {
 
 check_messages() {
     title "Problems the hardware reported"
-    lines=$(problems_of_the_pc | tail -"${1:-200}")
+    lines=$(problems_of_the_pc | tail -200)
     if [ -z "$lines" ]; then
         emit good Result "Nothing since the start of this system"
         verdict messages 0 good None
@@ -409,7 +409,7 @@ check_messages() {
 
 modules() {
     printf 'version\t1\n'
-    grep -v '^#' $module_list | sed 's/^/module\t/'
+    sed 's/^/module\t/' $module_list
 }
 
 checks() {
@@ -439,7 +439,7 @@ case ${1-} in
     modules | report) "$1"; exit ;;
     *)
         if checks | cut -f1 | grep -qxF -e "$1"; then
-            "check_$1" "${@:2}"
+            "check_$1"
             [ "$1" = score ] || update_score
             exit 0
         fi

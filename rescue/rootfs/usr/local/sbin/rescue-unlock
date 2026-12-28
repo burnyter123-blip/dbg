@@ -5,7 +5,6 @@ usage() {
     cat <<'END'
 rescue-unlock list                    the encrypted volumes and whether they are open
 rescue-unlock open DEVICE PIPE        opens DEVICE with the key from a pipe of "rescue-share key"
-rescue-unlock close DEVICE
     The key is a BitLocker recovery key or password, a LUKS passphrase, or a
     FileVault password. It is never an argument; it comes through the pipe.
 END
@@ -70,16 +69,8 @@ unlock() {
     udevadm settle -t 10
 }
 
-close_locked() {
-    mapper=$(mapper_of "$1")
-    [ -b "/dev/mapper/$mapper" ] || return 0
-    lsblk -nro MOUNTPOINT "/dev/mapper/$mapper" | grep -q . && refuse "The volume is in use. Close its files or stop the copy first."
-    cryptsetup close "$mapper" 2>/dev/null || refuse "The volume could not be closed. It is still in use."
-}
-
 case ${1-} in
     list) list_locked ;;
     open) shift; [ $# -ge 2 ] || { usage; exit 1; }; open_locked "$1" "$2" ;;
-    close) [ -n "${2-}" ] || { usage; exit 1; }; close_locked "$2" ;;
     *) usage ;;
 esac

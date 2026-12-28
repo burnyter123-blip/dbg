@@ -1,12 +1,5 @@
-// The keyboard layouts that the dongle types in.
-// [NAME] begins a layout. Then one character per line: CHARACTER KEYS [KEYS] [windows|linux]
-// KEYS is [shift+][altgr+]USAGE, the hexadecimal USB HID usage of the key.
-// Two KEYS are a dead key and the key that makes it print.
-// A line with a system at its end only counts for a PC with that system.
-// Space, tab and newline are the same everywhere and not listed.
 
 [us]
-// English, United States
 ! shift+1e
 " shift+34
 # shift+20
@@ -103,7 +96,6 @@ z 1d
 ~ shift+35
 
 [us-intl]
-// US International, with dead keys
 ! shift+1e
 " shift+34 2c
 # shift+20
@@ -258,7 +250,6 @@ z 1d
 € altgr+22
 
 [uk]
-// English, United Kingdom
 ! shift+1e
 " shift+1f
 # 32
@@ -358,7 +349,6 @@ z 1d
 € altgr+21
 
 [de]
-// German
 ! shift+1e
 " shift+1f
 # 32
@@ -468,7 +458,6 @@ z 1c
 € altgr+08
 
 [ch]
-// German, Switzerland
 ! shift+30
 " shift+1f
 # altgr+20
@@ -578,7 +567,6 @@ z 1c
 € altgr+08
 
 [ch-fr]
-// French, Switzerland
 ! shift+30
 " shift+1f
 # altgr+20
@@ -688,7 +676,6 @@ z 1c
 € altgr+08
 
 [fr]
-// French
 ! 38
 " 20
 # altgr+20
@@ -799,7 +786,6 @@ z 1a
 ~ altgr+1f linux
 
 [be]
-// Belgian
 ! 25
 " 20
 # altgr+20
@@ -908,7 +894,6 @@ z 1a
 € altgr+08
 
 [es]
-// Spanish, Spain
 ! shift+1e
 " shift+1f
 # altgr+20
@@ -1017,7 +1002,6 @@ z 1d
 ~ altgr+21 linux
 
 [latam]
-// Spanish, Latin America
 ! shift+1e
 " shift+1f
 # shift+20
@@ -1120,7 +1104,6 @@ z 1d
 ñ 33
 
 [it]
-// Italian
 ! shift+1e
 " shift+1f
 # altgr+34
@@ -1228,7 +1211,6 @@ z 1d
 ~ altgr+2e linux
 
 [pt]
-// Portuguese, Portugal
 ! shift+1e
 " shift+1f
 # shift+20
@@ -1334,7 +1316,6 @@ z 1d
 € altgr+08
 
 [br]
-// Portuguese, Brazil
 ! shift+1e
 " shift+35
 # shift+20
@@ -1443,7 +1424,6 @@ z 1d
 ç 33
 
 [se]
-// Swedish and Finnish
 ! shift+1e
 " shift+1f
 # shift+20
@@ -1552,7 +1532,6 @@ z 1d
 € altgr+08
 
 [no]
-// Norwegian
 ! shift+1e
 " shift+1f
 # shift+20
@@ -1660,7 +1639,6 @@ z 1d
 € altgr+08
 
 [dk]
-// Danish
 ! shift+1e
 " shift+1f
 # shift+20
@@ -1769,7 +1747,6 @@ z 1d
 € altgr+08
 
 [pl]
-// Polish
 ! shift+1e
 " shift+34
 # shift+20
@@ -1885,7 +1862,6 @@ z 1d
 ~ shift+35 linux
 
 [cz]
-// Czech
 ! shift+34
 " shift+33
 # altgr+1b
@@ -2004,7 +1980,6 @@ z 1c
 ~ altgr+04 linux
 
 [hu]
-// Hungarian
 ! shift+21
 " shift+1f
 # altgr+1b
@@ -2139,7 +2114,6 @@ z 1c
 ^ altgr+20 linux
 
 [tr]
-// Turkish
 ! shift+1e
 " 35
 # altgr+20

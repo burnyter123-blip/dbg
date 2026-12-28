@@ -88,7 +88,6 @@ class DongleUpdate extends ChangeNotifier {
   CardManager? card;
   String? cardProblem;
   String? cardNote;
-  bool cardWasChecked = false;
 
   StreamSubscription<List<UsbDongle>>? _watching;
   List<UsbDongle> _dongles = const [];
@@ -342,15 +341,14 @@ class DongleUpdate extends ChangeNotifier {
       if (note == null) await manager.finish();
     }
     await _closeCard();
-    _finish(note, wasChecked: note == null);
+    _finish(note);
   }
 
-  void _finish(String? note, {required bool wasChecked}) {
+  void _finish(String? note) {
     if (stage != UpdateStage.finishing) return;
     _comebackTimer?.cancel();
     cardProblem = null;
     cardNote = note;
-    cardWasChecked = wasChecked;
     stage = UpdateStage.done;
     _changed();
   }
@@ -560,7 +558,6 @@ class DongleUpdate extends ChangeNotifier {
       await _close();
       written = release.version;
       cardNote = null;
-      cardWasChecked = false;
       stage = UpdateStage.finishing;
       _changed();
       _comebackTimer = Timer(
@@ -568,7 +565,6 @@ class DongleUpdate extends ChangeNotifier {
         () => _finish(
           'The dongle did not come back after the restart, so the SD card '
           'was not checked.',
-          wasChecked: false,
         ),
       );
       _continueAfterRestart();

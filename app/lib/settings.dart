@@ -153,10 +153,8 @@ class Settings extends ChangeNotifier {
     else
       for (final entry
           in _preferences.getStringList('${provider.name}_models') ?? const [])
-        switch (entry.split('\n')) {
-          [final id, final name] => ModelInfo(id, name),
-          final parts => ModelInfo(parts.first, parts.first),
-        },
+        if (entry.split('\n') case [final id, final name, ...])
+          ModelInfo(id, name),
   ];
 
   Future<void> setModels(Provider provider, List<ModelInfo> models) async {

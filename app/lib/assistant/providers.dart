@@ -86,25 +86,15 @@ Uri? completeAddress(String text) {
 }
 
 class Providers {
-  Providers(
-    this._settings,
-    this._client, {
-    this.claudeEndpoint,
-    Map<Provider, PlanLogin>? logins,
-  }) : _logins =
-           logins ??
-           {
-             Provider.claude: ClaudeLogin(_client),
-             Provider.chatgpt: ChatGptLogin(
-               _client,
-               host: _settings.installation,
-             ),
-           };
+  Providers(this._settings, this._client, {this.claudeEndpoint});
 
   final Settings _settings;
   final http.Client _client;
   final Uri? claudeEndpoint;
-  final Map<Provider, PlanLogin> _logins;
+  late final _logins = <Provider, PlanLogin>{
+    Provider.claude: ClaudeLogin(_client),
+    Provider.chatgpt: ChatGptLogin(_client, host: _settings.installation),
+  };
   final _refreshing = <Provider, Future<PlanTokens>>{};
 
   ModelApi current() {

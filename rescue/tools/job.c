@@ -53,7 +53,7 @@ static void read_modules(void)
     FILE *file = fopen(MODULES, "re");
     while (file && module_count < MOST && fgets(line, sizeof(line), file)) {
         struct module *module = &modules[module_count];
-        if (*line != '#' && sscanf(line, "%31[a-z]\t%15[a-z]\t%63[^\t]", module->name, module->kind, module->words) == 3) {
+        if (sscanf(line, "%31[a-z]\t%15[a-z]\t%63[^\t]", module->name, module->kind, module->words) == 3) {
             module_count++;
         }
     }

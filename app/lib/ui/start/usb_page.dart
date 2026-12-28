@@ -88,7 +88,7 @@ class _UsbPageState extends State<UsbPage> {
     UpdateStage.done => [
       PageIntro(
         title: 'Firmware ${update.written} is on the dongle',
-        text: update.cardWasChecked ? 'You can unplug it now.' : null,
+        text: update.cardNote == null ? 'You can unplug it now.' : null,
       ),
       if (update.cardNote case final note?) ...[
         Inset(
