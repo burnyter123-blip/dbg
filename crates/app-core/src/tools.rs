@@ -117,6 +117,18 @@ pub fn tool(
     })
 }
 
+pub fn text(description: &str) -> Value {
+    json!({"type": "string", "description": description})
+}
+
+pub fn integer(description: &str) -> Value {
+    json!({"type": "integer", "description": description})
+}
+
+pub fn flag(description: &str) -> Value {
+    json!({"type": "boolean", "description": description})
+}
+
 pub fn definitions() -> Vec<Value> {
     let mut all = agent_tools::definitions();
     all.extend(device_definitions());
@@ -140,8 +152,7 @@ fn device_definitions() -> Vec<Value> {
              Without `search`: what the technician chose in the app, and the ids of all systems. \
              With it: the systems that match, with their desktops, the usual one first.",
             true,
-            json!({"search": {"type": "string", "description":
-                "Words such as a distribution or desktop: `mint`, `fedora kde`."}}),
+            json!({"search": text("Words such as a distribution or desktop: `mint`, `fedora kde`.")}),
             &[],
         ),
         tool(
@@ -158,11 +169,9 @@ fn device_definitions() -> Vec<Value> {
             ),
             false,
             json!({
-                "system": {"type": "string", "description": "Id from list_payloads."},
-                "desktop": {"type": "string", "description":
-                    "Id from list_payloads, if the client does not use the usual one."},
-                "admin": {"type": "boolean", "description":
-                    "With administrator rights, which is the default."},
+                "system": text("Id from list_payloads."),
+                "desktop": text("Id from list_payloads, if the client does not use the usual one."),
+                "admin": flag("With administrator rights, which is the default."),
             }),
             &["system"],
         ),
@@ -177,8 +186,7 @@ fn device_definitions() -> Vec<Value> {
             ),
             false,
             json!({
-                "text": {"type": "string", "description":
-                    "Text to type in the device's keyboard layout. \\n presses Enter."},
+                "text": text("Text to type in the device's keyboard layout. \\n presses Enter."),
                 "keys": {"type": "array", "items": {"type": "string"}, "description":
                     "Keys pressed together and released, e.g. [\"ctrl\", \"alt\", \"delete\"] or \
                      [\"win\", \"r\"]. Names: a-z, 0-9, f1-f12, ctrl, shift, alt, altgr, win, enter, \
@@ -190,11 +198,10 @@ fn device_definitions() -> Vec<Value> {
                         without them, so a click is two calls: {\"buttons\": 1}, then \
                         {\"buttons\": 0}.",
                     "properties": {
-                        "dx": {"type": "integer", "description": "Right is positive."},
-                        "dy": {"type": "integer", "description": "Down is positive."},
-                        "wheel": {"type": "integer", "description": "Up is positive."},
-                        "buttons": {"type": "integer", "description":
-                            "Sum of the buttons held: 1 left, 2 right, 4 middle."},
+                        "dx": integer("Right is positive."),
+                        "dy": integer("Down is positive."),
+                        "wheel": integer("Up is positive."),
+                        "buttons": integer("Sum of the buttons held: 1 left, 2 right, 4 middle."),
                     },
                 },
             }),

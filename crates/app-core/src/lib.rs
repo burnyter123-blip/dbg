@@ -29,7 +29,7 @@ use base64::engine::general_purpose::STANDARD;
 use control::Control;
 use hub::Hub;
 use pipe::{Pipe, PipeEvent};
-use rdbg_proto::Request;
+use rdbg_proto::{DirEntry, Request};
 use screen::{Seen, Watching};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -203,32 +203,34 @@ impl Core {
         let number = |key: &str| params[key].as_u64().ok_or_else(|| format!("missing `{key}`"));
         let size = |key: &str| number(key).map(|n| n.clamp(2, 500) as u16);
         let session = || number("session").map(|n| n as u32);
-        match method {
+        Ok(match method {
             "call_tool" => {
                 let output = self.call_tool(text("source")?, text("name")?, &params["arguments"]).await?;
-                let Some(jpeg) = output.jpeg else {
-                    return Ok(Value::from(output.text));
-                };
-                Ok(json!({"text": output.text, "images": [{"media_type": "image/jpeg", "data": jpeg}]}))
+                match output.jpeg {
+                    Some(jpeg) => {
+                        json!({"text": output.text, "images": [{"media_type": "image/jpeg", "data": jpeg}]})
+                    }
+                    None => output.text.into(),
+                }
             }
-            "live_input" => self.inject_hid(&params).await.map(Value::from),
-            "release_mouse" => self.release_mouse().await.map(|()| Value::Null),
-            "refresh_status" => self.refresh_status().await,
+            "live_input" => self.inject_hid(&params).await?.into(),
+            "release_mouse" => self.release_mouse().await?.into(),
+            "refresh_status" => self.refresh_status().await?,
             "set_network" | "scan_wifi" | "join_wifi" | "forget_wifi" => {
-                self.device_request(method, params).await
+                self.device_request(method, params).await?
             }
-            "list_images" => self.list_images().await,
-            "catalog" => Ok(catalog::all().clone()),
-            "choose_system" => self.choose_system(&params).await.map(|()| Value::Null),
-            "console_open" => self.on_console(method, &params, self.console_open(&params)).await,
-            "console_sign_in" => self.on_console(method, &params, self.console_sign_in(&params)).await,
-            "console_password" => self.on_console(method, &params, self.console_password(&params)).await,
-            "share_open" => self.open_share(&params).await,
-            "unlock_volume" => self.unlock_volume(&params).await,
-            "reset_password" => self.reset_password(&params).await,
+            "list_images" => self.list_images().await?,
+            "catalog" => catalog::all().clone(),
+            "choose_system" => self.choose_system(&params).await?.into(),
+            "console_open" => self.on_console(method, &params, self.console_open(&params)).await?,
+            "console_sign_in" => self.on_console(method, &params, self.console_sign_in(&params)).await?,
+            "console_password" => self.on_console(method, &params, self.console_password(&params)).await?,
+            "share_open" => self.open_share(&params).await?,
+            "unlock_volume" => self.unlock_volume(&params).await?,
+            "reset_password" => self.reset_password(&params).await?,
             "type_steps" => {
                 let work = self.type_steps(&params["steps"]);
-                self.activity.run("operator", "type_steps", &params, work).await.map(Value::from)
+                self.activity.run("operator", "type_steps", &params, work).await?.into()
             }
             "follow_command" => {
                 let command = text("command")?;
@@ -245,30 +247,18 @@ impl Core {
                 let source = if params["watch"] == true { activity::WATCHER } else { "operator" };
                 let arguments = json!({"command": command});
                 let work = client.exec_live("sh", command, show);
-                let ended = self.activity.run(source, "run_command", &arguments, work).await?;
-                Ok(json!(ended.0))
+                self.activity.run(source, "run_command", &arguments, work).await?.0.into()
             }
             "list_directory" => {
                 let entries = self.hub.client()?.list_directory(text("path")?).await?;
-                Ok(entries
-                    .into_iter()
-                    .map(|entry| {
-                        let stat = entry.stat;
-                        json!({
-                            "name": entry.name,
-                            "directory": stat.as_ref().is_some_and(|s| s.is_dir),
-                            "size": stat.as_ref().map(|s| s.size),
-                            "modified": stat.as_ref().and_then(|s| s.modified),
-                        })
-                    })
-                    .collect())
+                entries.into_iter().map(describe).collect()
             }
             "session_open" => {
                 let shell = text("shell")?;
                 let client = self.hub.client()?;
                 let open = client.open_session(shell, None, Some((size("cols")?, size("rows")?)));
                 let arguments = json!({"shell": shell});
-                self.activity.run("operator", "session_open", &arguments, open).await.map(Value::from)
+                self.activity.run("operator", "session_open", &arguments, open).await?.into()
             }
             "session_write" => {
                 let session = session()?;
@@ -279,26 +269,25 @@ impl Core {
                     let typed = std::future::ready(Ok(""));
                     self.activity.run("operator", "session_send", &arguments, typed).await?;
                 }
-                let data = input.to_vec();
-                client.request(Request::SessionWrite { session, data }).await.map(|_| Value::Null)
+                client.request(Request::SessionWrite { session, data: input.to_vec() }).await?;
+                Value::Null
             }
             "session_resize" => {
                 let client = self.hub.client()?;
-                client.resize_session(session()?, size("cols")?, size("rows")?).await.map(|()| Value::Null)
+                client.resize_session(session()?, size("cols")?, size("rows")?).await?.into()
             }
             "session_read" => {
                 let wait = Duration::from_millis(number("wait_ms")?);
                 let out = self.hub.client()?.read_session(session()?, TERMINAL_PAUSE, wait).await?;
-                Ok(json!({"data": STANDARD.encode(&out.data), "ended": out.exited.is_some()}))
+                json!({"data": STANDARD.encode(&out.data), "ended": out.exited.is_some()})
             }
-            "session_close" => self.hub.client()?.close_session(session()?).await.map(|()| Value::Null),
+            "session_close" => self.hub.client()?.close_session(session()?).await?.into(),
             "stop_all" => {
                 self.activity.stop_all();
-                self.release_mouse().await?;
-                Ok(Value::Null)
+                self.release_mouse().await?.into()
             }
             #[cfg(feature = "http")]
-            "new_token" => new_token().map(Value::from),
+            "new_token" => new_token()?.into(),
             #[cfg(feature = "http")]
             "mcp_start" => {
                 let port = u16::try_from(number("port")?).map_err(|_| "bad port".to_string())?;
@@ -310,18 +299,28 @@ impl Core {
                 let server = http::HttpServer::start(self.clone(), port, token).await?;
                 let port = server.port;
                 *http = Some(server);
-                Ok(json!({"port": port}))
+                json!({"port": port})
             }
             #[cfg(feature = "http")]
             "mcp_stop" => {
                 if let Some(server) = self.http.lock().await.take() {
                     server.stop().await;
                 }
-                Ok(Value::Null)
+                Value::Null
             }
-            _ => self.screen_request(method, &params).await,
-        }
+            _ => self.screen_request(method, &params).await?,
+        })
     }
+}
+
+fn describe(entry: DirEntry) -> Value {
+    let stat = entry.stat.as_ref();
+    json!({
+        "name": entry.name,
+        "directory": stat.is_some_and(|s| s.is_dir),
+        "size": stat.map(|s| s.size),
+        "modified": stat.and_then(|s| s.modified),
+    })
 }
 
 fn text_field<'a>(params: &'a Value, key: &str) -> Result<&'a str, String> {

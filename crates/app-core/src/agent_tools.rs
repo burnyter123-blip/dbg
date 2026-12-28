@@ -1,7 +1,7 @@
-use crate::client::{Client, SessionOutput, unexpected};
+use crate::client::{Client, SessionOutput, answer};
 use crate::hub::Hub;
 use crate::text::{clean_terminal, decode_text, fmt_size, fmt_time, hex, readable_errors};
-use crate::tools::tool;
+use crate::tools::{flag, integer, text, tool};
 use rdbg_proto::{FILE_CHUNK, FileStat, Request, Response};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -13,15 +13,13 @@ const OUTPUT_PAUSE: Duration = Duration::from_millis(700);
 const LARGEST_EDIT: usize = 16 * 1024 * 1024;
 
 pub fn definitions() -> Vec<Value> {
-    let path = |what: &str| json!({"type": "string", "description": what});
     vec![
         tool(
             "list_clients",
             "List the client machines connected through rdbg, with OS, user, whether the agent \
              runs as administrator/root, and the available shells. Call this first.",
             true,
-            json!({"wait_s": {"type": "integer", "description":
-                "If no client is connected, wait up to this many seconds for one (max 120)."}}),
+            json!({"wait_s": integer("If no client is connected, wait up to this many seconds for one (max 120).")}),
             &[],
         ),
         tool(
@@ -32,12 +30,11 @@ pub fn definitions() -> Vec<Value> {
              prompt. Long output is cut in the middle.",
             false,
             json!({
-                "command": {"type": "string", "description": "Command line or script text."},
+                "command": text("Command line or script text."),
                 "shell": {"type": "string", "enum": ["powershell", "cmd", "pwsh", "bash", "sh"],
                     "description": "Default: powershell on Windows, bash on Linux."},
-                "cwd": {"type": "string", "description": "Working directory."},
-                "timeout_s": {"type": "integer", "description":
-                    "Kill the command after this many seconds. Default 120, max 3600."},
+                "cwd": text("Working directory."),
+                "timeout_s": integer("Kill the command after this many seconds. Default 120, max 3600."),
             }),
             &["command"],
         ),
@@ -49,13 +46,12 @@ pub fn definitions() -> Vec<Value> {
             false,
             json!({
                 "shell": {"type": "string", "enum": ["powershell", "cmd", "pwsh", "bash", "sh"]},
-                "cwd": {"type": "string", "description": "Starting directory."},
-                "screen": {"type": "boolean", "description":
-                    "For programs that draw the whole terminal, like htop, vim, less or a menu of \
+                "cwd": text("Starting directory."),
+                "screen": flag("For programs that draw the whole terminal, like htop, vim, less or a menu of \
                      an installer. session_send and session_read then return the screen of a \
                      100x30 terminal as it is now, not the text printed since the last call. \
                      Send keys as characters: \\u001b[A B C D for the arrows up, down, right, \
-                     left, \\u001b for Esc, \\t for Tab, with `enter` false. Default false."},
+                     left, \\u001b for Esc, \\t for Tab, with `enter` false. Default false."),
             }),
             &[],
         ),
@@ -68,10 +64,9 @@ pub fn definitions() -> Vec<Value> {
             false,
             json!({
                 "session": {"type": "integer"},
-                "input": {"type": "string", "description": "Text to type."},
-                "enter": {"type": "boolean", "description": "Press Enter afterwards. Default true."},
-                "wait_s": {"type": "integer", "description":
-                    "Longest time to wait for output. Default 15, max 600."},
+                "input": text("Text to type."),
+                "enter": flag("Press Enter afterwards. Default true."),
+                "wait_s": integer("Longest time to wait for output. Default 15, max 600."),
             }),
             &["session", "input"],
         ),
@@ -82,7 +77,7 @@ pub fn definitions() -> Vec<Value> {
             true,
             json!({
                 "session": {"type": "integer"},
-                "wait_s": {"type": "integer", "description": "Default 10, max 600."},
+                "wait_s": integer("Default 10, max 600."),
             }),
             &["session"],
         ),
@@ -99,9 +94,9 @@ pub fn definitions() -> Vec<Value> {
              starting at byte `offset`. For binary or very large files use download.",
             true,
             json!({
-                "path": path("Absolute path on the client. ~ is the user's home."),
-                "offset": {"type": "integer", "description": "Byte offset. Default 0."},
-                "max_bytes": {"type": "integer", "description": "Default 200000, max 1000000."},
+                "path": text("Absolute path on the client. ~ is the user's home."),
+                "offset": integer("Byte offset. Default 0."),
+                "max_bytes": integer("Default 200000, max 1000000."),
             }),
             &["path"],
         ),
@@ -111,9 +106,9 @@ pub fn definitions() -> Vec<Value> {
              parent directories are created.",
             false,
             json!({
-                "path": path("Absolute path on the client."),
+                "path": text("Absolute path on the client."),
                 "content": {"type": "string"},
-                "append": {"type": "boolean", "description": "Append instead of replacing."},
+                "append": flag("Append instead of replacing."),
             }),
             &["path", "content"],
         ),
@@ -123,7 +118,7 @@ pub fn definitions() -> Vec<Value> {
              once unless `replace_all` is set. Line endings of the file are respected.",
             false,
             json!({
-                "path": path("Absolute path on the client."),
+                "path": text("Absolute path on the client."),
                 "old_string": {"type": "string"},
                 "new_string": {"type": "string"},
                 "replace_all": {"type": "boolean"},
@@ -134,14 +129,14 @@ pub fn definitions() -> Vec<Value> {
             "file_list",
             "List a directory on the client: type, size, modification time (UTC), name.",
             true,
-            json!({"path": path("Directory on the client.")}),
+            json!({"path": text("Directory on the client.")}),
             &["path"],
         ),
         tool(
             "file_stat",
             "Show type, size and modification time of a file or directory on the client.",
             true,
-            json!({"path": path("Path on the client.")}),
+            json!({"path": text("Path on the client.")}),
             &["path"],
         ),
         tool(
@@ -149,21 +144,21 @@ pub fn definitions() -> Vec<Value> {
             "Delete a file or directory on the client. A directory that is not empty needs \
              `recursive`.",
             false,
-            json!({"path": path("Path on the client."), "recursive": {"type": "boolean"}}),
+            json!({"path": text("Path on the client."), "recursive": {"type": "boolean"}}),
             &["path"],
         ),
         tool(
             "file_mkdir",
             "Create a directory on the client, including missing parents.",
             false,
-            json!({"path": path("Directory on the client.")}),
+            json!({"path": text("Directory on the client.")}),
             &["path"],
         ),
         tool(
             "file_move",
             "Move or rename a file or directory on the client.",
             false,
-            json!({"from": path("Current path."), "to": path("New path.")}),
+            json!({"from": text("Current path."), "to": text("New path.")}),
             &["from", "to"],
         ),
         tool(
@@ -172,8 +167,8 @@ pub fn definitions() -> Vec<Value> {
              Use it for installers, drivers and scripts.",
             false,
             json!({
-                "local_path": path("File on the laptop."),
-                "remote_path": path("Destination file path on the client."),
+                "local_path": text("File on the laptop."),
+                "remote_path": text("Destination file path on the client."),
             }),
             &["local_path", "remote_path"],
         ),
@@ -182,8 +177,8 @@ pub fn definitions() -> Vec<Value> {
             "Copy a file from the client to this laptop (any size, verified with SHA-256).",
             false,
             json!({
-                "remote_path": path("File on the client."),
-                "local_path": path("Destination file path on the laptop."),
+                "remote_path": text("File on the client."),
+                "local_path": text("Destination file path on the laptop."),
             }),
             &["remote_path", "local_path"],
         ),
@@ -276,10 +271,7 @@ pub async fn call(hub: &Hub, name: &str, args: &Value) -> Result<String, String>
 }
 
 async fn stat(client: &Client, path: &str) -> Result<FileStat, String> {
-    match client.request(Request::FsStat { path: path.into() }).await? {
-        Response::Stat(stat) => Ok(stat),
-        other => Err(unexpected(other)),
-    }
+    answer!(client.request(Request::FsStat { path: path.into() }).await?, Response::Stat(stat) => stat)
 }
 
 async fn list_clients(hub: &Hub, args: &Value) -> Result<String, String> {
@@ -391,10 +383,7 @@ async fn session_send(client: &Client, args: &Value) -> Result<String, String> {
 
 async fn read_chunk(client: &Client, path: &str, offset: u64, len: usize) -> Result<(Vec<u8>, bool), String> {
     let request = Request::FsRead { path: path.into(), offset, len: len as u32 };
-    match client.request(request).await? {
-        Response::Data { data, eof } => Ok((data, eof)),
-        other => Err(unexpected(other)),
-    }
+    answer!(client.request(request).await?, Response::Data { data, eof } => (data, eof))
 }
 
 async fn read(client: &Client, path: &str, offset: u64, len: usize) -> Result<(Vec<u8>, bool), String> {
@@ -514,10 +503,7 @@ async fn file_list(client: &Client, args: &Value) -> Result<String, String> {
 }
 
 async fn remote_hash(client: &Client, path: &str) -> Result<Vec<u8>, String> {
-    match client.request(Request::FsHash { path: path.into() }).await? {
-        Response::Hash(h) => Ok(h),
-        other => Err(unexpected(other)),
-    }
+    answer!(client.request(Request::FsHash { path: path.into() }).await?, Response::Hash(hash) => hash)
 }
 
 async fn upload(client: &Client, args: &Value) -> Result<String, String> {

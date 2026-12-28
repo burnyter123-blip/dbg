@@ -1,5 +1,5 @@
-use crate::client::{Client, View, ViewEvent, unexpected};
-use crate::tools::{Output, tool};
+use crate::client::{Client, View, ViewEvent, answer, unexpected};
+use crate::tools::{Output, integer, tool};
 use crate::{Core, Outgoing, Sink};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -127,8 +127,7 @@ pub(crate) fn definitions() -> [Value; 2] {
                 "y": coordinate("Pixels from its upper edge."),
                 "to_x": coordinate("Where a drag ends."),
                 "to_y": coordinate("Where a drag ends."),
-                "wheel": {"type": "integer", "description":
-                    "Steps to scroll, usually 3 lines each. Up is positive."},
+                "wheel": integer("Steps to scroll, usually 3 lines each. Up is positive."),
             }),
             &["action", "x", "y"],
         ),
@@ -137,10 +136,8 @@ pub(crate) fn definitions() -> [Value; 2] {
 
 impl Core {
     pub(crate) async fn screens(&self) -> Result<Vec<ScreenInfo>, String> {
-        match self.hub.client()?.request(Request::ScreenList).await? {
-            Response::Screens(screens) => Ok(screens),
-            other => Err(unexpected(other)),
-        }
+        let listed = self.hub.client()?.request(Request::ScreenList).await?;
+        answer!(listed, Response::Screens(screens) => screens)
     }
 
     pub(crate) async fn screen_request(
@@ -148,8 +145,8 @@ impl Core {
         method: &str,
         params: &Value,
     ) -> Result<Value, String> {
-        match method {
-            "screens" => Ok(self.screens().await?.iter().map(describe).collect()),
+        Ok(match method {
+            "screens" => self.screens().await?.iter().map(describe).collect(),
             "screen_start" => {
                 let limit = Size {
                     width: number(params, "max_width")?,
@@ -165,31 +162,29 @@ impl Core {
                 let reply = json!({
                     "width": size.width,
                     "height": size.height,
-                    "area": {"x": area.x, "y": area.y, "width": area.width, "height": area.height},
+                    "area": area,
                     "screen": describe(screen),
                 });
                 let task = tokio::spawn(show(client, view, decoder, self.sink.clone()));
                 *self.watching.lock().unwrap() = Some(Watching(task.abort_handle()));
-                Ok(reply)
+                reply
             }
             "screen_stop" => {
                 self.watching.lock().unwrap().take();
-                self.hub.client()?.stop_watching().await?;
-                Ok(Value::Null)
+                self.hub.client()?.stop_watching().await?.into()
             }
             "screen_pointer" => {
                 let place = (number(params, "x")?, number(params, "y")?);
                 let buttons = number(params, "buttons")?;
-                self.point(number(params, "screen")?, place, buttons, wheel(params, "wheel")?).await?;
-                Ok(Value::Null)
+                self.point(number(params, "screen")?, place, buttons, wheel(params, "wheel")?).await?.into()
             }
             "set_screen_access" => {
                 let allowed = params["allowed"].as_bool().ok_or("missing `allowed`")?;
                 self.screen_access.store(allowed, Ordering::SeqCst);
-                Ok(Value::Null)
+                Value::Null
             }
-            other => Err(format!("unknown method `{other}`")),
-        }
+            other => return Err(format!("unknown method `{other}`")),
+        })
     }
 
     async fn point(
