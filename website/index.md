@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Fix the PC from your phone
+title: Fix computers from your phone
 sidebar: false
 ---
 

@@ -13,7 +13,7 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}images/icon.svg` }],
     ['link', { rel: 'preload', as: 'font', type: 'font/woff2', href: `${base}fonts/Geist.woff2`, crossorigin: '' }],
     ['meta', { name: 'theme-color', content: '#FFC42E' }],
-    ['meta', { property: 'og:title', content: 'rdbg: fix the PC from your phone' }],
+    ['meta', { property: 'og:title', content: 'rdbg: fix computers from your phone' }],
     ['meta', { property: 'og:type', content: 'website' }],
   ],
   themeConfig: {

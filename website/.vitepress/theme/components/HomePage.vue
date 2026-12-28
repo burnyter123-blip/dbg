@@ -20,7 +20,7 @@ const FEATURES = [
     <header class="hero">
       <div class="inner">
         <div class="words">
-          <h1>Fix the PC<br />from your phone</h1>
+          <h1>Fix computers<br />from your phone</h1>
           <p>Plug in the dongle and get the screen, terminal, files, keyboard and mouse of the PC.</p>
           <div class="buttons">
             <a class="button primary" :href="withBase('/flash')">Flash your device</a>

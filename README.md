@@ -1,6 +1,6 @@
 # rdbg
 
-Fix a PC from your phone. Plug a small USB dongle into the PC, connect to it over Bluetooth, and you have its screen, terminal, files, keyboard and mouse. If the system does not start, the dongle starts a rescue system.
+Fix computers from your phone. Plug a small USB dongle into the PC, connect to it over Bluetooth, and you have its screen, terminal, files, keyboard and mouse. If the system does not start, the dongle starts a rescue system.
 
 [Website and documentation](https://burnyter123-blip.github.io/dbg/) · [Flash your device](https://burnyter123-blip.github.io/dbg/flash) · [Releases](https://github.com/burnyter123-blip/dbg/releases)
 
