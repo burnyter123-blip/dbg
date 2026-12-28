@@ -15,6 +15,8 @@ final _unrelated = RegExp(
   caseSensitive: false,
 );
 
+typedef _Found = (String path, int? size);
+
 sealed class RemotePlace {
   const RemotePlace();
 }
@@ -191,7 +193,7 @@ class ActionRemote {
 
   static List<RemoteFile> _below(
     String folder,
-    Iterable<(String, int?)> files,
+    Iterable<_Found> files,
     Uri Function(String path) raw,
   ) => [
     for (final (path, size) in files)
@@ -286,16 +288,27 @@ class ActionRemote {
     );
   }
 
-  static (List<(String, int?)>, bool) _tree(Object? list) {
+  static List<_Found> _blobs(Object? items) => [
+    for (final item in (items! as List).cast<Map>())
+      if (item['type'] == 'blob')
+        (item['path']! as String, item['size'] as int?),
+  ];
+
+  static (List<_Found>, bool) _tree(Object? list) {
     final map = list! as Map;
-    return (
-      [
-        for (final item in (map['tree']! as List).cast<Map>())
-          if (item['type'] == 'blob')
-            (item['path']! as String, item['size'] as int?),
-      ],
-      map['truncated'] == true,
-    );
+    return (_blobs(map['tree']), map['truncated'] == true);
+  }
+
+  static Future<List<_Found>> _allPages(
+    Future<(List<_Found>, bool)> Function(int page) read,
+  ) async {
+    final found = <_Found>[];
+    for (var page = 1; page <= _maxPages; page++) {
+      final (files, hasMore) = await read(page);
+      found.addAll(files);
+      if (!hasMore) return found;
+    }
+    throw _tooMany;
   }
 
   Future<RemotePlace?> _lookAtForgejo(
@@ -312,9 +325,7 @@ class ActionRemote {
         ? about['default_branch'] as String
         : Uri.decodeComponent(match[5]!);
     final folder = _folderOf(match[6]);
-    final found = <(String, int?)>[];
-    for (var page = 1; ; page++) {
-      if (page > _maxPages) throw _tooMany;
+    final found = await _allPages((page) async {
       final list = await _list(
         _at(
           url,
@@ -323,9 +334,8 @@ class ActionRemote {
         ),
       );
       final (files, isCut) = _read(() => _tree(list));
-      found.addAll(files);
-      if (files.isEmpty || !isCut) break;
-    }
+      return (files, isCut && files.isNotEmpty);
+    });
     return RemoteFolder(
       name: _named(match[2]!, folder),
       url: address,
@@ -370,9 +380,7 @@ class ActionRemote {
     if (match[2] == 'blob' || match[2] == 'raw') {
       return RemoteFile(folder.split('/').last, raw(folder));
     }
-    final found = <(String, int?)>[];
-    for (var page = 1; ; page++) {
-      if (page > _maxPages) throw _tooMany;
+    final found = await _allPages((page) async {
       final list = await _list(
         Uri.parse('$api/repository/tree').replace(
           queryParameters: {
@@ -384,17 +392,8 @@ class ActionRemote {
           },
         ),
       );
-      final items = _read(() => (list! as List).cast<Map>().toList());
-      found.addAll(
-        _read(
-          () => [
-            for (final item in items)
-              if (item['type'] == 'blob') (item['path']! as String, null),
-          ],
-        ),
-      );
-      if (items.length < _pageSize) break;
-    }
+      return _read(() => (_blobs(list), (list! as List).length >= _pageSize));
+    });
     return RemoteFolder(
       name: _named(project.split('/').last, folder),
       url: address,

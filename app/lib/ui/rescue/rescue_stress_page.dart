@@ -28,6 +28,9 @@ String _lengthWords(int seconds) => switch ((seconds / 60).round()) {
 String _clock(int seconds) =>
     '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
+RescueRecord _row(String name, String value) =>
+    RescueRecord('row', [name, value]);
+
 class _Tick {
   _Tick(this.record);
 
@@ -100,17 +103,10 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
       const SizedBox(height: 18),
       RescueReport([
         if (processor != null)
-          RescueRecord('row', [
-            'Processor',
-            '${processor[0]}, ${processor[1]} threads',
-          ]),
-        if (memory != null)
-          RescueRecord('row', ['Memory', '${memory[0]} are tested']),
+          _row('Processor', '${processor[0]}, ${processor[1]} threads'),
+        if (memory != null) _row('Memory', '${memory[0]} are tested'),
         if (heat != null)
-          RescueRecord('row', [
-            'Heat',
-            '${heat[0]} °C now, its limit is ${heat[1]} °C',
-          ]),
+          _row('Heat', '${heat[0]} °C now, its limit is ${heat[1]} °C'),
       ]),
       ...warningsOf(about),
       ...notesOf(about),
@@ -144,7 +140,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
 
   static RescueRecord _speed(String name, int percent) => percent < 80
       ? RescueRecord('care', [name, '$percent% of its best, it slows down'])
-      : RescueRecord('row', [name, '$percent% of its best']);
+      : _row(name, '$percent% of its best');
 
   RescueRecord _faults(RescueJob job) {
     final faults = job.records.newest('faults');
@@ -165,15 +161,11 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
     if (now != null && job.isRunning) ...[
       _speed('Speed', now.speed),
       if (now.clock > 0)
-        RescueRecord('row', [
-          'Clock',
-          '${(now.clock / 1000).toStringAsFixed(1)} GHz',
-        ]),
-      if (now.fan.isNotEmpty)
-        RescueRecord('row', ['Fan', '${now.fan} turns per minute']),
+        _row('Clock', '${(now.clock / 1000).toStringAsFixed(1)} GHz'),
+      if (now.fan.isNotEmpty) _row('Fan', '${now.fan} turns per minute'),
       _faults(job),
     ] else if (now != null) ...[
-      RescueRecord('row', ['Tested', '${_clock(now.second)} minutes']),
+      _row('Tested', '${_clock(now.second)} minutes'),
       _speed(
         'Slowest',
         job.records
@@ -181,10 +173,7 @@ class _RescueStressPageState extends RescueToolState<RescueStressPage> {
             .fold(100, (least, point) => min(least, point.number(2))),
       ),
     ],
-    if (mode != null) ...[
-      RescueRecord('row', ['Processor', mode[1]]),
-      RescueRecord('row', ['Memory', mode[3]]),
-    ],
+    if (mode != null) ...[_row('Processor', mode[1]), _row('Memory', mode[3])],
   ];
 
   @override

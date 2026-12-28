@@ -45,7 +45,7 @@ class KeyStroke extends Stroke {
   }
 
   static const modifiers = {'ctrl', 'shift', 'alt', 'altgr', 'win'};
-  static const _names = {
+  static const names = {
     'enter',
     'esc',
     'tab',
@@ -72,7 +72,7 @@ class KeyStroke extends Stroke {
 
   static bool isKey(String name) =>
       modifiers.contains(name) ||
-      _names.contains(name) ||
+      names.contains(name) ||
       _simple.hasMatch(name);
 
   final List<String> keys;
