@@ -1,13 +1,6 @@
 #pragma once
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-
-typedef enum {
-    BRIDGE_CONTROL,
-    BRIDGE_DATA,
-} bridge_channel_t;
+#include "link.h"
 
 typedef enum {
     BRIDGE_ACCEPTED,
@@ -18,8 +11,8 @@ typedef enum {
 void bridge_init(void);
 void bridge_start(void);
 
-bridge_write_result_t bridge_app_write(bridge_channel_t channel, const uint8_t *data, size_t length);
-void bridge_app_subscribed(bridge_channel_t channel, bool subscribed);
+bridge_write_result_t bridge_app_write(channel_t channel, const uint8_t *data, size_t length);
+void bridge_app_subscribed(channel_t channel, bool subscribed);
 void bridge_app_disconnected(void);
 
 void bridge_set_dtr(bool dtr, bool endpoint_busy);

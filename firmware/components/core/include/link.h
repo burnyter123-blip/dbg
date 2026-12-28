@@ -7,6 +7,11 @@
 #define LINK_RESET_ZEROS 65537
 
 typedef enum {
+    CHANNEL_CONTROL,
+    CHANNEL_DATA,
+} channel_t;
+
+typedef enum {
     LINK_AGENT_CONNECTED,
     LINK_AGENT_DISCONNECTED,
 } link_event_t;
@@ -40,7 +45,6 @@ typedef struct {
 void link_init(link_t *link);
 
 void link_set_dtr(link_t *link, bool dtr, bool endpoint_busy, uint32_t now_ms);
-void link_poll(link_t *link, bool endpoint_busy, uint32_t now_ms);
 
 void link_set_app(link_t *link, bool subscribed);
 void link_app_disconnected(link_t *link);

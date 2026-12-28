@@ -63,6 +63,7 @@ struct card {
 
     uint8_t out[OUT_LENGTH];
     uint32_t out_length;
+    uint32_t request_at;
     uint8_t message[2 + MESSAGE_LENGTH];
     uint32_t message_length;
 };
@@ -151,7 +152,10 @@ static bool start(card_t *c, uint8_t job, const char *method)
     c->job = job;
     c->step = STEP_REPLY;
     c->progress = 0;
-    c->out_length = 2;
+    c->out_length = 0;
+    if (!c->is_greeted) put_text(c, "rdbg-card\n");
+    c->request_at = c->out_length;
+    c->out_length += 2;
     c->id++;
     quiet(c, QUIET_TIME);
     put_text(c, "{\"id\":");
@@ -165,16 +169,10 @@ static bool start(card_t *c, uint8_t job, const char *method)
 static void ask(card_t *c)
 {
     put_text(c, "}}");
-    uint32_t length = c->out_length - 2;
+    uint32_t length = c->out_length - c->request_at - 2;
     if (length > REQUEST_ROOM) return fail(c, CARD_MISUSED, "The request is too long.");
-    c->out[0] = (uint8_t)(length >> 8);
-    c->out[1] = (uint8_t)length;
-    if (c->is_greeted) return;
-    static const char GREETING[] = "rdbg-card\n";
-    uint32_t greeting = sizeof(GREETING) - 1;
-    for (uint32_t i = c->out_length; i > 0; i--) c->out[i - 1 + greeting] = c->out[i - 1];
-    for (uint32_t i = 0; i < greeting; i++) c->out[i] = (uint8_t)GREETING[i];
-    c->out_length += greeting;
+    c->out[c->request_at] = (uint8_t)(length >> 8);
+    c->out[c->request_at + 1] = (uint8_t)length;
     c->is_greeted = true;
 }
 

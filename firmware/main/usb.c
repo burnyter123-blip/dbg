@@ -18,7 +18,6 @@
 #define REPORT_TIMEOUT_MS 1000
 #define BEFORE_RECONNECT_MS 200
 #define DISCONNECTED_MS 500
-#define CARD_GREETING "rdbg-card\n"
 #define AGENT_AFTER_MS 300
 
 typedef struct __attribute__((packed)) {
@@ -92,7 +91,7 @@ void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts)
 
 static void serve_port(void)
 {
-    static const char GREETING[] = CARD_GREETING;
+    static const char GREETING[] = "rdbg-card\n";
     static struct {
         bool is_open, is_card, is_agent, is_known, is_greeted;
         size_t matched;
@@ -120,7 +119,6 @@ static void serve_port(void)
     }
     if (port.is_greeted && !port.is_card && card_setup_open()) {
         port.is_card = true;
-        port.is_agent = false;
         setup_port_set_open(true);
     }
     if (port.is_greeted) {

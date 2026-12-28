@@ -106,8 +106,8 @@ static void set_state(net_state_t next, const char *why)
     problem = why;
     if (next != NET_ONLINE) {
         uplink_address = 0;
-        usb_net_uplink(false);
     }
+    usb_net_uplink(next == NET_ONLINE);
     bridge_network_changed();
 }
 
@@ -204,10 +204,7 @@ static void on_address(const ip_event_got_ip_t *event)
     usb_net_configure(&settings, ntohl(dns.ip.u_addr.ip4.addr));
     esp_netif_set_default_netif(event->esp_netif);
     uplink_address = address;
-    state = NET_ONLINE;
-    problem = NULL;
-    usb_net_uplink(true);
-    bridge_network_changed();
+    set_state(NET_ONLINE, NULL);
 }
 
 static void on_event(void *argument, esp_event_base_t base, int32_t id, void *data)
@@ -261,8 +258,7 @@ static const char *set_enabled(bool wanted)
         }
         usb_net_configure(&settings, 0);
         enabled = true;
-        state = NET_IDLE;
-        problem = NULL;
+        set_state(NET_IDLE, NULL);
     } else {
         enabled = false;
         esp_wifi_stop();
@@ -270,7 +266,6 @@ static const char *set_enabled(bool wanted)
         set_state(NET_OFF, NULL);
     }
     usb_set_net(enabled);
-    bridge_network_changed();
     return NULL;
 }
 
@@ -366,11 +361,11 @@ static bool readable(const char *ssid)
 const char *net_scan(control_wifi_t *found, int capacity, int *count)
 {
     take();
-    bool possible = enabled && state != NET_JOINING;
-    const char *error = !enabled ? "turn the network for the PC on first"
-                                 : "the dongle is joining a Wi-Fi right now; try again in a moment";
+    const char *error = !enabled               ? "turn the network for the PC on first"
+                        : state == NET_JOINING ? "the dongle is joining a Wi-Fi right now; try again in a moment"
+                                               : NULL;
     give();
-    if (!possible) {
+    if (error != NULL) {
         return error;
     }
     if (esp_wifi_scan_start(NULL, true) != ESP_OK) {
@@ -384,7 +379,6 @@ const char *net_scan(control_wifi_t *found, int capacity, int *count)
         return "the dongle has too little memory left for the list";
     }
     take();
-    *count = 0;
     for (int i = 0; i < number && *count < capacity; i++) {
         const char *ssid = (const char *)records[i].ssid;
         bool listed = !readable(ssid);

@@ -22,8 +22,7 @@ static const char T_DONGLE_S3[] =
 
 typedef struct {
     json_t *json;
-    char *problem;
-    size_t problem_size;
+    char problem[BOARD_PROBLEM_SIZE];
     uint64_t used_pins;
     int object;
     const char *prefix;
@@ -32,7 +31,7 @@ typedef struct {
 static void fail(reader_t *reader, const char *key, const char *what)
 {
     if (reader->problem[0] == '\0') {
-        snprintf(reader->problem, reader->problem_size, "%s%s %s", reader->prefix, key, what);
+        snprintf(reader->problem, sizeof(reader->problem), "%s%s %s", reader->prefix, key, what);
     }
 }
 
@@ -251,15 +250,14 @@ void board_read(board_t *board, json_t *json, char text[BOARD_TEXT_SIZE])
         board_set_problem(board, "the configuration is not a JSON object");
         return;
     }
-    char problem[sizeof(board->problem)] = "";
-    reader_t reader = {.json = json, .problem = problem, .problem_size = sizeof(problem), .prefix = ""};
+    reader_t reader = {.json = json, .prefix = ""};
     read_name(&reader, board->name);
     board->button = read_pin(&reader, "button");
     read_display(&reader, &board->display);
     read_led(&reader, &board->led);
     read_sd(&reader, &board->sd);
     end_object(&reader);
-    if (problem[0] != '\0') {
-        board_set_problem(board, problem);
+    if (reader.problem[0] != '\0') {
+        board_set_problem(board, reader.problem);
     }
 }

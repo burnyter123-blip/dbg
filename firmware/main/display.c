@@ -217,7 +217,7 @@ static void draw_changes(const screen_t *next)
     }
     int step = BUFFER_BYTES / 2 / area.width;
     for (int top = 0, part = 0; top < area.height; top += step, part++) {
-        int count = area.height - top < step ? area.height - top : step;
+        int count = MIN(step, area.height - top);
         uint32_t sum = draw_lines(next, top, count);
         if (lit && sum == sums[part]) {
             continue;
@@ -289,25 +289,14 @@ static void set_ws2812(led_color_t color)
 static void device_status(screen_t *screen, led_color_t *color)
 {
     setup_status_t setup;
-    bool locked;
-    if (device_input_activity() == INPUT_NONE && card_setup_showing(&setup, &locked)) {
-        if (locked) {
-            screen_compose_card_lock(screen);
-            *color = (led_color_t){160, 100, 0};
-        } else {
-            screen_compose_setup(&setup, screen);
-            *color = screen_setup_led(&setup);
-        }
+    if (device_input_activity() == INPUT_NONE && card_setup_showing(&setup)) {
+        screen_compose_setup(&setup, screen);
+        *color = screen_setup_led(&setup);
         return;
     }
     control_network_t network;
     net_get(&network);
-    const screen_status_t status = {
-        .device_name = ble_device_name(),
-        .ble = ble_state(),
-        .pairing_open = ble_pairing_open(),
-        .forget_countdown = ble_forget_countdown(),
-        .forgotten = ble_forgotten(),
+    screen_status_t status = {
         .agent_connected = bridge_agent_connected(),
         .app_attached = bridge_app_attached(),
         .network_enabled = network.enabled,
@@ -320,6 +309,7 @@ static void device_status(screen_t *screen, led_color_t *color)
         .boot_is_disc = storage_is_disc(),
         .input = device_input_activity(),
     };
+    ble_get_status(&status);
     screen_compose(&status, screen);
     *color = screen_led(&status);
 }

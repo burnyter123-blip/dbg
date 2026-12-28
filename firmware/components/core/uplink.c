@@ -85,7 +85,7 @@ static void next_control_piece(uplink_t *uplink, size_t max_length, uplink_chunk
         length = max_length;
     }
     memcpy(chunk->data, uplink->current + uplink->current_offset, length);
-    chunk->channel = UPLINK_CONTROL;
+    chunk->channel = CHANNEL_CONTROL;
     chunk->length = length;
     uplink->current_offset += length;
     if (uplink->current_offset == uplink->current_length) {
@@ -119,7 +119,7 @@ bool uplink_next(uplink_t *uplink, link_t *link, size_t max_length, uplink_chunk
         next_control_piece(uplink, max_length, chunk);
         return true;
     }
-    chunk->channel = UPLINK_DATA;
+    chunk->channel = CHANNEL_DATA;
     chunk->length = link_app_read(link, chunk->data, max_length);
     return chunk->length > 0;
 }
@@ -127,5 +127,5 @@ bool uplink_next(uplink_t *uplink, link_t *link, size_t max_length, uplink_chunk
 bool uplink_is_current(const uplink_t *uplink, const link_t *link, const uplink_chunk_t *chunk)
 {
     return chunk->connection == uplink->connection &&
-           (chunk->channel == UPLINK_CONTROL ? uplink->control_subscribed : chunk->generation == link->generation);
+           (chunk->channel == CHANNEL_CONTROL ? uplink->control_subscribed : chunk->generation == link->generation);
 }

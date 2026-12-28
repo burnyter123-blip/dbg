@@ -35,12 +35,6 @@ bool image_file_name(const char *name, char file[IMAGE_NAME_SIZE])
     return true;
 }
 
-static bool is_disc_file(const char *file)
-{
-    size_t length = strlen(file);
-    return length > 4 && strcmp(file + length - 4, ".iso") == 0;
-}
-
 bool image_starts_as_disk(const uint8_t first[IMAGE_SECTOR_SIZE])
 {
     if (first[510] != 0x55 || first[511] != 0xaa) {
@@ -56,7 +50,7 @@ bool image_starts_as_disk(const uint8_t first[IMAGE_SECTOR_SIZE])
 
 const char *image_choose(const char *file, bool starts_as_disk, uint64_t size, image_as_t as, bool *as_disc)
 {
-    bool is_iso = is_disc_file(file);
+    bool is_iso = strcmp(strrchr(file, '.'), ".iso") == 0;
     *as_disc = as == IMAGE_AS_DISC || (as == IMAGE_AS_AUTO && is_iso && !starts_as_disk);
     if (*as_disc && !is_iso) {
         return "only an .iso file can be a DVD drive";

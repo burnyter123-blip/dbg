@@ -192,9 +192,8 @@ static const char *hash(setup_t *setup, int params, long id)
         return error;
     }
     uint32_t expected;
-    bool differs = found && json_size(&setup->json, json_member(&setup->json, params, "size"), &expected) && expected != size;
-    char hex[2 * SETUP_HASH_SIZE + 1];
-    if (differs) {
+    char hex[2 * SETUP_HASH_SIZE + 1] = "";
+    if (found && json_size(&setup->json, json_member(&setup->json, params, "size"), &expected) && expected != size) {
         error = setup->operations.close();
     } else if (found) {
         show_step(setup, SETUP_COMPARING, path, size);
@@ -204,12 +203,13 @@ static const char *hash(setup_t *setup, int params, long id)
         return error;
     }
     json_writer_t writer = begin_message(setup);
-    if (differs) {
-        json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":%" PRIu32 ",\"sha256\":null}}", id, size);
-    } else if (found) {
-        json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":%" PRIu32 ",\"sha256\":\"%s\"}}", id, size, hex);
+    json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":", id);
+    if (!found) {
+        json_write(&writer, "null}}");
+    } else if (hex[0] == '\0') {
+        json_write(&writer, "%" PRIu32 ",\"sha256\":null}}", size);
     } else {
-        json_write(&writer, "{\"id\":%ld,\"result\":{\"size\":null}}", id);
+        json_write(&writer, "%" PRIu32 ",\"sha256\":\"%s\"}}", size, hex);
     }
     send_message(setup, &writer);
     return NULL;

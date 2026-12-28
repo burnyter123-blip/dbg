@@ -70,9 +70,8 @@ static struct {
     unsigned parts;
     uint32_t part_bytes;
     DWORD cluster_map[CLUSTER_MAP_SIZE];
+    bool is_disc;
 } image;
-static bool is_disc;
-static uint32_t block_size = STORAGE_BLOCK_SIZE;
 static uint32_t block_count;
 static unsigned times_configured;
 static bool agents_missing;
@@ -82,9 +81,19 @@ static const char *drive_folder;
 static int drive_file = NO_FILE;
 static int drive_file_index;
 
+bool storage_is_disc(void)
+{
+    return shown == SHOWN_BOOT && image.is_disc;
+}
+
+uint32_t storage_block_size(void)
+{
+    return storage_is_disc() ? IMAGE_DISC_BLOCK_SIZE : STORAGE_BLOCK_SIZE;
+}
+
 static void remember_boot_image(const char *name)
 {
-    boot_image_t kept = {.as = is_disc ? IMAGE_AS_DISC : IMAGE_AS_DISK};
+    boot_image_t kept = {.as = storage_is_disc() ? IMAGE_AS_DISC : IMAGE_AS_DISK};
     strlcpy(kept.name, name, sizeof(kept.name));
     settings_save(BOOT_IMAGE_SETTING, &kept, sizeof(kept));
 }
@@ -146,10 +155,6 @@ static int list_folder(const char *folder)
 static void show(shown_t what, const char *name, uint32_t blocks)
 {
     shown = what;
-    if (what != SHOWN_BOOT) {
-        is_disc = false;
-        block_size = STORAGE_BLOCK_SIZE;
-    }
     block_count = blocks;
     times_configured = 0;
     ahead.ready = false;
@@ -159,11 +164,17 @@ static void show(shown_t what, const char *name, uint32_t blocks)
     medium_replace(&medium, blocks > 0);
 }
 
+static void show_nothing(void)
+{
+    close_files();
+    show(SHOWN_NONE, "none", 0);
+}
+
 static bool show_folder(shown_t what, const char *name, const char *folder)
 {
     close_files();
     if (card == NULL || list_folder(folder) == 0) {
-        show(SHOWN_NONE, "none", 0);
+        show_nothing();
         return false;
     }
     show(what, name, drive.sectors);
@@ -285,15 +296,14 @@ static const char *show_boot_image(const char *name, image_as_t as)
     close_files();
     image.part = malloc(sizeof(*image.part));
     if (image.part == NULL) {
-        show(SHOWN_NONE, "none", 0);
+        show_nothing();
         return "the dongle has too little memory left for an image";
     }
     strcpy(image.file, file);
     image.parts = parts;
     image.part_bytes = part_bytes;
-    is_disc = as_disc;
-    block_size = as_disc ? IMAGE_DISC_BLOCK_SIZE : STORAGE_BLOCK_SIZE;
-    show(SHOWN_BOOT, name, (uint32_t)(bytes / block_size));
+    image.is_disc = as_disc;
+    show(SHOWN_BOOT, name, (uint32_t)(bytes / (as_disc ? IMAGE_DISC_BLOCK_SIZE : STORAGE_BLOCK_SIZE)));
     return NULL;
 }
 
@@ -333,16 +343,6 @@ const char *storage_list_images(uint32_t from, control_image_t *found, int capac
     return NULL;
 }
 
-bool storage_is_disc(void)
-{
-    return is_disc;
-}
-
-uint32_t storage_block_size(void)
-{
-    return block_size;
-}
-
 void storage_init(const board_sd_t *sd, bool keeps_image)
 {
     lock = xSemaphoreCreateMutexStatic(&lock_storage);
@@ -377,8 +377,7 @@ bool storage_hold(void)
     xSemaphoreTake(lock, portMAX_DELAY);
     bool free_to_hold = shown != SHOWN_BOOT;
     if (free_to_hold) {
-        close_files();
-        show(SHOWN_NONE, "none", 0);
+        show_nothing();
         held = true;
     }
     xSemaphoreGive(lock);
@@ -407,7 +406,7 @@ void storage_unmount(void)
 bool storage_mount(void)
 {
     xSemaphoreTake(lock, portMAX_DELAY);
-    if (card == NULL && slot != NULL && slot->type != SD_NONE && card_mount(slot, STORAGE_ROOT, &card) != ESP_OK) {
+    if (card == NULL && slot->type != SD_NONE && card_mount(slot, STORAGE_ROOT, &card) != ESP_OK) {
         card = NULL;
     }
     bool mounted = card != NULL;
@@ -451,8 +450,7 @@ const char *storage_set_image(const char *name, image_as_t as)
     } else if (held) {
         problem = "the SD card is open over USB";
     } else if (strcmp(name, "none") == 0) {
-        close_files();
-        show(SHOWN_NONE, "none", 0);
+        show_nothing();
         remember_boot_image("");
     } else if (card == NULL) {
         problem = "there is no SD card";
@@ -483,8 +481,7 @@ static void show_next(void)
         break;
     case SHOWN_AGENT:
     case SHOWN_NONE:
-        close_files();
-        show(SHOWN_NONE, "none", 0);
+        show_nothing();
         break;
     }
     remember_boot_image("");
@@ -499,9 +496,6 @@ void storage_eject(void)
 
 void storage_host_configured(void)
 {
-    if (lock == NULL) {
-        return;
-    }
     xSemaphoreTake(lock, portMAX_DELAY);
     times_configured++;
     if (shown == SHOWN_TOOLS && times_configured > 1) {
@@ -542,7 +536,7 @@ static bool read_blocks(uint32_t block, void *buffer, uint32_t blocks)
     if (shown != SHOWN_BOOT) {
         return vdrive_read(&drive, block, buffer, blocks);
     }
-    return read_image((uint64_t)block * block_size, buffer, blocks * block_size);
+    return read_image((uint64_t)block * storage_block_size(), buffer, blocks * storage_block_size());
 }
 
 static void read_ahead(void *argument)
@@ -558,6 +552,7 @@ static void read_ahead(void *argument)
 bool storage_read(uint32_t block, uint32_t offset, void *buffer, uint32_t length)
 {
     xSemaphoreTake(lock, portMAX_DELAY);
+    uint32_t block_size = storage_block_size();
     if (offset % block_size != 0 || length % block_size != 0) {
         xSemaphoreGive(lock);
         return false;

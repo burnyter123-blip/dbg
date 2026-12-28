@@ -346,11 +346,6 @@ static const char *gate(void)
     return NULL;
 }
 
-void card_setup_allow(void)
-{
-    allowed = true;
-}
-
 bool card_setup_button(void)
 {
     if (!asked || allowed) {
@@ -360,7 +355,7 @@ bool card_setup_button(void)
     return true;
 }
 
-bool card_setup_showing(setup_status_t *status, bool *locked)
+bool card_setup_showing(setup_status_t *status)
 {
     portENTER_CRITICAL(&shown);
     bool showing = state != NULL && serving;
@@ -368,8 +363,11 @@ bool card_setup_showing(setup_status_t *status, bool *locked)
         *status = state->setup.status;
     }
     portEXIT_CRITICAL(&shown);
-    *locked = asked && !allowed;
-    return showing && (*locked || holding);
+    bool locked = asked && !allowed;
+    if (locked) {
+        status->step = SETUP_LOCKED;
+    }
+    return showing && (locked || holding);
 }
 
 static void setup_task(void *argument)
@@ -405,9 +403,10 @@ static void setup_task(void *argument)
     vTaskDelete(NULL);
 }
 
-void card_setup_start(const board_t *the_board)
+void card_setup_start(const board_t *the_board, bool is_allowed)
 {
     board = the_board;
+    allowed = is_allowed;
 }
 
 bool card_setup_open(void)

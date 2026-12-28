@@ -53,22 +53,17 @@ void link_init(link_t *link)
     ring_init(&link->to_agent, link->to_agent_storage, sizeof(link->to_agent_storage));
 }
 
-void link_poll(link_t *link, bool endpoint_busy, uint32_t now_ms)
+void link_set_dtr(link_t *link, bool dtr, bool endpoint_busy, uint32_t now_ms)
 {
     if (!link->dtr && link->leftover_packet && !endpoint_busy &&
         !reached(now_ms, link->dtr_dropped_at + LEFTOVER_AFTER_MS)) {
         link->leftover_packet = false;
     }
-}
-
-void link_set_dtr(link_t *link, bool dtr, bool endpoint_busy, uint32_t now_ms)
-{
     if (dtr == link->dtr) {
         return;
     }
     empty_buffers(link);
     if (dtr) {
-        link_poll(link, endpoint_busy, now_ms);
         link->dtr = true;
         if (link->leftover_packet) {
             link->leftover_packet = false;
@@ -78,8 +73,6 @@ void link_set_dtr(link_t *link, bool dtr, bool endpoint_busy, uint32_t now_ms)
     } else {
         link->dtr = false;
         link->resetting = false;
-        link->zeros_left = 0;
-        link->burst_left = 0;
         link->leftover_packet = endpoint_busy;
         link->dtr_dropped_at = now_ms;
         push_event(link, LINK_AGENT_DISCONNECTED);

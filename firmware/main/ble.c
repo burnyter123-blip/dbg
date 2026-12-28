@@ -69,29 +69,13 @@ static _Atomic bool forgotten;
 
 static void advertise(void);
 
-const char *ble_device_name(void)
+void ble_get_status(screen_status_t *status)
 {
-    return device_name;
-}
-
-ble_state_t ble_state(void)
-{
-    return state;
-}
-
-bool ble_pairing_open(void)
-{
-    return pairing_open;
-}
-
-uint8_t ble_forget_countdown(void)
-{
-    return forget_countdown;
-}
-
-bool ble_forgotten(void)
-{
-    return forgotten;
+    status->device_name = device_name;
+    status->ble = state;
+    status->pairing_open = pairing_open;
+    status->forget_countdown = forget_countdown;
+    status->forgotten = forgotten;
 }
 
 static bool is_paired(uint16_t connection)
@@ -175,13 +159,13 @@ static int on_write(uint16_t connection, uint16_t attribute, struct ble_gatt_acc
     if (ble_hs_mbuf_to_flat(context->om, value, sizeof(value), &length) != 0) {
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     }
-    bridge_channel_t channel = attribute == data_in_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL;
+    channel_t channel = attribute == data_in_handle_value ? CHANNEL_DATA : CHANNEL_CONTROL;
     switch (bridge_app_write(channel, value, length)) {
     case BRIDGE_ACCEPTED: return 0;
     case BRIDGE_ACCEPTED_ANSWER_LATER: return ANSWER_LATER;
     case BRIDGE_NO_ROOM: break;
     }
-    if (channel == BRIDGE_DATA) {
+    if (channel == CHANNEL_DATA) {
         ble_disconnect("the app wrote more than it may");
     }
     return BLE_ATT_ERR_INSUFFICIENT_RES;
@@ -232,7 +216,7 @@ size_t ble_max_payload(void)
     return payload < BEST_PAYLOAD ? payload : BEST_PAYLOAD;
 }
 
-bool ble_notify(bridge_channel_t channel, const uint8_t *data, size_t length)
+bool ble_notify(channel_t channel, const uint8_t *data, size_t length)
 {
     if (os_msys_num_free() < RESERVED_BUFFERS) {
         return false;
@@ -241,7 +225,7 @@ bool ble_notify(bridge_channel_t channel, const uint8_t *data, size_t length)
     if (packet == NULL) {
         return false;
     }
-    uint16_t attribute = channel == BRIDGE_DATA ? data_out_handle_value : control_handle_value;
+    uint16_t attribute = channel == CHANNEL_DATA ? data_out_handle_value : control_handle_value;
     return ble_gatts_notify_custom(current_connection, attribute, packet) == 0;
 }
 
@@ -318,7 +302,7 @@ static void on_subscribed(uint16_t connection, uint16_t attribute, bool subscrib
         ble_disconnect("subscribed without being paired");
         return;
     }
-    bridge_app_subscribed(attribute == data_out_handle_value ? BRIDGE_DATA : BRIDGE_CONTROL, subscribed);
+    bridge_app_subscribed(attribute == data_out_handle_value ? CHANNEL_DATA : CHANNEL_CONTROL, subscribed);
 }
 
 static void forget_subscriptions(void)

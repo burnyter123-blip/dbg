@@ -41,7 +41,7 @@ void netconf_format(uint32_t address, char text[NETCONF_TEXT_SIZE])
 
 uint32_t netconf_mask(uint8_t prefix)
 {
-    return prefix == 0 ? 0 : 0xffffffffu << (32 - prefix);
+    return 0xffffffffu << (32 - prefix);
 }
 
 static bool usable(uint32_t address)
