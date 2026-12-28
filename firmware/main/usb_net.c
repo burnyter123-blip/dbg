@@ -13,7 +13,6 @@
 #include "tusb.h"
 #include "usb.h"
 #include "usb_descriptors.h"
-#include <assert.h>
 #include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>

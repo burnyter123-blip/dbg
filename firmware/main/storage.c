@@ -13,7 +13,6 @@
 #include "sdmmc_cmd.h"
 #include "tusb.h"
 #include "vdrive.h"
-#include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -300,8 +299,6 @@ static const char *show_boot_image(const char *name, image_as_t as)
 
 const char *storage_list_images(uint32_t from, control_image_t *found, int capacity, int *count, bool *more)
 {
-    *count = 0;
-    *more = false;
     xSemaphoreTake(lock, portMAX_DELAY);
     FF_DIR folder;
     if (card == NULL || held || f_opendir(&folder, IMAGE_FOLDER) != FR_OK) {

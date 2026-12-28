@@ -1,7 +1,6 @@
 #include "image.h"
 
 #include <ctype.h>
-#include <stdlib.h>
 #include <string.h>
 
 bool image_as_parse(const char *text, image_as_t *as)
