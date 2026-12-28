@@ -33,12 +33,8 @@ Future<ui.Image> _decode(ScreenPicture picture) {
 }
 
 class RemoteScreen extends ChangeNotifier {
-  RemoteScreen(
-    this._backend,
-    this._settings, {
-    required bool isPhone,
-    this.decode = _decode,
-  }) : _limit = isPhone ? const ui.Size(960, 960) : const ui.Size(1280, 800) {
+  RemoteScreen(this._backend, this._settings, {required bool isPhone})
+    : _limit = isPhone ? const ui.Size(960, 960) : const ui.Size(1280, 800) {
     _backend.events.listen(_onEvent);
     _backend.pictures.listen(_onPicture);
   }
@@ -51,7 +47,7 @@ class RemoteScreen extends ChangeNotifier {
   final ui.Size _limit;
 
   @visibleForTesting
-  PictureDecoder decode;
+  PictureDecoder decode = _decode;
 
   late final pointer = PointerSender(_backend, onProblem: _onPointerProblem);
 
@@ -89,8 +85,7 @@ class RemoteScreen extends ChangeNotifier {
   bool _configuring = false;
   _Request? _sent;
   ScreenPicture? _early;
-  ScreenPicture? _waiting;
-  ScreenArea? _waitingArea;
+  (ScreenPicture, ScreenArea)? _waiting;
   bool _decoding = false;
 
   int? get selected => _selected;
@@ -354,16 +349,14 @@ class RemoteScreen extends ChangeNotifier {
       _early = picture;
       return;
     }
-    _waiting = picture;
-    _waitingArea = _area;
+    _waiting = (picture, _area!);
     if (!_decoding) unawaited(_decodeWaiting());
   }
 
   Future<void> _decodeWaiting() async {
     _decoding = true;
     while (_waiting != null) {
-      final waiting = _waiting!;
-      final area = _waitingArea!;
+      final (waiting, area) = _waiting!;
       final generation = _generation;
       final shown = screen;
       _waiting = null;
