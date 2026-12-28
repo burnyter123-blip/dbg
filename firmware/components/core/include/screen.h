@@ -78,7 +78,6 @@ typedef enum {
 } screen_tone_t;
 
 typedef enum {
-    SIGN_NONE,
     SIGN_BLUETOOTH,
     SIGN_MONITOR,
     SIGN_CARD,
@@ -88,7 +87,6 @@ typedef enum {
     SIGN_TRASH,
     SIGN_CHECK,
     SIGN_ALERT,
-    SIGN_DOWNLOAD,
 } screen_sign_t;
 
 typedef enum {
