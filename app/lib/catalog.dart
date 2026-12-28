@@ -47,35 +47,29 @@ class Catalog {
 }
 
 class KeyboardLayout {
-  KeyboardLayout(this.id, this.name, this.about, List<String> search)
-    : _words = [id, name, about, ...search].join(' ').toLowerCase();
-
-  factory KeyboardLayout.fromJson(Map<String, Object?> json) => KeyboardLayout(
-    json['id'] as String,
-    json['name'] as String,
-    json['about'] as String,
-    (json['search'] as List).cast<String>(),
-  );
+  KeyboardLayout.fromJson(Map<String, Object?> json)
+    : id = json['id'] as String,
+      name = json['name'] as String,
+      about = json['about'] as String,
+      _search = (json['search'] as List).cast<String>();
 
   final String id;
   final String name;
   final String about;
-  final String _words;
+  final List<String> _search;
+  late final _words = [id, name, about, ..._search].join(' ').toLowerCase();
 
   bool matches(String text) =>
       text.toLowerCase().split(RegExp(r'\s+')).every(_words.contains);
 }
 
 class Desktop {
-  const Desktop(this.id, this.name, this.keys, this.command, this.note);
-
-  factory Desktop.fromJson(Map<String, Object?> json) => Desktop(
-    json['id'] as String,
-    json['name'] as String,
-    (json['keys'] as List?)?.cast<String>() ?? const [],
-    json['command'] as String,
-    json['note'] as String?,
-  );
+  Desktop.fromJson(Map<String, Object?> json)
+    : id = json['id'] as String,
+      name = json['name'] as String,
+      keys = (json['keys'] as List?)?.cast<String>() ?? const [],
+      command = json['command'] as String,
+      note = json['note'] as String?;
 
   final String id;
   final String name;
@@ -88,39 +82,19 @@ class Desktop {
 }
 
 class PcSystem {
-  PcSystem({
-    required this.id,
-    required this.name,
-    required this.os,
-    required this.family,
-    required this.desktops,
-    required this.logo,
-    required this.note,
-    required this.isCommon,
-    required List<String> search,
-  }) : _words = [
-         id,
-         name,
-         ...search,
-         for (final desktop in desktops) desktop.name,
-       ].join(' ').toLowerCase();
-
-  factory PcSystem.fromJson(
-    Map<String, Object?> json,
-    Map<String, Desktop> desktops,
-  ) => PcSystem(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    os: json['os'] as String,
-    family: json['family'] as String,
-    desktops: [
-      for (final id in (json['desktops'] as List).cast<String>()) desktops[id]!,
-    ],
-    logo: json['logo'] as String?,
-    note: json['note'] as String?,
-    isCommon: json['common'] as bool? ?? false,
-    search: (json['search'] as List).cast<String>(),
-  );
+  PcSystem.fromJson(Map<String, Object?> json, Map<String, Desktop> desktops)
+    : id = json['id'] as String,
+      name = json['name'] as String,
+      os = json['os'] as String,
+      family = json['family'] as String,
+      desktops = [
+        for (final id in (json['desktops'] as List).cast<String>())
+          desktops[id]!,
+      ],
+      logo = json['logo'] as String?,
+      note = json['note'] as String?,
+      isCommon = json['common'] as bool? ?? false,
+      _search = (json['search'] as List).cast<String>();
 
   final String id;
   final String name;
@@ -131,7 +105,13 @@ class PcSystem {
   final String? logo;
   final String? note;
   final bool isCommon;
-  final String _words;
+  final List<String> _search;
+  late final _words = [
+    id,
+    name,
+    ..._search,
+    for (final desktop in desktops) desktop.name,
+  ].join(' ').toLowerCase();
 
   bool get isWindows => os == 'windows';
 

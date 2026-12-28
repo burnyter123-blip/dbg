@@ -83,17 +83,9 @@ class _NetworkPageState extends State<NetworkPage> {
     await guarded(context, _backend.call('forget_wifi', {'ssid': ssid}));
     if (!mounted) return;
     setState(() {
-      _found = [
-        for (final network in _found ?? const <WifiNetwork>[])
-          network.ssid == ssid
-              ? WifiNetwork(
-                  ssid: network.ssid,
-                  signal: network.signal,
-                  isSecured: network.isSecured,
-                  isSaved: false,
-                )
-              : network,
-      ];
+      for (final network in _found ?? const <WifiNetwork>[]) {
+        if (network.ssid == ssid) network.isSaved = false;
+      }
     });
   }
 
