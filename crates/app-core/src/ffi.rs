@@ -7,12 +7,12 @@ use tokio::runtime::Runtime;
 
 pub type Callback = extern "C" fn(kind: u32, id: u64, bytes: *mut u8, length: usize);
 
-pub const KIND_WRITE_CONTROL: u32 = 1;
-pub const KIND_WRITE_DATA: u32 = 2;
-pub const KIND_START_DATA: u32 = 3;
-pub const KIND_EVENT: u32 = 4;
-pub const KIND_REPLY: u32 = 5;
-pub const KIND_PICTURE: u32 = 11;
+const KIND_WRITE_CONTROL: u32 = 1;
+const KIND_WRITE_DATA: u32 = 2;
+const KIND_START_DATA: u32 = 3;
+const KIND_EVENT: u32 = 4;
+const KIND_REPLY: u32 = 5;
+const KIND_PICTURE: u32 = 11;
 
 pub struct Handle {
     runtime: Runtime,
@@ -65,12 +65,7 @@ pub extern "C" fn rdbg_core_new(callback: Callback) -> *mut Handle {
         Outgoing::Event(event) => give(callback, KIND_EVENT, 0, event.to_string().into_bytes()),
     }));
     drop(entered);
-    Box::into_raw(Box::new(Handle {
-        runtime,
-        core,
-        callback,
-        requests: Arc::default(),
-    }))
+    Box::into_raw(Box::new(Handle { runtime, core, callback, requests: Arc::default() }))
 }
 
 #[unsafe(no_mangle)]
@@ -175,11 +170,11 @@ mod simulated {
     use super::*;
     use crate::simulator::{FromDevice, Options, Simulator};
 
-    pub const KIND_SIMULATED_CONTROL: u32 = 6;
-    pub const KIND_SIMULATED_DATA: u32 = 7;
-    pub const KIND_SIMULATED_WRITTEN: u32 = 8;
-    pub const KIND_SIMULATED_LOG: u32 = 9;
-    pub const KIND_SIMULATED_CLOSED: u32 = 10;
+    const KIND_SIMULATED_CONTROL: u32 = 6;
+    const KIND_SIMULATED_DATA: u32 = 7;
+    const KIND_SIMULATED_WRITTEN: u32 = 8;
+    const KIND_SIMULATED_LOG: u32 = 9;
+    const KIND_SIMULATED_CLOSED: u32 = 10;
 
     pub struct SimulatorHandle {
         runtime: Runtime,

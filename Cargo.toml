@@ -8,20 +8,12 @@ lto = true
 codegen-units = 1
 strip = true
 
-[profile.release.package.rdbg-screen]
-opt-level = 3
+[profile.release.package]
+rdbg-screen.opt-level = 3
+jpeg-encoder.opt-level = 3
+zune-jpeg.opt-level = 3
 
-[profile.release.package.jpeg-encoder]
-opt-level = 3
-
-[profile.release.package.zune-jpeg]
-opt-level = 3
-
-[profile.dev.package.rdbg-screen]
-opt-level = 2
-
-[profile.dev.package.jpeg-encoder]
-opt-level = 2
-
-[profile.dev.package.zune-jpeg]
-opt-level = 2
+[profile.dev.package]
+rdbg-screen.opt-level = 2
+jpeg-encoder.opt-level = 2
+zune-jpeg.opt-level = 2

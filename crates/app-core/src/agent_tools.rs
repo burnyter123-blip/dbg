@@ -326,13 +326,12 @@ async fn run_command(client: &Client, args: &Value) -> Result<String, String> {
             None => "Killed by a signal.\n".to_string(),
         }
     };
-    let (stdout, stderr) = (&result.output.stdout, &result.output.stderr);
-    let errors = readable_errors(&stderr.render());
-    if stdout.is_empty() && errors.is_empty() {
+    let errors = readable_errors(&result.stderr.render());
+    if result.stdout.is_empty() && errors.is_empty() {
         out.push_str("(no output)\n");
     }
-    if !stdout.is_empty() {
-        out.push_str(&stdout.render());
+    if !result.stdout.is_empty() {
+        out.push_str(&result.stdout.render());
         if !out.ends_with('\n') {
             out.push('\n');
         }
@@ -386,10 +385,7 @@ async fn session_send(client: &Client, args: &Value) -> Result<String, String> {
     }
     client.request(Request::SessionWrite { session, data }).await?;
     let out = client.read_session(session, OUTPUT_PAUSE, wait_arg(args, 15)).await?;
-    Ok(render_session(
-        out,
-        "(no output yet; the command may still be running - use session_read)",
-    ))
+    Ok(render_session(out, "(no output yet; the command may still be running - use session_read)"))
 }
 
 async fn read_chunk(client: &Client, path: &str, offset: u64, len: usize) -> Result<(Vec<u8>, bool), String> {

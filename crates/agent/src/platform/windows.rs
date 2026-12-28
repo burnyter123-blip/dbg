@@ -2,6 +2,7 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Graphics::Gdi::{BITMAPINFO, BITMAPINFOHEADER};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
@@ -48,6 +49,18 @@ fn limit_job(flags: JOB_OBJECT_LIMIT) {
             size,
         )
     };
+}
+
+pub fn top_down_bitmap(width: i32, height: i32) -> BITMAPINFO {
+    let header = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width,
+        biHeight: -height,
+        biPlanes: 1,
+        biBitCount: 32,
+        ..Default::default()
+    };
+    BITMAPINFO { bmiHeader: header, ..Default::default() }
 }
 
 pub fn kill_children_on_exit() {

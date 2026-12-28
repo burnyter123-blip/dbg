@@ -18,15 +18,11 @@ const SESSION_BUFFER: usize = 2 * 1024 * 1024;
 const OUTPUT_LIMIT: usize = 40_000;
 const LIVE_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 
-pub struct ExecCapture {
-    pub stdout: Capture,
-    pub stderr: Capture,
-}
-
 pub struct ExecResult {
     pub code: Option<i32>,
     pub timed_out: bool,
-    pub output: ExecCapture,
+    pub stdout: Capture,
+    pub stderr: Capture,
 }
 
 pub struct Ended(pub Option<i32>);
@@ -43,7 +39,7 @@ impl Display for Ended {
 type Show = Box<dyn FnMut(&[u8]) + Send>;
 
 enum Output {
-    Capture(ExecCapture),
+    Capture { stdout: Capture, stderr: Capture },
     Live(Show),
 }
 
@@ -191,8 +187,8 @@ impl Client {
                 AgentMsg::ExecOutput { id, stream, data } => {
                     let mut pending = self.pending.lock().unwrap();
                     match (pending.get_mut(&id).and_then(|p| p.output.as_mut()), stream) {
-                        (Some(Output::Capture(c)), Stream::Stdout) => c.stdout.push(&data),
-                        (Some(Output::Capture(c)), Stream::Stderr) => c.stderr.push(&data),
+                        (Some(Output::Capture { stdout, .. }), Stream::Stdout) => stdout.push(&data),
+                        (Some(Output::Capture { stderr, .. }), Stream::Stderr) => stderr.push(&data),
                         (Some(Output::Live(show)), Stream::Stdout) => show(&data),
                         (Some(Output::Live(_)), Stream::Stderr) | (None, _) => {}
                     }
@@ -273,14 +269,10 @@ impl Client {
         cwd: Option<&str>,
         timeout: Duration,
     ) -> Result<ExecResult, String> {
-        let capture = Output::Capture(ExecCapture {
-            stdout: Capture::new(OUTPUT_LIMIT),
-            stderr: Capture::new(OUTPUT_LIMIT),
-        });
-        let (code, timed_out, output) =
-            self.exec_into(shell, command, cwd, timeout, capture).await?;
-        let Output::Capture(output) = output else { unreachable!("it was passed in") };
-        Ok(ExecResult { code, timed_out, output })
+        let capture = Output::Capture { stdout: Capture::new(OUTPUT_LIMIT), stderr: Capture::new(OUTPUT_LIMIT) };
+        let (code, timed_out, output) = self.exec_into(shell, command, cwd, timeout, capture).await?;
+        let Output::Capture { stdout, stderr } = output else { unreachable!("it was passed in") };
+        Ok(ExecResult { code, timed_out, stdout, stderr })
     }
 
     pub async fn exec_live(
@@ -465,9 +457,7 @@ impl Client {
         loop {
             {
                 let mut sessions = self.sessions.lock().unwrap();
-                let s = sessions
-                    .get_mut(&session)
-                    .ok_or_else(|| no_session(session))?;
+                let s = sessions.get_mut(&session).ok_or_else(|| no_session(session))?;
                 let quiet = s.last_output.is_some_and(|t| t.elapsed() >= idle);
                 let ready = (!s.data.is_empty() && quiet) || s.exited.is_some();
                 if ready || Instant::now() >= deadline {

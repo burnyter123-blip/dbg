@@ -10,7 +10,7 @@ const AIR: [(&str, i64, Option<&str>); 6] = [
     ("Neighbour 5", -84, Some("not-for-you")),
 ];
 const MOST_SAVED: usize = 4;
-pub const NEEDS_ON: &str = "turn the network on first";
+const NEEDS_ON: &str = "turn the network on first";
 
 pub struct Network {
     enabled: bool,

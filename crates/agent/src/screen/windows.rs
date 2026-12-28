@@ -1,3 +1,4 @@
+use crate::platform;
 use super::{Capture, Grab, HIDDEN, in_order, on_screen};
 use rdbg_proto::{Area, Response, ScreenInfo, Size};
 use rdbg_screen::Pixels;
@@ -33,15 +34,7 @@ struct Canvas {
 
 impl Canvas {
     fn new(width: u32, height: u32) -> Result<Canvas, String> {
-        let mut info = BITMAPINFO::default();
-        info.bmiHeader = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width as i32,
-            biHeight: -(height as i32),
-            biPlanes: 1,
-            biBitCount: 32,
-            ..Default::default()
-        };
+        let info = platform::top_down_bitmap(width as i32, height as i32);
         let mut bytes = std::ptr::null_mut();
         unsafe {
             let context = CreateCompatibleDC(None);

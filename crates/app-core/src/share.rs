@@ -35,7 +35,7 @@ fn value(output: &str, kind: &str) -> Option<String> {
 async fn ask(client: &Client, program: &str, words: &[&str], kind: &str, limit: Duration) -> Result<String, String> {
     let words: Vec<String> = words.iter().map(|word| quote(word)).collect();
     let command = format!("{program} {}", words.join(" "));
-    let output = client.exec("sh", &command, None, limit).await?.output.stdout.render();
+    let output = client.exec("sh", &command, None, limit).await?.stdout.render();
     value(&output, kind).ok_or_else(|| {
         value(&output, "error").unwrap_or_else(|| "The rescue system did not answer.".to_string())
     })
