@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Back to the rescue system
+Comment=The desktop stays open
+Icon=rescue-back
+Exec=chvt 1

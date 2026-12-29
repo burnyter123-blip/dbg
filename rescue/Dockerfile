@@ -36,6 +36,14 @@ RUN for tool in blocks copy job load pack wipe; do \
         gcc -static -pthread -O2 -Wall -Werror -s -D_FILE_OFFSET_BITS=64 "/tools/$tool.c" -o "/usr/local/bin/rescue-$tool" || exit 1; \
     done
 
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS look
+ENV DEBIAN_FRONTEND=noninteractive
+ADD --checksum=sha256:55faf332b704730797ac13af8158324f35ac6e700076f9850c537d342a21ee58 https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz /lucide.tgz
+RUN apt-get update && apt-get install -y --no-install-recommends python3-fonttools qt-style-kvantum-themes && tar xzf /lucide.tgz
+COPY --from=fonts Geist.ttf GeistMono.ttf /fonts/
+COPY image/desktop-look.sh image/desktop-icons /
+RUN sh /desktop-look.sh /usr/share/Kvantum/KvGnomeDark /package/icons /desktop-icons /look
+
 FROM debian:trixie-slim AS system
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
@@ -55,6 +63,16 @@ RUN case "$TARGETARCH" in 386) kernel=686 ;; *) kernel=amd64 ;; esac \
         efibootmgr dmidecode pciutils usbutils lshw memtester eject \
         nano less file tree htop pv xz-utils bzip2 unzip 7zip tmux procps psmisc \
     && apt-get clean
+RUN apt-get install -y --no-install-recommends \
+        xserver-xorg-core xserver-xorg-video-fbdev xserver-xorg-input-libinput x11-xkb-utils openbox \
+        lxqt-panel lxqt-qtplugin pcmanfm-qt qterminal qt6-style-kvantum qt6-svg-plugins gvfs udisks2 polkitd \
+        partitionmanager featherpad lximage-qt lxqt-archiver qps firefox-esr \
+    && apt-get clean \
+    && pam-auth-update --package --remove systemd \
+    && systemctl disable udisks2.service \
+    && cd /var/lib/dpkg/info && rm -f *.symbols *.md5sums *.shlibs *.templates keyboard-configuration.config
+COPY desktop/ /
+COPY --from=look /look/ /
 COPY rootfs/ /
 COPY --from=agent rdbg-linux-x86.com rdbg-linux-x86_64.com /agents/
 COPY --from=programs /usr/local/bin/ /usr/local/bin/
@@ -94,7 +112,7 @@ RUN case "$TARGETARCH" in 386) agent=x86 ;; *) agent=x86_64 ;; esac \
     && rm -rf /var/lib/apt/lists/* /var/cache/* /var/log/* /usr/share/doc /usr/share/man /usr/share/locale \
         /usr/lib/udev/rules.d/69-lvm.rules /usr/lib/python3* /usr/bin/python3* /usr/bin/pydoc3* /usr/lib/udev/hwdb.d /tmp/* \
         /usr/bin/ruby* /usr/bin/*3.3 /usr/lib/ruby /usr/lib/*-linux-gnu/ruby /usr/share/rubygems-integration /usr/bin/dislocker-find \
-        /usr/sbin/xfs_scrub* /usr/lib/*-linux-gnu/libicu* \
+        /usr/sbin/xfs_scrub* \
     && : > /etc/machine-id
 
 FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-trixie AS split
@@ -127,10 +145,10 @@ mkdir -p /system/media/dongle
 squash() { mksquashfs "$1" "$2" -comp xz -b 1M -Xbcj x86 -processors 4 -mem 1G -no-progress -quiet; }
 
 split-system /system /packs /packed
-grep -v '^ ' /packs | while IFS="$(printf '\t')" read -r name words; do
+grep -v '^ ' /packs | while IFS="$(printf '\t')" read -r name words needs; do
     pack=/out/$prefix-$name.pack
     squash "/packed/$name" "$pack"
-    printf '%s\t%s\t%s\t%s\n' "$name" "$(stat -c %s "$pack")" "$(sha256sum "$pack" | cut -d' ' -f1)" "$words"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$(stat -c %s "$pack")" "$(sha256sum "$pack" | cut -d' ' -f1)" "$([ -n "$needs" ] && echo asked || echo always)" "$words"
 done >/system/usr/local/share/rescue/packs
 squash /system /out/live/filesystem.squashfs
 SCRIPT

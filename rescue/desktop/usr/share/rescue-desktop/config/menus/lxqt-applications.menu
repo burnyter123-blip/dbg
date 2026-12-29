@@ -1,0 +1,31 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+  <Name>Applications</Name>
+  <DefaultAppDirs/>
+  <Include>
+    <Filename>org.kde.partitionmanager.desktop</Filename>
+    <Filename>pcmanfm-qt.desktop</Filename>
+    <Filename>qterminal.desktop</Filename>
+    <Filename>firefox-esr.desktop</Filename>
+    <Filename>featherpad.desktop</Filename>
+    <Filename>lximage-qt.desktop</Filename>
+    <Filename>lxqt-archiver.desktop</Filename>
+    <Filename>qps.desktop</Filename>
+    <Filename>rescue-back.desktop</Filename>
+    <Filename>rescue-close.desktop</Filename>
+  </Include>
+  <Layout>
+    <Filename>org.kde.partitionmanager.desktop</Filename>
+    <Filename>pcmanfm-qt.desktop</Filename>
+    <Filename>qterminal.desktop</Filename>
+    <Filename>firefox-esr.desktop</Filename>
+    <Separator/>
+    <Filename>featherpad.desktop</Filename>
+    <Filename>lximage-qt.desktop</Filename>
+    <Filename>lxqt-archiver.desktop</Filename>
+    <Filename>qps.desktop</Filename>
+    <Separator/>
+    <Filename>rescue-back.desktop</Filename>
+    <Filename>rescue-close.desktop</Filename>
+  </Layout>
+</Menu>

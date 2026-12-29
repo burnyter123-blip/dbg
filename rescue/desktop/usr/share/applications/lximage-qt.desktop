@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Pictures
+Comment=Look at pictures
+Icon=lximage-qt
+Exec=lximage-qt %F

@@ -31,3 +31,33 @@ more	more tools
     /usr/sbin/tc /usr/sbin/ldconfig
     /usr/lib/*-linux-gnu/gconv -*/gconv/gconv-modules* -*/gconv/UTF-*
     /usr/lib/systemd/systemd-networkd /usr/lib/udev/hwdb.bin
+desktop	the desktop	disks network more
+    xserver-xorg-core xserver-xorg-video-fbdev xserver-xorg-input-libinput x11-xkb-utils openbox
+    lxqt-panel lxqt-qtplugin pcmanfm-qt qterminal qt6-style-kvantum qt6-svg-plugins gvfs udisks2 polkitd
+    partitionmanager featherpad lximage-qt lxqt-archiver qps libicu76
+    /usr/bin/rescue-browser /usr/share/rescue-desktop /usr/share/X11 /usr/share/applications /usr/share/mime /usr/share/icons
+    /usr/share/fonts/rescue /usr/share/Kvantum/rescue /usr/share/lxqt/themes/rescue /usr/share/themes/rescue
+    /usr/lib/*-linux-gnu/lxqt-panel/libkbindicator.so /usr/lib/*-linux-gnu/libbd_* /usr/libexec/gvfsd-metadata
+    !/usr/share/fonts !/usr/share/Kvantum !/usr/share/lxqt/themes !/usr/share/lxqt/graphics !/usr/share/lxqt/wallpapers
+    !/usr/lib/udev/libinput-* !/usr/lib/udev/rules.d/*libinput* !/usr/lib/udev/rules.d/*wacom* !/usr/lib/udev/hwdb.d
+    !/usr/share/ghostscript !/usr/share/poppler !/usr/share/sounds !/usr/share/libwacom !/usr/share/perl
+    !/usr/bin/kvantum* !/usr/bin/gpg !/usr/bin/gpg-* !/usr/bin/gpgconf !/usr/bin/gpgsm !/usr/bin/dirmngr* !/usr/bin/pinentry*
+    !/usr/bin/kwallet* !/usr/bin/kded6 !/usr/bin/lxqt-sudo !/usr/bin/lxqt-session !/usr/bin/lxqt-policykit-agent
+    !/usr/bin/lxqt-config* !/usr/bin/lxqt-leave !/usr/lib/gnupg !/usr/libexec/dconf-service !/usr/libexec/gvfsd-*
+    !/usr/lib/xorg/modules/libglamoregl.so !/usr/lib/xorg/modules/extensions/libglx.so !/usr/lib/xorg/modules/drivers/modesetting_drv.so
+    !/usr/lib/*-linux-gnu/dri !/usr/lib/*-linux-gnu/gbm !/usr/lib/*-linux-gnu/qt5 !/usr/lib/*-linux-gnu/perl
+    !/usr/lib/*-linux-gnu/libEGL_mesa* !/usr/lib/*-linux-gnu/libGLX_mesa* !/usr/lib/*-linux-gnu/lxqt-panel/lib*
+    !/usr/lib/*-linux-gnu/libexec/kf6/kiod6 !/usr/lib/*-linux-gnu/qt6/plugins/generic !/usr/lib/*-linux-gnu/qt6/plugins/printsupport
+    !/usr/lib/*-linux-gnu/qt6/plugins/kf6/kiod !/usr/lib/*-linux-gnu/qt6/plugins/platforms/libqlinuxfb.so
+    !/usr/lib/*-linux-gnu/qt6/plugins/platforms/libqvkkhrdisplay.so !/usr/lib/*-linux-gnu/qt6/plugins/platforms/libqminimal.so
+    !/usr/lib/*-linux-gnu/qt6/plugins/platforms/libqoffscreen.so !/usr/lib/*-linux-gnu/qt6/plugins/platforminputcontexts/libibus*
+    !/usr/lib/*-linux-gnu/imlib2 !/usr/lib/*-linux-gnu/libheif !/usr/lib/*-linux-gnu/libcanberra-0.30 !/usr/lib/*-linux-gnu/pulseaudio
+    !/usr/lib/*-linux-gnu/ts0 !/usr/lib/*-linux-gnu/perl5 !/usr/lib/*-linux-gnu/gio/modules/libdconfsettings.so
+    !/usr/lib/*-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-tiff.so !/usr/lib/*-linux-gnu/security/pam_systemd*
+    !/usr/lib/*-linux-gnu/qt6/plugins/xcbglintegrations !/usr/lib/*-linux-gnu/qt6/plugins/kf6/ktranscript.so !/usr/lib/*-linux-gnu/qt6/qml
+    !/usr/lib/*-linux-gnu/lxqt-panel/backend/libwmbackend_kwin_wayland.so !/usr/lib/*-linux-gnu/lxqt-panel/backend/libwmbackend_wlroots.so
+    !/usr/bin/perl5* !/usr/bin/zipdetails !/usr/share/color
+browser	Firefox	disks network more desktop
+    firefox-esr libasound2t64
+    !/usr/lib/firefox-esr/crashreporter !/usr/lib/firefox-esr/crashhelper !/usr/lib/firefox-esr/libmozinference.so
+    !/usr/share/icons/Adwaita

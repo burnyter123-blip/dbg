@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Close the desktop
+Comment=Ends all its programs
+Icon=rescue-close
+Exec=systemctl stop desktop

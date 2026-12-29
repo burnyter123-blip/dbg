@@ -1,0 +1,88 @@
+actions	hard-drive	partitionmanager org.kde.partitionmanager
+actions	folder	system-file-manager pcmanfm-qt
+actions	square-terminal	utilities-terminal qterminal
+actions	globe	firefox-esr web-browser
+actions	file-pen-line	featherpad accessories-text-editor
+actions	image	lximage-qt
+actions	file-archive	lxqt-archiver ark
+actions	activity	qps
+actions	camera	screengrab
+actions	usb	org.kde.isoimagewriter isoimagewriter
+actions	arrow-left	rescue-back
+actions	x	rescue-close
+places	folder	folder inode-directory folder-open folder-documents folder-download folder-downloads folder-music folder-pictures folder-videos folder-templates folder-publicshare folder-remote folder-new stock_folder
+places	folder-plus	folder-new
+places	house	user-home go-home folder-home
+places	monitor	computer user-desktop preferences-desktop video-display
+places	trash-2	user-trash user-trash-full edit-delete trash-empty
+places	network	network-workgroup network-server folder-network
+devices	hard-drive	drive-harddisk drive-harddisk-system drive-harddisk-root drive-partition gnome-dev-harddisk drive-harddisk-solidstate drive-harddisk-ieee1394
+devices	usb	drive-removable-media drive-removable-media-usb drive-harddisk-usb media-removable
+devices	disc	drive-optical media-optical media-optical-data
+devices	memory-stick	media-flash media-flash-sd-mmc
+mimetypes	file	text-x-generic unknown application-octet-stream application-x-generic empty
+mimetypes	file-text	text-plain x-office-document application-pdf text-x-log text-html text-x-readme
+mimetypes	file-code	text-x-script application-x-shellscript text-xml application-xml application-json text-x-python
+mimetypes	file-image	image-x-generic
+mimetypes	file-archive	package-x-generic application-zip application-x-archive application-x-tar application-x-7z-compressed application-gzip application-x-compressed-tar application-x-xz
+mimetypes	file-cog	application-x-executable application-x-sharedlib application-x-ms-dos-executable application-x-desktop
+mimetypes	file-video	video-x-generic
+mimetypes	file-music	audio-x-generic
+mimetypes	disc	application-x-cd-image application-x-iso9660-image application-x-raw-disk-image
+actions	arrow-left	go-previous go-previous-view draw-arrow-back
+actions	arrow-right	go-next go-next-view draw-arrow-forward
+actions	arrow-up	go-up go-top
+actions	arrow-down	go-down go-bottom
+actions	corner-down-right	go-jump
+actions	refresh-cw	view-refresh reload system-reboot
+actions	plus	list-add tab-new document-new add
+actions	minus	list-remove remove
+actions	x	window-close dialog-close tab-close edit-clear-all
+actions	circle-x	process-stop dialog-cancel dialog-error error emblem-error state-error
+actions	check	dialog-ok dialog-ok-apply dialog-apply dialog-yes emblem-success checkmark
+actions	save	document-save document-save-as document-save-all
+actions	folder-open	document-open document-open-folder document-import document-open-recent
+actions	pencil	edit-rename document-edit edit-entry document-properties-edit
+actions	info	document-properties dialog-information help-about documentinfo help-contents
+actions	circle-question-mark	help-contextual dialog-question help-browser
+actions	triangle-alert	dialog-warning emblem-warning state-warning
+actions	scissors	edit-cut
+actions	copy	edit-copy
+actions	clipboard-paste	edit-paste
+actions	undo-2	edit-undo
+actions	redo-2	edit-redo
+actions	search	edit-find system-search find
+actions	replace	edit-find-replace
+actions	eraser	edit-clear edit-clear-locationbar-rtl edit-clear-locationbar-ltr edit-delete-shred
+actions	square-dashed	edit-select-all edit-select edit-select-none
+actions	list	view-list-details view-list-text view-list-tree view-file-columns
+actions	layout-grid	view-list-icons view-grid view-sort view-preview
+actions	eye	view-visible password-show-on view-hidden
+actions	arrow-down-up	view-sort-ascending view-sort-descending
+actions	maximize	view-fullscreen zoom-fit-best transform-move
+actions	zoom-in	zoom-in
+actions	zoom-out	zoom-out
+actions	scan	zoom-original zoom-fit-width
+actions	rotate-cw	object-rotate-right
+actions	rotate-ccw	object-rotate-left
+actions	flip-horizontal-2	object-flip-horizontal
+actions	flip-vertical-2	object-flip-vertical
+actions	printer	document-print document-print-preview printer
+actions	log-out	application-exit system-log-out
+actions	power	system-shutdown
+actions	lock	object-locked system-lock-screen emblem-locked
+actions	lock-open	object-unlocked emblem-unlocked
+actions	settings	configure preferences-system applications-system settings-configure preferences-other emblem-system
+actions	archive	archive-insert
+actions	package-open	archive-extract
+actions	arrow-down-to-line	media-mount emblem-mounted
+actions	circle-arrow-out-up-right	media-eject emblem-unmounted
+actions	panel-left	view-sidetree sidebar-show-symbolic
+actions	menu	application-menu open-menu-symbolic
+actions	star	bookmark-new bookmarks bookmark-toolbar user-bookmarks
+actions	history	view-history
+actions	play	media-playback-start system-run
+actions	pause	media-playback-pause
+actions	list-checks	view-task
+actions	scaling	arrow-right-double
+actions	grid-2x2	view-compact

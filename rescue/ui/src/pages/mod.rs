@@ -1,6 +1,7 @@
 mod activity;
 mod check;
 mod clone;
+mod desktop;
 mod displays;
 mod erase;
 mod files;
@@ -31,6 +32,7 @@ use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Start,
+    Desktop,
     Activity,
     Module(usize),
 }
@@ -55,6 +57,7 @@ pub enum Action {
     Password(password::Action),
     Stress(stress::Action),
     Erase(erase::Action),
+    Desktop(desktop::Action),
 }
 
 struct ModulePages {
@@ -108,6 +111,7 @@ pub struct Pages {
     arrival: score::Arrival,
     opened: u32,
     pages: ModulePages,
+    desktop: desktop::Desktop,
 }
 
 fn left_to_load(tools: &Tools) -> String {
@@ -140,6 +144,7 @@ impl Pages {
                 stress: stress::Stress::default(),
                 erase: erase::Erase::new(),
             },
+            desktop: desktop::Desktop::default(),
         }
     }
 
@@ -182,6 +187,7 @@ impl Pages {
         let mut sheet = Sheet::new(window, modules, shares, choices);
         match now {
             Page::Start => start::describe(&mut sheet, &mut self.arrival, &mut self.before_checks),
+            Page::Desktop => self.desktop.describe(&mut sheet),
             Page::Activity => sheet.title = "Activity".to_string(),
             Page::Module(number) => {
                 let module = &modules.list[number];
@@ -214,7 +220,7 @@ impl Pages {
         let is_listed = |module: &Module| module.kind != "check" && module.kind != "score";
         let here_is_start = match *now {
             Page::Start => true,
-            Page::Activity => false,
+            Page::Desktop | Page::Activity => false,
             Page::Module(number) => !is_listed(&modules.list[number]),
         };
         let mut places = vec![place("house", "Start", "", here_is_start)];
@@ -224,6 +230,8 @@ impl Pages {
             places.push(place(&module.icon, &module.words, &progress_of(module), *now == page));
             choices.add(Zone::Side, Action::Open(page));
         }
+        places.push(place("app-window", "Desktop", self.desktop.progress(), *now == Page::Desktop));
+        choices.add(Zone::Side, Action::Open(Page::Desktop));
         places.push(place("history", "Activity", "", *now == Page::Activity));
         update(shell.get_places(), places, |places| shell.set_places(places));
         choices.add(Zone::Side, Action::Open(Page::Activity));
@@ -258,6 +266,15 @@ impl Pages {
             Action::Password(action) => self.pages.password.act(shared, action),
             Action::Stress(action) => self.pages.stress.act(shared, action),
             Action::Erase(action) => self.pages.erase.act(shared, action),
+            Action::Desktop(desktop::Action::Show) => self.desktop.show(&self.console),
+            Action::Desktop(desktop::Action::AskToClose) => {
+                let details = "This ends all its programs. What is not saved is lost.";
+                shared.ask("Close the desktop?", details, Some(("Close", desktop::Action::Close.into())));
+            }
+            Action::Desktop(desktop::Action::Close) => {
+                shared.close_dialog();
+                self.desktop.close();
+            }
         }
     }
 
@@ -279,6 +296,9 @@ impl Pages {
         shared.choices.to_top();
         shared.choices.focus[Zone::Page as usize] = line;
         shared.choices.focus[Zone::Header as usize] = 0;
+        if next == Page::Desktop {
+            self.desktop.show(&self.console);
+        }
         if let Page::Module(number) = next {
             let module = &shared.modules.list[number];
             match self.pages.of(module) {
@@ -324,6 +344,7 @@ impl Pages {
 
     fn jobs(&mut self) -> Vec<&mut Job> {
         let mut jobs = self.shared.shares.jobs();
+        jobs.extend([&mut self.desktop.starting, &mut self.desktop.closing]);
         jobs.extend(self.pages.all().into_iter().flat_map(|(_, page)| page.jobs()));
         jobs
     }
@@ -342,6 +363,7 @@ impl Pages {
         if changed {
             self.tell_start_error();
             self.shared.close_late_stop_question();
+            self.desktop.job_ended(self.shared.now == Page::Desktop, &self.console);
             for (kind, page) in self.pages.all() {
                 let appears = self.shared.run_appears(kind);
                 page.jobs_ended(&mut self.shared, appears);

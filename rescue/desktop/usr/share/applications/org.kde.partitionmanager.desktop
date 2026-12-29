@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Partitions
+Comment=KDE Partition Manager: create, resize, copy and check partitions
+Icon=partitionmanager
+Exec=partitionmanager

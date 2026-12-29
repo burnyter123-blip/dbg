@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Processes
+Comment=What runs, and what it uses
+Icon=qps
+Exec=qps

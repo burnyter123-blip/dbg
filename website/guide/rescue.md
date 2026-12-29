@@ -177,6 +177,24 @@ Several tools can use a shared folder of another PC or a NAS. Choose “Network 
 
 The share stays open until the PC restarts, for the PC and the app. What happens to the password is in [Security](/guide/security#the-password-of-a-network-share).
 
+## Desktop
+
+“Desktop” on the left loads a desktop with windows from the SD card and opens it. This takes one to two minutes the first time. The dongle has to stay plugged in until it is open.
+
+| Program | For |
+|---|---|
+| Partitions (KDE Partition Manager) | create, delete, resize, copy and check partitions |
+| Files | look at disks and copy files |
+| Terminal | a command line |
+| Firefox | the web and PDF files |
+| Text editor, Pictures, Archives, Processes | text files, photos, ZIP and 7z files, and what runs on the PC |
+
+Partitions changes nothing until you press “Apply”. Files opens a disk of the PC so that it can be changed, unlike “Rescue files”, which only reads it.
+
+Firefox loads when you open it for the first time, in about one and a half minutes. It needs a network cable, and a PC with 2 GB of memory or more is better for it.
+
+The arrow at the bottom right goes back to the rescue system, and the desktop stays open. “Close the desktop” in the menu ends all its programs and closes the disks it has opened. There is no sound.
+
 ## Which PCs it starts on
 
 - The PC needs a processor from Intel or AMD and at least 1 GB of memory. The oldest that work are the Pentium 4, the Pentium M and the Athlon 64. It does not start on PCs with ARM or on Macs with Apple chips.

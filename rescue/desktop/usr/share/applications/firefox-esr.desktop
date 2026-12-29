@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Firefox
+Comment=Browse the web
+Icon=web-browser
+Exec=rescue-browser %u

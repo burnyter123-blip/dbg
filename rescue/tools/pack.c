@@ -32,6 +32,7 @@ static const char *const STATES[] = {"waiting", "loading", "ready", "wrong"};
 
 static struct pack {
     char name[32], words[64], sha256[65];
+    bool on_demand;
     long long size, done;
     enum state state;
     int left;
@@ -58,7 +59,9 @@ static void read_packs(void)
     FILE *file = fopen(PACKS, "re");
     while (file && pack_count < MOST && fgets(line, sizeof(line), file)) {
         struct pack *pack = &packs[pack_count];
-        if (sscanf(line, "%31[a-z]\t%lld\t%64[0-9a-f]\t%63[^\n]", pack->name, &pack->size, pack->sha256, pack->words) == 4) {
+        char when[16];
+        if (sscanf(line, "%31[a-z]\t%lld\t%64[0-9a-f]\t%15[a-z]\t%63[^\n]", pack->name, &pack->size, pack->sha256, when, pack->words) == 5) {
+            pack->on_demand = !strcmp(when, "asked");
             pack_count++;
         }
     }
@@ -201,7 +204,7 @@ static struct pack *next_pack(void)
                 next = &packs[i];
                 first = wanted.st_mtim;
             }
-        } else if (next == NULL) {
+        } else if (next == NULL && !packs[i].on_demand) {
             next = &packs[i];
         }
     }
@@ -414,7 +417,7 @@ static const char *wait_for(struct pack *pack)
             drive_seen = seconds();
         }
         if (known && pack->state == WRONG && seconds() - began > 8) {
-            snprintf(problem, sizeof(problem), "%s are missing on the SD card, or do not fit this rescue system. "
+            snprintf(problem, sizeof(problem), "The SD card lacks %s, or is from another version. "
                      "Update the SD card, then start the rescue system again.", pack->words);
             break;
         }

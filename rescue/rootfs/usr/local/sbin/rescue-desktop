@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+needed_memory=400000
+
+fail() {
+    printf 'error\t%s\n' "$1"
+    exit 1
+}
+
+start() {
+    if ! systemctl -q is-active desktop; then
+        free=$(sed -n 's/^MemAvailable: *\([0-9]*\).*/\1/p' /proc/meminfo)
+        [ -e /run/packs/desktop/usr ] || [ "$free" -ge $needed_memory ] ||
+            fail "This PC has too little memory. The desktop needs $((needed_memory / 1000)) MB that are free, and $((free / 1000)) MB are."
+        problem=$(rescue-pack load disks network more desktop 2>&1) || fail "$problem"
+        systemctl reload dbus
+        udevadm trigger --action=add --subsystem-match=input
+        systemctl start desktop || fail "The screen of this PC could not be used for it."
+    fi
+    echo ready
+}
+
+session() {
+    ready=/run/desktop/ready
+    mkfifo $ready
+    scale=1
+    [ "$(cut -d, -f2 /sys/class/graphics/fb0/virtual_size)" -lt 1300 ] || scale=2
+    Xorg vt7 -keeptty -noreset -nolisten tcp -s 0 -dpi $((96 * scale)) -displayfd 3 3>$ready &
+    read -r display <$ready
+    export DISPLAY=":$display" LANG=C.UTF-8 SHELL=/bin/bash HOME=/root XDG_CONFIG_HOME=/run/desktop/config XDG_RUNTIME_DIR=/run/desktop \
+        XDG_CURRENT_DESKTOP=LXQt QT_QPA_PLATFORMTHEME=lxqt QT_STYLE_OVERRIDE=kvantum QT_FONT_DPI=96 QT_SCALE_FACTOR=$scale GDK_SCALE=$scale \
+        GDK_DPI_SCALE=$(echo "$scale" | sed 's/2/0.5/') XCURSOR_SIZE=$((24 * scale))
+    cp -rL /usr/share/rescue-desktop/config $XDG_CONFIG_HOME
+    exec dbus-run-session -- rescue-desktop programs
+}
+
+programs() {
+    setxkbmap -layout de,us -variant nodeadkeys,
+    openbox --config-file "$XDG_CONFIG_HOME/openbox/rc.xml" &
+    pcmanfm-qt --desktop --profile lxqt &
+    systemd-notify --ready
+    exec lxqt-panel
+}
+
+ended() {
+    for place in /media/root/*/; do
+        umount "$place" 2>/dev/null || true
+    done
+    chvt 1
+}
+
+case ${1:-} in
+    start | session | programs | ended) "$1" ;;
+    *) echo "rescue-desktop start   loads the desktop from the dongle and starts it" ;;
+esac

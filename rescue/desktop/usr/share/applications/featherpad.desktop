@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Text editor
+Comment=Read and change text files
+Icon=accessories-text-editor
+Exec=featherpad %U

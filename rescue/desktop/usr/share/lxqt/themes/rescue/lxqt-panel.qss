@@ -1,0 +1,83 @@
+* {
+    font-family: "Geist";
+    color: #fafafa;
+}
+
+#BackgroundWidget {
+    background: #171717;
+    border-top: 1px solid #262626;
+}
+
+QToolTip {
+    background: #1c1c1c;
+    color: #fafafa;
+    border: 1px solid #2c2c2c;
+    border-radius: 6px;
+    padding: 4px 8px;
+}
+
+QMenu {
+    background: #1c1c1c;
+    border: 1px solid #2c2c2c;
+    border-radius: 10px;
+    padding: 6px;
+}
+
+QMenu::item {
+    padding: 8px 28px 8px 12px;
+    border-radius: 7px;
+}
+
+QMenu::icon {
+    padding-left: 8px;
+}
+
+QMenu::item:selected {
+    background: #2c2c2c;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: #2c2c2c;
+    margin: 6px 8px;
+}
+
+QToolButton {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    margin: 5px 2px;
+    padding: 0 8px;
+}
+
+QToolButton:hover {
+    background: #262626;
+}
+
+QToolButton:pressed, QToolButton:checked {
+    background: #2c2c2c;
+}
+
+QToolButton::menu-indicator {
+    image: none;
+}
+
+#LXQtTaskBar QToolButton, LXQtTaskButton {
+    text-align: left;
+    padding: 0 10px;
+    color: #b0b0b0;
+}
+
+#LXQtTaskBar QToolButton:checked, LXQtTaskButton:checked {
+    color: #fafafa;
+}
+
+#WorldClockContent, #kbindicator QLabel, KbdStateWidget QLabel {
+    color: #b0b0b0;
+    padding: 0 10px;
+}
+
+QCalendarWidget QWidget {
+    background: #1c1c1c;
+    alternate-background-color: #1c1c1c;
+}

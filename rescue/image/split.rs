@@ -16,12 +16,25 @@ const STUB: &str = "/usr/local/bin/rescue-pack";
 
 struct Pack {
     name: String,
+    needs: Vec<String>,
     items: Vec<String>,
 }
 
 impl Pack {
+    fn may_use(&self, other: &str) -> bool {
+        self.name == other || self.needs.iter().any(|need| need == other)
+    }
+
+    fn marked(&self, mark: char) -> Vec<&str> {
+        self.items.iter().filter_map(|item| item.strip_prefix(mark)).collect()
+    }
+
+    fn paths(&self) -> impl Iterator<Item = &String> {
+        self.items.iter().filter(|item| item.starts_with('/'))
+    }
+
     fn packages(&self) -> impl Iterator<Item = &String> {
-        self.items.iter().filter(|item| !item.starts_with(['/', '-']))
+        self.items.iter().filter(|item| !item.starts_with(['/', '-', '!']))
     }
 }
 
@@ -67,6 +80,7 @@ impl Packages {
 struct System {
     root: String,
     moved: BTreeMap<String, String>,
+    deleted: Names,
 }
 
 impl System {
@@ -117,6 +131,50 @@ impl System {
         places.iter().flat_map(|place| files_below(&self.at(place))).map(|path| path[self.root.len()..].to_string()).collect()
     }
 
+    fn delete(&mut self, path: &str) {
+        if self.is_file(path) || self.is_link(path) {
+            fs::remove_file(self.at(path)).unwrap();
+            self.deleted.insert(base_name(path).to_string());
+        }
+    }
+
+    fn library_folder(&self) -> String {
+        let name = names_in(&self.at("/usr/lib")).into_iter().find(|name| name.ends_with("-linux-gnu"));
+        format!("/usr/lib/{}", name.unwrap())
+    }
+
+    fn drop_unneeded_libraries(&mut self, packs: &[Pack]) {
+        let folder = self.library_folder();
+        let mut unneeded = Names::new();
+        for pack in packs.iter().filter(|pack| !pack.needs.is_empty()) {
+            let staying: Names = pack.paths().flat_map(|item| self.files_at(item)).collect();
+            unneeded.extend(self.moved.iter().filter(|(path, home)| {
+                **home == pack.name && path.rsplit_once('/').unwrap().0 == folder && path.contains(".so") && !staying.contains(*path)
+            }).map(|(path, _)| path.clone()));
+        }
+        let entries: Vec<_> = names_in(&self.at(&folder)).into_iter().filter(|name| name.contains(".so"))
+            .filter_map(|name| Some((self.target_of(&format!("{folder}/{name}"))?, name))).collect();
+        let homes: HashMap<_, _> = entries.iter().map(|(target, name)| (name, target)).collect();
+        let mut needs: HashMap<String, Vec<String>> = HashMap::new();
+        for (place, library) in needed_libraries(files_below(&self.at("/usr"))) {
+            needs.entry(place[self.root.len()..].to_string()).or_default().push(library);
+        }
+        let mut waiting: Vec<_> = needs.keys().filter(|path| !unneeded.contains(*path)).collect();
+        while let Some(path) = waiting.pop() {
+            for home in needs.get(path).into_iter().flatten().filter_map(|library| homes.get(library)) {
+                if unneeded.remove(*home) {
+                    waiting.push(home);
+                }
+            }
+        }
+        for (target, name) in entries.iter().filter(|(target, _)| unneeded.contains(target)) {
+            self.delete(&format!("{folder}/{name}"));
+            self.delete(target);
+            self.moved.remove(target);
+        }
+        println!("nothing needs: {}", unneeded.iter().map(|path| base_name(path)).collect::<Vec<_>>().join(" "));
+    }
+
     fn check_libraries(&self, packs: &[Pack], packs_folder: &str) {
         let mut homes: HashMap<_, _> = self.moved.iter().map(|(path, pack)| (base_name(path).to_string(), pack)).collect();
         for folder in names_in(&self.at("/usr/lib")).iter().filter(|name| name.ends_with("-linux-gnu")).map(|name| format!("/usr/lib/{name}"))
@@ -129,17 +187,20 @@ impl System {
             }
         }
         let mut wrong = Vec::new();
-        let mut check = |pack: Option<&String>, files: Vec<String>| {
+        let mut check = |pack: Option<&Pack>, files: Vec<String>| {
             for (place, library) in needed_libraries(files) {
-                if let Some(home) = homes.get(&library).filter(|home| Some(**home) != pack) {
+                if let Some(home) = homes.get(&library).filter(|home| pack.is_none_or(|pack| !pack.may_use(home))) {
                     wrong.push(format!("{place} needs {library} of the pack {home}"));
+                }
+                if self.deleted.contains(&library) {
+                    wrong.push(format!("{place} needs {library}, which is left out"));
                 }
             }
         };
         check(None, ["bin", "sbin", "lib"].iter().flat_map(|top| files_below(&self.at(&format!("/usr/{top}")))).collect());
         for pack in packs {
             let files = self.moved.iter().filter(|(_, name)| **name == pack.name);
-            check(Some(&pack.name), files.map(|(path, name)| format!("{packs_folder}/{name}{path}")).collect());
+            check(Some(pack), files.map(|(path, name)| format!("{packs_folder}/{name}{path}")).collect());
         }
         if !wrong.is_empty() {
             fail(&wrong.join("\n"));
@@ -149,7 +210,7 @@ impl System {
 
 fn main() {
     let [root, packs_file, packs_folder] = env::args().skip(1).collect::<Vec<_>>().try_into().expect("SYSTEM PACKS TARGET");
-    let mut system = System { root, moved: BTreeMap::new() };
+    let mut system = System { root, moved: BTreeMap::new(), deleted: Names::new() };
     let packages = Packages::read(&read(&system.at("/var/lib/dpkg/status")));
     let states = read(&system.at("/var/lib/apt/extended_states"));
     let automatic: Names = states.split("\n\n").filter(|block| block.contains("Auto-Installed: 1"))
@@ -162,17 +223,24 @@ fn main() {
     if !unknown.is_empty() {
         fail(&format!("not installed: {}", unknown.join(" ")));
     }
+    for pack in &packs {
+        let staying: Names = pack.paths().flat_map(|item| system.files_at(item)).collect();
+        let unwanted: Names = pack.marked('!').into_iter().flat_map(|item| system.files_at(item)).collect();
+        for path in &unwanted - &staying {
+            system.delete(&path);
+        }
+    }
     let core = &packages.needed_by(packages.needs.keys().filter(|name| !automatic.contains(*name) && !chosen.contains(*name))) - &chosen;
     let needs: Vec<_> = packs.iter().map(|pack| &packages.needed_by(pack.packages()) - &core).collect();
     let mut shared = Names::new();
     for (pack, needed) in packs.iter().zip(&needs) {
         for package in needed {
-            let is_alone = needs.iter().filter(|needed| needed.contains(package)).count() == 1;
-            if pack.items.contains(package) || is_alone && !chosen.contains(package) {
+            let is_first = packs.iter().zip(&needs).filter(|(_, needed)| needed.contains(package)).all(|(other, _)| other.may_use(&pack.name));
+            if pack.items.contains(package) || is_first && !chosen.contains(package) {
                 for path in files_of(&system, package) {
                     system.moved.insert(path, pack.name.clone());
                 }
-            } else if !chosen.contains(package) {
+            } else if !chosen.contains(package) && !packs.iter().any(|other| other.name != pack.name && pack.may_use(&other.name)) {
                 shared.insert(package.clone());
             }
         }
@@ -181,8 +249,8 @@ fn main() {
 
     let drivers = read(&system.at(&format!("{modules}modules.dep")));
     for pack in &packs {
-        let kept: Vec<_> = pack.items.iter().filter_map(|item| item.strip_prefix('-')).collect();
-        for item in pack.items.iter().filter(|item| item.starts_with('/')) {
+        let kept = pack.marked('-');
+        for item in pack.paths() {
             let mut found: Names = system.files_at(item).into_iter().filter(|path| system.is_file(path)).collect();
             let staying: Names = found.iter().filter(|path| kept.iter().any(|pattern| matches(path, pattern))).cloned().collect();
             for (driver, others) in drivers.lines().filter_map(|line| line.split_once(':')) {
@@ -193,6 +261,8 @@ fn main() {
             system.moved.extend((&found - &staying).into_iter().map(|path| (path, pack.name.clone())));
         }
     }
+
+    system.drop_unneeded_libraries(&packs);
 
     let mut commands = BTreeMap::new();
     for folder in COMMAND_FOLDERS {
@@ -222,7 +292,9 @@ fn read_packs(text: &str, modules: &str) -> Vec<Pack> {
             let items = line.split_whitespace().map(|item| if item == "kernel" { format!("{modules}kernel") } else { item.to_string() });
             packs.last_mut().unwrap().items.extend(items);
         } else {
-            packs.push(Pack { name: line.split('\t').next().unwrap().to_string(), items: Vec::new() });
+            let mut fields = line.split('\t');
+            let name = fields.next().unwrap().to_string();
+            packs.push(Pack { name, needs: fields.nth(1).into_iter().flat_map(str::split_whitespace).map(String::from).collect(), items: Vec::new() });
         }
     }
     packs

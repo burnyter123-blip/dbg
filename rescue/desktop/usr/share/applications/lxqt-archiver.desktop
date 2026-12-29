@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Archives
+Comment=Open and pack ZIP, 7z and tar files
+Icon=lxqt-archiver
+Exec=lxqt-archiver %U

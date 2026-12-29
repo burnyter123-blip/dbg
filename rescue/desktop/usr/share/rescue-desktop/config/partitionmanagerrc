@@ -1,0 +1,27 @@
+[KDE Partition Manager]
+defaultFileSystem=4
+fileSystemColorCodeUnknown=70,70,70
+fileSystemColorCodeUnformatted=58,58,58
+fileSystemColorCodeExtended=52,64,58
+fileSystemColorCodeExt2=44,110,82
+fileSystemColorCodeExt3=48,122,90
+fileSystemColorCodeExt4=53,136,100
+fileSystemColorCodeBtrfs=34,120,120
+fileSystemColorCodeXfs=70,110,60
+fileSystemColorCodeF2fs=100,115,50
+fileSystemColorCodeLinuxSwap=120,84,40
+fileSystemColorCodeNtfs=52,92,150
+fileSystemColorCodeFat12=92,84,150
+fileSystemColorCodeFat16=100,90,160
+fileSystemColorCodeFat32=108,96,170
+fileSystemColorCodeExfat=124,84,160
+fileSystemColorCodeLuks=150,70,70
+fileSystemColorCodeLuks2=150,70,70
+fileSystemColorCodeBitLocker=150,70,70
+fileSystemColorCodeLvm2_PV=130,70,110
+fileSystemColorCodeLinuxRaidMember=130,90,70
+fileSystemColorCodeApfs=60,110,140
+fileSystemColorCodeHfs=60,100,130
+fileSystemColorCodeHfsPlus=60,105,135
+fileSystemColorCodeIso9660=110,100,70
+fileSystemColorCodeUdf=110,100,70

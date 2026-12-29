@@ -1,0 +1,3 @@
+#!/bin/sh
+[ -e /run/packs/browser/usr ] || qterminal -e "sh -c 'rescue-pack load browser || read -r enter'"
+[ -e /run/packs/browser/usr ] && exec firefox-esr --profile "$XDG_CONFIG_HOME/firefox" "$@"

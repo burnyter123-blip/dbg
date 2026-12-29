@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Look at disks and copy files
+Icon=system-file-manager
+Exec=pcmanfm-qt %U

@@ -1,0 +1,14 @@
+[Unit]
+Description=Desktop on the seventh screen
+
+[Service]
+Type=notify
+NotifyAccess=all
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=/root
+RuntimeDirectory=desktop
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/sbin/rescue-desktop session
+ExecStopPost=/usr/local/sbin/rescue-desktop ended
+TimeoutStartSec=40
+TimeoutStopSec=5
