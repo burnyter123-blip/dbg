@@ -36,13 +36,22 @@ RUN for tool in blocks copy job load pack wipe; do \
         gcc -static -pthread -O2 -Wall -Werror -s -D_FILE_OFFSET_BITS=64 "/tools/$tool.c" -o "/usr/local/bin/rescue-$tool" || exit 1; \
     done
 
+FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-trixie AS builders
+COPY image/split.rs image/desktop-look.rs /
+RUN for name in split desktop-look; do rustc --edition 2024 -O -o "/usr/local/bin/$name" "/$name.rs" || exit 1; done
+
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS look
 ENV DEBIAN_FRONTEND=noninteractive
 ADD --checksum=sha256:55faf332b704730797ac13af8158324f35ac6e700076f9850c537d342a21ee58 https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz /lucide.tgz
 RUN apt-get update && apt-get install -y --no-install-recommends python3-fonttools qt-style-kvantum-themes && tar xzf /lucide.tgz
 COPY --from=fonts Geist.ttf GeistMono.ttf /fonts/
-COPY image/desktop-look.sh image/desktop-icons /
-RUN sh /desktop-look.sh /usr/share/Kvantum/KvGnomeDark /package/icons /desktop-icons /look
+COPY --from=builders /usr/local/bin/desktop-look /usr/local/bin/
+COPY image/desktop-icons /
+RUN desktop-look /usr/share/Kvantum/KvGnomeDark /package/icons /desktop-icons /look \
+    && fonts=/look/usr/share/fonts/rescue && mkdir -p "$fonts" \
+    && for font in Geist GeistMono; do for weight in 400 600; do \
+        python3 -m fontTools varLib.instancer "/fonts/$font.ttf" "wght=$weight" --update-name-table -o "$fonts/$font-$weight.ttf" || exit 1; \
+    done; done
 
 FROM debian:trixie-slim AS system
 ARG TARGETARCH
@@ -115,17 +124,13 @@ RUN case "$TARGETARCH" in 386) agent=x86 ;; *) agent=x86_64 ;; esac \
         /usr/sbin/xfs_scrub* \
     && : > /etc/machine-id
 
-FROM --platform=$BUILDPLATFORM rust:1.99.0-slim-trixie AS split
-COPY image/split.rs /
-RUN rustc --edition 2024 -O -o /usr/local/bin/split /split.rs
-
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS pack
 ENV DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
         squashfs-tools console-setup xkb-data binutils
 COPY image/packs /
-COPY --from=split /usr/local/bin/split /usr/local/bin/split-system
+COPY --from=builders /usr/local/bin/split /usr/local/bin/split-system
 COPY --from=system / /system
 RUN <<'SCRIPT'
 set -eu
@@ -140,7 +145,8 @@ rm -rf /system/boot/* /system/.dockerenv /system/vmlinuz* /system/initrd.img*
 echo rescue > /system/etc/hostname
 echo '127.0.0.1 localhost rescue' > /system/etc/hosts
 : > /system/etc/resolv.conf
-ckbcomp -layout de -variant nodeadkeys > /system/etc/rescue.kmap
+. /system/etc/default/keyboard
+ckbcomp -layout "${XKBLAYOUT%%,*}" -variant "${XKBVARIANT%%,*}" > /system/etc/rescue.kmap
 mkdir -p /system/media/dongle
 squash() { mksquashfs "$1" "$2" -comp xz -b 1M -Xbcj x86 -processors 4 -mem 1G -no-progress -quiet; }
 

@@ -1,28 +1,11 @@
 :root {
-    --toolbox-bgcolor: #171717 !important;
-    --toolbox-bgcolor-inactive: #171717 !important;
-    --lwt-accent-color: #171717 !important;
-    --toolbar-bgcolor: #171717 !important;
-    --toolbar-color: #fafafa !important;
-    --tab-selected-bgcolor: #2c2c2c !important;
+    --toolbox-background-color: #171717 !important;
+    --toolbox-background-color-inactive: #171717 !important;
+    --toolbar-background-color: #171717 !important;
+    --toolbar-text-color: #fafafa !important;
+    --tab-background-color-selected: #2c2c2c !important;
     --toolbar-field-background-color: #262626 !important;
-    --toolbar-field-focus-background-color: #1c1c1c !important;
-    --arrowpanel-background: #1c1c1c !important;
-    --arrowpanel-border-color: #2c2c2c !important;
-    --tabpanel-background-color: #111111 !important;
-    --color-accent-primary: #4cc38a !important;
+    --toolbar-field-background-color-focus: #1c1c1c !important;
     --focus-outline-color: #8e8e8e !important;
     font-family: "Geist" !important;
-}
-
-#navigator-toolbox,
-#TabsToolbar,
-#nav-bar {
-    background-color: #171717 !important;
-    border-color: #262626 !important;
-}
-
-#urlbar-background,
-.urlbar-background {
-    outline-color: #3a3a3a !important;
 }

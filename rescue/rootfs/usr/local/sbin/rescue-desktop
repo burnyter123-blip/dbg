@@ -35,7 +35,8 @@ session() {
 }
 
 programs() {
-    setxkbmap -layout de,us -variant nodeadkeys,
+    . /etc/default/keyboard
+    setxkbmap -layout "$XKBLAYOUT" -variant "$XKBVARIANT"
     openbox --config-file "$XDG_CONFIG_HOME/openbox/rc.xml" &
     pcmanfm-qt --desktop --profile lxqt &
     systemd-notify --ready

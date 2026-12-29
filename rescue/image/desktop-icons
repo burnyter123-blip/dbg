@@ -6,11 +6,9 @@ actions	file-pen-line	featherpad accessories-text-editor
 actions	image	lximage-qt
 actions	file-archive	lxqt-archiver ark
 actions	activity	qps
-actions	camera	screengrab
-actions	usb	org.kde.isoimagewriter isoimagewriter
 actions	arrow-left	rescue-back
 actions	x	rescue-close
-places	folder	folder inode-directory folder-open folder-documents folder-download folder-downloads folder-music folder-pictures folder-videos folder-templates folder-publicshare folder-remote folder-new stock_folder
+places	folder	folder inode-directory folder-open folder-documents folder-download folder-downloads folder-music folder-pictures folder-videos folder-templates folder-publicshare folder-remote stock_folder
 places	folder-plus	folder-new
 places	house	user-home go-home folder-home
 places	monitor	computer user-desktop preferences-desktop video-display
